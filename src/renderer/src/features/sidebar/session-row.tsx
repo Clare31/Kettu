@@ -34,7 +34,8 @@ import '@renderer/features/swarm/swarm.css'
 import { isMac, isMod } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { awayHosts, isAway, sidebarHosts, useOtherHost } from '@renderer/stores/hosts'
-import { sessionDirectoryTag } from '@renderer/stores/project-repos'
+import { basename } from '@renderer/lib/format'
+import { hostPath, samePath } from '@renderer/lib/host-paths'
 import { findProjectForSession, useProjectsStore } from '@renderer/stores/projects'
 import {
   clearSelection,
@@ -74,9 +75,6 @@ import {
   SessionTitleField,
 } from './session-menu'
 import { runSessionMenuAccelerator } from './session-menu-model'
-import { sessionPullRequests } from './session-prs'
-import { WorktreeRowMark } from '@renderer/features/session/worktree/worktree-tag'
-import { PrBadge } from './pr-badge'
 import { SubagentBadge } from './subagent-badge'
 import { useHoverOutputsPrefetch } from './use-hover-prefetch'
 import { useRenaming } from './use-renaming'
@@ -97,8 +95,6 @@ const TOUCH_LONG_PRESS_CLICK_SUPPRESS_MS = 800
 
 // Bitmask slots tracking which badge popups on a row are currently open so switching between badges
 // never drops `data-badge-open`.
-const BADGE_WORKTREE = 1
-const BADGE_PR = 2
 const BADGE_SUBAGENT = 4
 
 export const SessionRow = memo(function SessionRow({
@@ -296,12 +292,14 @@ export const SessionRow = memo(function SessionRow({
   const ownerProject = useProjectsStore((s) =>
     summary.scratch ? undefined : findProjectForSession(s.projects, summary),
   )
-  const dirTag = useMemo(
-    () => (context ? null : sessionDirectoryTag(summary, ownerProject)),
-    [context, summary, ownerProject],
-  )
-  const hasWorktreeBadge = Boolean(summary.worktree)
-  const hasPrBadge = useMemo(() => sessionPullRequests(summary).length > 0, [summary])
+  const fullPath = hostPath(summary.projectPath)
+  const dirTag =
+    !context &&
+    ownerProject &&
+    (ownerProject.folders?.length ?? 0) > 1 &&
+    !samePath(summary.projectPath, ownerProject.path)
+      ? { label: basename(fullPath), fullPath }
+      : null
   const hasSubagentBadge = useViewStore(
     (s) =>
       !away &&
@@ -309,11 +307,8 @@ export const SessionRow = memo(function SessionRow({
       (s.showFinishedSubagents || node.subagents.some(subagentRunning)),
   )
   const swarmBadge = !away ? (summary.swarm ?? null) : null
-  const hasBadges = hasWorktreeBadge || hasPrBadge || hasSubagentBadge || Boolean(swarmBadge)
-  const activeBadgeBits =
-    (hasWorktreeBadge ? BADGE_WORKTREE : 0) |
-    (hasPrBadge ? BADGE_PR : 0) |
-    (hasSubagentBadge ? BADGE_SUBAGENT : 0)
+  const hasBadges = hasSubagentBadge || Boolean(swarmBadge)
+  const activeBadgeBits = hasSubagentBadge ? BADGE_SUBAGENT : 0
   const badgeOpen = (badgeMask & activeBadgeBits) !== 0
   const hasEndContent =
     Boolean(botBadgeLabel) ||
@@ -403,20 +398,6 @@ export const SessionRow = memo(function SessionRow({
         <span className="ui-as-side__text" dir="auto">
           {title}
         </span>
-      )}
-      {summary.worktree && (
-        <WorktreeRowMark
-          worktree={summary.worktree}
-          onOpen={() => setCardOpen(false)}
-          onPopupOpenChange={(open) => setBadgeOpen(BADGE_WORKTREE, open)}
-        />
-      )}
-      {hasPrBadge && (
-        <PrBadge
-          summary={summary}
-          onOpen={() => setCardOpen(false)}
-          onPopupOpenChange={(open) => setBadgeOpen(BADGE_PR, open)}
-        />
       )}
       {inlineChildToggle ? (
         <span

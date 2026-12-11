@@ -19,7 +19,6 @@ import {
   BOT_MAX_GRANTS,
   BOT_NAME_CHARS,
   BOT_ROLE_CHARS,
-  BOT_SSH_GRANT_LEVELS,
   botProjectBasename,
   deriveLegacyTargetsFromAuthorizedHosts,
   isBotAvatarPalette,
@@ -201,25 +200,21 @@ const GRANT_SCHEMA = {
   properties: {
     kind: {
       type: 'string',
-      enum: ['project', 'folder', 'computer', 'ssh'],
-      description:
-        'project (one project), folder (one non-project folder), computer (every project on a ' +
-        'computer, including ones added later) or ssh (one Kettu-managed SSH server).',
+      enum: ['project', 'folder'],
+      description: 'project (one project) or folder (one non-project folder).',
     },
     hostId: {
       type: ['string', 'null'],
-      description: 'Computer host id from list_targets, or null for this computer (not for ssh).',
+      description: 'Computer host id from list_targets, or null for this computer.',
     },
     hostName: { type: 'string', description: 'Optional display name of the computer.' },
-    path: { type: 'string', description: 'Project or folder path (project and folder only).' },
+    path: { type: 'string', description: 'Project or folder path.' },
     name: { type: 'string', description: 'Optional display name.' },
-    serverId: { type: 'string', description: 'SSH server id (ssh only).' },
     level: {
       type: 'string',
-      enum: [...BOT_GRANT_LEVELS, ...BOT_SSH_GRANT_LEVELS.filter((level) => level !== 'read')],
+      enum: [...BOT_GRANT_LEVELS],
       description:
-        'read, write (read-write files), commands (read-write + commands) or full (full access); ' +
-        'an ssh grant takes read or exec.',
+        'read, write (read-write files), commands (read-write + commands) or full (full access).',
     },
   },
   required: ['kind', 'level'],
@@ -272,7 +267,7 @@ const BOT_FIELDS_SCHEMA: Record<string, object> = {
     items: GRANT_SCHEMA,
     maxItems: BOT_MAX_GRANTS,
     description:
-      'Everything the Bot may touch, each at a level: projects, folders and whole computers on ' +
+      'Everything the Bot may touch, each at a level: projects and folders on ' +
       'any paired computer, and Kettu-managed SSH servers. Replaces the whole list. Agents, MCP ' +
       'servers, skills, network and the browser are not grants.',
   },
@@ -318,7 +313,7 @@ export const BOT_TOOLS: Tool[] = [
     name: REQUEST_BOT_TARGET_ACCESS,
     title: 'Request a grant for a Bot',
     description:
-      'Shows a card asking the user to grant this Bot a project or a whole computer at a level, ' +
+      'Shows a card asking the user to grant this Bot access to selected projects or a folder, ' +
       'just this once (until this work is done) or added to its grants; the user may lower the ' +
       'level. Use it when the work needs a project, computer or level the Bot is not granted; ' +
       'start_session to an ungranted target asks with the same card. Nothing is disclosed or ' +
@@ -365,8 +360,8 @@ export const BOT_TOOLS: Tool[] = [
     title: 'Register a local folder as a project',
     description:
       'Proposes adding an existing unregistered local folder (such as a newly cloned or created ' +
-      'repository) to Kettu sidebar projects and granting this Bot project-level access (or ' +
-      'inheriting its existing computer-level grant). ALWAYS waits for an explicit interactive ' +
+      'repository) to Kettu sidebar projects and granting this Bot project-level access. ' +
+      'ALWAYS waits for an explicit interactive ' +
       'confirmation card from the user even in Full access mode — never auto-registers. Rejects ' +
       'system roots, home/secret directories, Kettu internal directories, and path traversal.',
     inputSchema: {
@@ -385,8 +380,7 @@ export const BOT_TOOLS: Tool[] = [
           type: 'string',
           enum: [...BOT_GRANT_LEVELS],
           description:
-            'Optional Bot grant level to request if this Bot does not already hold a covering ' +
-            'computer-level grant (read, write, commands, or full).',
+            'Optional Bot grant level to request (read, write, commands, or full). Defaults to read.',
         },
         reason: {
           type: 'string',
@@ -1080,9 +1074,8 @@ function parseGrantsArg(value: unknown): BotGrant[] {
   for (const item of value) {
     if (!isBotGrant(item) || item.kind === 'mcp_tool') {
       throw new Refusal(
-        'Each grant must be { kind: "project" | "folder", hostId, path, level }, ' +
-          '{ kind: "computer", hostId, level } with level read, write, commands or full, or ' +
-          '{ kind: "ssh", serverId, level } with level read or exec.',
+        'Each grant must be { kind: "project" | "folder", hostId, path, level } ' +
+          'with level read, write, commands or full.',
       )
     }
   }
@@ -1382,7 +1375,7 @@ export class BotTools {
     let highest: BotGrantLevel | null = null
     for (const grant of grants) {
       if (!isBotPlaceGrant(grant) || grant.hostId !== host.hostId) continue
-      if (grant.kind !== 'computer' && grant.kind !== 'project') continue
+      if (grant.kind !== 'project') continue
       if (highest === null || grantLevelRank(grant.level) > grantLevelRank(highest)) {
         highest = grant.level
       }

@@ -2,7 +2,7 @@
 // bytes rather than its name. One the Marketplace shows is square, 256 to 1024 px a side and at
 // most 512 KB. SVG is never read, since it can carry scripts.
 
-import { MARKET_ICON_LIMITS, type MarketIconType } from '@shared/market-publish'
+import { MARKET_ICON_LIMITS, type MarketIconType } from '@shared/local-metadata'
 
 /** The files a package's icon is read from, in order, with the type each must be. */
 export const ICON_FILES: readonly (readonly [string, MarketIconType])[] = [

@@ -2,7 +2,7 @@
 // holds, the ids its items are kept by, and an update that waits for the user.
 
 import path from 'node:path'
-import { LISTING_ID, MARKET_ICON_LIMITS } from '@shared/market-publish'
+import { LISTING_ID, MARKET_ICON_LIMITS } from '@shared/local-metadata'
 import { isPluginNoticeKind, type PluginNoticeKind } from '@shared/plugin-channels'
 import {
   PLUGIN_FOLDERS,
@@ -33,7 +33,6 @@ import {
   parseChannels,
   parseLinks,
   parseMentions,
-  parseSyncBackend,
   parseViews,
 } from './manifest'
 import { safePackagePath } from './package'
@@ -197,16 +196,6 @@ function botChannelsOf(
   }
 }
 
-/** 反序列化已落盘插件的云同步存储后端声明；非法数据安全回退为 null。 */
-function syncBackendOf(value: unknown): PluginContents['syncBackend'] {
-  if (value === undefined || value === null) return null
-  try {
-    return parseSyncBackend(value, 'syncBackend', [])
-  } catch {
-    return null
-  }
-}
-
 function contentsOf(value: unknown): PluginContents | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !PLUGIN_NAME.test(value.name)) {
     return null
@@ -283,7 +272,6 @@ function contentsOf(value: unknown): PluginContents | null {
     ...refsOf(value, permissions),
     channels: channelsOf(value.channels),
     botChannels: botChannelsOf(value.botChannels, permissions),
-    syncBackend: syncBackendOf(value.syncBackend),
     hooks: value.hooks === true,
     warnings: Array.isArray(value.warnings)
       ? value.warnings.filter((item): item is string => text(item)).slice(0, MAX_ITEMS)

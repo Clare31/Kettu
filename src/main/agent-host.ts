@@ -1,5 +1,4 @@
 import type { McpInstallEntry } from '@shared/mcp-discovery'
-import type { DeviceCall, DeviceCallAnswer } from '@shared/device-agent'
 import type { TerminalCall, TerminalCallAnswer } from '@shared/terminal-agent'
 import { isAbsolute, join } from 'node:path'
 import { app, MessageChannelMain, shell, type MessagePortMain, type WebContents } from 'electron'
@@ -17,8 +16,6 @@ import {
   type ArtifactImportResult,
 } from '@shared/artifacts'
 import type { AttachmentGrant } from '@shared/attachments'
-import type { BotRemoteAnswer, BotRemoteCall, BotRemoteEvent } from '@shared/bots'
-import type { HostBridgeAnswer, HostBridgeCall, HostBridgeEvent } from '@shared/host-dispatch'
 import {
   isOriginDecision,
   type BrowserCallAnswer,
@@ -34,48 +31,25 @@ import {
 } from '@shared/artifact-types'
 import type { SheetResults } from '@shared/artifact-sheet'
 import type {
-  HostSyncApplyRequest,
-  HostSyncApplyResult,
-  HostSyncSnapshot,
-} from '@shared/config-sync-bridge'
-import type {
   ArtifactBrief,
   ArtifactContentResult,
   ArtifactExportResult,
   BackgroundWork,
   BusyCounts,
   BusySession,
-  ComputerControlAction,
   HostToMain,
   MainToHost,
   SettingsCallAnswer,
 } from '@shared/host-control'
-import {
-  isComputerApp,
-  isComputerFrame,
-  isComputerHold,
-  type ComputerApp,
-  type ComputerFrame,
-  type ComputerHold,
-} from '@shared/computer-use'
 import { isControlOutcome, type ControlOutcome } from '@shared/control'
-import type { MarketAccount, MarketCall, MarketCallAnswer } from '@shared/market-publish'
 import { isMediaType, MEDIA_TOKEN, type MediaGrantRecord } from '@shared/media'
 import {
   isNotificationSoundScenario,
   type NotificationSoundScenario,
 } from '@shared/notification-sounds'
 import { electronNodeRuntime } from '@shared/node-runtime'
-import type { PluginRemoteAnswer, PluginRemoteCall } from '@shared/plugin-remote'
-import type {
-  PluginSyncBackendAnswer,
-  PluginSyncBackendCall,
-  PluginSyncBackendInfo,
-} from '@shared/plugin-sync'
-import type { PortDevice } from '@shared/remote/device'
 import { reportBuildResult, type ReportBuildResult } from '@shared/report'
 import type { HostSettings } from '@shared/settings'
-import type { SshAuditRecord, SshSecretsPush, SshVaultSnapshot } from '@shared/ssh-vault'
 import { isUpdateResumeSession, type UpdateResumeSession } from '@shared/update-resume'
 import agentHostPath from '../agent-host/index?modulePath'
 // The host's own bundle is built without electron-vite's worker plugin, so main builds this one.
@@ -86,12 +60,10 @@ import threadWorkerPath from '../agent-host/threads/worker?modulePath'
 import usageWorkerPath from '../agent-host/usage/worker?modulePath'
 import { processControl, stopTrees, type ProcessId } from '../agent-host/process-tree'
 import { ContentCache } from './artifacts/content-cache'
-import { computerHostOptions } from './computer-use'
 import { copyProtectedAttachmentInMain, fullDiskAccessStatus, pickAndCopyFile } from './file-access'
 import { saveFileAccessReopen } from '../agent-host/file-access/reopen'
 import { GrantRequests } from './grant-requests'
 import type { MarketKeysPush } from './market-keys'
-import { marketCallOf } from './market-api'
 import { t } from './i18n'
 import { createLogger } from './log'
 import { updaterUserAgent } from './update-sources'
@@ -157,18 +129,10 @@ export interface AgentHostDeps {
   portEvents?(webContents: WebContents): readonly string[] | undefined
   /** The Marketplace's key store, values and OAuth sign-ins, which follows init at each start. */
   marketKeys(): MarketKeysPush
-  /** Managed SSH servers topology snapshot pushed to agent-host at start and on change. */
-  sshVault?(): SshVaultSnapshot
-  /** Managed SSH secrets pushed strictly into agent-host memory at start and on change. */
-  sshSecrets?(): SshSecretsPush
-  /** Appends an SSH audit record emitted by agent-host to the host-local audit log. */
-  onSshAudit?(record: SshAuditRecord): void
   /** The host asks to keep or clear a server's OAuth sign-in; main checks it against the settings. */
   onMarketOAuth?(serverId: unknown, state: unknown): void
   /** The Kettu account the Marketplace tools publish with, which follows init at each start. */
-  marketAccount(): MarketAccount | null
   /** The active Kettu account id for artifact ownership and isolation, or null when signed out. */
-  accountId?(): string | null
   /** The window's color mode, which follows init at each start. */
   colorMode(): 'light' | 'dark'
   /** On Windows, whether the computer runs on battery, which follows init at each start. */
@@ -176,7 +140,6 @@ export interface AgentHostDeps {
   /** Local sessions' current desktop browser tabs, synced right after init at every start. */
   browserTabs?(): Record<string, SessionBrowserTab[]>
   /** Makes a Marketplace API call of the host's with the account's access token. */
-  market?: (call: MarketCall) => Promise<MarketCallAnswer>
   /** Resolves the OS system proxy PAC string for an http(s) URL via Electron's proxy stack. */
   resolveSystemProxy?: (url: string) => Promise<string | null>
   /** 在宿主机系统默认浏览器中打开经 http/https 校验的 OAuth 登录页（默认 `shell.openExternal`）。 */
@@ -207,10 +170,6 @@ export interface AgentHostDeps {
   onPluginThemes?(): void
   /** 已启用插件的同步后端列表或动态权限快照变化时通知主进程。 */
   onPluginStateChanged?(): void
-  /** 插件被禁用或卸载时通知主进程关闭其归属的全部活跃端口隧道。 */
-  onPluginTunnelsClose?(pluginId: string): void
-  /** 处理插件发起的远程数据原语调用（`remote.*`）。 */
-  pluginRemote?: (pluginId: string, call: PluginRemoteCall) => Promise<PluginRemoteAnswer>
   onAttention(message: Extract<HostToMain, { type: 'host:attention' }>): void
   onSound?(scenario: NotificationSoundScenario): void
   /** What waits for the user by session, and a session seen, for the devices' notifications. */
@@ -243,28 +202,18 @@ export interface AgentHostDeps {
    */
   browser?: (request: BrowserCallRequest) => Promise<BrowserCallAnswer>
   /** An agent's device tool call, run by the device host. Set after construction, like `browser`. */
-  device?: (call: DeviceCall) => Promise<DeviceCallAnswer>
   /** Starts the plugin host when a plugin's script needs it, and stops it when none does. */
   pluginHost?: (run: boolean) => void
   /** Runs an agent's terminal call on the terminal host. */
   terminal?: (call: TerminalCall) => Promise<TerminalCallAnswer>
-  /** Cross-computer Bot bridge: calls paired remote hosts via main's HostSessions. */
-  botRemote?: (call: BotRemoteCall) => Promise<BotRemoteAnswer>
-  /** 通用跨机调度桥：经主进程 HostSessions 调用已配对远程主机。 */
-  hostBridge?: (call: HostBridgeCall) => Promise<HostBridgeAnswer>
   /** A window's or device's answer to the new origin a page of main's asked for. */
   onOriginDecided?(sessionId: string, requestId: number, decision: BrowserOriginDecision): void
   /** The last running turn that used a page of main's ended. */
   onBrowserTurnEnded?(sessionId: string): void
   /** The turn of a session whose agent acted on a device ended. */
-  onDeviceTurnEnded?(sessionId: string): void
   onTerminalTurnEnded?(sessionId: string): void
   /** Done or Skip on the card of a step the agent asked for on a page of main's. */
   onBrowserAskAnswer?(sessionId: string, outcome: ControlOutcome): void
-  /** A session's card allowed an app always, for the settings to keep. */
-  onComputerAppAllowed?(app: ComputerApp): void
-  /** The session holding the computer changed, or let go of it, as when the host stopped. */
-  onComputerHold?(hold: ComputerHold | null): void
 }
 
 const MAX_LIST = 10_000
@@ -283,12 +232,6 @@ const LIST_TIMEOUT_MS = 10_000
 const EXPORT_TIMEOUT_MS = 120_000
 // Reading two days of logs and packing them can take a while on a busy computer.
 const REPORT_TIMEOUT_MS = 120_000
-/** 云同步快照读取等待超时（毫秒）。 */
-const SYNC_SNAPSHOT_TIMEOUT_MS = 15_000
-/** 云同步应用（含远端插件下载安装）等待超时（毫秒）。 */
-const SYNC_APPLY_TIMEOUT_MS = 120_000
-/** 第三方插件云同步后端单次调用超时（毫秒）。 */
-const PLUGIN_SYNC_BACKEND_TIMEOUT_MS = 45_000
 const MAX_FORMAT = 1_000
 const MAX_ARTIFACTS = 1_000_000
 
@@ -493,29 +436,11 @@ export class AgentHost {
   >()
   private nextUpdateResumeId = 1
   /** 等待 agent-host 回复的云同步快照读取请求。 */
-  private readonly syncSnapshotRequests = new Map<
-    number,
-    (snapshot: HostSyncSnapshot | null) => void
-  >()
-  private nextSyncSnapshotId = 1
   /** 等待 agent-host 回复的云同步落盘应用请求。 */
-  private readonly syncApplyRequests = new Map<
-    number,
-    (result: HostSyncApplyResult | null) => void
-  >()
-  private nextSyncApplyId = 1
   /** 等待 agent-host 回复的插件云同步后端调用请求。 */
-  private readonly syncBackendRequests = new Map<
-    number,
-    (answer: PluginSyncBackendAnswer) => void
-  >()
-  private nextSyncBackendId = 1
   /** 最近一次由 agent-host 同步上来的插件同步后端列表与权限快照。 */
-  private pluginSyncBackends: PluginSyncBackendInfo[] = []
   private pluginPermissions: Record<string, string[]> = {}
   private pluginTitles: Record<string, string> = {}
-  private readonly frameRequests = new Map<number, (frame: ComputerFrame | null) => void>()
-  private nextFrameId = 1
   private readonly reportRequests = new Map<number, (result: ReportBuildResult) => void>()
   private nextReportId = 1
   private readonly grants = new GrantRequests(
@@ -533,9 +458,6 @@ export class AgentHost {
   private nextListId = 1
   private readonly runtimeRequests = new Map<number, (answer: RuntimeAnswer) => void>()
   private nextRuntimeId = 1
-  /** Whether local agent-host Bots currently need remote host/session events forwarded. */
-  private botRemoteEventsNeeded = false
-  private hostBridgeEventsNeeded = false
   /** 各桌面窗口当前的补丁节拍，agent-host 重启后自动重放。 */
   private readonly windowPaces = new Map<number, number>()
 
@@ -564,9 +486,7 @@ export class AgentHost {
           ? join(process.resourcesPath, 'helpers', mcpBridgeFile(process.platform))
           : join(app.getAppPath(), 'out', 'helpers', mcpBridgeFile(process.platform)),
         settings: deps.settings(),
-        computer: computerHostOptions(),
         userAgent: updaterUserAgent(app.getVersion(), process.platform, process.arch),
-        accountId: deps.accountId?.() ?? null,
         canResolveSystemProxy: deps.resolveSystemProxy !== undefined,
         hasMainBrowser: true,
         isDesktopApp: true,
@@ -575,12 +495,6 @@ export class AgentHost {
         const onBattery = deps.onBattery?.() ?? null
         return [
           { type: 'host:market-keys', ...deps.marketKeys() },
-          ...(deps.sshVault ? [{ type: 'host:ssh-vault' as const, vault: deps.sshVault() }] : []),
-          ...(deps.sshSecrets
-            ? [{ type: 'host:ssh-secrets' as const, secrets: deps.sshSecrets() }]
-            : []),
-          { type: 'host:market-account', account: deps.marketAccount() },
-          { type: 'host:account', accountId: deps.accountId?.() ?? null },
           { type: 'host:color-mode', mode: deps.colorMode() },
           ...(onBattery === null ? [] : [{ type: 'host:battery' as const, onBattery }]),
           ...(deps.browserTabs
@@ -647,19 +561,6 @@ export class AgentHost {
   }
 
   /**
-   * A port for a paired device's session, which the host serves with what devices may do; null
-   * while the host is not running.
-   */
-  connectDevice(device: PortDevice): MessagePortMain | null {
-    if (this.host.state !== 'ready') return null
-    const { port1, port2 } = new MessageChannelMain()
-    if (this.host.post({ type: 'host:connect', device }, [port1])) return port2
-    port1.close()
-    port2.close()
-    return null
-  }
-
-  /**
    * A port of main's own, served as a window's, for the notch island; null while the host is not
    * running. Main calls only the island's methods on it.
    */
@@ -685,40 +586,17 @@ export class AgentHost {
     this.host.post({ type: 'host:market-keys', ...contents })
   }
 
-  /** Pushes the updated Managed SSH topology snapshot to agent-host. */
-  pushSshVault(vault: SshVaultSnapshot): void {
-    this.host.post({ type: 'host:ssh-vault', vault })
-  }
-
-  /** Pushes updated Managed SSH secrets directly into agent-host memory. */
-  pushSshSecrets(secrets: SshSecretsPush): void {
-    this.host.post({ type: 'host:ssh-secrets', secrets })
-  }
-
   /** The window's color mode, after the system's or the user's choice changed it. */
   pushColorMode(mode: 'light' | 'dark'): void {
     this.host.post({ type: 'host:color-mode', mode })
   }
 
   /** The Kettu account the Marketplace tools publish with, after a sign-in or a switch changed it. */
-  pushMarketAccount(account: MarketAccount | null): void {
-    this.host.post({ type: 'host:market-account', account })
-  }
 
   /**
    * The active Kettu account changed: clears main's artifact content cache immediately so the
    * protocol cannot serve the prior account's files, then updates the agent host.
    */
-  pushAccount(accountId: string | null): void {
-    this.contents.clear()
-    this.host.post({ type: 'host:account', accountId })
-  }
-
-  /** Records Kettu account ownership onto an unowned local artifact once published to Kettu. */
-  claimArtifactOwner(id: string, accountId: string): void {
-    this.contents.clear()
-    this.host.post({ type: 'host:artifact-claim-owner', id, accountId })
-  }
 
   /** Allow once from a request's notification, which the host answers as its own window would. */
   answerPermission(sessionId: string, requestId: string, optionId: string): void {
@@ -786,54 +664,10 @@ export class AgentHost {
   }
 
   /** 向 agent-host 请求读取 5 个托管同步域的当前快照；未就绪或超时返回 null（优雅降级）。 */
-  readConfigSyncSnapshot(timeoutMs = SYNC_SNAPSHOT_TIMEOUT_MS): Promise<HostSyncSnapshot | null> {
-    if (this.host.state !== 'ready') return Promise.resolve(null)
-    const requestId = this.nextSyncSnapshotId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.syncSnapshotRequests.delete(requestId)
-        log.warn(`No config sync snapshot answer within ${timeoutMs} ms`)
-        resolve(null)
-      }, timeoutMs)
-      this.syncSnapshotRequests.set(requestId, (snapshot) => {
-        clearTimeout(timer)
-        resolve(snapshot)
-      })
-      if (!this.host.post({ type: 'host:sync-snapshot-request', requestId })) {
-        this.syncSnapshotRequests.get(requestId)?.(null)
-        this.syncSnapshotRequests.delete(requestId)
-      }
-    })
-  }
 
   /** 将云同步变更下发给 agent-host 的 5 个真实 Store 落盘并刷新 UI；未就绪或超时返回 null。 */
-  applyConfigSyncChanges(
-    request: HostSyncApplyRequest,
-    timeoutMs = SYNC_APPLY_TIMEOUT_MS,
-  ): Promise<HostSyncApplyResult | null> {
-    if (this.host.state !== 'ready') return Promise.resolve(null)
-    const requestId = this.nextSyncApplyId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.syncApplyRequests.delete(requestId)
-        log.warn(`No config sync apply answer within ${timeoutMs} ms`)
-        resolve(null)
-      }, timeoutMs)
-      this.syncApplyRequests.set(requestId, (result) => {
-        clearTimeout(timer)
-        resolve(result)
-      })
-      if (!this.host.post({ type: 'host:sync-apply-request', requestId, request })) {
-        this.syncApplyRequests.get(requestId)?.(null)
-        this.syncApplyRequests.delete(requestId)
-      }
-    })
-  }
 
   /** 返回当前已启用插件声明的同步后端列表副本。 */
-  listPluginSyncBackends(): PluginSyncBackendInfo[] {
-    return this.pluginSyncBackends.map((item) => ({ ...item }))
-  }
 
   /** 返回当前已启用插件的权限与标题快照，供 remote-host 同步鉴权使用。 */
   pluginPermissionSnapshot(): {
@@ -848,79 +682,6 @@ export class AgentHost {
   }
 
   /** 经 agent-host 调用指定第三方同步后端插件的 `sync.*` 事件处理器。 */
-  invokePluginSyncBackend(
-    call: PluginSyncBackendCall,
-    timeoutMs = PLUGIN_SYNC_BACKEND_TIMEOUT_MS,
-  ): Promise<PluginSyncBackendAnswer> {
-    const down: PluginSyncBackendAnswer = {
-      ok: false,
-      code: 'unavailable',
-      message: 'The agent host is down',
-    }
-    if (this.host.state !== 'ready') return Promise.resolve(down)
-    const requestId = this.nextSyncBackendId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.syncBackendRequests.delete(requestId)
-        log.warn(`No plugin sync backend answer within ${timeoutMs} ms (${call.action})`)
-        resolve({
-          ok: false,
-          code: 'timeout',
-          message: `Sync backend plugin did not answer ${call.action} within ${timeoutMs} ms`,
-        })
-      }, timeoutMs)
-      timer.unref?.()
-      this.syncBackendRequests.set(requestId, (answer) => {
-        clearTimeout(timer)
-        resolve(answer)
-      })
-      if (!this.host.post({ type: 'host:sync-backend-call', requestId, call })) {
-        this.syncBackendRequests.get(requestId)?.(down)
-        this.syncBackendRequests.delete(requestId)
-      }
-    })
-  }
-
-  /** 向 agent-host 投递来自远端同插件的 Tier 2 轻量消息。 */
-  deliverPluginRemoteMessage(
-    pluginId: string,
-    fromHostId: string,
-    channel: string,
-    payload: unknown,
-  ): void {
-    this.host.post({
-      type: 'host:plugin-remote-message',
-      pluginId,
-      fromHostId,
-      channel,
-      payload,
-    })
-  }
-
-  /** The floating label's buttons and the stop shortcut, for the session holding the computer. */
-  computerControl(sessionId: string, action: ComputerControlAction): void {
-    this.host.post({ type: 'host:computer-control', sessionId, action })
-  }
-
-  /** Where the window the session holding the computer uses is now; null when it cannot tell. */
-  computerFrame(timeoutMs = 2_000): Promise<ComputerFrame | null> {
-    if (this.host.state !== 'ready') return Promise.resolve(null)
-    const requestId = this.nextFrameId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.frameRequests.delete(requestId)
-        resolve(null)
-      }, timeoutMs)
-      this.frameRequests.set(requestId, (frame) => {
-        clearTimeout(timer)
-        resolve(frame)
-      })
-      if (!this.host.post({ type: 'host:computer-frame-request', requestId })) {
-        this.frameRequests.get(requestId)?.(null)
-        this.frameRequests.delete(requestId)
-      }
-    })
-  }
 
   /** A problem report's bundle, which the host writes into its data folder. */
   report(
@@ -1043,15 +804,6 @@ export class AgentHost {
   /** `host:browser-waiting`: the call waits on a new origin, so its own limit covers that wait. */
   browserWaiting(callId: number, waiting: boolean): void {
     this.host.post({ type: 'host:browser-waiting', callId, waiting })
-  }
-
-  /** `host:device-handed-back`: the user handed a device back; the thread says for how long. */
-  deviceHandedBack(sessionId: string, durationMs: number): void {
-    this.host.post({
-      type: 'host:device-handed-back',
-      sessionId,
-      durationMs: Math.max(0, Math.round(durationMs)),
-    })
   }
 
   /** Hands the host its port to the plugin host; false while the host is not running. */
@@ -1186,16 +938,6 @@ export class AgentHost {
         break
       }
       case 'host:plugin-state': {
-        this.pluginSyncBackends = Array.isArray(message.syncBackends)
-          ? message.syncBackends.filter(
-              (item): item is PluginSyncBackendInfo =>
-                typeof item === 'object' &&
-                item !== null &&
-                typeof item.id === 'string' &&
-                typeof item.pluginId === 'string' &&
-                typeof item.name === 'string',
-            )
-          : []
         const nextPermissions: Record<string, string[]> = {}
         if (
           typeof message.permissions === 'object' &&
@@ -1221,118 +963,6 @@ export class AgentHost {
         this.pluginPermissions = nextPermissions
         this.pluginTitles = nextTitles
         this.deps.onPluginStateChanged?.()
-        break
-      }
-      case 'host:sync-backend-result': {
-        const resolve = this.syncBackendRequests.get(message.requestId)
-        if (!resolve) break
-        this.syncBackendRequests.delete(message.requestId)
-        resolve(
-          typeof message.answer === 'object' && message.answer !== null
-            ? message.answer
-            : { ok: false, code: 'invalid_response', message: 'Invalid sync backend response' },
-        )
-        break
-      }
-      case 'host:plugin-remote-call': {
-        const { callId, pluginId, call } = message
-        if (
-          !Number.isSafeInteger(callId) ||
-          typeof pluginId !== 'string' ||
-          typeof call !== 'object' ||
-          call === null
-        ) {
-          break
-        }
-        const run = this.deps.pluginRemote
-        void (
-          run
-            ? run(pluginId, call)
-            : Promise.resolve<PluginRemoteAnswer>({
-                ok: false,
-                code: 'unavailable',
-                message: 'Remote host bridge is not available.',
-              })
-        )
-          .catch<PluginRemoteAnswer>((error: unknown) => ({
-            ok: false,
-            code: 'failed',
-            message: error instanceof Error ? error.message : String(error),
-          }))
-          .then((answer) => this.host.post({ type: 'plugin-remote-result', callId, answer }))
-        break
-      }
-      case 'host:plugin-tunnels-close': {
-        if (typeof message.pluginId === 'string' && message.pluginId.length > 0) {
-          this.deps.onPluginTunnelsClose?.(message.pluginId)
-        }
-        break
-      }
-      case 'host:device-call': {
-        const { callId, call } = message
-        if (!Number.isSafeInteger(callId) || typeof call !== 'object' || call === null) break
-        const run = this.deps.device
-        void (
-          run
-            ? run(call)
-            : Promise.resolve<DeviceCallAnswer>({
-                error: { code: 'unavailable', message: 'This build has no device host.' },
-              })
-        ).then((answer) => this.host.post({ type: 'device-result', callId, answer }))
-        break
-      }
-      case 'host:bot-remote-events': {
-        if (typeof message.needed === 'boolean') {
-          this.botRemoteEventsNeeded = message.needed
-        }
-        break
-      }
-      case 'host:bot-remote-call': {
-        const { callId, call } = message
-        if (!Number.isSafeInteger(callId) || typeof call !== 'object' || call === null) break
-        const run = this.deps.botRemote
-        void (
-          run
-            ? run(call)
-            : Promise.resolve<BotRemoteAnswer>({
-                ok: false,
-                code: 'offline',
-                message: 'Remote host bridge is not available.',
-              })
-        )
-          .catch<BotRemoteAnswer>((error: unknown) => ({
-            ok: false,
-            code: 'failed',
-            message: error instanceof Error ? error.message : String(error),
-          }))
-          .then((answer) => this.host.post({ type: 'bot-remote-result', callId, answer }))
-        break
-      }
-      case 'host:bridge-events': {
-        if (typeof message.needed === 'boolean') {
-          this.hostBridgeEventsNeeded = message.needed
-        }
-        break
-      }
-      case 'host:bridge-call': {
-        const { callId, call } = message
-        if (!Number.isSafeInteger(callId) || typeof call !== 'object' || call === null) break
-        const run = this.deps.hostBridge
-        void (
-          run
-            ? run(call)
-            : Promise.resolve<HostBridgeAnswer>({
-                ok: false,
-                code: 'offline',
-                message: 'Remote host bridge is not available.',
-              })
-        )
-          .catch<HostBridgeAnswer>((error: unknown) => ({
-            ok: false,
-            code: 'failed',
-            message: error instanceof Error ? error.message : String(error),
-          }))
-          .then((answer) => this.host.post({ type: 'host-bridge-result', callId, answer }))
         break
       }
       case 'host:trash-call': {
@@ -1525,26 +1155,6 @@ export class AgentHost {
         })
         break
       }
-      case 'host:market-call': {
-        const { callId } = message
-        const call = marketCallOf(message.call)
-        if (!Number.isSafeInteger(callId)) break
-        const run = this.deps.market
-        void (
-          run && call
-            ? run(call)
-            : Promise.resolve<MarketCallAnswer>({
-                error: {
-                  code: 'unavailable',
-                  status: null,
-                  message: call
-                    ? 'This build reaches no Kettu Marketplace.'
-                    : 'Not a Marketplace call.',
-                },
-              })
-        ).then((answer) => this.host.post({ type: 'market-result', callId, answer }))
-        break
-      }
       case 'host:terminal-call': {
         const { callId, call } = message
         if (!Number.isSafeInteger(callId) || typeof call !== 'object' || call === null) break
@@ -1574,11 +1184,6 @@ export class AgentHost {
       case 'host:market-oauth':
         this.deps.onMarketOAuth?.(message.serverId, message.state)
         break
-      case 'host:ssh-audit':
-        if (typeof message.record === 'object' && message.record !== null) {
-          this.deps.onSshAudit?.(message.record)
-        }
-        break
       case 'host:first-start':
         this.deps.onFirstStart?.(message.harnesses)
         break
@@ -1592,19 +1197,6 @@ export class AgentHost {
       case 'host:auth-commands':
         if (isStringList(message.commands)) this.deps.onAuthCommands(message.commands)
         break
-      case 'host:computer-app-allow':
-        if (isComputerApp(message.app)) this.deps.onComputerAppAllowed?.(message.app)
-        break
-      case 'host:computer-hold':
-        this.deps.onComputerHold?.(isComputerHold(message.hold) ? message.hold : null)
-        break
-      case 'host:computer-frame': {
-        const resolve = this.frameRequests.get(message.requestId)
-        if (!resolve) break
-        this.frameRequests.delete(message.requestId)
-        resolve(isComputerFrame(message.frame) ? message.frame : null)
-        break
-      }
       case 'host:attention':
         this.deps.onAttention(message)
         break
@@ -1652,26 +1244,6 @@ export class AgentHost {
         resolve(
           Array.isArray(message.sessions) ? message.sessions.filter(isUpdateResumeSession) : [],
         )
-        break
-      }
-      case 'host:sync-snapshot': {
-        const resolve = this.syncSnapshotRequests.get(message.requestId)
-        if (!resolve) break
-        this.syncSnapshotRequests.delete(message.requestId)
-        if (message.error) {
-          log.warn(`Agent host failed to read config sync snapshot: ${message.error}`)
-        }
-        resolve(message.snapshot ?? null)
-        break
-      }
-      case 'host:sync-apply': {
-        const resolve = this.syncApplyRequests.get(message.requestId)
-        if (!resolve) break
-        this.syncApplyRequests.delete(message.requestId)
-        if (message.error) {
-          log.warn(`Agent host failed to apply config sync changes: ${message.error}`)
-        }
-        resolve(message.result ?? null)
         break
       }
       case 'host:granted':
@@ -1741,9 +1313,6 @@ export class AgentHost {
         }
         break
       }
-      case 'host:device-turn-ended':
-        if (typeof message.sessionId === 'string') this.deps.onDeviceTurnEnded?.(message.sessionId)
-        break
       case 'host:terminal-turn-ended':
         if (typeof message.sessionId === 'string') {
           this.deps.onTerminalTurnEnded?.(message.sessionId)
@@ -1820,52 +1389,14 @@ export class AgentHost {
     )
   }
 
-  /** Whether local Bots currently need remote host/session events forwarded to agent-host. */
-  get wantsBotRemoteEvents(): boolean {
-    return this.botRemoteEventsNeeded
-  }
-
-  /** AgentHost 当前是否需要主进程转发通用跨机主机/会话事件。 */
-  get wantsHostBridgeEvents(): boolean {
-    return this.hostBridgeEventsNeeded
-  }
-
-  /** Pushes remote host online/offline and session state updates into local agent-host. */
-  pushBotRemoteEvent(event: BotRemoteEvent): void {
-    if (!this.botRemoteEventsNeeded) return
-    this.host.post({ type: 'host:bot-remote-event', event })
-  }
-
-  /** 向本地 AgentHost 推送通用跨机主机上下线和远端会话状态更新。 */
-  pushHostBridgeEvent(event: HostBridgeEvent): void {
-    if (!this.hostBridgeEventsNeeded) return
-    this.host.post({ type: 'host:bridge-event', event })
-  }
-
   private exited(clean: boolean): void {
-    this.botRemoteEventsNeeded = false
-    this.hostBridgeEventsNeeded = false
     // The plugins it woke are gone with it; its next process asks again.
     this.deps.pluginHost?.(false)
     for (const resolve of this.busyRequests.values()) resolve([])
     this.busyRequests.clear()
     for (const resolve of this.updateResumeRequests.values()) resolve([])
     this.updateResumeRequests.clear()
-    for (const resolve of this.syncSnapshotRequests.values()) resolve(null)
-    this.syncSnapshotRequests.clear()
-    for (const resolve of this.syncApplyRequests.values()) resolve(null)
-    this.syncApplyRequests.clear()
-    for (const resolve of this.syncBackendRequests.values()) {
-      resolve({
-        ok: false,
-        code: 'unavailable',
-        message: 'The agent host stopped before answering',
-      })
-    }
-    this.syncBackendRequests.clear()
-    const hadPluginState =
-      this.pluginSyncBackends.length > 0 || Object.keys(this.pluginPermissions).length > 0
-    this.pluginSyncBackends = []
+    const hadPluginState = Object.keys(this.pluginPermissions).length > 0
     this.pluginPermissions = {}
     this.pluginTitles = {}
     if (hadPluginState) this.deps.onPluginStateChanged?.()
@@ -1889,9 +1420,6 @@ export class AgentHost {
     this.deps.onBotWorkWorking(false)
     this.deps.onBadge(0)
     this.deps.onBusy({ running: 0, waiting: 0 })
-    for (const resolve of this.frameRequests.values()) resolve(null)
-    this.frameRequests.clear()
-    this.deps.onComputerHold?.(null)
     this.deps.onDown?.()
     const roots = this.agentProcesses
     this.agentProcesses = []

@@ -19,7 +19,6 @@ import {
   type BotRequestSourceKind,
   type BotRequestStatus,
   type BotSessionRef,
-  type BotSshGrantLevel,
   type BotTargetAccessOutcome,
 } from './bots'
 import { parseBotDelivery, type BotDelivery } from './bot-delivery'
@@ -28,12 +27,6 @@ import type { WorkflowPermissionMode } from './permission-modes'
 import type { LastRequest } from './model-requests'
 import type { PromptCacheDrop, TurnCacheTotals } from './prompt-cache'
 import type { ProviderProtocol } from './providers'
-import type {
-  HighRiskMatch,
-  SshAccessLevel,
-  SshLeaseDurationMinutes,
-  SshServerTier,
-} from './ssh-vault'
 import { isTurnUsage, type TurnModelUsage, type TurnUsage } from './turn-usage'
 import type { BrowserOriginAnswer } from './browser'
 import {
@@ -45,15 +38,6 @@ import {
   type ControlSurface,
   type SurfaceAccessAnswer,
 } from './control'
-import type { DeviceAccessAnswer } from './device-agent'
-import type {
-  ComputerAct,
-  ComputerAppAnswer,
-  ComputerControl,
-  ComputerSetupOutcome,
-  ComputerSetupStep,
-} from './computer-use'
-import { isComputerSetupStep } from './computer-use'
 import {
   isFileAccessCopiedFile,
   isFileAccessMode,
@@ -64,15 +48,7 @@ import {
 } from './file-access'
 import type { ContextReport } from './context'
 import type { OutputSpeed } from './output-speed'
-import type {
-  ListingVisibility,
-  MarketProblem,
-  PublishAdds,
-  PublishHarness,
-  PublishKind,
-} from './market-publish'
 import type { MemoryAction, MemoryDraft, MemoryLayer, MemoryWriteStatus } from './memory'
-import type { PluginConversion } from './plugin-convert'
 import {
   isPermissionScope,
   isSchedule,
@@ -91,7 +67,7 @@ import {
   type McpRestore,
   type McpSwitchTarget,
 } from './mcp-switch'
-import type { TaskDeliverable, Workflow } from './workflow'
+import type { TaskDeliverable } from './workflow'
 import {
   GENUI_FORMAT,
   validateGenUiSpec,
@@ -200,8 +176,6 @@ export interface SessionView {
    * reach the session once it attaches again; absent or empty when none.
    */
   mcpChanged?: string[]
-  /** Ephemeral: set while the session holds the computer, with the app it last used. */
-  computer?: ComputerUseView | null
   /**
    * Ephemeral: the commands and monitors the agent left running, and those that ended since,
    * oldest first. Absent for an agent that reports none.
@@ -409,22 +383,6 @@ export function backgroundTaskOutputReadable(
 ): boolean {
   if (task.outputReadable !== undefined) return task.outputReadable
   return task.entryId === undefined
-}
-
-/** A session's hold on the computer, which the label on its composer shows. */
-export interface ComputerUseView {
-  /** The name of the app it last read or drove; null before its first. */
-  app: string | null
-  /** Where that app lies, for its icon: the bundle on macOS, the executable elsewhere. */
-  appPath?: string | null
-  /** Whether its latest call to that app only read the window or acted on it. */
-  action?: 'read' | 'act' | null
-  /** The agent, or the user once they took the app over: the agent's calls then wait. */
-  control?: ComputerControl
-  /** The window it last read or drove, for the Computer pane; null before its first. */
-  window?: { id: number; title: string | null } | null
-  /** Its latest action in that window, where the pane draws its pointer. */
-  act?: ComputerAct | null
 }
 
 export interface QueuedPrompt {
@@ -1142,16 +1100,12 @@ export type ThreadEntry =
   | BrowserOriginEntry // Kettu's own record of a new site's request and answer
   | ControlAskEntry // Kettu's own record of a step an agent asked the user to do, and its end
   | ControlNoteEntry // Kettu's own record of the user taking a surface over and handing it back
-  | DeviceAccessEntry // Kettu's own record of an agent asking for a mobile device
   | SurfaceAccessEntry // Kettu's own record of an agent asking for a terminal the user opened
-  | ComputerAppEntry // Kettu's own record of a session's first use of an app, and the answer
-  | ComputerSetupEntry // Kettu's own record of the setup a first call waited on, and its end
   | FileAccessEntry // macOS file access request card (tool-initiated) or fallback hint card
   | ProjectMcpEntry // Kettu's own record of a folder's MCP servers held for the user, and the answer
   | ProjectHooksEntry // Kettu's own record of a folder's hooks held for the user, and the answer
   | ProblemReportEntry // Kettu's own record of a problem report an agent drafted, and its outcome
   | MemoryWriteEntry // Kettu's own record of an agent's write to Kettu's memory, and its answer
-  | MarketPublishEntry // Kettu's own record of a publish to the Kettu Marketplace, and its outcome
   | SettingsChangeEntry // Kettu's own record of an agent's change to Kettu's settings, and its answer
   | RoutineChangeEntry // Kettu's own record of an agent's change to a Routine, and its answer
   | McpChangeEntry // Kettu's own record of an agent adding or switching an MCP server, and its answer
@@ -1164,16 +1118,12 @@ export type ThreadEntry =
   | BotReceiptEntry // The jobs one turn of a Bot's chat handed out, one row each
   | BotNoticeEntry // Kettu's note in a Bot's main chat that outside work started a session
   | BotEventEntry // Kettu's line in a Bot's main chat for something the user did to the Bot
-  | BotSshAccessEntry // A Bot's ask for an SSH server or to run commands on one, and its answer
   | BotDeliveryEntry // A Bot's code change ready to deliver, and the steps it went through
   | TaskDeliveryEntry // Kettu's own record of a task this session started ending, and what it delivered
   | PluginDenialEntry // Kettu's own record of a plugin denying a permission request
   | RemoteDelegationEntry // Kettu's own record of a manual cross-host delegation and its outcome
   | GenUiEntry // In-session interactive Generative UI card rendered by the agent
   | DecisionEntry // Visual option comparison card posted by `request_decision`
-  | SshAccessEntry // Managed SSH session lease request card and folded decision row
-  | SshExecEntry // Managed SSH command execution approval, canary confirmation and rollout summary
-  | SshAlertEntry // Hard security block for SSH host key mismatch or unverified server
 
 /** Source location of a configuration warning reported by an agent (e.g. Codex `config.toml`). */
 export interface ConfigWarningSource {
@@ -1402,8 +1352,7 @@ export interface ControlAskEntry {
 }
 
 /**
- * The user took a surface over during the turn: `handed_back` once they handed it back after
- * `durationMs`; `paused` when their own click or key in `app`, the app the agent used, took it.
+ * A surface was handed back after a takeover, or the agent started using it.
  */
 export type ControlNoteEntry = {
   kind: 'control_note'
@@ -1413,30 +1362,9 @@ export type ControlNoteEntry = {
   after: string | null
 } & (
   | { event: 'handed_back'; durationMs: number }
-  | { event: 'paused'; app: string }
   /** The agent started using a terminal the user opened, which Full access lets it without asking. */
   | { event: 'used'; name: string }
 )
-
-/**
- * An agent asked to read or operate a mobile device for the first time in its session. `decision`
- * is null while it waits for the user, then the answer, `timeout` when none came.
- */
-export interface DeviceAccessEntry {
-  kind: 'device_access'
-  id: string
-  deviceId: string
-  deviceName: string
-  decision: DeviceAccessAnswer | null
-  /** When an unanswered request counts as denied, in the host's milliseconds. */
-  expiresAt?: number
-  /** The user took the session's allow back, so the agent's next use of the device asks again. */
-  revoked?: true
-  /** Set when a paired device gave the answer; the host's own windows give none. */
-  device?: FromDevice
-  /** The agent's entry before it, to put it back after a replay. */
-  after: string | null
-}
 
 /**
  * An agent asked to use a terminal the user opened in its session. `decision` is null while it
@@ -1461,45 +1389,6 @@ export interface SurfaceAccessEntry {
   /** The user took the allow back, so the agent's next use asks again. */
   revoked?: true
   /** Set when a paired device gave the answer; the host's own windows give none. */
-  device?: FromDevice
-  /** The agent's entry before it, to put it back after a replay. */
-  after: string | null
-}
-
-/**
- * An agent asked to read or drive a desktop app for the first time in the session. `decision` is
- * null while it waits for the user, then the answer they gave, `timeout` when none came.
- */
-export interface ComputerAppEntry {
-  kind: 'computer_app'
-  id: string
-  /** The host's id for the request, which the card's answer names. */
-  requestId: number
-  /** The app's identity, which an Always allow is kept under, and its name. */
-  appId: string
-  appName: string
-  decision: ComputerAppAnswer | null
-  /** Set when a paired device gave the answer; the host's own windows give none. */
-  device?: FromDevice
-  /** The agent's entry before it, to put it back after a replay. */
-  after: string | null
-}
-
-/**
- * An agent's call found computer use off or a macOS permission missing, and waits while the user
- * sets it up. `outcome` is null while it waits, then how it ended.
- */
-export interface ComputerSetupEntry {
-  kind: 'computer_setup'
-  id: string
-  /** The host's id for the setup, which Not now names. */
-  requestId: number
-  /** The steps missing when the call came, in the order the card explains them. */
-  steps: ComputerSetupStep[]
-  /** Those done since. */
-  done: ComputerSetupStep[]
-  outcome: ComputerSetupOutcome | null
-  /** Set when a paired device said Not now; the host's own windows give none. */
   device?: FromDevice
   /** The agent's entry before it, to put it back after a replay. */
   after: string | null
@@ -1637,99 +1526,18 @@ export interface ProblemReportEntry {
 }
 
 /** A file of a new version against the current one; lines are null where they were not counted. */
-export interface MarketPublishChange {
-  path: string
-  status: 'added' | 'changed' | 'removed'
-  added: number | null
-  removed: number | null
-}
 
 /**
  * What became of a publish or an unlisting: on its way after the user's answer, done, refused by
  * the service, or not done: Not now, no answer within the wait, the turn ending first, or Kettu
  * stopping before the service answered. A publish not done is kept as a draft.
  */
-export type MarketPublishOutcome =
-  | { kind: 'publishing' | 'unlisting' }
-  // `held`: the service stored the version and lists it only after a review.
-  | { kind: 'published'; listingId: string; handle: string; version: string; held?: true }
-  | { kind: 'unlisted' }
-  | { kind: 'failed'; message: string; problems: MarketProblem[] }
-  | { kind: 'later' | 'expired' | 'ended' | 'interrupted' }
 
 /**
  * An agent asked to publish a folder to the Kettu Marketplace, as a new listing or a new version
  * of one, or to unlist one; nothing goes to the service before the user answers. `outcome` is null
  * while it waits.
  */
-export interface MarketPublishEntry {
-  kind: 'market_publish'
-  id: string
-  action: 'publish' | 'unlist'
-  item: {
-    name: string
-    slug: string
-    kind: PublishKind
-    harness: PublishHarness | null
-    description: string
-  }
-  /** The listing it is a new version of, or the one to unlist; null for a new listing. */
-  listingId: string | null
-  /** The version to publish, and the listing's current one before it. */
-  version: string | null
-  previous: string | null
-  /** How many people have the listing. */
-  installs: number
-  /** Who sees it: proposed for a new listing, the listing's own for the others. */
-  visibility: ListingVisibility
-  /** The agent's notes for the version; once answered, the ones the user sent. */
-  notes: string | null
-  adds: PublishAdds[]
-  /** What the install runs: commands and servers' command lines or URLs. */
-  runs: string[]
-  /** The file Kettu read what it is from, such as `SKILL.md`. */
-  manifest: string | null
-  /** Where the folder is, from the session's folder or with `~` for the home folder. */
-  folder: string
-  files: { path: string; size: number }[]
-  bytes: number
-  /** A new version's files against the current one; null when they could not be compared. */
-  changes: MarketPublishChange[] | null
-  /** The publisher name a first publish suggests; null once the account has one. */
-  publisher: { suggested: string } | null
-  /** A workflow's flowchart, as its `workflow.yaml` reads; absent for the other kinds. */
-  workflow?: Workflow
-  /**
-   * A Kettu plugin's script, if it has one, with the permissions it declares, and what an install
-   * would leave out of the package; absent for the other kinds.
-   */
-  plugin?: {
-    script: { entry: string; api: number } | null
-    permissions: string[]
-    notes: string[]
-  }
-  /** A plugin Kettu made from a Claude Code or Codex plugin: what came over and what did not. */
-  converted?: PluginConversion
-  /**
-   * The task whose workflow this generalizes, when its agent says so: whether the steps and arrows
-   * stayed, the agent's sentence on what it changed, and both files to compare.
-   */
-  fromTask?: {
-    taskId: string
-    title: string
-    sameFlow: boolean
-    changes: string | null
-    before: string
-    after: string
-  }
-  /** When an unanswered card counts as put off, in the host's milliseconds. */
-  expiresAt: number
-  outcome: MarketPublishOutcome | null
-  /** Set when a paired device gave the answer; the host's own windows give none. */
-  device?: FromDevice
-  /** The agent's entry before it, to put it back after a replay. */
-  after: string | null
-}
 
 /**
  * A task started from this session's suggestion card ended: what it delivered, as it stood then.
@@ -2184,40 +1992,6 @@ export interface BotNoticeEntry {
   after: string | null
 }
 
-/** The user's answer on a Bot's SSH ask: Deny, Just this once, or Add to grants. */
-export type BotSshAccessDecision = 'decline' | 'allow_once' | 'allow_permanent'
-
-/** How a Bot's SSH ask ended, which its card shows once answered. */
-export type BotSshAccessOutcome =
-  | { decision: 'allow_once' | 'allow_permanent'; level: BotSshGrantLevel }
-  | { decision: 'decline' | 'expired' | 'ended' }
-
-/**
- * A Bot's ask for an SSH server it has no grant for, or to run commands on one it may only read:
- * Deny, Just this once, or Add to grants.
- */
-export interface BotSshAccessEntry {
-  kind: 'bot_ssh_access'
-  id: string
-  botId: string
-  botName: string
-  serverId: string
-  alias: string
-  /** `user@host:port`, as the SSH servers list shows it. */
-  endpoint: string
-  production: boolean
-  /** What the Bot may do on it now. */
-  current: 'none' | 'read'
-  /** What it asks for; the user may allow read-only instead. */
-  level: BotSshGrantLevel
-  /** The command it wants to run, or why it asks. */
-  reason: string
-  expiresAt: number
-  outcome: BotSshAccessOutcome | null
-  device?: FromDevice
-  after: string | null
-}
-
 /** Kettu's muted line in a Bot's main chat for something the user did to the Bot, such as pausing it. */
 export interface BotEventEntry {
   kind: 'bot_event'
@@ -2278,106 +2052,7 @@ export interface BotHandoffEntry {
   after: string | null
 }
 
-/** Snapshot of one target server shown inside SSH approval cards. */
-export interface SshEntryTarget {
-  id: string
-  alias: string
-  endpoint: string
-  tier: SshServerTier
-  jumpAlias?: string
-}
-
-export type SshAccessOutcome =
-  | {
-      kind: 'granted'
-      leaseId: string
-      level: SshAccessLevel
-      durationMinutes: SshLeaseDurationMinutes
-      revoked?: true
-      closedConnections?: number
-    }
-  | { kind: 'denied' | 'expired' | 'ended' }
-
-/** Card 1: session-scoped Managed SSH access lease request and its folded R1 row. */
-export interface SshAccessEntry {
-  kind: 'ssh_access'
-  id: string
-  targets: SshEntryTarget[]
-  groupLabel?: string
-  requestedLevel: SshAccessLevel
-  reason: string
-  defaultDurationMinutes: SshLeaseDurationMinutes
-  expiresAt: number
-  outcome: SshAccessOutcome | null
-  device?: FromDevice
-  after: string | null
-}
-
-export type SshExecPhase =
-  'pending_exec' | 'canary_running' | 'pending_rollout' | 'rolling' | 'settled'
-
-export interface SshExecNodeOutcome {
-  serverId: string
-  alias: string
-  status: 'ok' | 'failed' | 'timeout' | 'skipped' | 'cancelled'
-  exitCode: number | null
-  durationMs: number
-  stdout?: string
-  stderr?: string
-  truncated?: boolean
-  error?: string
-}
-
-export type SshExecOutcome =
-  | {
-      kind: 'done' | 'stopped_on_error' | 'canary_stopped' | 'cancelled'
-      nodes: SshExecNodeOutcome[]
-      stoppedAtAlias?: string
-      durationMs: number
-    }
-  | { kind: 'denied' | 'expired' | 'ended' }
-
-/** Cards 2 & 3: Managed SSH command approval, canary rollout confirmation, and execution summary. */
-export interface SshExecEntry {
-  kind: 'ssh_exec'
-  id: string
-  targets: SshEntryTarget[]
-  command: string
-  cwd?: string
-  hasProduction: boolean
-  highRiskMatches: HighRiskMatch[]
-  defaultCanary: boolean
-  canaryTargetAlias: string
-  fullAccessOverride: boolean
-  expiresAt: number | null
-  phase: SshExecPhase
-  canaryResult?: SshExecNodeOutcome
-  progress?: { completed: number; total: number; currentAlias?: string }
-  outcome: SshExecOutcome | null
-  device?: FromDevice
-  after: string | null
-}
-
-/** Card 4: Hard security refusal when a remote host key changed or is not yet verified. */
-export interface SshAlertEntry {
-  kind: 'ssh_alert'
-  id: string
-  alertKind: 'host_key_mismatch' | 'unverified_host'
-  serverId: string
-  alias: string
-  endpoint: string
-  expectedAlgorithm?: string
-  expectedFingerprint?: string
-  receivedAlgorithm?: string
-  receivedFingerprint?: string
-  after: string | null
-}
-
 /** What a publish or an unlisting asks the user, whether in a session's card or a dialog. */
-export type MarketPublishAsk = Omit<
-  MarketPublishEntry,
-  'kind' | 'id' | 'expiresAt' | 'outcome' | 'device' | 'after'
->
 
 /**
  * An agent's write to Kettu's memory, at its tool call. A direct project or Bot write is done when
@@ -3536,14 +3211,6 @@ function isConfigWarningDetail(value: unknown): value is ConfigWarningDetail {
 const isListOf = <T>(value: unknown, guard: (item: unknown) => item is T): value is T[] =>
   Array.isArray(value) && value.every(guard)
 
-function isBotSshAccessOutcome(value: unknown): value is BotSshAccessOutcome {
-  if (!isRecord(value)) return false
-  if (value.decision === 'allow_once' || value.decision === 'allow_permanent') {
-    return value.level === 'read' || value.level === 'exec'
-  }
-  return value.decision === 'decline' || value.decision === 'expired' || value.decision === 'ended'
-}
-
 /**
  * Whether a value has the shape of a thread entry: a known kind, an id, and the fields the
  * renderer reads without checking. Entries read back from disk pass through it.
@@ -3664,19 +3331,7 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
       return (
         isControlSurface(value.surface) &&
         ((value.event === 'handed_back' && typeof value.durationMs === 'number') ||
-          (value.event === 'paused' && typeof value.app === 'string') ||
           (value.event === 'used' && typeof value.name === 'string')) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'device_access':
-      return (
-        typeof value.deviceId === 'string' &&
-        typeof value.deviceName === 'string' &&
-        (value.decision === null ||
-          value.decision === 'session' ||
-          value.decision === 'always' ||
-          value.decision === 'deny' ||
-          value.decision === 'timeout') &&
         (value.after === null || typeof value.after === 'string')
       )
     case 'surface_access':
@@ -3687,18 +3342,6 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         typeof value.targetName === 'string' &&
         (value.decision === null ||
           value.decision === 'allow' ||
-          value.decision === 'deny' ||
-          value.decision === 'timeout') &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'computer_app':
-      return (
-        Number.isSafeInteger(value.requestId) &&
-        typeof value.appId === 'string' &&
-        typeof value.appName === 'string' &&
-        (value.decision === null ||
-          value.decision === 'session' ||
-          value.decision === 'always' ||
           value.decision === 'deny' ||
           value.decision === 'timeout') &&
         (value.after === null || typeof value.after === 'string')
@@ -3721,41 +3364,6 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         (value.error === null || typeof value.error === 'string') &&
         typeof value.at === 'number' &&
         (value.outcome === null || isProblemReportOutcome(value.outcome)) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'market_publish':
-      return (
-        (value.action === 'publish' || value.action === 'unlist') &&
-        isRecord(value.item) &&
-        typeof value.item.name === 'string' &&
-        typeof value.item.slug === 'string' &&
-        typeof value.item.kind === 'string' &&
-        (value.version === null || typeof value.version === 'string') &&
-        (value.previous === null || typeof value.previous === 'string') &&
-        typeof value.installs === 'number' &&
-        (value.notes === null || typeof value.notes === 'string') &&
-        isListOf(value.adds, isRecord) &&
-        isListOf(value.runs, (item): item is string => typeof item === 'string') &&
-        typeof value.folder === 'string' &&
-        isListOf(value.files, isRecord) &&
-        typeof value.bytes === 'number' &&
-        (value.changes === null || isListOf(value.changes, isRecord)) &&
-        (value.publisher === null || isRecord(value.publisher)) &&
-        (value.outcome === null ||
-          (isRecord(value.outcome) && typeof value.outcome.kind === 'string')) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'computer_setup':
-      return (
-        Number.isSafeInteger(value.requestId) &&
-        Array.isArray(value.steps) &&
-        value.steps.every(isComputerSetupStep) &&
-        Array.isArray(value.done) &&
-        value.done.every(isComputerSetupStep) &&
-        (value.outcome === null ||
-          value.outcome === 'ready' ||
-          value.outcome === 'declined' ||
-          value.outcome === 'timeout') &&
         (value.after === null || typeof value.after === 'string')
       )
     case 'file_access':
@@ -3913,21 +3521,6 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         isBotReceiptJob(value.job) &&
         (value.after === null || typeof value.after === 'string')
       )
-    case 'bot_ssh_access':
-      return (
-        typeof value.botId === 'string' &&
-        typeof value.botName === 'string' &&
-        typeof value.serverId === 'string' &&
-        typeof value.alias === 'string' &&
-        typeof value.endpoint === 'string' &&
-        typeof value.production === 'boolean' &&
-        (value.current === 'none' || value.current === 'read') &&
-        (value.level === 'read' || value.level === 'exec') &&
-        typeof value.reason === 'string' &&
-        typeof value.expiresAt === 'number' &&
-        (value.outcome === null || isBotSshAccessOutcome(value.outcome)) &&
-        (value.after === null || typeof value.after === 'string')
-      )
     case 'bot_event':
       return (
         typeof value.botId === 'string' &&
@@ -4017,37 +3610,6 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         typeof value.asked === 'boolean' &&
         (value.expiresAt === null || typeof value.expiresAt === 'number') &&
         (value.outcome === null || isSettingsChangeOutcome(value.outcome)) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'ssh_access':
-      return (
-        Array.isArray(value.targets) &&
-        (value.requestedLevel === 'read' || value.requestedLevel === 'exec') &&
-        typeof value.reason === 'string' &&
-        typeof value.expiresAt === 'number' &&
-        (value.outcome === null || isRecord(value.outcome)) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'ssh_exec':
-      return (
-        Array.isArray(value.targets) &&
-        typeof value.command === 'string' &&
-        typeof value.hasProduction === 'boolean' &&
-        Array.isArray(value.highRiskMatches) &&
-        typeof value.defaultCanary === 'boolean' &&
-        typeof value.canaryTargetAlias === 'string' &&
-        typeof value.fullAccessOverride === 'boolean' &&
-        (value.expiresAt === null || typeof value.expiresAt === 'number') &&
-        typeof value.phase === 'string' &&
-        (value.outcome === null || isRecord(value.outcome)) &&
-        (value.after === null || typeof value.after === 'string')
-      )
-    case 'ssh_alert':
-      return (
-        (value.alertKind === 'host_key_mismatch' || value.alertKind === 'unverified_host') &&
-        typeof value.serverId === 'string' &&
-        typeof value.alias === 'string' &&
-        typeof value.endpoint === 'string' &&
         (value.after === null || typeof value.after === 'string')
       )
     case 'project_mcp':

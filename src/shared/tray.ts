@@ -1,16 +1,7 @@
 // The contract between main and the menu bar panel, the page the tray icon's left click opens.
 
-import type {
-  AgentAccount,
-  AgentsApi,
-  HostEvent,
-  HostMethod,
-  HostParams,
-  HostResult,
-  PlanLimit,
-} from './agent-host'
+import type { AgentsApi, HostEvent, HostMethod, HostParams, HostResult } from './agent-host'
 import type { IpcEventChannel, KettuApi } from './ipc'
-import type { AgentId, HarnessId } from './thread'
 import type { TrayWidgetItem } from './tray-widgets'
 
 export * from './tray-widgets'
@@ -21,7 +12,7 @@ export const TRAY_PAGES = ['usage', 'routines', 'artifacts', 'marketplace'] as c
 export type TrayPage = (typeof TRAY_PAGES)[number]
 
 /** The switches and quick settings on the panel's tiles, each with the Settings row it opens. */
-export const TRAY_SWITCHES = ['remote', 'island', 'sound', 'prevent-sleep', 'theme'] as const
+export const TRAY_SWITCHES = ['island', 'sound', 'theme'] as const
 
 export type TraySwitch = (typeof TRAY_SWITCHES)[number]
 
@@ -97,26 +88,8 @@ export const TRAY_HOST_EVENTS = [
 export const TRAY_BROADCASTS = [
   'settings:changed',
   'themes:changed',
-  'remote:changed',
   'island:changed',
 ] as const satisfies readonly IpcEventChannel[]
-
-/**
- * What the menu bar panel reads of an agent on another host: only enough to match an account
- * and pick its newest plan limit reading.
- */
-export interface TrayHostAgent {
-  id: AgentId
-  harnessId: HarnessId
-  account: AgentAccount | null
-  limits: PlanLimit[]
-}
-
-/** One connected host's agents, as main passes them to the menu bar panel. */
-export interface TrayHostAgents {
-  hostId: string
-  agents: TrayHostAgent[]
-}
 
 /** What the panel's preload exposes as `window.kettu`: the reads it shares and its own calls. */
 export interface TrayPanelApi {
@@ -125,7 +98,6 @@ export interface TrayPanelApi {
   systemLocale: KettuApi['systemLocale']
   settings: Pick<KettuApi['settings'], 'get' | 'onChanged'>
   themes: Pick<KettuApi['themes'], 'get' | 'onChanged'>
-  remote: Pick<KettuApi['remote'], 'status' | 'onChanged'>
   island: Pick<KettuApi['island'], 'status' | 'onChanged'>
   agents: Pick<AgentsApi, 'onEvent' | 'onConnection'> & {
     request<M extends TrayHostMethod>(method: M, params: HostParams<M>): Promise<HostResult<M>>
@@ -151,8 +123,5 @@ export interface TrayPanelApi {
     onShown(listener: () => void): () => void
     /** The panel hid: the page stops following anything until it shows again. */
     onHidden(listener: () => void): () => void
-    /** Other connected hosts' agents, for picking each account's newest plan limit reading. */
-    hostAgents(): Promise<TrayHostAgents[]>
-    onHostAgentsChanged(listener: (hosts: TrayHostAgents[]) => void): () => void
   }
 }

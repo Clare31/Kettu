@@ -1,5 +1,5 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { HostIcon } from '@renderer/features/settings/remote-parts'
+import { HostIcon } from '@renderer/components/host-icon'
 import { useHostInfo } from './host-info'
 
 /** The host on the tray, shown and not chosen. */

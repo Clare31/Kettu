@@ -40,7 +40,7 @@ import { StepCard } from './tool-call'
 import { KIND_GLYPH, stepFacts, useToolCallLabels } from './tool-call-model'
 import { ContentBlock, ToolMedia } from './tool-parts'
 import { useAnswering } from './use-answering'
-import { cachedStats, useDiffStats } from './use-diff-stats'
+import { cachedStats } from './use-diff-stats'
 
 const ACTION_KEY = {
   read: 'read',
@@ -200,7 +200,6 @@ export function PermissionEntry({
   const { answering, error, away, send } = useAnswering(sessionId, targetSessionId)
   const toolLabels = useToolCallLabels()
   const root = useRef<HTMLDivElement>(null)
-  useDiffStats(entry.content)
   const permission = entry.permission
   const result = entry.permissionResult
   // A request stored before the host marked it keeps the old rule: every command and deletion.

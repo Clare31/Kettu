@@ -4,13 +4,6 @@
 
 import { findSessionMentionTokens, type SessionMentionRef } from '@shared/bot-session-mentions'
 import type { BotAvatar } from '@shared/bots'
-import {
-  githubIssueUrl,
-  githubShortReferenceLinks,
-  githubTextReferences,
-  schemelessGitHubLinks,
-  type GitHubRepository,
-} from '@shared/git'
 import type { PluginMentionRef } from '@shared/plugin-refs'
 import { findSkillTokens } from '@shared/slash'
 import type { DraftQuote } from './drafts'
@@ -91,10 +84,6 @@ export interface ChipContext {
   resolveQuote?: (id: string) => DraftQuote | null
   /** Resolves an inline project session token id (`[[session:<id>]]`) in a Bot composer draft. */
   resolveSession?: (id: string) => SessionMentionRef | null
-  /** Current session `cwd` GitHub repository for resolving bare `#123` references; null keeps plain text. */
-  githubRepo?: GitHubRepository | null
-  /** All GitHub repositories in a multi-repo project so qualified `owner/repo#123` refs resolve even when `cwd` is a plain root folder. */
-  githubRepos?: readonly GitHubRepository[]
 }
 
 // A full-width at sign is what some input methods type for `@`. A mention starts at a space, the
@@ -184,44 +173,13 @@ export function trimLink(url: string): string {
   }
 }
 
-/**
- * The links in the text, each without the punctuation that ends a sentence after it. A GitHub
- * pull request or issue written without `https://` is one too, and when the project is linked to
- * a GitHub repository, `#123` (and `owner/repo#123`) outside inline code resolves as a link too.
- */
-export function findLinks(
-  text: string,
-  githubRepo: GitHubRepository | null = null,
-  githubRepos?: readonly GitHubRepository[],
-): Extract<Chip, { kind: 'link' }>[] {
+export function findLinks(text: string): Extract<Chip, { kind: 'link' }>[] {
   const links: Extract<Chip, { kind: 'link' }>[] = []
   for (const match of text.matchAll(URL_TEXT)) {
     const url = trimLink(match[0])
     const parts = linkParts(url)
     if (!parts) continue
     links.push({ kind: 'link', from: match.index, to: match.index + url.length, url, ...parts })
-  }
-  for (const { from, to, url } of schemelessGitHubLinks(text)) {
-    const parts = linkParts(url)
-    if (!parts || links.some((link) => from < link.to && to > link.from)) continue
-    links.push({ kind: 'link', from, to, url, ...parts })
-  }
-  if (githubRepo) {
-    for (const { from, to, url } of githubShortReferenceLinks(text, githubRepo, {
-      skipInlineCode: true,
-    })) {
-      const parts = linkParts(url)
-      if (!parts || links.some((link) => from < link.to && to > link.from)) continue
-      links.push({ kind: 'link', from, to, url, ...parts })
-    }
-  } else if (githubRepos && githubRepos.length > 0) {
-    for (const ref of githubTextReferences(text, { skipInlineCode: true })) {
-      if (!ref.owner || !ref.repo) continue
-      const url = githubIssueUrl(ref.owner, ref.repo, ref.number)
-      const parts = linkParts(url)
-      if (!parts || links.some((link) => ref.from < link.to && ref.to > link.from)) continue
-      links.push({ kind: 'link', from: ref.from, to: ref.to, url, ...parts })
-    }
   }
   return links.sort((a, b) => a.from - b.from)
 }
@@ -266,7 +224,7 @@ export function findChips(text: string, context: ChipContext): Chip[] {
             : basename(name)
     chips.push({ ...target, from, to, label, lines })
   }
-  for (const link of findLinks(text, context.githubRepo ?? null, context.githubRepos)) {
+  for (const link of findLinks(text)) {
     if (!taken(link.from, link.to)) chips.push(link)
   }
   if (context.skills && context.skills.length > 0) {
@@ -312,27 +270,26 @@ export function mentionedAs(item: { name: string; kind: string }): string {
 }
 
 /** What else of the session a message can mention, which the agent may then use. */
-export type SurfaceMention = 'terminal' | 'page' | 'device'
-const SURFACE_MENTIONS: readonly SurfaceMention[] = ['terminal', 'page', 'device']
+export type SurfaceMention = 'terminal' | 'page'
+const SURFACE_MENTIONS: readonly SurfaceMention[] = ['terminal', 'page']
 
 export function isSurfaceMention(kind: string): kind is SurfaceMention {
   return (SURFACE_MENTIONS as readonly string[]).includes(kind)
 }
 
-/** A terminal, browser tab or device as a mention names it: its id and the name its tab shows. */
+/** A terminal or browser tab as a mention names it: its id and the name its tab shows. */
 export interface MentionItem {
   id: string
   name: string
 }
 
-/** The session's terminals, browser tabs and devices that a message can mention. */
+/** The session's terminals and browser tabs that a message can mention. */
 export interface MentionSurfaces {
   terminal: readonly MentionItem[]
   page: readonly MentionItem[]
-  device: readonly MentionItem[]
 }
 
-export const NO_SURFACES: MentionSurfaces = { terminal: [], page: [], device: [] }
+export const NO_SURFACES: MentionSurfaces = { terminal: [], page: [] }
 
 // Enough of an id to tell the session's terminals, tabs or devices apart; a device's id starts with
 // its kind, so its own part after the last colon counts.
@@ -375,9 +332,7 @@ export function surfaceRefs(
         ? { kind: 'terminal', terminalId: id, name: chip.label }
         : chip.kind === 'page'
           ? { kind: 'page', tabId: id, name: chip.label }
-          : chip.kind === 'device'
-            ? { kind: 'device', deviceId: id, name: chip.label }
-            : null
+          : null
     if (ref) refs.set(`${chip.kind}:${id}`, ref)
   }
   return [...refs.values()]
@@ -400,7 +355,6 @@ export function pluginRefs(
 export type SurfaceRef =
   | { kind: 'terminal'; terminalId: string; name: string }
   | { kind: 'page'; tabId: string; name: string }
-  | { kind: 'device'; deviceId: string; name: string }
 
 /**
  * Resolves a mention against the session's terminals and the attachments first, by the name it is

@@ -7,14 +7,12 @@ import {
   Clock01Icon,
   ComputerIcon,
   File01Icon,
-  GitPullRequestIcon,
   RoboticIcon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
-import { sessionLinkProps } from '@renderer/features/session/open-link'
 import { TurnDots } from '@renderer/features/session/turn-dots'
 import { TaskRing } from '@renderer/features/tasks/task-ring'
 import { runningFor, shortAgo } from '@renderer/lib/format'
@@ -167,7 +165,7 @@ export function Outputs({ outputs, max = 2 }: { outputs: RowOutput[]; max?: numb
   return (
     <span className="k-ov-outs">
       {outputs.slice(0, max).map((output) => (
-        <OutputChip key={output.kind === 'pr' ? output.url : output.id} output={output} />
+        <OutputChip key={output.id} output={output} />
       ))}
       {more > 0 && <span className="k-ov-more">{t('more', { count: more })}</span>}
     </span>
@@ -175,15 +173,6 @@ export function Outputs({ outputs, max = 2 }: { outputs: RowOutput[]; max?: numb
 }
 
 export function OutputChip({ output, children }: { output: RowOutput; children?: ReactNode }) {
-  if (output.kind === 'pr') {
-    return (
-      <a className="k-ov-out" data-kind="pr" {...sessionLinkProps(output.url, output.sessionId)}>
-        <Icon icon={GitPullRequestIcon} size={12} />
-        <b>#{output.number}</b>
-        {children}
-      </a>
-    )
-  }
   return (
     <button
       type="button"

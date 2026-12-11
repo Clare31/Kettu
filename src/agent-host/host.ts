@@ -1,5 +1,4 @@
 import { randomUUID as mcpId } from 'node:crypto'
-import { githubReferenceOf } from '@shared/git'
 import type {
   McpCheck,
   McpConfigSource,
@@ -10,7 +9,6 @@ import type {
 // the utility process or under Node.js; tests run it in-process with fakes for the launcher,
 // shell and git.
 
-import { DEVICE_ACCESS_WAIT_MS, type DeviceCall, type DeviceCallAnswer } from '@shared/device-agent'
 import { projectScriptCommandProblem } from '@shared/project-scripts'
 import {
   replyRunNotice,
@@ -18,16 +16,13 @@ import {
   type TerminalCallAnswer,
   type TerminalCallErrorCode,
 } from '@shared/terminal-agent'
-import { DeviceAccessStore } from './devices/access'
 import { ArtifactPositionStore, LOCAL_DEVICE } from './artifacts/positions'
 import { ArtifactProjectFiles, csvShapeOf } from './artifacts/project-files'
 import { officeSummary } from './artifacts/office-summary'
 import { officeFormatOf, type OfficeSummary } from '@shared/artifact-office-file'
-import type nodeNet from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import type tls from 'node:tls'
-import { cp, mkdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, realpath, rename, rm, stat } from 'node:fs/promises'
 import WebSocket from 'ws'
 import type {
   AgentOptions,
@@ -50,12 +45,6 @@ import {
   type SessionMcpServer,
 } from '@shared/mcp-insight'
 import { channelTrigger, PLUGIN_CHANNEL_EVENT } from '@shared/plugin-channels'
-import {
-  PLUGIN_REMOTE_MESSAGE_EVENT,
-  type PluginRemoteAnswer,
-  type PluginRemoteCall,
-} from '@shared/plugin-remote'
-import type { PluginSyncBackendCall } from '@shared/plugin-sync'
 import { PLUGIN_THEMES_FILE } from '@shared/plugin-themes'
 import type { AgentToPluginHost, PluginDeadline } from '@shared/plugin-host'
 import { pluginText, type InstalledKettuPlugin } from '@shared/plugins'
@@ -67,22 +56,8 @@ import type { RuntimeAnswer } from '@shared/artifact-capabilities'
 import { ARTIFACT_ENTRY, artifactFileType, DISK_FILE_BYTES } from '@shared/artifact-files'
 import { type ArtifactImportResult, NO_SESSION } from '@shared/artifacts'
 import type { AttachmentGrant } from '@shared/attachments'
-import {
-  BOT_EXPORT_MAX_BYTES,
-  BOT_MOVE_MAX_BYTES,
-  lastTurnError,
-  parseBotAccountContext,
-  type BotRemoteAnswer,
-  type BotRemoteCall,
-  type BotRemoteEvent,
-} from '@shared/bots'
-import type {
-  HostBridgeAnswer,
-  HostBridgeCall,
-  HostBridgeEvent,
-  RemoteAgentCatalog,
-  RemoteHistoryTurn,
-} from '@shared/host-dispatch'
+import { BOT_EXPORT_MAX_BYTES, lastTurnError } from '@shared/bots'
+import type { RemoteAgentCatalog, RemoteHistoryTurn } from '@shared/host-dispatch'
 import {
   siteOf,
   type BrowserCallAnswer,
@@ -91,14 +66,12 @@ import {
   type SessionBrowserTab,
 } from '@shared/browser'
 import { isControlOutcome, isControlStep, SURFACE_ACCESS_WAIT_MS } from '@shared/control'
-import type { HostSyncApplyRequest } from '@shared/config-sync-bridge'
 import type {
   AgentProcess,
   AttentionFront,
   ArtifactContentResult,
   ArtifactExportResult,
   ArtifactListResult,
-  ComputerControlAction,
   HostActivityLimit,
   HostActivityRecent,
   HostActivityRunning,
@@ -114,13 +87,11 @@ import type {
   SettingsSnapshot,
 } from '@shared/host-control'
 import { CONTENT_ENTRIES, CURRENT_FORMATS, type ArtifactExportFormat } from '@shared/artifact-types'
-import type { ComputerFrame } from '@shared/computer-use'
 import type { Platform } from '@shared/platform'
 import { isNonLimitTurnError, limitsForModel } from '@shared/plan-limits'
 import { sessionModel } from '@shared/session-groups'
 import type { PortChannel } from '@shared/port-channel'
 import type { FromPort, PortErrorCode } from '@shared/port-rpc'
-import type { PortDevice } from '@shared/remote/device'
 import type { MemorySource } from '@shared/memory'
 import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import {
@@ -128,31 +99,14 @@ import {
   serverFor,
   serverName,
   specInputs,
-  type CatalogServer,
   type MarketConnection,
   MARKET_NAME,
   type MarketServer,
   type MarketSkill,
 } from '@shared/marketplace'
-import { listingIdOf } from '@shared/market-community'
-import {
-  HANDLE,
-  MARKET_WAIT_MS,
-  type MarketAccount,
-  type MarketCall,
-  type MarketCallAnswer,
-  type MarketResults,
-} from '@shared/market-publish'
+import { listingIdOf } from '@shared/local-metadata'
 import { HARNESSES_FOLDER, KETTU_HOME_FOLDER } from '@shared/storage'
-import type {
-  AgentId,
-  DigestedThreadEntry,
-  FormValues,
-  FromDevice,
-  QuestionAnswer,
-  ThreadEntry,
-  UserContent,
-} from '@shared/thread'
+import type { AgentId, FormValues, FromDevice, QuestionAnswer, UserContent } from '@shared/thread'
 import { AgentFiles } from './agent-files'
 import { agentOptionsFile, AgentOptionsStore, startModeIn } from './agent-options'
 import { formatHistoryTurn } from './carried-context'
@@ -193,9 +147,6 @@ import { removeSessionAttachmentCopies } from './file-access/copy'
 import { probeFullDiskAccess } from './file-access/probe'
 import { consumeFileAccessReopen, saveFileAccessReopen } from './file-access/reopen'
 import { FileAccessTools } from './file-access/service'
-import { probeManagedSshServers } from './ssh/client-pool'
-import { SshTools } from './ssh/tools'
-import type { SshSecretsPush, SshVaultSnapshot } from '@shared/ssh-vault'
 import { ArtifactError, ArtifactStore, versionSummary } from './artifacts/store'
 import { registerContentCapability } from './artifacts/types/capability'
 import { ExportError, exportVersion } from './artifacts/types/export'
@@ -210,22 +161,12 @@ import {
 } from './agents'
 import { buildCatalog, configFolders, type AgentDefinition } from './catalog'
 import { MAIN_BROWSER_SOURCE, SessionBrowserTabs } from './browser-tabs'
-import {
-  answerOf,
-  BROWSER_GONE,
-  browserTarget,
-  DeviceBrowserCalls,
-  type BrowserTarget,
-} from './device-browser'
+import { answerOf, type BrowserTarget } from './device-browser'
 import { BrowserTurns } from './browser-turns'
-import { writeCommitMessage } from './commit-message'
-import { writePullRequestDraft } from './pull-request-draft'
 import {
-  COMMIT_MESSAGE_ERROR_KEYS,
   formatHiddenLightTargetError,
   HiddenLightExecutionError,
   HiddenLightTargetError,
-  PULL_REQUEST_DRAFT_ERROR_KEYS,
   REPORT_DRAFT_ERROR_KEYS,
   runHiddenLightTask,
   type LightAgentCandidateInfo,
@@ -245,8 +186,6 @@ import { MemoryError, type MemoryErrorCode } from './memory/errors'
 import { MemoryService } from './memory/service'
 import { catalogFile, MarketCatalogService } from './marketplace/catalog'
 import { bundlesFile, MarketBundlesService } from './marketplace/bundles'
-import { MarketCommunityService } from './marketplace/community'
-import { MarketIcons } from './marketplace/icons'
 import { MarketConnectionsService } from './marketplace/connections'
 import { logText } from './localized-error'
 import { parseSignIns } from './marketplace/oauth'
@@ -269,13 +208,10 @@ import { RolesService } from './roles/service'
 import { PluginsService } from './plugins/service'
 import { PluginThemeIndex } from './plugins/theme-index'
 import { pluginsFile as kettuPluginsFile } from './plugins/store'
-import { PublishDrafts } from './marketplace/publish-drafts'
 import { PluginConverter } from './marketplace/plugin-conversions'
-import { MarketCallError, MarketTools } from './marketplace/publish-tools'
 import { ROUTINE_WAIT_MS, RoutineTools } from './routines/tools'
 import { MCP_WAIT_MS, McpStaleUndo, McpTools } from './marketplace/mcp-tools'
 import { BotManager } from './bots/manager'
-import { pinnedConnect } from '../remote-host/relay-net'
 import { WebhookConnector, webhookHostId } from './bots/webhooks'
 import { BotTools } from './bots/tools'
 import {
@@ -311,13 +247,8 @@ import {
 import { parseMcpPaste } from './marketplace/mcp-paste'
 import { importedServer, type ConfiguredMcp, type McpConfigFile } from './marketplace/mcp-config'
 import { findCommand, isExecutableFile, type Env } from './find-command'
-import type { GitServiceApi, GitServiceDeps } from './git/api'
-import { createExec, type ExecRunner } from './git/exec'
-import { GitRetains } from './git/retains'
 import type { SkillsListResponse } from './codex/protocol'
 import { completePath, createDirectory, listDrives } from './path-completion'
-import { folderName, pathKey, samePath } from './paths'
-import { isInRepository } from './project-repositories'
 import { PluginChannels } from './plugin-runtime/channels'
 import { CardImageProxy } from './plugin-runtime/card-images'
 import { PluginHostClient } from './plugin-runtime/client'
@@ -336,8 +267,6 @@ import {
   type HttpTransport,
 } from './plugin-runtime/network'
 import { PluginStorage } from './plugin-runtime/storage'
-import { PluginSyncBackendDispatcher } from './plugin-runtime/sync-backend'
-import { AgentHostSyncBridge } from './sync-bridge'
 import { PluginTools } from './plugin-runtime/tools'
 import { PluginWebSockets } from './plugin-runtime/ws'
 import { WebPreviewService } from './web-preview'
@@ -372,10 +301,9 @@ import { AcpMessages, acpModelRequests } from './model-requests/acp-messages'
 import { IdleRelease } from './idle-release'
 import { LoadMonitor } from './load/monitor'
 import { SystemReader } from './load/system'
-import { PortHub, type Handlers, type RequestContext } from './rpc'
+import { PortHub, type Handlers } from './rpc'
 import { Attachments, toArrayBuffer } from './attachments'
 import { RoutinesManager, type RoutineTimings } from './routines/manager'
-import { AutoFixService } from './autofix/service'
 import { TaskEngine, type TaskSessionHooksRef, type WrittenDocument } from './workflow/engine'
 import {
   DEFAULT_WORKFLOW_STEP_AGENT,
@@ -387,11 +315,9 @@ import {
   type WorkflowEntry,
 } from '@shared/workflow'
 import { STEP_HARNESSES } from './workflow/picks'
-import { createTaskGit } from './workflow/git'
 import { optionsOfPick, pickOfOptions, workflowAgents } from './workflow/host-agents'
 import { WorkflowLibrary, workflowsFile } from './workflow/library'
 import { WorkflowSuggestions, suggestionsFile } from './workflow/suggestions'
-import { publishWorkflowPrompt } from './workflow/prompts'
 import {
   finalStepDisplayName,
   formatWorkflowCompletionReport,
@@ -403,10 +329,6 @@ import { deliveryOf } from './workflow/views'
 import type { RoutineSessionHooksRef } from './routines/hooks'
 import type { RoutineClock } from './routines/scheduler'
 import { ScratchFolders } from './scratch'
-import { createWorktreeGit } from './worktrees/git'
-import { WorktreeManager } from './worktrees/manager'
-import { ComputerDriver, probePermissions } from './computer/driver'
-import { ComputerUse } from './computer/service'
 import { SessionFiles } from './session-files'
 import { SessionManager, type SessionTimings } from './sessions'
 import { EnvironmentService, type EnvironmentServiceDeps } from './shell-env'
@@ -415,7 +337,6 @@ import { ProviderLibrary, type ProviderLibraryService } from './providers'
 import { AgentProviderManager } from './providers/manager'
 import { migrateLegacyAgentApiKeys, type LegacyApiKeyAgent } from './providers/migration'
 import { createHostProviderLibraryPort } from './providers/port'
-import { hasDeviceTools } from '../device-host/discovery'
 import {
   agentProcessesFile,
   agentProvidersFile,
@@ -438,9 +359,7 @@ import {
   type RegistryListingFile,
   type HarnessManifestFile,
 } from './storage'
-import { GitHubStar, gitHubStarFile } from './github-star'
 import { digestEntries } from './threads/digest'
-import type { ImageMode } from './threads/model'
 import { ThreadStore, type ThreadWorkerFactory } from './threads/store'
 import { UsageManager, type UsageTimings } from './usage/manager'
 import type { LogReader } from './usage/model'
@@ -491,34 +410,6 @@ const LIMIT_FAILED_WITHIN_MS = 15_000
 /** The harnesses whose connection answers a page's question in a session with no tools at all. */
 const QUESTION_HARNESSES: ReadonlySet<HarnessId> = new Set(['claude-code'])
 
-/** Refuses a port that is not a desktop app's: only one runs browser calls for the host. */
-function browserApp(ctx: RequestContext): void {
-  if (!ctx.device?.browser) {
-    throw new HostError('forbidden', 'Only a paired desktop app answers browser calls')
-  }
-}
-
-/** A window, and a device that said so, read stored images by hash; other devices get bytes. */
-function imagesFor(device: PortDevice | null): ImageMode {
-  return device && !device.imageRefs ? 'inline' : 'refs'
-}
-
-/**
- * A desktop window, and a paired device that negotiated `TOOL_DIGESTS_FEATURE`, read long folded
- * tool outputs and inputs as digests and fetch the full entry on demand via `sessions.entry`.
- */
-function digestsFor<T extends { entries: ThreadEntry[] }>(
-  device: PortDevice | null,
-  page: T,
-): T | (Omit<T, 'entries'> & { entries: DigestedThreadEntry[] }) {
-  return !device || device.toolDigests ? digestEntries(page) : page
-}
-
-/** What a message or answer from a paired device's port keeps of it; none from a window. */
-function fromDevice(device: PortDevice | null): FromDevice | undefined {
-  return device ? { id: device.id, name: device.name } : undefined
-}
-
 /** The user's own writes to Kettu's memory, from Settings, name no agent or session. */
 const BY_USER: MemorySource = { agentId: null, sessionId: null }
 
@@ -533,14 +424,6 @@ const MEMORY_ERRORS: Record<MemoryErrorCode, PortErrorCode> = {
 
 /** How long a server checked after a failed call goes before another failure checks it again. */
 const FAILURE_CHECK_MS = 60_000
-/** Timeout for remote bridge discovery/context calls (`list_targets`, `account_context`). */
-const HOST_BRIDGE_DISCOVERY_TIMEOUT_MS = 10_000
-/** Timeout for remote bridge RPC calls forwarded to another host. */
-const HOST_BRIDGE_CALL_TIMEOUT_MS = 45_000
-/** 插件常规远程数据原语调用超时（毫秒）。 */
-const PLUGIN_REMOTE_TIMEOUT_MS = 30_000
-/** 插件流式文件发送（`remote.inbox.send`）调用超时（毫秒）。 */
-const PLUGIN_REMOTE_INBOX_SEND_TIMEOUT_MS = 120_000
 
 /** The address of Kettu's connector service, which development may point elsewhere. */
 function connectorUrl(): string {
@@ -599,8 +482,6 @@ export interface HostOptions {
   settings: HostSettings
   baseEnv: Env
   send(message: HostToMain): void
-  /** The git service, or how to make one with the host's log; without it every `git.*` fails. */
-  git?: GitServiceApi | ((deps: GitServiceDeps) => GitServiceApi) | null
   launcher?: AgentLauncher
   resolveEnv?: EnvironmentServiceDeps['resolve']
   probeNode?: EnvironmentServiceDeps['probe']
@@ -626,10 +507,6 @@ export interface HostOptions {
   threadWorker?: ThreadWorkerFactory
   /** Starts the worker that owns the usage database; without it no usage is kept. */
   usageWorker?: UsageWorkerFactory
-  /** 可选跨机调度桥覆盖（测试可直接直连另一台 TestHost，无需经过 Electron 主进程）。 */
-  hostBridge?: (call: HostBridgeCall) => Promise<HostBridgeAnswer>
-  /** 可选插件远程数据原语调用覆盖（便于单元测试直连模拟端，无需经主进程转发）。 */
-  pluginRemote?: (pluginId: string, call: PluginRemoteCall) => Promise<PluginRemoteAnswer>
   usageTimings?: Partial<UsageTimings>
   /** The agents' log readers, for the manager; the worker has its own. */
   usageReaders?: readonly LogReader[]
@@ -641,8 +518,6 @@ export interface HostOptions {
   cacheTtl?: CacheTtlReader
   /** Reads Claude Code sessions run outside Kettu; tests pass their own. */
   outside?: OutsideReader
-  /** The desktop app's computer use; the daemon has none. */
-  computer?: ComputerHostOptions | null
   /** 可选：测试或宿主注入的本地文件管理器定位回调；默认经 `host:reveal-path` 发往主进程。 */
   revealPath?: (targetPath: string, isDirectory: boolean) => Promise<boolean>
   /** 可选：测试或宿主注入的系统默认浏览器打开回调；默认经 `host:open-browser` 发往主进程。 */
@@ -661,15 +536,6 @@ export interface HostOptions {
   isDesktopApp?: boolean
   /** Invoked as soon as the host instance is constructed, so IPC replies never deadlock startup. */
   onCreated?: (host: AgentHost) => void
-}
-
-/** What the desktop app gives the host for computer use. */
-export interface ComputerHostOptions {
-  /** The `cua-driver` program in the app's resources, which may be missing in a checkout. */
-  driverPath: string
-  /** Kettu's own process and app ids, which computer use never touches. */
-  selfPid: number
-  selfIds: string[]
 }
 
 /** Whether a path is a directory, without raising when it is not there. */
@@ -740,10 +606,8 @@ export class AgentHost {
   private updateResumePromise: Promise<void> = Promise.resolve()
   readonly env: EnvironmentService
   /** 主机上是否找到了设备工具；探测完成前为 null，按找到处理。 */
-  private devicesFound: boolean | null = null
   readonly projects: Projects
   readonly scratch: ScratchFolders
-  private readonly worktrees: WorktreeManager
   readonly agents: AgentManager
   /** What the agents last reported about their accounts and plans, kept across runs. */
   private readonly remembered: JsonFile<AgentsFile>
@@ -751,7 +615,6 @@ export class AgentHost {
   private readonly updates: JsonFile<AgentUpdatesFile>
   private readonly registryListing: JsonFile<RegistryListingFile>
   private readonly harnessManifest: JsonFile<HarnessManifestFile>
-  private readonly star: GitHubStar
   /** Each agent's config options from its last new session, for New session. */
   private readonly agentOptions: AgentOptionsStore
   /** New session's prepared sessions not yet adopted or removed, for the host after a crash. */
@@ -772,8 +635,6 @@ export class AgentHost {
   readonly workflowLibrary: WorkflowLibrary
   /** The tasks that run through workflows. */
   readonly tasks: TaskEngine
-  /** Automated PR CI / Review monitor and repair orchestrator. */
-  readonly autofix: AutoFixService
   /** The cards the workflow tools leave in sessions, their answers and Start. */
   readonly workflowSuggestions: WorkflowSuggestions
   /** The attachments of drafts and queued prompts, until sent or removed. */
@@ -791,8 +652,6 @@ export class AgentHost {
   /** The artifacts' own data, which their pages and the agents read and write. */
   private readonly artifactData: ArtifactData
   private readonly artifactWriters: ArtifactWriters
-  /** Agents using the desktop apps of this computer; null on a host without the driver. */
-  private readonly computer: ComputerUse | null
   /** What the user allowed the artifacts' pages, and the questions asking for it. */
   private readonly consents: ArtifactConsents
   /** The page runtime's requests in flight, from main and from devices' remote hosts. */
@@ -801,9 +660,7 @@ export class AgentHost {
   readonly artifactTypes = new ArtifactTypes()
   readonly hub: PortHub
   private settings: HostSettings
-  private readonly git: GitServiceApi | null
   /** Runs git for the project's files, with the agent environment. */
-  private readonly execRunner: ExecRunner
   private readonly files: FilesService
   private readonly hostFs: HostFsService
   /** The projects whose folders ports watch for the Files pane. */
@@ -813,44 +670,22 @@ export class AgentHost {
   /** Grants for the media a thread names and the Files pane opens, which main serves. */
   private readonly media: MediaService
   private readonly htmlPreviews: HtmlPreviews
-  private gitUnsubscribe: (() => void)[] = []
-  /** Ports keeping a project's git status live, by path key. */
-  private readonly gitRetains = new GitRetains()
   /** Browser calls awaiting main's answer, by the id the call was given. */
   private readonly browserCalls = new Map<number, (answer: BrowserCallAnswer) => void>()
-  private readonly deviceCalls = new Map<number, (answer: DeviceCallAnswer) => void>()
   private readonly terminalCalls = new Map<number, (answer: TerminalCallAnswer) => void>()
-  private readonly botRemoteCalls = new Map<number, (answer: BotRemoteAnswer) => void>()
-  private nextBotRemoteCall = 1
-  private readonly hostBridgeCalls = new Map<number, (answer: HostBridgeAnswer) => void>()
-  private nextHostBridgeCall = 1
-  /** 插件远程数据原语调用挂起表（`host:plugin-remote-call` ↔ `plugin-remote-result`）。 */
-  private readonly pluginRemoteCalls = new Map<number, (answer: PluginRemoteAnswer) => void>()
-  private nextPluginRemoteCall = 1
   private lastPluginStateJson = ''
-  private enabledPluginIds = new Set<string>()
-  private dispatcherNeedsBridgeEvents = false
   private botWorking = false
-  private tasksNeedBridgeEvents = false
-  private bridgeEventsNeeded = false
   private nextTerminalCall = 1
   // Sessions whose running turn used a terminal, told to the terminal host when the turn ends.
   private readonly terminalTurns = new Set<string>()
   // Terminals the user referenced in a message, by id, with the session it went to; null for New
   // session's, whose terminals go to the session it creates. Each allows that session's agent.
   private readonly sharedTerminals = new Map<string, string | null>()
-  // Browser tabs and devices the user referenced the same way.
+  // Browser tabs the user referenced the same way.
   private readonly sharedTabs = new Map<string, string | null>()
-  private readonly sharedDevices = new Map<string, string | null>()
-  /** Sessions whose running turn acted on a device, which the device host hears the end of. */
-  private readonly deviceTurns = new Set<string>()
-  private nextDeviceCall = 1
-  private readonly deviceAccess: DeviceAccessStore
   /** Where each of the owner's devices last left each artifact. */
   private readonly artifactPositions: ArtifactPositionStore
   private readonly artifactProjectFiles: ArtifactProjectFiles
-  /** Browser calls sent to the desktop apps that sent their turns. */
-  private readonly deviceBrowser: DeviceBrowserCalls
   /** The running turns that use each session's page, whose end ends the page's agent state. */
   private readonly browserTurns = new BrowserTurns()
   /** Each session's open browser tabs reported by main or paired desktop apps. */
@@ -935,11 +770,9 @@ export class AgentHost {
   /** The skills catalog, the skills Kettu keeps, and what each agent gets of them. */
   private readonly marketSkills: MarketSkillsService
   /** E2EE 云同步在 agent-host 侧的 5 域读写桥接协调器。 */
-  private readonly syncBridge: AgentHostSyncBridge
   /** 按 Agent 可选开启的终端 CLI Skills 目录受管软链同步服务。 */
   private readonly skillTerminal: SkillTerminalService
   /** The Kettu Marketplace's listings and the downloads of their files. */
-  private readonly marketCommunity: MarketCommunityService
   private readonly marketBundles: MarketBundlesService
   private readonly plugins: PluginsService
   /** Kettu's own slash commands: the plugins' and the user's own. */
@@ -947,10 +780,7 @@ export class AgentHost {
   /** Kettu's own roles: the plugins' and the user's own. */
   private readonly roles: RolesService
   /** The host's Kettu account from main, while signed in with Kettu's services on. */
-  private marketAccount: MarketAccount | null = null
   /** Marketplace API calls awaiting main's answer. */
-  private readonly marketCalls = new Map<number, (answer: MarketCallAnswer) => void>()
-  private nextMarketCall = 1
   /** Trash calls awaiting main's answer: null once done, else why not. */
   private readonly trashCalls = new Map<number, (error: string | null) => void>()
   private nextTrashCall = 1
@@ -1003,8 +833,6 @@ export class AgentHost {
   private readonly decisionTools: DecisionTools
   /** macOS file access (`request_file_access`) tool service. */
   private readonly fileAccessTools: FileAccessTools
-  /** Managed SSH Servers tool group, pool, and lease manager. */
-  private readonly sshTools: SshTools
   /** 本机静态模型服务商库（不含自建运行时网关）。 */
   readonly providers: ProviderLibraryService
   private readonly providerLibrary: ProviderLibrary
@@ -1013,17 +841,8 @@ export class AgentHost {
   private agentProvidersData: AgentProvidersFile = { version: 1, legacyMigrated: false, agents: {} }
   /** 协调智能体服务商绑定、加密终端直写、只读发现与 OpenCode 进程级配置注入。 */
   readonly agentProviders: AgentProviderManager
-  private sshVault: SshVaultSnapshot = {
-    enabled: false,
-    servers: [],
-    credentials: [],
-    plainTextSecrets: false,
-  }
-  private sshSecrets: SshSecretsPush = { byId: {}, plainText: false }
   /** What was put off or refused, to publish later. */
-  private readonly publishDrafts: PublishDrafts
   /** The Marketplace tools of Kettu's MCP service. */
-  private readonly marketTools: MarketTools
   private readonly pluginConverter: PluginConverter
   /** What each plugin's script keeps for itself, in its own folder. */
   private readonly pluginStorage = new PluginStorage(
@@ -1105,21 +924,6 @@ export class AgentHost {
           this.bots.channels.handlePluginStatus(pluginId, options),
         credentials: (pluginId, options) =>
           this.bots.channels.handlePluginCredentials(pluginId, options),
-      },
-      connector: {
-        session: async () => {
-          const res = await this.botRemoteCall({ kind: 'account_context' })
-          const { hostId, accessToken } = parseBotAccountContext(res, os.hostname())
-          return {
-            signedIn: accessToken !== null,
-            connectorUrl: connectorUrl(),
-            hostId,
-            accessToken,
-          }
-        },
-      },
-      remote: {
-        call: (pluginId, call) => this.pluginRemoteCall(pluginId, call),
       },
     }),
     onStatus: (statuses) => {
@@ -1207,11 +1011,6 @@ export class AgentHost {
     log: (level, message) => writeLog(level, 'plugins', message),
   })
   /** 第三方插件提供的可插拔 E2EE 云同步存储后端调度器。 */
-  private readonly pluginSyncBackends = new PluginSyncBackendDispatcher({
-    client: this.readyPluginHost,
-    syncBackendOf: (pluginId) => this.plugins.syncBackendOf(pluginId),
-    log: (level, message) => writeLog(level, 'plugins', message),
-  })
   private lastProcesses = '[]'
   private sentFolders: string | null = null
   private activityTimer: NodeJS.Timeout | null = null
@@ -1239,18 +1038,6 @@ export class AgentHost {
     this.catalog = catalog
     this.env.setProxy(options.settings.proxy)
     this.env.setConfigFolders(configFolders(catalog, options.settings))
-    // 只查文件，在 shell 环境就绪后探测一次：没有设备工具的主机不必向 agent 列出 device_* 工具。
-    void this.env
-      .ready()
-      .then(() => hasDeviceTools(this.env.agentEnv(), platform))
-      .then(
-        (found) => {
-          this.devicesFound = found
-        },
-        (error: unknown) =>
-          log('warn', `Cannot look for device tools: ${(error as Error).message}`),
-      )
-    this.execRunner = createExec(() => this.env.agentEnv() as NodeJS.ProcessEnv)
     const resolveSystemProxy: SystemProxyResolver | undefined =
       options.resolveSystemProxy || options.canResolveSystemProxy
         ? (url) => this.resolveSystemProxy(url)
@@ -1325,7 +1112,6 @@ export class AgentHost {
       log: (level, message) => writeLog(level, 'host', message),
     })
     this.files = new FilesService({
-      exec: this.execRunner.exec,
       platform,
       media: (real, info) => this.media.grantFile(real, info, null, true),
       describeMedia: (real, info) => this.media.describe(real, info, true),
@@ -1356,53 +1142,11 @@ export class AgentHost {
       read: (folder, relative) =>
         this.filesCall(folder, (root) => this.files.read(root, relative, true)),
     })
-    this.deviceAccess = new DeviceAccessStore(options.userDataPath, log)
     this.artifactPositions = new ArtifactPositionStore(options.userDataPath, log)
-    this.publishDrafts = new PublishDrafts(options.userDataPath, log)
     this.pluginConverter = new PluginConverter({
-      call: (call) => this.marketCall(call),
       appVersion: options.appVersion,
       folder: path.join(options.userDataPath, 'plugin-conversions'),
       platform: options.platform,
-    })
-    const marketIcons = new MarketIcons({
-      dir: path.join(options.userDataPath, 'marketplace-icons'),
-      log,
-      call: (call) => this.marketCall(call),
-    })
-    this.marketTools = new MarketTools({
-      account: () => this.marketAccount,
-      call: (call) => this.marketCall(call),
-      ask: (sessionId, ask) => this.sessions.marketAsked(sessionId, ask, MARKET_WAIT_MS),
-      settle: (sessionId, entryId, outcome) =>
-        this.sessions.marketSettled(sessionId, entryId, outcome),
-      tell: (sessionId, text) => {
-        this.sessions.sendCardAnswer(sessionId, text).catch((error: unknown) => {
-          log('warn', `Could not tell a session about its card: ${(error as Error).message}`)
-        })
-      },
-      drafts: this.publishDrafts,
-      changed: () => this.hub.broadcast({ type: 'market.publishedChanged' }),
-      agentOf: (sessionId) => this.sessions.sessionAgent(sessionId),
-      sessionTitle: (sessionId) => this.sessions.title(sessionId),
-      taskWorkflow: async (taskId) => {
-        const draft = this.tasks.writtenDraft(taskId)
-        if (!draft) return null
-        const text = await this.workflowSuggestions.draftText(draft)
-        return { title: this.tasks.get(taskId).title, text }
-      },
-      taskWorkflowFolder: (taskId) => {
-        try {
-          return this.tasks.writtenDraft(taskId) ? this.taskPublishFolder(taskId) : null
-        } catch (error) {
-          if (error instanceof HostError && error.code === 'not_found') return null
-          throw error
-        }
-      },
-      converter: this.pluginConverter,
-      appVersion: options.appVersion,
-      home: options.homeDir ?? os.homedir(),
-      icon: (icon) => marketIcons.waited(icon),
     })
     this.settingsTools = new SettingsTools({
       platform,
@@ -1448,45 +1192,6 @@ export class AgentHost {
       withdraw: (sessionId, entryId) => this.sessions.decisionWithdrawn(sessionId, entryId),
       existingTitleAndContext: (sessionId, entryId) =>
         this.sessions.decisionTitleAndContext(sessionId, entryId),
-    })
-    this.sshTools = new SshTools({
-      hostName: () => this.localHostName() || 'This computer',
-      vault: () => this.sshVault,
-      secrets: () => this.sshSecrets,
-      sessionMode: (sessionId) => this.sessions.sshSessionMode(sessionId),
-      askAccess: (sessionId, draft) => this.sessions.sshAccessAsked(sessionId, draft),
-      settleAccess: (sessionId, entryId, outcome, device) =>
-        this.sessions.sshAccessSettled(sessionId, entryId, outcome, device),
-      markLeaseRevokedOnEntry: (sessionId, leaseId, closed) =>
-        this.sessions.sshLeaseRevoked(sessionId, leaseId, closed),
-      askExec: (sessionId, draft) => this.sessions.sshExecAsked(sessionId, draft),
-      recordExecDirect: (sessionId, draft) => this.sessions.sshExecDirect(sessionId, draft),
-      updateExec: (sessionId, entryId, changes) =>
-        this.sessions.sshExecUpdated(sessionId, entryId, changes),
-      askRollout: (sessionId, entryId) => this.sessions.sshRolloutAsked(sessionId, entryId),
-      recordAlert: (sessionId, draft) => this.sessions.sshAlertRecorded(sessionId, draft),
-      audit: (record) => this.options.send({ type: 'host:ssh-audit', record }),
-      onLeasesChanged: (leases) => this.hub.broadcast({ type: 'ssh.leases', leases }),
-      onForwardsChanged: (forwards) => this.hub.broadcast({ type: 'ssh.forwards', forwards }),
-      botGrants: (sessionId) => {
-        const ref = this.sessions.botRefOf(sessionId)
-        return ref ? this.bots.sshGrantsFor(ref, sessionId) : null
-      },
-      askBotAccess: (sessionId, draft) => {
-        const ref = this.sessions.botRefOf(sessionId)
-        if (!ref) return null
-        const { botName } = this.bots.sshGrantsFor(ref, sessionId)
-        return this.sessions.botSshAccessAsked(
-          sessionId,
-          { ...draft, botId: ref.botId, botName },
-          this.bots.accessWaitMs(ref, sessionId),
-        )
-      },
-      grantBotAccess: async (sessionId, grant) => {
-        const ref = this.sessions.botRefOf(sessionId)
-        if (!ref) throw new HostError('forbidden', 'This session is not a Bot session.')
-        await this.bots.grantSsh(ref, sessionId, grant)
-      },
     })
     this.routineTools = new RoutineTools({
       list: () => this.routines.list(),
@@ -1574,10 +1279,7 @@ export class AgentHost {
       readWorkReply: (botId, requestId) => this.bots.readRequestReply(botId, requestId),
       answerWorkRequest: (params) => this.bots.answerWorkRequestFromBot(params),
       escalateWorkRequest: (params) => this.bots.escalateWorkRequestFromBot(params),
-      reportDelivery: (sessionId, report) =>
-        this.sessions.isRemoteBotWork(sessionId)
-          ? this.sessions.reportRemoteBotDelivery(sessionId, report)
-          : this.bots.reportDelivery(sessionId, report),
+      reportDelivery: (sessionId, report) => this.bots.reportDelivery(sessionId, report),
       handoff: (params) => this.bots.handoff(params),
       canSeeBot: (sessionId, botId) => this.bots.canSeeBot(sessionId, botId),
       countSessions: (botId) => this.bots.countSessions(botId),
@@ -1590,7 +1292,6 @@ export class AgentHost {
           grants,
           sessionTitle: this.sessions.sessionTitle(sessionId),
           requestSnippet: this.sessions.currentTurnPromptSnippet(sessionId),
-          sshServerName: (serverId) => this.sshVault.servers.find((s) => s.id === serverId)?.alias,
         }),
       botIdOfSession: (sessionId) =>
         this.bots.botIdOfMainSession(sessionId) ?? this.sessions.botIdOfSession(sessionId),
@@ -1622,7 +1323,6 @@ export class AgentHost {
     this.projects = new Projects({
       file: projectsFile(options.userDataPath, log),
       platform,
-      exec: this.execRunner.exec,
     })
     this.scratch = new ScratchFolders(
       path.join(options.userDataPath, 'scratch'),
@@ -1647,12 +1347,6 @@ export class AgentHost {
     this.agentProvidersStore = agentProvidersFile(options.userDataPath, log)
     this.providerLibrary.onChange(() => {
       this.hub.broadcast({ type: 'providers.changed' })
-    })
-    this.star = new GitHubStar({
-      file: gitHubStarFile(options.userDataPath, log),
-      git: () => this.git,
-      changed: (state) => this.broadcast({ type: 'star.changed', state }),
-      log,
     })
     this.agentOptions = new AgentOptionsStore({
       file: agentOptionsFile(options.userDataPath, log),
@@ -1809,21 +1503,6 @@ export class AgentHost {
       program: (agentId) => this.agents.harnessProgram(agentId),
       appServer: (agentId) => this.appServer(agentId),
     })
-    this.marketCommunity = new MarketCommunityService({
-      userDataPath: options.userDataPath,
-      log,
-      account: () => this.marketAccount,
-      call: (call) => this.marketCall(call),
-      kept: () => [
-        ...[...this.settings.marketplace.skills, ...this.settings.marketplace.mcp].flatMap(
-          (item) => listingIdOf(item.id) ?? [],
-        ),
-        ...this.workflowLibrary.listingIds(),
-      ],
-      installWorkflow: (text, origin) => this.workflowLibrary.installListing(text, origin),
-      approveWorkflow: (id, hash) => this.workflowLibrary.approve(id, hash),
-      icon: (icon) => marketIcons.waited(icon),
-    })
     this.marketBundles = new MarketBundlesService({
       userDataPath: options.userDataPath,
       file: bundlesFile(options.userDataPath, log),
@@ -1831,8 +1510,6 @@ export class AgentHost {
       platform,
       home,
       nodeVersion: process.versions.node,
-      listing: (id) => this.marketCommunity.listing(id),
-      download: (id, kind) => this.marketCommunity.download(id, kind),
       find: (command) =>
         findCommand(command, {
           platform,
@@ -1855,11 +1532,6 @@ export class AgentHost {
       codexSkills: async (agentId) => {
         if ((await this.installedAgents(['codex'], [agentId])).length === 0) return null
         return (await this.appServer(agentId))<SkillsListResponse>('skills/list', { cwds: [home] })
-      },
-      kettu: (id) => this.marketCommunity.download(id, 'skill'),
-      kettuLatestVersion: async (listingId) => {
-        const result = await this.marketCommunity.listing(listingId)
-        return result.state === 'listed' ? result.listing.version : null
       },
       ownSkills: () => this.artifactService.guideFlags,
       kettuOn: (agentId) => !this.settings.mcp.kettu.off.includes(agentId),
@@ -1891,7 +1563,7 @@ export class AgentHost {
       threads: this.threads,
       contentDir,
       log,
-      initialAccountId: options.accountId ?? null,
+      initialAccountId: null,
       changed: () => {
         this.hub.broadcast({ type: 'artifacts.changed' })
         this.options.send({ type: 'host:artifacts-changed' })
@@ -1910,17 +1582,7 @@ export class AgentHost {
           this.hub.send([portId], {
             type: 'artifacts.activity',
             ...activity,
-            clients: this.hub.viewers(showing, portId).map((viewer) => ({
-              ...viewer,
-              page:
-                activity.pages.get(
-                  showing.find((p) =>
-                    viewer.kind === 'host'
-                      ? !this.hub.deviceOf(p)
-                      : this.hub.deviceOf(p)?.id === viewer.id,
-                  ) ?? '',
-                ) ?? null,
-            })),
+            clients: [],
           })
         }
       },
@@ -1961,38 +1623,6 @@ export class AgentHost {
       },
     })
     registerContentCapability({ store: this.artifacts, types: this.artifactTypes })
-    const computer = options.computer ?? null
-    this.computer = computer
-      ? new ComputerUse({
-          platform,
-          driver: new ComputerDriver({ path: computer.driverPath, log, platform }),
-          self: { pids: [computer.selfPid, process.pid], ids: computer.selfIds },
-          settings: () => this.settings.computerUse,
-          turnRefusal: (sessionId) => this.sessions.computerRefusal(sessionId),
-          sessionTitle: (sessionId) => this.sessions.title(sessionId) ?? 'Untitled',
-          asked: (sessionId, requestId, app) =>
-            this.sessions.computerAppAsked(sessionId, requestId, app),
-          settled: (requestId, answer) => this.sessions.computerAppSettled(requestId, answer),
-          allowAlways: (app) => options.send({ type: 'host:computer-app-allow', app }),
-          using: (sessionId, view) => this.sessions.computerUsing(sessionId, view),
-          permissions: () => probePermissions({ path: computer.driverPath, log, platform }),
-          setupAsked: (sessionId, requestId, steps) =>
-            this.sessions.computerSetupAsked(sessionId, requestId, steps),
-          setupDone: (requestId, done) => this.sessions.computerSetupDone(requestId, done),
-          setupSettled: (requestId, outcome) =>
-            this.sessions.computerSetupSettled(requestId, outcome),
-          stopped: (sessionId) => this.sessions.computerStopped(sessionId),
-          handedBack: (sessionId, durationMs) =>
-            this.sessions.controlHandedBack(sessionId, 'computer', durationMs),
-          paused: (sessionId, app) => this.sessions.controlPaused(sessionId, 'computer', app),
-          agent: (sessionId) => ({
-            id: this.sessions.sessionAgent(sessionId) ?? '',
-            name: this.sessions.agentName(sessionId),
-          }),
-          held: (hold) => options.send({ type: 'host:computer-hold', hold }),
-          log,
-        })
-      : null
     this.memory = new MemoryService({
       root: path.join(options.userDataPath, 'memory'),
       log,
@@ -2049,9 +1679,6 @@ export class AgentHost {
         remove: (pluginId, keep) => this.workflowLibrary.removePlugin(pluginId, keep),
         changed: () => this.workflowLibrary.pluginChanged(),
       },
-      kettu: (id) => this.marketCommunity.download(id, 'agent-plugin'),
-      listing: (id) => this.marketCommunity.listing(id),
-      count: (id, version, reason) => void this.marketCommunity.count(id, version, reason),
       scriptState: (pluginId) =>
         this.pluginHost.status().find((plugin) => plugin.id === pluginId)?.state ?? 'idle',
       secretsSet: (pluginId) => Object.keys(this.pluginSecrets[pluginId] ?? {}),
@@ -2095,11 +1722,6 @@ export class AgentHost {
       localWorkingSessions: () => this.sessions.countWorkingSessions(),
       agentOptions: (agentId) => this.agentOptions.get(agentId),
       roles: () => this.roles.list(),
-      bridge: (call) => this.hostBridgeCall(call),
-      onEventsNeeded: (needed) => {
-        this.dispatcherNeedsBridgeEvents = needed
-        this.syncBridgeEventsNeeded()
-      },
       sessionTitle: (sessionId) => this.sessions.title(sessionId) ?? 'Session',
       recordDelegation: (params) => this.sessions.recordRemoteDelegation(params),
       deliverRemoteReport: (params) => this.sessions.deliverCrossHostReport(params),
@@ -2110,7 +1732,6 @@ export class AgentHost {
       platform,
       workflow: {
         library: this.workflowLibrary,
-        marketplace: this.marketCommunity,
         report: (sessionId, input, options) => this.tasks.report(sessionId, input, options),
         pick: (sessionId, picks) => this.tasks.pick(sessionId, picks),
         suggestions: {
@@ -2181,22 +1802,6 @@ export class AgentHost {
         shared: (sessionId, tabId) => sharedWith(this.sharedTabs, tabId, sessionId),
       },
       browserSession: (sessionId) => this.sessions.browserSession(sessionId),
-      devices: {
-        call: (call) => this.deviceCall(call),
-        agentName: (sessionId) =>
-          isExternalStarter(sessionId) ? 'External MCP' : this.sessions.agentName(sessionId),
-        ask: (sessionId, deviceId, deviceName) =>
-          this.sessions.deviceAccessAsked(sessionId, deviceId, deviceName, DEVICE_ACCESS_WAIT_MS),
-        alwaysAllowed: (deviceId) => this.deviceAccess.has(deviceId),
-        fullAccess: (sessionId) =>
-          isExternalStarter(sessionId)
-            ? false
-            : this.sessions.surfaceAccessOf(sessionId).fullAccess,
-        used: (sessionId, name) => this.sessions.surfaceUsed(sessionId, 'device', name),
-        shared: (sessionId, deviceId) => sharedWith(this.sharedDevices, deviceId, sessionId),
-        allowAlways: (deviceId) => this.deviceAccess.add(deviceId),
-        found: () => this.devicesFound !== false,
-      },
       terminals: {
         call: (call) => this.terminalCall(call),
         agentOf: (sessionId) =>
@@ -2221,8 +1826,6 @@ export class AgentHost {
       },
       sessionProject: (sessionId) => this.sessions.sessionProject(sessionId),
       sessionFolder: (sessionId) => this.sessions.sessionFolder(sessionId),
-      ...(this.computer ? { computer: this.computer } : {}),
-      market: this.marketTools,
       settings: this.settingsTools,
       routines: this.routineTools,
       mcp: this.mcpTools,
@@ -2230,7 +1833,6 @@ export class AgentHost {
       genui: this.genuiTools,
       decision: this.decisionTools,
       fileAccess: this.fileAccessTools,
-      ssh: this.sshTools,
       plugins: this.pluginTools,
       skills: {
         of: (sessionId) => {
@@ -2483,36 +2085,6 @@ export class AgentHost {
     })
     const routineHooks: RoutineSessionHooksRef = { current: null }
     const taskHooks: TaskSessionHooksRef = { current: null }
-    this.worktrees = new WorktreeManager({
-      git: createWorktreeGit({
-        exec: this.execRunner.exec,
-        platform,
-        homeDir: options.homeDir ?? os.homedir(),
-        log,
-      }),
-      platform,
-      settings: (projectPath) => this.projects.worktreeSettings(projectPath),
-      root: () => this.settings.git.worktreeRoot,
-      projectRepositories: async (projectPath) => {
-        const record =
-          this.projects.find(projectPath) ?? (await this.projects.matchRepository(projectPath))
-        if (!record) return null
-        const repositories = await this.projects.repositoriesOf(record)
-        return {
-          projectRoot: record.path,
-          repositories: repositories
-            .filter((repository) => repository.git && repository.missing !== true)
-            .map((repository) => repository.path),
-        }
-      },
-      env: async () => {
-        await this.env.ready()
-        return this.env.agentEnv() as NodeJS.ProcessEnv
-      },
-      takenByPullRequest: (projectPath, branch) =>
-        this.git?.branchPullRequests(projectPath).has(branch) ?? false,
-      log,
-    })
     this.idleRelease = new IdleRelease({
       platform,
       settings: () => this.settings.idleSessions,
@@ -2524,12 +2096,7 @@ export class AgentHost {
     })
     this.system = new SystemReader({
       platform,
-      // The volumes that hold a project, the worktrees or Kettu's data.
-      folders: () => [
-        options.userDataPath,
-        ...this.projects.paths(),
-        ...(this.settings.git.worktreeRoot ? [this.settings.git.worktreeRoot] : []),
-      ],
+      folders: () => [options.userDataPath, ...this.projects.paths()],
       onBattery: () => this.onBattery,
       log: (level, message) => this.diagnostics.log(level, message),
     })
@@ -2591,7 +2158,6 @@ export class AgentHost {
       agentProviders: this.agentProviders,
       projects: this.projects,
       scratch: this.scratch,
-      worktrees: this.worktrees,
       artifactAccount: () => this.artifacts.account(),
       onThreadHistoryChanged: (sessionId) => this.media.forgetSession(sessionId),
       artifactWrite: (sessionId, write) =>
@@ -2715,7 +2281,6 @@ export class AgentHost {
         }
       },
       portOpen: (portId) => this.hub.has(portId),
-      portDevice: (portId) => this.hub.deviceOf(portId),
       threads: this.threads,
       agentFile: (sessionId, file) =>
         this.agentFiles.read(sessionId, file).then(
@@ -2870,7 +2435,6 @@ export class AgentHost {
         detached: (sessionId) => {
           this.artifactService.revoke(sessionId)
           this.artifacts.stopUsing(sessionId)
-          this.computer?.forget(sessionId)
           this.fileAccessTools.sessionLeft(sessionId)
           this.browserSites.delete(sessionId)
         },
@@ -2883,9 +2447,7 @@ export class AgentHost {
           ),
         turnEnded: (sessionId) => {
           this.artifacts.stopUsing(sessionId)
-          this.computer?.turnEnded(sessionId)
           this.browserTurnEnded(sessionId)
-          this.marketTools.turnEnded(sessionId)
           this.settingsTools.turnEnded(sessionId)
           this.routineTools.turnEnded(sessionId)
           this.mcpTools.turnEnded(sessionId)
@@ -2893,10 +2455,6 @@ export class AgentHost {
           this.genuiTools.turnEnded(sessionId)
           this.decisionTools.turnEnded(sessionId)
           this.fileAccessTools.turnEnded(sessionId)
-          this.sshTools.abortTurn(sessionId)
-          if (this.deviceTurns.delete(sessionId)) {
-            this.options.send({ type: 'host:device-turn-ended', sessionId })
-          }
           if (this.terminalTurns.delete(sessionId)) {
             this.options.send({ type: 'host:terminal-turn-ended', sessionId })
           }
@@ -3004,7 +2562,6 @@ export class AgentHost {
         }),
       idleRelease: this.idleRelease,
       diagnostics: this.diagnostics,
-      git: () => this.git,
       options: this.agentOptions,
       settings: () => this.settings,
       ...(options.sessionTimings ? { timings: options.sessionTimings } : {}),
@@ -3083,23 +2640,7 @@ export class AgentHost {
         turnStarted: (sessionId) => void this.workflowSuggestions.turnStarted(sessionId),
       },
       events: {
-        patches: (batch, portIds, legacy) => {
-          if (!legacy) {
-            this.hub.send(portIds, { type: 'session.patches', batch })
-            return
-          }
-          const modern: string[] = []
-          const older: string[] = []
-          for (const portId of portIds) {
-            const device = this.hub.deviceOf(portId)
-            // 本地桌面窗口（device === null）与已协商 `tool-output-append` 的设备接收增量补丁；
-            // 未声明该能力的旧设备透明降级为完整 `entry.update`。
-            if (!device || device.toolOutputAppend) modern.push(portId)
-            else older.push(portId)
-          }
-          if (modern.length > 0) this.hub.send(modern, { type: 'session.patches', batch })
-          if (older.length > 0) this.hub.send(older, { type: 'session.patches', batch: legacy() })
-        },
+        patches: (batch, portIds) => this.hub.send(portIds, { type: 'session.patches', batch }),
         summary: (summary, portIds, rev) => {
           const event: HostEvent =
             rev !== undefined
@@ -3141,7 +2682,6 @@ export class AgentHost {
           }
           this.browserTabs.removeSessions([sessionId])
           this.bots.clearTemporaryGrantsForSession(sessionId)
-          this.sshTools.cleanupSession(sessionId)
           void this.bots.onMainSessionRemoved(sessionId)
           void this.bots.onLocalSessionRemoved(sessionId)
           this.hub.broadcast(event)
@@ -3152,7 +2692,6 @@ export class AgentHost {
           this.browserTabs.removeSessions(sessionIds)
           for (const sid of sessionIds) {
             this.bots.clearTemporaryGrantsForSession(sid)
-            this.sshTools.cleanupSession(sid)
           }
           this.htmlPreviews.end(sessionIds)
           options.send({ type: 'host:sessions-ended', sessionIds })
@@ -3161,9 +2700,9 @@ export class AgentHost {
           if (portIds) this.hub.send(portIds, { type: 'session.returned', sessionId })
           else this.hub.broadcast({ type: 'session.returned', sessionId })
         },
-        viewers: (sessionId, showing, to) => {
+        viewers: (sessionId, to) => {
           for (const portId of to) {
-            const viewers = this.hub.viewers(showing, portId)
+            const viewers = this.hub.viewers()
             this.hub.send([portId], { type: 'session.viewers', sessionId, viewers })
           }
         },
@@ -3219,7 +2758,6 @@ export class AgentHost {
         },
         busy: (counts) => options.send({ type: 'host:busy-changed', ...counts }),
         subagentEnded: () => options.send({ type: 'host:sound', scenario: 'subtask' }),
-        completed: () => void this.star.turnCompleted(),
       },
     })
     // Watch every state file under userDataPath so ENOSPC on sessions.json, agent-processes.json,
@@ -3412,8 +2950,6 @@ export class AgentHost {
         upsertRequestCard: (sessionId, draft) =>
           this.sessions.upsertBotRequestCard(sessionId, draft),
         pendingTargetAsks: (botId) => this.sessions.pendingBotTargetAsks(botId),
-        botWorkChange: (sessionId) => this.sessions.botWorkChange(sessionId),
-        removeBotWorktree: (sessionId, why) => this.sessions.removeBotWorktree(sessionId, why),
         addHandoffEntry: (sessionId, params) => this.sessions.addBotHandoffEntry(sessionId, params),
         updateHandoffEntry: (sessionId, entryId, changes) =>
           this.sessions.updateBotHandoffEntry(sessionId, entryId, changes),
@@ -3429,14 +2965,8 @@ export class AgentHost {
           return this.pluginHost.hook(pluginId, event, payload, 'call')
         },
       },
-      remote: (call) => this.botRemoteCall(call),
-      onRemoteEventsNeeded: (needed) =>
-        this.options.send({ type: 'host:bot-remote-events', needed }),
       memoryCount: async (botId) => (await this.memory.list({ layer: 'bot', botId })).length,
       memoryIndex: (botId) => this.memory.botIndex(botId),
-      fetchProject: async (projectPath) => {
-        await this.git?.fetch(projectPath)
-      },
       revealPath: (targetPath, isDirectory) => this.revealPath(targetPath, isDirectory),
       emit: (event) => this.broadcast(event),
       memoryDir: (botId) => this.memory.botFolder(botId),
@@ -3509,37 +3039,11 @@ export class AgentHost {
         })
         return pending
       },
-      token: async () => {
-        const res = await this.botRemoteCall({ kind: 'account_context' })
-        return parseBotAccountContext(res, os.hostname()).accessToken
-      },
-      target: async () => {
-        const res = await this.botRemoteCall({ kind: 'account_context' })
-        const ctx = parseBotAccountContext(res, os.hostname())
-        if (ctx.webhookRoute !== undefined) {
-          return ctx.webhookRoute
-            ? {
-                url: ctx.webhookRoute.url,
-                token: ctx.webhookRoute.token,
-                pin: ctx.webhookRoute.pin ?? null,
-              }
-            : null
-        }
-        return { url: connectorUrl(), token: ctx.accessToken, pin: null }
-      },
+      token: async () => null,
       entryIds: () => this.bots.webhookIds(),
       onCall: (call) => this.bots.handleWebhookCall(call),
-      open: async (url, headers, pin) => {
+      open: async (url, headers) => {
         const target = new URL(url)
-        if (pin) {
-          return new WebSocket(url, {
-            headers,
-            handshakeTimeout: 15_000,
-            maxPayload: 512 * 1024,
-            createConnection: ((opts: tls.ConnectionOptions) =>
-              pinnedConnect(opts, pin)) as unknown as typeof nodeNet.createConnection,
-          })
-        }
         const proxy = await resolveProxyForUrl(
           new URL(url.replace(/^ws/i, 'http')),
           this.env.agentEnv(),
@@ -3596,19 +3100,6 @@ export class AgentHost {
         usesStructuredReport: (sessionId) => this.sessions.usesStructuredReport(sessionId),
       },
       titleTask: (sessionId, text, language) => this.sessions.titleTask(sessionId, text, language),
-      worktrees: {
-        create: (projectPath, request, first) =>
-          first
-            ? this.sessions.createTaskWorktree(projectPath, request, first)
-            : this.worktrees.create(projectPath, request),
-        remove: async (projectPath, record, branch) => {
-          const expected = await this.worktrees.inspect(projectPath, record)
-          // Nothing the user was not shown is thrown away: a dirty worktree stays.
-          if (expected.uncommitted > 0) return
-          await this.worktrees.remove(projectPath, record, { branch, expected })
-        },
-      },
-      git: createTaskGit(this.execRunner.exec),
       documents: {
         written: (artifactId, sessionId, since) =>
           this.documentWritten(artifactId, sessionId, since),
@@ -3674,82 +3165,13 @@ export class AgentHost {
       workingLimit: () => this.settings.workflow.maxWorkingSteps,
       defaultStepAgent: () =>
         this.settings.workflow.defaultStepAgent ?? DEFAULT_WORKFLOW_STEP_AGENT,
-      pullRequests: (sessionIds) =>
-        sessionIds.flatMap((id) =>
-          this.sessions.has(id) ? (this.sessions.summary(id).prs ?? []).map((pr) => pr.url) : [],
-        ),
-      remote: {
-        selfHostId: () => os.hostname(),
-        selfHostName: () => this.localHostName(),
-        call: (call) => this.hostBridgeCall(call),
-        onEventsNeeded: (needed) => {
-          this.tasksNeedBridgeEvents = needed
-          this.syncBridgeEventsNeeded()
-        },
-      },
       log,
     })
     taskHooks.current = this.tasks
-    this.autofix = new AutoFixService({
-      threads,
-      git: () => this.git,
-      exec: this.execRunner.exec,
-      worktrees: this.worktrees,
-      platform: this.options.platform,
-      hasActiveSiblingWrites: (projectPath) => this.sessions.hasActiveWritesInProject(projectPath),
-      maxFailures: () => this.settings.git.autoFixMaxFailures,
-      runFixTurn: async ({ workPath, prompt, title, signal }) => {
-        const defaultId = this.settings.defaultAgent
-        const statuses = this.agents.statuses()
-        const isReady = (s: (typeof statuses)[number]) =>
-          s.disabled !== true && s.uninstalled !== true && s.registered !== false
-        const chosen =
-          statuses.find((s) => s.id === defaultId && isReady(s)) ?? statuses.find(isReady)
-        if (!chosen) {
-          return {
-            ok: false,
-            sessionId: null,
-            error: 'No enabled coding agent available for AutoFix',
-          }
-        }
-        return this.sessions.runAutoFixTurn({
-          agentId: chosen.id,
-          projectPath: workPath,
-          title,
-          prompt,
-          signal,
-        })
-      },
-      events: {
-        changed: (watch) => {
-          this.broadcast({ type: 'autofix.changed', watch })
-          this.pluginHooks.emit('autofix.changed', null, {
-            prUrl: watch.prUrl,
-            owner: watch.owner,
-            repo: watch.repo,
-            number: watch.number,
-            phase: watch.phase,
-            attemptCount: watch.attemptCount,
-            failCount: watch.failCount,
-            pushedSha: watch.pushedSha,
-            haltReason: watch.haltReason,
-            summary: watch.summary,
-            updatedAt: watch.updatedAt,
-          })
-        },
-      },
-      log,
-    })
-    const taskGit = createTaskGit(this.execRunner.exec)
     this.workflowSuggestions = new WorkflowSuggestions({
       file: suggestionsFile(options.userDataPath, log),
       dir: path.join(options.userDataPath, 'workflow-cards'),
       library: this.workflowLibrary,
-      market: {
-        workflows: () => this.marketCommunity.publicWorkflows(),
-        text: (listingId, version) => this.marketCommunity.workflowText(listingId, version),
-        add: (listing, text) => this.marketCommunity.addWorkflowVersion(listing, text),
-      },
       tools: {
         kept: () => this.settings.marketplace,
         connected: (serverId) => this.marketConnections.view()[serverId]?.state === 'connected',
@@ -3767,7 +3189,6 @@ export class AgentHost {
         optionsOf: (sessionId, agentId) => this.sessions.workflowOptions(sessionId, agentId),
         tell: (sessionId, text) => this.sessions.sendCardAnswer(sessionId, text),
       },
-      isRepo: (projectPath) => taskGit.isRepo(projectPath),
       changed: (suggestion) => {
         this.broadcast({ type: 'workflows.suggestion', suggestion })
         if (this.sessions.has(suggestion.sessionId))
@@ -3777,7 +3198,7 @@ export class AgentHost {
     })
     this.consents = new ArtifactConsents({
       store: this.artifacts,
-      isDevice: (portId) => this.hub.deviceOf(portId) !== null,
+      isDevice: () => false,
       send: (portIds, event) => this.hub.send(portIds, event),
       broadcast: (event) => this.hub.broadcast(event),
       agentName: async (folder) => (await this.sampleAgent(this.projectOf(folder)))?.name ?? null,
@@ -3800,10 +3221,6 @@ export class AgentHost {
         log,
       }),
     )
-    this.deviceBrowser = new DeviceBrowserCalls({
-      send: (portId, event) => this.hub.send([portId], event),
-      servicePort: () => this.artifactService.listeningPort,
-    })
     this.hub = new PortHub({
       handlers: this.handlers(),
       validators: createValidators(platform),
@@ -3817,10 +3234,7 @@ export class AgentHost {
     })
     this.env.onChange((info) => {
       this.broadcast({ type: 'environment.changed', info })
-      this.git?.setEnvironment(this.env.agentEnv() as NodeJS.ProcessEnv)
     })
-    // As Reload does: the fallback's PATH may have missed programs the login shell's finds. Git's
-    // tools are probed again by setEnvironment above.
     this.env.onRecovered(() => {
       this.agents
         .redetect()
@@ -3828,42 +3242,7 @@ export class AgentHost {
           log('warn', `Could not detect the agents again: ${(error as Error).message}`),
         )
     })
-    this.git =
-      typeof options.git === 'function'
-        ? options.git({
-            env: this.env.agentEnv() as NodeJS.ProcessEnv,
-            log: (level, message) => log(level, `git: ${message}`),
-          })
-        : (options.git ?? null)
-    if (this.git) this.wireGit(this.git)
     // 聚合 plugins、skills.custom、bots、routines、providers 五个真实 Store 供主进程云同步调用。
-    this.syncBridge = new AgentHostSyncBridge({
-      plugins: this.plugins,
-      marketSkills: this.marketSkills,
-      bots: this.bots,
-      routines: this.routines,
-      providers: this.providerLibrary,
-      memory: this.memory,
-      listProjects: () => this.projects.list(),
-      applyProjectMeta: async (projectPath, patch) => {
-        const record = this.projects.match(projectPath)
-        await this.projects.update(record, {
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-          ...(patch.scripts !== undefined ? { scripts: patch.scripts } : {}),
-        })
-        if (patch.pinnedAt !== undefined) {
-          this.projects.pin(record, patch.pinnedAt !== null)
-        }
-      },
-      onCustomSkillsChanged: async () => {
-        await this.skillTerminal.sync()
-        this.hub.broadcast({ type: 'market.skillTerminalChanged' })
-        this.sessions.libraryChanged(() => true)
-      },
-      onPluginsChanged: () => this.pluginScripts.whenReady(),
-      log,
-    })
   }
 
   /** Loads the state, answers `host:ready`, and resolves the environment in the background. */
@@ -3963,7 +3342,6 @@ export class AgentHost {
     // After the sessions, whose step sessions it messages when it resumes. Defer remote IPC until
     // after `host:ready` so slow or unreachable paired hosts can never block host startup.
     await host.tasks.load({ deferRemote: true })
-    await host.autofix.load()
     // After the tasks, whose drafts keep their texts.
     await host.workflowSuggestions.sweep()
     host.agents.restore(remembered)
@@ -3986,13 +3364,9 @@ export class AgentHost {
     host.plugins.start()
     host.lastPluginTools = JSON.stringify(host.plugins.tools())
     await host.pluginScripts.sync(host.plugins.scripts())
-    host.enabledPluginIds = new Set(
-      Object.keys(host.plugins.pluginPermissionSnapshot().permissions),
-    )
     host.pushPluginState()
     void host.pluginThemes.sync()
     host.sendFolders()
-    void host.sessions.checkWorktrees()
     host.usage.start()
     if (pendingFileAccessReopen && fileAccessReopenGranted) {
       setTimeout(() => {
@@ -4123,35 +3497,6 @@ export class AgentHost {
       const configDir = this.agents.configFolder(agentId)
       return configDir ? [{ agentId, name: this.agents.name(agentId), configDir }] : []
     })
-  }
-
-  private wireGit(git: GitServiceApi): void {
-    git.setBackgroundFetch(this.settings.git.backgroundFetch)
-    this.gitUnsubscribe = [
-      git.onChanged((status) =>
-        this.sendToRetainers(status.projectPath, { type: 'git.changed', status }),
-      ),
-      git.onPullRequest((projectPath, pr) => {
-        this.sendToRetainers(projectPath, { type: 'git.pr', projectPath, pr })
-        if (pr) this.autofix.enqueueEvaluate(pr)
-      }),
-      git.onTools((tools) => {
-        this.broadcast({ type: 'git.tools', tools })
-        this.star.recheck()
-      }),
-      git.onBranchPullRequests((projectPath) => this.sessions.pullRequestsChanged(projectPath)),
-      git.onReferenceChanged((url, found) => {
-        this.hub.send(git.referenceWatchers(url), { type: 'git.reference', url, found })
-        if (found.kind === 'pull') {
-          this.sessions.pullRequestLoaded(found.pullRequest.url)
-          this.autofix.enqueueEvaluate(found.pullRequest)
-        }
-      }),
-      git.onAutoFixPullRequest((pr) => {
-        this.autofix.enqueueEvaluate(pr)
-      }),
-      git.onSessionEvents((sessionId, events) => this.sessions.gitEvents(sessionId, events)),
-    ]
   }
 
   /**
@@ -4387,45 +3732,17 @@ export class AgentHost {
   }
 
   /** Where a task's workflow is kept while it is published, as the Marketplace tools write it. */
-  private taskPublishFolder(taskId: string): string {
-    return path.join(this.options.userDataPath, 'workflows-to-publish', taskId)
-  }
 
   /**
    * Publish to the Marketplace: the agent of the conversation the task started from gets the
    * task's workflow and is asked to make it general and publish it, handing the text back to the
    * Marketplace tools, so it writes no file of its own.
    */
-  private async publishTaskWorkflow(taskId: string): Promise<void> {
-    const draft = this.tasks.writtenDraft(taskId)
-    if (!draft) throw new HostError('conflict', t('tasks.notWritten'))
-    const view = this.tasks.get(taskId)
-    const sessionId = view.from?.sessionId
-    if (!sessionId || !this.sessions.has(sessionId)) throw notFound(t('tasks.noOrigin'))
-    // The agent's general version is kept when the user asks again.
-    const kept = await readFile(
-      path.join(this.taskPublishFolder(taskId), 'workflow.yaml'),
-      'utf8',
-    ).catch(() => null)
-    const own = await this.workflowSuggestions.draftText(draft)
-    const general = kept !== null && kept !== own
-    await this.sessions.sendCardAnswer(
-      sessionId,
-      publishWorkflowPrompt(view, general ? kept : own, general),
-    )
-    const entry = await this.sessions.taskDelivery(sessionId, taskId)
-    if (entry) this.sessions.taskPublishAsked(sessionId, entry.id)
-  }
 
   /** Who shows a session in front now: any window or device, and which devices. */
   private front(sessionId: string): AttentionFront {
     const ports = this.sessions.showing(sessionId)
-    const devices = ports.flatMap((portId) => this.hub.deviceOf(portId)?.id ?? [])
-    return { any: ports.length > 0, devices: [...new Set(devices)] }
-  }
-
-  private sendToRetainers(projectPath: string, event: HostEvent): void {
-    this.hub.send(this.gitRetains.ports(pathKey(projectPath, this.options.platform)), event)
+    return { any: ports.length > 0 }
   }
 
   private reportProcesses(processes: AgentProcess[]): void {
@@ -4441,11 +3758,10 @@ export class AgentHost {
    */
   connect(
     channel: PortChannel<FromPort<HostEvent>>,
-    device: PortDevice | null = null,
     events: readonly string[] | null = null,
     windowId: number | null = null,
   ): string {
-    return this.hub.add(channel, device, events, windowId)
+    return this.hub.add(channel, events, windowId)
   }
 
   /** 按窗口设置补丁节流间隔，恢复可见（0ms）时立即冲刷积压补丁。 */
@@ -4463,18 +3779,15 @@ export class AgentHost {
     this.mcpDrafts.delete(portId)
     this.runtimeRequests.portClosed(portId)
     this.consents.portClosed(portId)
-    this.deviceBrowser.portClosed(portId)
     this.browserTurns.portClosed(portId)
-    for (const { sessionId, tabs } of this.browserTabs.clearSource(portId, (id) =>
-      this.browserTabSource(id),
+    for (const { sessionId, tabs } of this.browserTabs.clearSource(portId, () =>
+      this.browserTabSource(),
     )) {
       this.emitBrowserTabs(sessionId, tabs)
     }
     this.bots.portClosed(portId)
     this.sessions.portClosed(portId)
     this.artifacts.portClosed(portId)
-    this.gitRetains.dropPort(portId)
-    this.git?.releaseAll(portId)
     this.fileWatches.dropPort(portId)
   }
 
@@ -4498,20 +3811,13 @@ export class AgentHost {
     }
     if (JSON.stringify(previous.proxy) !== JSON.stringify(next.proxy)) {
       this.env.setProxy(next.proxy)
-      this.git?.setEnvironment(this.env.agentEnv() as NodeJS.ProcessEnv)
       void this.bots.reconnectChannels()
     }
     if ((previous.scratchRoot ?? null) !== (next.scratchRoot ?? null)) {
       await this.scratch.setCustomRoot(next.scratchRoot ?? null)
       await this.sessions.dropPreparedScratch()
     }
-    if (previous.git.backgroundFetch !== next.git.backgroundFetch) {
-      this.git?.setBackgroundFetch(next.git.backgroundFetch)
-    }
     this.usage.setFromComputer(next.usage.fromComputer)
-    if (JSON.stringify(previous.computerUse) !== JSON.stringify(next.computerUse)) {
-      this.computer?.settingsChanged()
-    }
     this.env.setConfigFolders(configFolders(this.catalog, next))
     if (
       JSON.stringify(previous.addedAgents.filter((a) => harnessOf(a.id) === 'antigravity')) !==
@@ -4577,7 +3883,6 @@ export class AgentHost {
       void this.artifactService.notifyBuiltinConfigChanged()
       void this.ownSkillsChanged()
     }
-    this.countCommunity(previous.marketplace, next.marketplace)
     if (JSON.stringify(previous.webhookRoute) !== JSON.stringify(next.webhookRoute)) {
       this.webhookRoute = next.webhookRoute
       this.syncWebhookRoute()
@@ -4596,22 +3901,6 @@ export class AgentHost {
   }
 
   /** `host:market-account`: the Kettu account the Marketplace tools publish with, or none. */
-  setMarketAccount(account: unknown): void {
-    const value = account as Record<string, unknown> | null
-    const before = this.marketAccount
-    this.marketAccount =
-      value !== null &&
-      typeof value === 'object' &&
-      typeof value.email === 'string' &&
-      (value.name === null || typeof value.name === 'string')
-        ? { name: value.name as string | null, email: value.email }
-        : null
-    if (JSON.stringify(before) !== JSON.stringify(this.marketAccount)) {
-      this.hub.broadcast({ type: 'market.publishedChanged' })
-      void this.bots.syncChannels()
-    }
-    if ((before === null) !== (this.marketAccount === null)) void this.ownSkillsChanged()
-  }
 
   /** Resolves the effective public webhook route summary (settings push or legacy account fallback). */
   private resolvedWebhookInfo(): NonNullable<HostSettings['webhookRoute']> {
@@ -4645,16 +3934,6 @@ export class AgentHost {
     })
   }
 
-  /** `host:artifact-claim-owner`: binds Kettu account ownership onto an unowned local artifact. */
-  claimArtifactOwner(id: string, accountId: string): void {
-    void this.artifacts.claimOwner(id, accountId).catch((error: unknown) => {
-      this.diagnostics.log(
-        'warn',
-        `Could not record owner for artifact ${id}: ${(error as Error).message}`,
-      )
-    })
-  }
-
   /**
    * A feature that decides Kettu's own skills and guide was turned on or off: Claude Code's
    * plugins follow, and the prepared sessions, which started with the old ones, are replaced.
@@ -4669,16 +3948,9 @@ export class AgentHost {
    * listing, an MCP Registry server or a skill of the catalog; null when there is none.
    */
   private async marketTool(kind: 'mcp' | 'skill', ref: string): Promise<SuggestedTool | null> {
-    const listing = listingIdOf(ref)
+    if (listingIdOf(ref)) return null
     if (kind === 'mcp') {
-      let server: CatalogServer | null
-      if (listing) {
-        const found = await this.marketCommunity.listing(listing)
-        server =
-          found.state === 'listed' && found.listing.kind === 'mcp-server' ? found.server : null
-      } else {
-        server = (await this.marketCatalog.search(ref)).items.find((s) => s.id === ref) ?? null
-      }
+      const server = (await this.marketCatalog.search(ref)).items.find((s) => s.id === ref) ?? null
       if (!server) return null
       const setup =
         server.spec.type === 'http' && server.spec.oauth
@@ -4694,19 +3966,6 @@ export class AgentHost {
         server,
         skill: null,
         setup,
-      }
-    }
-    if (listing) {
-      const found = await this.marketCommunity.listing(listing)
-      if (found.state !== 'listed' || found.listing.kind !== 'skill') return null
-      return {
-        kind,
-        ref,
-        title: found.listing.name,
-        description: found.listing.description || null,
-        server: null,
-        skill: { kind: 'kettu', id: listing },
-        setup: 'none',
       }
     }
     const skill = (await this.marketSkills.skills()).catalog.find((s) => s.id === ref)
@@ -4772,37 +4031,8 @@ export class AgentHost {
   }
 
   /** Makes a Marketplace API call through main or the daemon, which hold the access token. */
-  private marketCall<K extends MarketCall['kind']>(
-    call: Extract<MarketCall, { kind: K }>,
-  ): Promise<MarketResults[K]> {
-    const callId = this.nextMarketCall++
-    return new Promise<MarketCallAnswer>((resolve) => {
-      this.marketCalls.set(callId, resolve)
-      this.options.send({ type: 'host:market-call', callId, call })
-    }).then((answer) => {
-      if ('error' in answer) throw new MarketCallError(answer.error)
-      return answer.result as MarketResults[K]
-    })
-  }
 
   /** A first publish's publisher name; a name the service refuses keeps the card waiting. */
-  private async setPublisher(handle: string): Promise<void> {
-    if (!HANDLE.test(handle))
-      throw new HostError('invalid_params', t('marketPublish.handleInvalid'))
-    try {
-      await this.marketTools.setPublisher(handle)
-    } catch (error) {
-      if (!(error instanceof MarketCallError)) throw error
-      const { code, message } = error.failure
-      if (code === 'handle_taken') {
-        throw new HostError('conflict', t('marketPublish.handleTaken', { handle }))
-      }
-      if (code === 'invalid_request') {
-        throw new HostError('invalid_params', t('marketPublish.handleInvalid'))
-      }
-      throw new HostError('unavailable', t('marketPublish.publisherFailed', { reason: message }))
-    }
-  }
 
   /** Moves the paths to the system's trash, which only main reaches; the daemon has none. */
   private async trash(paths: string[]): Promise<void> {
@@ -5171,12 +4401,6 @@ export class AgentHost {
     } catch {
       // Unread lists go without a count.
     }
-    try {
-      await this.deviceAccess.ready
-      facts['devices.allowed-devices'] = this.deviceAccess.list().length
-    } catch {
-      // As above.
-    }
     const plugins: CatalogPlugin[] = []
     for (const plugin of await this.plugins.list()) {
       const { contents } = plugin
@@ -5227,10 +4451,7 @@ export class AgentHost {
    * computer's windows. False when no such window shows it.
    */
   private openSettings(sessionId: string, target: SettingsTarget): boolean {
-    const ports = this.sessions.showing(sessionId).filter((portId) => {
-      const device = this.hub.deviceOf(portId)
-      return device === null || (!target.desktop && device.browser === true)
-    })
+    const ports = this.sessions.showing(sessionId)
     if (ports.length === 0) return false
     this.hub.send(ports, {
       type: 'settings.open',
@@ -5506,30 +4727,8 @@ export class AgentHost {
     return { project: project ?? '', folder }
   }
 
-  /** 外部 MCP 连接断开时回收该连接占用的设备租约、终端与浏览器标签，防止资源泄漏。 */
   private async releaseExternalMcpResources(connId: string): Promise<void> {
     const tasks: Promise<unknown>[] = []
-    tasks.push(
-      this.deviceCall({ kind: 'list', sessionId: connId })
-        .then(async (answer) => {
-          if (!('result' in answer)) return
-          const devices = (
-            answer.result.value as { devices?: { id: string; sessionId: string | null }[] }
-          )?.devices
-          if (!Array.isArray(devices)) return
-          for (const device of devices) {
-            if (device.sessionId === connId) {
-              await this.deviceCall({
-                kind: 'close',
-                sessionId: connId,
-                deviceId: device.id,
-                shutdown: false,
-              }).catch(() => {})
-            }
-          }
-        })
-        .catch(() => {}),
-    )
     tasks.push(
       this.terminalCall({ kind: 'list', sessionId: connId })
         .then(async (answer) => {
@@ -5727,45 +4926,6 @@ export class AgentHost {
   }
 
   /** `market-result`: main's or the daemon's answer to a Marketplace call. */
-  marketResult(callId: number, answer: MarketCallAnswer): void {
-    const resolve = this.marketCalls.get(callId)
-    if (!resolve) return
-    this.marketCalls.delete(callId)
-    resolve(answer)
-  }
-
-  /** Updates the host-local Managed SSH vault snapshot; turning off immediately disconnects all sessions. */
-  setSshVault(vault: SshVaultSnapshot): void {
-    const prev = this.sshVault
-    this.sshVault = vault
-    if (prev.enabled && !vault.enabled) {
-      this.sshTools.disconnectAll()
-      return
-    }
-    // 当服务器被删除、主机地址/端口变更或信任指纹被清除/替换时，立即回收对应连接与活跃隧道。
-    const nextById = new Map(vault.servers.filter((s) => !s.deletedAt).map((s) => [s.id, s]))
-    const invalidated: string[] = []
-    for (const oldServer of prev.servers) {
-      const next = nextById.get(oldServer.id)
-      if (
-        !next ||
-        next.host !== oldServer.host ||
-        next.port !== oldServer.port ||
-        next.username !== oldServer.username ||
-        next.hostKey?.fingerprint !== oldServer.hostKey?.fingerprint
-      ) {
-        invalidated.push(oldServer.id)
-      }
-    }
-    if (invalidated.length > 0) {
-      this.sshTools.onVaultServersInvalidated(invalidated)
-    }
-  }
-
-  /** Replaces Managed SSH secret material in memory (never written by agent-host or sent to clients). */
-  setSshSecrets(secrets: SshSecretsPush): void {
-    this.sshSecrets = secrets
-  }
 
   /**
    * `host:market-keys`: every value of the Marketplace servers' inputs, replacing those before.
@@ -6186,25 +5346,6 @@ export class AgentHost {
    * The skills and servers from the Kettu Marketplace that the settings now keep, or keep at
    * another version, are counted once each as an install or an update.
    */
-  private countCommunity(
-    before: HostSettings['marketplace'],
-    after: HostSettings['marketplace'],
-  ): void {
-    const versions = (list: readonly { id: string; version: string | null }[]) =>
-      new Map(
-        list.flatMap((item) => {
-          const id = listingIdOf(item.id)
-          return id ? [[id, item.version] as const] : []
-        }),
-      )
-    for (const kind of ['skills', 'mcp'] as const) {
-      const was = versions(before[kind])
-      for (const [id, version] of versions(after[kind])) {
-        if (!was.has(id)) void this.marketCommunity.count(id, version, 'install')
-        else if (was.get(id) !== version) void this.marketCommunity.count(id, version, 'update')
-      }
-    }
-  }
 
   /** The agents of these harnesses that are turned on and whose program is installed. */
   private async installedAgents(
@@ -6283,15 +5424,6 @@ export class AgentHost {
    * when plugin tools changed so clients never hit an unload/register race window.
    */
   private syncPluginsChanged(): void {
-    // 若有插件被禁用或卸载，立即通知远端宿主清理其归属的活跃端口隧道
-    const currentEnabled = new Set(Object.keys(this.plugins.pluginPermissionSnapshot().permissions))
-    for (const prevId of this.enabledPluginIds) {
-      if (!currentEnabled.has(prevId)) {
-        this.options.send({ type: 'host:plugin-tunnels-close', pluginId: prevId })
-      }
-    }
-    this.enabledPluginIds = currentEnabled
-
     const seq = ++this.pluginSyncSeq
     void this.pluginScripts.sync(this.plugins.scripts()).then(() => {
       if (seq !== this.pluginSyncSeq) return
@@ -6307,9 +5439,8 @@ export class AgentHost {
 
   /** 向主进程上报当前已启用插件的同步后端列表与权限快照（带序列化去重）。 */
   private pushPluginState(): void {
-    const syncBackends = this.plugins.syncBackends(this.settings.locale)
     const { permissions, titles } = this.plugins.pluginPermissionSnapshot()
-    const payload = { syncBackends, permissions, titles }
+    const payload = { permissions, titles }
     const serialized = JSON.stringify(payload)
     if (serialized === this.lastPluginStateJson) return
     this.lastPluginStateJson = serialized
@@ -6362,7 +5493,6 @@ export class AgentHost {
     this.pluginChannels.forget(pluginId)
     this.pluginWebSockets.closeAll(pluginId)
     this.pluginFiles.clear(pluginId)
-    this.options.send({ type: 'host:plugin-tunnels-close', pluginId })
     if (this.pluginSecrets[pluginId] === undefined) return
     this.askPluginSecret(pluginId, null, null).catch((error: unknown) =>
       writeLog(
@@ -6527,48 +5657,12 @@ export class AgentHost {
   }
 
   /** `host:sync-snapshot-request`：读取 agent-host 托管的 5 个云同步域快照并回复主进程。 */
-  async readConfigSyncSnapshot(requestId: number): Promise<void> {
-    try {
-      const snapshot = await this.syncBridge.readSnapshot()
-      this.options.send({ type: 'host:sync-snapshot', requestId, snapshot })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.diagnostics.log('warn', `Failed to read config sync snapshot: ${message}`)
-      this.options.send({ type: 'host:sync-snapshot', requestId, snapshot: null, error: message })
-    }
-  }
 
   /** `host:sync-apply-request`：将云同步增量或回滚变更应用到 agent-host 托管的 5 个真实 Store。 */
-  async applyConfigSyncChanges(requestId: number, request: HostSyncApplyRequest): Promise<void> {
-    try {
-      const result = await this.syncBridge.applyChanges(request)
-      this.options.send({ type: 'host:sync-apply', requestId, result })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      this.diagnostics.log('warn', `Failed to apply config sync changes: ${message}`)
-      this.options.send({ type: 'host:sync-apply', requestId, result: null, error: message })
-    }
-  }
 
   /** Resolves once startup interrupted-session reconciliation has settled. */
   updateResumeReady(): Promise<void> {
     return this.updateResumePromise
-  }
-
-  /** The floating label's buttons and the stop shortcut, from main. */
-  computerControl(sessionId: string, action: ComputerControlAction): void {
-    this.computer?.control(sessionId, action)
-  }
-
-  /** `host:computer-frame-request`: where the window the holding session uses is now. */
-  computerFrame(requestId: number): void {
-    const answer = (frame: ComputerFrame | null) =>
-      this.options.send({ type: 'host:computer-frame', requestId, frame })
-    if (!this.computer) return answer(null)
-    this.computer.frame().then(answer, (error: unknown) => {
-      this.diagnostics.log('info', `Computer use could not find its window: ${String(error)}`)
-      answer(null)
-    })
   }
 
   /**
@@ -6747,98 +5841,6 @@ export class AgentHost {
     if (latest !== null) ordered.push(latest)
     ordered.push(...this.agents.ids())
     return ordered
-  }
-
-  /**
-   * 为指定变更文件列表生成 Git 提交信息：自动跳过不支持临时会话无痕清理的智能体并按序回退；
-   * 若用户固定了轻量任务模型则严格遵循，并在不支持时返回清晰不误导的提示。
-   */
-  private async commitMessage(projectPath: string, paths: string[]): Promise<string> {
-    const context = await this.gitProjectCall(projectPath, (g, p) => g.commitContext(p, paths))
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    try {
-      const { value } = await runHiddenLightTask({
-        setting: this.settings.lightModel,
-        preferredAgentId: this.preferredAgent(projectPath),
-        candidates: this.lightCandidates(projectPath),
-        inspect: (agentId) => this.inspectLightAgent(agentId),
-        ensureReady: (agentId) => this.agents.ensureReady(agentId),
-        agentName: (agentId) => this.agents.name(agentId),
-        log: (line) => this.diagnostics.log('warn', line),
-        run: async (runtime, target) => {
-          await mkdir(dir, { recursive: true })
-          return writeCommitMessage(runtime, {
-            dir,
-            context,
-            model: target.model,
-            log: (line) => this.diagnostics.log('warn', line),
-          })
-        },
-      })
-      return value
-    } catch (error) {
-      if (error instanceof HiddenLightTargetError) {
-        throw new HostError(
-          'agent_error',
-          formatHiddenLightTargetError(error, COMMIT_MESSAGE_ERROR_KEYS, (id) =>
-            this.agents.name(id),
-          ),
-        )
-      }
-      const agentId = error instanceof HiddenLightExecutionError ? error.agentId : null
-      const cause = error instanceof HiddenLightExecutionError ? error.cause : error
-      const agent = agentId ? this.agents.name(agentId) : ''
-      const reason = cause instanceof Error ? cause.message : String(cause)
-      this.diagnostics.log('warn', `${agent}: could not write a commit message: ${logText(cause)}`)
-      throw new HostError('agent_error', t('git.commitMessageFailed', { agent, reason }))
-    }
-  }
-
-  /**
-   * 为当前分支起草 Pull Request 标题与正文：自动跳过不支持临时会话无痕清理的智能体并回退。
-   */
-  private async pullRequestDraft(
-    projectPath: string,
-    base: string,
-  ): Promise<{ title: string; body: string }> {
-    const context = await this.gitProjectCall(projectPath, (g, p) => g.pullRequestContext(p, base))
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    try {
-      const { value } = await runHiddenLightTask({
-        setting: this.settings.lightModel,
-        preferredAgentId: this.preferredAgent(projectPath),
-        candidates: this.lightCandidates(projectPath),
-        inspect: (agentId) => this.inspectLightAgent(agentId),
-        ensureReady: (agentId) => this.agents.ensureReady(agentId),
-        agentName: (agentId) => this.agents.name(agentId),
-        log: (line) => this.diagnostics.log('warn', line),
-        run: async (runtime, target) => {
-          await mkdir(dir, { recursive: true })
-          return writePullRequestDraft(runtime, {
-            dir,
-            context,
-            model: target.model,
-            log: (line) => this.diagnostics.log('warn', line),
-          })
-        },
-      })
-      return value
-    } catch (error) {
-      if (error instanceof HiddenLightTargetError) {
-        throw new HostError(
-          'agent_error',
-          formatHiddenLightTargetError(error, PULL_REQUEST_DRAFT_ERROR_KEYS, (id) =>
-            this.agents.name(id),
-          ),
-        )
-      }
-      const agentId = error instanceof HiddenLightExecutionError ? error.agentId : null
-      const cause = error instanceof HiddenLightExecutionError ? error.cause : error
-      const agent = agentId ? this.agents.name(agentId) : ''
-      const reason = cause instanceof Error ? cause.message : String(cause)
-      this.diagnostics.log('warn', `${agent}: could not write a pull request: ${logText(cause)}`)
-      throw new HostError('agent_error', t('git.draftFailed', { agent, reason }))
-    }
   }
 
   /**
@@ -7180,14 +6182,7 @@ export class AgentHost {
     caller = request.sessionId,
   ): Promise<BrowserCallAnswer> {
     const page = request.sessionId
-    const target = browserTarget(
-      this.sessions.browserSender(page),
-      this.hub,
-      this.options.hasMainBrowser === true,
-    )
-    if (target.kind === 'gone') {
-      return { error: { code: 'unavailable', message: BROWSER_GONE } }
-    }
+    const target = { kind: 'main' } as const
     const left = this.browserTurns.used(caller, page, target)
     if (left) this.tellTurnEnded(page, left)
     const asking = request.tool === 'browser_ask_user'
@@ -7200,10 +6195,7 @@ export class AgentHost {
         reason: typeof reason === 'string' ? reason : '',
       })
     }
-    const answer =
-      target.kind === 'device'
-        ? await this.deviceBrowser.call(target.portId, request)
-        : await this.mainBrowserCall(request)
+    const answer = await this.mainBrowserCall(request)
     if ('result' in answer) {
       const site = siteOf(answer.result.value.url)
       if (site) this.browserSites.set(page, site)
@@ -7273,28 +6265,21 @@ export class AgentHost {
     for (const { sessionId, tabs } of this.browserTabs.syncSource(
       MAIN_BROWSER_SOURCE,
       filtered,
-      (id) => this.browserTabSource(id),
+      () => this.browserTabSource(),
     )) {
       this.emitBrowserTabs(sessionId, tabs)
     }
   }
 
-  private browserTabSource(sessionId: string): string | null {
-    const target = browserTarget(
-      this.sessions.browserSender(sessionId),
-      this.hub,
-      this.options.hasMainBrowser === true,
-    )
-    if (target.kind === 'main') return MAIN_BROWSER_SOURCE
-    if (target.kind === 'device') return target.portId
-    return null
+  private browserTabSource(): string {
+    return MAIN_BROWSER_SOURCE
   }
 
   private reportBrowserTabs(source: string, sessionId: string, tabs: SessionBrowserTab[]): void {
     const page = this.sessions.browserSession(sessionId)
     if (tabs.length > 0 && !page) return
     const targetId = page ?? sessionId
-    const next = this.browserTabs.report(source, targetId, tabs, (id) => this.browserTabSource(id))
+    const next = this.browserTabs.report(source, targetId, tabs, () => this.browserTabSource())
     if (next !== null) this.emitBrowserTabs(targetId, next)
   }
 
@@ -7331,21 +6316,6 @@ export class AgentHost {
     this.sessions.browserOriginSettled(requestId, decision)
   }
 
-  /** Sends an agent's device call to its parent, which hands it to the device host. */
-  deviceCall(call: DeviceCall): Promise<DeviceCallAnswer> {
-    if (call.kind === 'action') this.deviceTurns.add(call.sessionId)
-    const callId = this.nextDeviceCall++
-    return new Promise<DeviceCallAnswer>((resolve) => {
-      this.deviceCalls.set(callId, resolve)
-      this.options.send({ type: 'host:device-call', callId, call })
-    })
-  }
-
-  /** `host:device-handed-back`: the user handed a device back; the thread says for how long. */
-  deviceHandedBack(sessionId: string, durationMs: number): void {
-    this.sessions.controlHandedBack(sessionId, 'device', durationMs)
-  }
-
   /**
    * The user's Run on a shell code block of a session's reply: a new terminal of the session's
    * agent runs it, the way the agent's own terminal tool does, and unless `notify` is false the
@@ -7355,7 +6325,6 @@ export class AgentHost {
   private async runReplyCommand(
     params: { sessionId: string; command: string; notify: boolean },
     portId: string,
-    device: PortDevice | null,
   ): Promise<{ terminalId: string; notified: boolean }> {
     const sessionId = this.sessions.browserSession(params.sessionId)
     const agentId = sessionId ? this.sessions.sessionAgent(sessionId) : null
@@ -7368,7 +6337,7 @@ export class AgentHost {
       agentId,
       folder,
       command: params.command,
-      fromDevice: device !== null,
+      fromDevice: false,
     })
     if ('error' in answer) {
       throw new HostError(REPLY_RUN_ERRORS[answer.error.code], answer.error.message)
@@ -7378,7 +6347,7 @@ export class AgentHost {
     if (!params.notify) return { terminalId, notified: false }
     try {
       const text = replyRunNotice(terminalId, params.command)
-      await this.sessions.queue(sessionId, [{ type: 'text', text }], portId, fromDevice(device))
+      await this.sessions.queue(sessionId, [{ type: 'text', text }], portId)
       return { terminalId, notified: true }
     } catch (error) {
       writeLog('warn', 'host', `A reply's run could not be told: ${(error as Error).message}`)
@@ -7390,10 +6359,10 @@ export class AgentHost {
    * 在当前会话目录（含 worktree）的内置终端中一键执行项目已持久化的自定义脚本。
    * 仅从后端持久化记录读取命令并再次校验安全边界，拒绝未持久化或越界目录执行。
    */
-  private async runProjectScript(
-    params: { sessionId: string; scriptId: string },
-    device: PortDevice | null,
-  ): Promise<{ terminalId: string }> {
+  private async runProjectScript(params: {
+    sessionId: string
+    scriptId: string
+  }): Promise<{ terminalId: string }> {
     const sessionId = this.sessions.browserSession(params.sessionId)
     if (!sessionId) throw new HostError('not_found', t('session.notFound'))
     const folder = this.sessions.sessionFolder(sessionId) ?? this.sessions.sessionProject(sessionId)
@@ -7402,8 +6371,7 @@ export class AgentHost {
     const projectPath = this.sessions.sessionProject(sessionId)
     const project =
       (ownerPath ? this.projects.find(ownerPath) : undefined) ??
-      (projectPath ? this.projects.find(projectPath) : undefined) ??
-      (projectPath ? await this.projects.matchRepository(projectPath) : undefined)
+      (projectPath ? this.projects.find(projectPath) : undefined)
     if (!project) {
       throw new HostError(
         'not_found',
@@ -7424,7 +6392,7 @@ export class AgentHost {
       folder,
       command: script.command,
       name: script.name,
-      fromDevice: device !== null,
+      fromDevice: false,
     })
     if ('error' in answer) {
       throw new HostError(REPLY_RUN_ERRORS[answer.error.code], answer.error.message)
@@ -7443,7 +6411,6 @@ export class AgentHost {
     for (const item of content) {
       if (item.type !== 'ref') continue
       if (item.ref.kind === 'page') this.sharedTabs.set(item.ref.tabId, sessionId)
-      if (item.ref.kind === 'device') this.sharedDevices.set(item.ref.deviceId, sessionId)
       if (item.ref.kind !== 'terminal') continue
       const terminalId = item.ref.terminalId
       this.sharedTerminals.set(terminalId, sessionId)
@@ -7482,148 +6449,6 @@ export class AgentHost {
     resolve(answer)
   }
 
-  /** Forwards a cross-computer Bot bridge call to main with a bounded timeout. */
-  botRemoteCall(call: BotRemoteCall): Promise<BotRemoteAnswer> {
-    const callId = this.nextBotRemoteCall++
-    const timeoutMs =
-      call.kind === 'list_targets' || call.kind === 'account_context'
-        ? HOST_BRIDGE_DISCOVERY_TIMEOUT_MS
-        : HOST_BRIDGE_CALL_TIMEOUT_MS
-    return new Promise<BotRemoteAnswer>((resolve) => {
-      const timer = setTimeout(() => {
-        if (!this.botRemoteCalls.delete(callId)) return
-        resolve({
-          ok: false,
-          code: 'offline',
-          message: `Remote Bot bridge timed out after ${timeoutMs} ms (${call.kind}).`,
-        })
-      }, timeoutMs)
-      timer.unref?.()
-      this.botRemoteCalls.set(callId, (answer) => {
-        clearTimeout(timer)
-        resolve(answer)
-      })
-      this.options.send({ type: 'host:bot-remote-call', callId, call })
-    })
-  }
-
-  /** `bot-remote-result`: delivers main's answer to a pending Bot bridge call. */
-  botRemoteResult(callId: number, answer: BotRemoteAnswer): void {
-    const resolve = this.botRemoteCalls.get(callId)
-    if (!resolve) return
-    this.botRemoteCalls.delete(callId)
-    resolve(answer)
-  }
-
-  /** `host:bot-remote-event`: delivers remote host online/offline and session state updates. */
-  botRemoteEvent(event: BotRemoteEvent): void {
-    void this.bots.onRemoteEvent(event)
-  }
-
-  /** Forwards a cross-host bridge call to main with a bounded timeout. */
-  hostBridgeCall(call: HostBridgeCall): Promise<HostBridgeAnswer> {
-    if (this.options.hostBridge) {
-      return this.options.hostBridge(call)
-    }
-    const callId = this.nextHostBridgeCall++
-    const timeoutMs =
-      call.kind === 'list_targets' ? HOST_BRIDGE_DISCOVERY_TIMEOUT_MS : HOST_BRIDGE_CALL_TIMEOUT_MS
-    return new Promise<HostBridgeAnswer>((resolve) => {
-      const timer = setTimeout(() => {
-        if (!this.hostBridgeCalls.delete(callId)) return
-        resolve({
-          ok: false,
-          code: 'offline',
-          message: `Remote host bridge timed out after ${timeoutMs} ms (${call.kind}).`,
-        })
-      }, timeoutMs)
-      timer.unref?.()
-      this.hostBridgeCalls.set(callId, (answer) => {
-        clearTimeout(timer)
-        resolve(answer)
-      })
-      this.options.send({ type: 'host:bridge-call', callId, call })
-    })
-  }
-
-  /** `host-bridge-result`: 接收主进程返回的通用跨机调用结果。 */
-  hostBridgeResult(callId: number, answer: HostBridgeAnswer): void {
-    const resolve = this.hostBridgeCalls.get(callId)
-    if (!resolve) return
-    this.hostBridgeCalls.delete(callId)
-    resolve(answer)
-  }
-
-  /** 合并 SessionDispatcher 与 TaskEngine 的跨机事件监听需求，避免彼此关闭事件流。 */
-  private syncBridgeEventsNeeded(): void {
-    const needed = this.dispatcherNeedsBridgeEvents || this.tasksNeedBridgeEvents
-    if (needed === this.bridgeEventsNeeded) return
-    this.bridgeEventsNeeded = needed
-    this.options.send({ type: 'host:bridge-events', needed })
-  }
-
-  /** `host:bridge-event`: 接收主进程转发的跨机主机上下线与远端会话事件。 */
-  hostBridgeEvent(event: HostBridgeEvent): void {
-    void this.dispatcher.onHostBridgeEvent(event)
-    this.tasks.onRemoteEvent(event)
-  }
-
-  /** `host:sync-backend-call`: 响应主进程发起的第三方插件云同步后端调用并回传结果。 */
-  async handleSyncBackendCall(requestId: number, call: PluginSyncBackendCall): Promise<void> {
-    const answer = await this.pluginSyncBackends.invoke(call)
-    this.options.send({ type: 'host:sync-backend-result', requestId, answer })
-  }
-
-  /** 将插件发起的远程数据原语调用转发给主进程（或测试直连回调），并实施超时保护。 */
-  pluginRemoteCall(pluginId: string, call: PluginRemoteCall): Promise<PluginRemoteAnswer> {
-    if (this.options.pluginRemote) {
-      return this.options.pluginRemote(pluginId, call)
-    }
-    const callId = this.nextPluginRemoteCall++
-    const timeoutMs =
-      call.kind === 'inbox.send' ? PLUGIN_REMOTE_INBOX_SEND_TIMEOUT_MS : PLUGIN_REMOTE_TIMEOUT_MS
-    return new Promise<PluginRemoteAnswer>((resolve) => {
-      const timer = setTimeout(() => {
-        if (!this.pluginRemoteCalls.delete(callId)) return
-        resolve({
-          ok: false,
-          code: 'timeout',
-          message: `Plugin remote call timed out after ${timeoutMs} ms (${call.kind}).`,
-        })
-      }, timeoutMs)
-      timer.unref?.()
-      this.pluginRemoteCalls.set(callId, (answer) => {
-        clearTimeout(timer)
-        resolve(answer)
-      })
-      this.options.send({ type: 'host:plugin-remote-call', callId, pluginId, call })
-    })
-  }
-
-  /** `plugin-remote-result`: 接收主进程返回的插件远程数据原语执行结果。 */
-  pluginRemoteResult(callId: number, answer: PluginRemoteAnswer): void {
-    const resolve = this.pluginRemoteCalls.get(callId)
-    if (!resolve) return
-    this.pluginRemoteCalls.delete(callId)
-    resolve(answer)
-  }
-
-  /** `host:plugin-remote-message`: 将远端同插件发来的 Tier 2 轻量消息按命名空间隔离投递。 */
-  deliverPluginRemoteMessage(
-    pluginId: string,
-    fromHostId: string,
-    channel: string,
-    payload: unknown,
-  ): void {
-    if (!this.plugins.on(pluginId)) return
-    if (!this.plugins.permissionsOf(pluginId).includes('remote.stream')) return
-    this.pluginHooks.tell(pluginId, PLUGIN_REMOTE_MESSAGE_EVENT, PLUGIN_REMOTE_MESSAGE_EVENT, {
-      fromHostId,
-      channel,
-      payload,
-    })
-  }
-
   /** `host:terminal-handed-back`: the user handed a terminal back; the thread says for how long. */
   terminalHandedBack(sessionId: string, durationMs: number): void {
     this.sessions.controlHandedBack(sessionId, 'terminal', durationMs)
@@ -7632,14 +6457,6 @@ export class AgentHost {
   /** `host:plugin-port`: the plugin host is ready and this is its port. */
   connectPluginHost(port: PortChannel<AgentToPluginHost>): void {
     this.pluginHost.attach(port)
-  }
-
-  /** `device-result`: the device host's answer to a call this host forwarded. */
-  deviceResult(callId: number, answer: DeviceCallAnswer): void {
-    const resolve = this.deviceCalls.get(callId)
-    if (!resolve) return
-    this.deviceCalls.delete(callId)
-    resolve(answer)
   }
 
   /** `browser-result`: the answer to a call this host forwarded. */
@@ -7658,48 +6475,12 @@ export class AgentHost {
       })
     }
     this.browserCalls.clear()
-    for (const resolve of this.deviceCalls.values()) {
-      resolve({
-        error: { code: 'unavailable', message: 'Kettu stopped before the device answered.' },
-      })
-    }
-    this.deviceCalls.clear()
     for (const resolve of this.terminalCalls.values()) {
       resolve({
         error: { code: 'unavailable', message: 'Kettu stopped before the terminal answered.' },
       })
     }
     this.terminalCalls.clear()
-    for (const resolve of this.botRemoteCalls.values()) {
-      resolve({
-        ok: false,
-        code: 'offline',
-        message: 'Kettu stopped before the remote host answered.',
-      })
-    }
-    this.botRemoteCalls.clear()
-    for (const resolve of this.hostBridgeCalls.values()) {
-      resolve({
-        ok: false,
-        code: 'offline',
-        message: 'Kettu stopped before the remote host answered.',
-      })
-    }
-    this.hostBridgeCalls.clear()
-    for (const resolve of this.pluginRemoteCalls.values()) {
-      resolve({
-        ok: false,
-        code: 'unavailable',
-        message: 'Kettu stopped before the remote host answered.',
-      })
-    }
-    this.pluginRemoteCalls.clear()
-    for (const resolve of this.marketCalls.values()) {
-      resolve({
-        error: { code: 'network', status: null, message: 'Kettu stopped before it answered.' },
-      })
-    }
-    this.marketCalls.clear()
     for (const resolve of this.mcpInstallCalls.values()) resolve('The host stopped.')
     this.mcpInstallCalls.clear()
     for (const resolve of this.trashCalls.values()) resolve('Kettu stopped before it answered.')
@@ -7883,7 +6664,6 @@ export class AgentHost {
     }
     this.stopping ??= (async () => {
       this.tasks.close()
-      this.autofix.beginShutdown()
       await this.routines.shutdown()
       this.webhookConnector.dispose()
       await this.bots.dispose()
@@ -7896,7 +6676,6 @@ export class AgentHost {
       }
       this.fileAccessTools.shutdown()
       this.sessions.shutdown()
-      this.sshTools.disconnectAll()
       this.agentProviders.dispose()
       this.idleRelease.stop()
       this.plugins.stop()
@@ -7904,36 +6683,24 @@ export class AgentHost {
       this.load.stop()
       this.usage.stop()
       this.artifacts.stop()
-      this.execRunner.killAll()
       this.mcpDiscovery.stop()
       this.fileWatches.stop()
-      for (const unsubscribe of this.gitUnsubscribe) unsubscribe()
       await Promise.all([
         this.agents.stopAll(),
         // Before the trees close, so the reaps of what its servers left are waited for.
         this.mcpRouter.close(),
-        this.git?.dispose().catch((error: unknown) => {
-          this.diagnostics.log(
-            'warn',
-            `Git service did not stop cleanly: ${(error as Error).message}`,
-          )
-        }),
       ])
-      await this.autofix.dispose()
       await Promise.all([
         this.artifactService.stop(),
         this.htmlPreviews.stop(),
-        this.computer?.shutdown(),
         this.providerLibrary.flush(),
         this.projects.flush(),
-        this.projects.dispose(),
         this.sessions.flush(),
         this.remembered.flush(),
         this.agentProvidersStore.flush(),
         this.updates.flush(),
         this.registryListing.flush(),
         this.harnessManifest.flush(),
-        this.star.flush(),
         this.trees.close(),
         this.agentOptions.flush(),
         this.preparedRecords.flush(),
@@ -7943,7 +6710,6 @@ export class AgentHost {
         this.marketSkills.flush(),
         this.marketBundles.flush(),
         this.plugins.flush(),
-        this.publishDrafts.flush(),
         this.workflowLibrary.flush(),
         this.workflowSuggestions.flush(),
         this.artifactPositions.flush(),
@@ -7986,32 +6752,6 @@ export class AgentHost {
     }
   }
 
-  private requireGit(): GitServiceApi {
-    if (!this.git) throw new HostError('git_error', t('git.notReady'))
-    return this.git
-  }
-
-  /** Runs git with the resolved environment, so git and gh are found as the agents find them. */
-  private async gitCall<T>(run: (git: GitServiceApi) => Promise<T>): Promise<T> {
-    const git = this.requireGit()
-    await this.env.ready()
-    try {
-      return await run(git)
-    } catch (error) {
-      if (error instanceof HostError) throw error
-      throw new HostError('git_error', (error as Error)?.message ?? String(error))
-    }
-  }
-
-  /** Runs a git request that reads or writes a registered project or a scratch folder. */
-  private async gitProjectCall<T>(
-    projectPath: string,
-    run: (git: GitServiceApi, canonical: string) => Promise<T>,
-  ): Promise<T> {
-    const canonical = await this.gitProject(projectPath)
-    return this.gitCall((g) => run(g, canonical))
-  }
-
   /**
    * Refuses a canonical folder that is not a registered project folder, a repository found inside
    * one, a scratch folder or a worktree a session works in: files, git and media are read nowhere
@@ -8031,14 +6771,6 @@ export class AgentHost {
       if (await this.bots.isWorkspaceDir(canonical)) return
       throw error
     }
-  }
-
-  /** A registered project, a scratch folder or a session's worktree, canonical; git runs nowhere else. */
-  private async gitProject(projectPath: string): Promise<string> {
-    this.requireGit()
-    const canonical = await this.projects.resolveDirectory(projectPath)
-    await this.assertOpenFolder(canonical)
-    return canonical
   }
 
   /**
@@ -8076,12 +6808,7 @@ export class AgentHost {
     return {
       'agents.list': () => agents.list(),
       'agents.check': ({ agentId }) => agents.check(agentId),
-      'agents.reloadEnvironment': async () => {
-        const result = await agents.reloadEnvironment()
-        // A tool installed since the last probe shows up without a restart.
-        if (this.git) await this.gitCall((g) => g.reloadTools())
-        return result
-      },
+      'agents.reloadEnvironment': () => agents.reloadEnvironment(),
       'agents.detectedPrograms': async () => {
         await agents.check()
         return agents.userPrograms()
@@ -8089,7 +6816,7 @@ export class AgentHost {
       'agents.environment': () => this.env.info(),
       'agents.authenticate': ({ agentId, methodId }, ctx) =>
         agents.authenticate(agentId, methodId, {
-          device: ctx.device !== null,
+          device: false,
           openLink: (url) =>
             this.hub.send([ctx.portId], { type: 'agents.signInLink', agentId, url }),
         }),
@@ -8219,8 +6946,8 @@ export class AgentHost {
       'market.mcpInstances': ({ serverId }) => this.mcpRouter.instancesOf(serverId),
       'market.mcpCalls': async (query) => ({ calls: await this.mcpCalls.list(query) }),
       'market.mcpLogs': ({ serverId }) => this.mcpLogs().filter((log) => log.serverId === serverId),
-      'market.answerMcpChange': ({ sessionId, entryId, decision }, { device }) =>
-        this.sessions.answerMcp(sessionId, entryId, decision, fromDevice(device)),
+      'market.answerMcpChange': ({ sessionId, entryId, decision }) =>
+        this.sessions.answerMcp(sessionId, entryId, decision),
       'market.undoMcpChange': ({ sessionId, entryId }) => this.undoMcp(sessionId, entryId),
       'market.mcpToolChanges': () =>
         this.settings.marketplace.mcp.flatMap(
@@ -8283,72 +7010,18 @@ export class AgentHost {
           rolesDir: this.roles.userDir,
         }
       },
-      'settings.answerChange': ({ sessionId, entryId, decision }, { device }) =>
-        this.sessions.answerSettings(sessionId, entryId, decision, fromDevice(device)),
+      'settings.answerChange': ({ sessionId, entryId, decision }) =>
+        this.sessions.answerSettings(sessionId, entryId, decision),
       'settings.undoChange': ({ sessionId, entryId }) => this.undoSettings(sessionId, entryId),
       'genui.saveState': ({ sessionId, entryId, state }) =>
         this.sessions.saveGenUiState(sessionId, entryId, state),
-      'genui.submit': (params, { portId, device }) =>
-        this.sessions.submitGenUi(params, portId, fromDevice(device)),
-      'genui.dismiss': ({ sessionId, entryId }, { device }) =>
-        this.sessions.dismissGenUi(sessionId, entryId, fromDevice(device)),
+      'genui.submit': (params, { portId }) => this.sessions.submitGenUi(params, portId),
+      'genui.dismiss': ({ sessionId, entryId }) => this.sessions.dismissGenUi(sessionId, entryId),
       'genui.promote': ({ sessionId, entryId }) => this.promoteGenUi(sessionId, entryId),
-      'decisions.answer': (params, { portId, device }) =>
-        this.sessions.answerDecision(params, portId, fromDevice(device)),
-      'decisions.undo': ({ sessionId, entryId }, { portId, device }) =>
-        this.sessions.undoDecision(sessionId, entryId, portId, fromDevice(device)),
-      'market.answerPublish': ({ sessionId, entryId, ...answer }, { device }) =>
-        this.sessions.answerMarket(
-          sessionId,
-          entryId,
-          answer,
-          (handle) => this.setPublisher(handle),
-          fromDevice(device),
-        ),
-      'market.publishDrafts': async () => {
-        await this.publishDrafts.ready
-        return { drafts: this.publishDrafts.list() }
-      },
-      'market.discardPublishDraft': async ({ id }) => {
-        await this.publishDrafts.remove(id)
-        this.hub.broadcast({ type: 'market.publishedChanged' })
-      },
-      'market.account': () => ({ account: this.marketAccount }),
-      'market.published': async () => {
-        await this.publishDrafts.ready
-        return this.marketTools.published()
-      },
-      'market.setPublisher': ({ handle }) => this.marketTools.renamePublisher(handle),
-      'market.updateListing': ({ id, change }) => this.marketTools.updateListing(id, change),
-      'market.withdrawVersion': ({ id, version }) => this.marketTools.withdrawVersion(id, version),
-      'market.deleteListing': ({ id }) => this.marketTools.deleteListing(id),
-      'market.versionFiles': ({ id, version }) => this.marketTools.versionFiles(id, version),
-      'market.checkFolder': async ({ path: folder, draftId }) => {
-        await this.publishDrafts.ready
-        return this.marketTools.checkFolder(folder, draftId ?? null)
-      },
+      'decisions.answer': (params, { portId }) => this.sessions.answerDecision(params, portId),
+      'decisions.undo': ({ sessionId, entryId }, { portId }) =>
+        this.sessions.undoDecision(sessionId, entryId, portId),
       'market.convertFolder': ({ path: folder }) => this.pluginConverter.folder(folder),
-      'market.convertListing': ({ id }) => this.pluginConverter.listing(id),
-      'market.publishFolder': async ({ path: folder, draftId, visibility, notes, handle }) => {
-        await this.publishDrafts.ready
-        // A first publish sets the publisher name before anything is uploaded, as the card does.
-        if (handle !== undefined) await this.setPublisher(handle)
-        return this.marketTools.publishFolder(folder, {
-          draftId: draftId ?? null,
-          visibility: visibility ?? null,
-          notes: notes ?? null,
-        })
-      },
-      'market.community': ({ refresh, ...query }) =>
-        this.marketCommunity.directory(query, refresh === true),
-      'market.communityListing': ({ id }) => this.marketCommunity.listing(id),
-      'market.communityWorkflow': ({ id }) => this.marketCommunity.workflow(id),
-      'market.communityInstalled': ({ refresh }) =>
-        this.marketCommunity.installed(refresh === true),
-      'market.addCommunityWorkflow': ({ id, approve }) =>
-        this.marketCommunity.installWorkflow(id, approve ? { approve: true } : undefined),
-      'market.reportCommunity': ({ id, message }) => this.marketCommunity.report(id, message),
-      'market.bundlePrepare': ({ id }) => this.marketBundles.prepare(id),
       'market.bundlePrepareLocal': ({ path: filePath }) =>
         this.marketBundles.prepareLocal(filePath),
       'market.bundleCommit': ({ token, values }) => this.marketBundles.commit(token, values),
@@ -8370,31 +7043,19 @@ export class AgentHost {
         sessions.listImportable(agentId, projectPath, cursor ?? null, allFolders === true),
       'projects.list': () => {
         void projects.refreshMissing()
-        return projects.listScanned()
+        return projects.list()
       },
       'projects.add': ({ path }) => projects.add(path),
-      'projects.update': ({ path, name, folders, icon, ignoreRepositories, scripts }) =>
+      'projects.update': ({ path, name, folders, icon, scripts }) =>
         projects.update(projects.matchPrimary(path), {
           ...(name !== undefined ? { name } : {}),
           ...(folders !== undefined ? { folders } : {}),
           ...(icon !== undefined ? { icon } : {}),
-          ...(ignoreRepositories !== undefined ? { ignoreRepositories } : {}),
           ...(scripts !== undefined ? { scripts } : {}),
         }),
-      'projects.rescan': ({ path }) => projects.rescan(projects.matchPrimary(path)),
-      'projects.deepScan': ({ path, scanId }) =>
-        projects.deepScan(projects.matchPrimary(path), {
-          ...(scanId !== undefined ? { scanId } : {}),
-          onProgress: (progress) => this.broadcast({ type: 'projects.deepScanProgress', progress }),
-        }),
-      'projects.cancelDeepScan': ({ path, scanId }) =>
-        projects.cancelDeepScan(projects.matchPrimary(path), scanId),
-      'projects.addRepository': ({ path, repositoryPath }) =>
-        projects.addRepository(projects.matchPrimary(path), repositoryPath),
       'projects.remove': async ({ path }) => {
         const record = projects.matchPrimary(path)
         await sessions.removeProject(record.path, record.folders)
-        await this.autofix.removeProject(record.path, record.folders)
         projects.remove(record)
         this.options.send({ type: 'host:media-revoke', sessionId: null })
       },
@@ -8430,10 +7091,6 @@ export class AgentHost {
         projects.setSessionSort(projects.matchPrimary(path), sort, order)
       },
       'projects.noProject': () => projects.noProject(),
-      'projects.worktreeSettings': ({ path }) =>
-        projects.worktreeSettings(projects.match(path).path),
-      'projects.setWorktreeSettings': ({ path, settings }) =>
-        projects.setWorktreeSettings(projects.match(path).path, settings),
       'paths.complete': ({ path }) =>
         completePath(path, this.options.platform, this.options.homeDir ?? os.homedir()),
       'paths.drives': () => listDrives(this.options.platform),
@@ -8441,7 +7098,7 @@ export class AgentHost {
         createDirectory(parent, name, this.options.platform, this.options.homeDir ?? os.homedir()),
       'sessions.list': ({ projectPath, since }) =>
         since !== undefined ? sessions.listDelta(since, projectPath) : sessions.list(projectPath),
-      'sessions.create': async (params, { portId, device }) => {
+      'sessions.create': async (params, { portId }) => {
         // A worktree is made with git, which is found as the agents find it.
         if (
           params.worktree ||
@@ -8452,39 +7109,20 @@ export class AgentHost {
           await this.env.ready()
         }
         if (params.prompt) this.shareSurfaces(null, params.prompt)
-        // Work a Bot sends from another computer records that computer as its home.
-        const bot = params.bot && device ? { ...params.bot, homeHostId: device.id } : params.bot
-        const withHome = bot ? { ...params, bot } : params
-        return sessions.create(
-          device ? { ...withHome, device: fromDevice(device) } : withHome,
-          portId,
-        )
+        return sessions.create(params, portId)
       },
       'sessions.prepare': (params, { portId }) => sessions.prepare(params, portId),
       'sessions.discard': ({ sessionId }) => sessions.discard(sessionId),
       'sessions.import': (params) => sessions.importSession(params),
-      'sessions.open': async ({ sessionId }, { device }) => {
-        const wantsDigest = !device || device.toolDigests
-        return digestsFor(device, await sessions.open(sessionId, imagesFor(device), wantsDigest))
-      },
-      'sessions.snapshot': async ({ sessionId, from }, { device }) => {
-        const wantsDigest = !device || device.toolDigests
-        return digestsFor(
-          device,
-          await sessions.snapshot(sessionId, from, imagesFor(device), wantsDigest),
-        )
-      },
-      'sessions.page': async ({ sessionId, before, from }, { device }) => {
-        const wantsDigest = !device || device.toolDigests
-        return digestsFor(
-          device,
-          await sessions.page(sessionId, before, from, imagesFor(device), wantsDigest),
-        )
-      },
-      'sessions.entry': ({ sessionId, entryId }, { device }) =>
-        sessions.entry(sessionId, entryId, imagesFor(device)),
-      'sessions.requests': async ({ sessionId }, { device }) => ({
-        ...(await sessions.requests(sessionId, imagesFor(device))),
+      'sessions.open': async ({ sessionId }) =>
+        digestEntries(await sessions.open(sessionId, 'refs', true)),
+      'sessions.snapshot': async ({ sessionId, from }) =>
+        digestEntries(await sessions.snapshot(sessionId, from, 'refs', true)),
+      'sessions.page': async ({ sessionId, before, from }) =>
+        digestEntries(await sessions.page(sessionId, before, from, 'refs', true)),
+      'sessions.entry': ({ sessionId, entryId }) => sessions.entry(sessionId, entryId, 'refs'),
+      'sessions.requests': async ({ sessionId }) => ({
+        ...(await sessions.requests(sessionId, 'refs')),
         suggestions: await this.workflowSuggestions.waitingFor(sessionId),
       }),
       'sessions.outline': ({ sessionId }) => sessions.outline(sessionId),
@@ -8503,17 +7141,17 @@ export class AgentHost {
         sessions.watch(sessionId, portId)
         const page = sessions.browserSession(sessionId)
         if (page) {
-          const tabs = this.browserTabs.list(page, this.browserTabSource(page))
+          const tabs = this.browserTabs.list(page, this.browserTabSource())
           if (tabs.length > 0)
             this.hub.send([portId], { type: 'browser.tabs', sessionId: page, tabs })
         }
       },
       'sessions.unwatch': ({ sessionId }, { portId }) => sessions.unwatch(sessionId, portId),
       'sessions.show': ({ sessionIds }, { portId }) => sessions.show(sessionIds, portId),
-      'sessions.prompt': ({ sessionId, content, language }, { portId, device }) => {
+      'sessions.prompt': ({ sessionId, content, language }, { portId }) => {
         sessions.assertUserWritable(sessionId)
         this.shareSurfaces(sessionId, content)
-        return sessions.prompt(sessionId, content, portId, fromDevice(device), language)
+        return sessions.prompt(sessionId, content, portId, undefined, language)
       },
       'sessions.attachEarly': ({ sessionId }) => sessions.attachEarly(sessionId),
       'sessions.cancel': ({ sessionId }) => sessions.cancel(sessionId),
@@ -8553,9 +7191,9 @@ export class AgentHost {
         sessions.assertUserWritable(sessionId)
         return sessions.cancelContinue(sessionId)
       },
-      'sessions.resumeInterrupted': ({ sessionId }, { portId, device }) => {
+      'sessions.resumeInterrupted': ({ sessionId }, { portId }) => {
         sessions.assertUserWritable(sessionId)
-        return sessions.resumeInterrupted(sessionId, portId, fromDevice(device))
+        return sessions.resumeInterrupted(sessionId, portId)
       },
       'sessions.dismissInterrupted': ({ sessionId }) => {
         sessions.assertUserWritable(sessionId)
@@ -8580,9 +7218,6 @@ export class AgentHost {
           this.fileWatches.notify(workDir)
           const canonical = await realpath(workDir).catch(() => null)
           if (canonical && canonical !== workDir) this.fileWatches.notify(canonical)
-          if (this.git) {
-            void this.git.status(canonical ?? workDir).catch(() => {})
-          }
         }
         return result
       },
@@ -8599,50 +7234,27 @@ export class AgentHost {
         return sessions.sideClear(sessionId, undo === true)
       },
       'sessions.sideAgents': ({ sessionId }) => ({ agents: sessions.sideAgents(sessionId) }),
-      'sessions.fork': ({ sessionId, entryId, worktree }) => {
+      'sessions.fork': ({ sessionId, entryId }) => {
         sessions.assertUserWritable(sessionId)
-        return sessions.fork(sessionId, entryId, worktree)
+        return sessions.fork(sessionId, entryId)
       },
       'sessions.branches': ({ sessionId }) => sessions.branches(sessionId),
       'sessions.switchBranch': ({ sessionId, branchId }) => {
         sessions.assertUserWritable(sessionId)
         return sessions.switchBranch(sessionId, branchId)
       },
-      'worktrees.inspect': ({ sessionId }) =>
-        this.gitCall(() => sessions.inspectWorktree(sessionId)),
-      'worktrees.remove': ({ sessionId, branch, expected }) => {
-        sessions.assertUserWritable(sessionId)
-        return this.gitCall(() => sessions.removeWorktree(sessionId, branch, expected))
-      },
-      'worktrees.retrySetup': ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        return sessions.retryWorktreeSetup(sessionId)
-      },
-      'worktrees.skipSetup': ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        return sessions.skipWorktreeSetup(sessionId)
-      },
-      'worktrees.setupLog': ({ sessionId, from }) => sessions.worktreeSetupLog(sessionId, from),
-      'worktrees.addRepository': ({ sessionId, repositoryPath, base }) => {
-        sessions.assertUserWritable(sessionId)
-        return this.gitCall(async () => {
-          const worktree = await sessions.addWorktreeRepository(sessionId, repositoryPath, base)
-          this.sendFolders()
-          return worktree
-        })
-      },
-      'sessions.switchAgent': (params, { portId, device }) => {
+      'sessions.switchAgent': (params, { portId }) => {
         sessions.assertUserWritable(params.sessionId)
         this.shareSurfaces(params.sessionId, params.content)
-        return sessions.switchAgent(params, portId, fromDevice(device))
+        return sessions.switchAgent(params, portId)
       },
       'sessions.delegateAgents': ({ sessionId }) =>
         sessions.delegateAgents(sessionId, this.agents.statuses(), (agentId, callerId) =>
           this.agents.defaultMode(agentId, sessions.workFolder(callerId)),
         ),
-      'sessions.delegate': async (params, { device }) => {
+      'sessions.delegate': async (params) => {
         sessions.assertUserWritable(params.sessionId)
-        const summary = await sessions.delegate(params, this.agents.statuses(), fromDevice(device))
+        const summary = await sessions.delegate(params, this.agents.statuses())
         this.shareSurfaces(summary.id, params.content)
         return summary
       },
@@ -8745,10 +7357,14 @@ export class AgentHost {
       'sessions.toolRename': ({ sessionId, title }) => sessions.rename(sessionId, title),
       'sessions.toolMarkRead': ({ sessionId }) =>
         sessions.markReadFromTool(sessionId, { allowBotMain: false }),
-      'sessions.toolRespondPermission': async (
-        { sessionId, requestId, optionId, note, answers, values },
-        { device },
-      ) => ({
+      'sessions.toolRespondPermission': async ({
+        sessionId,
+        requestId,
+        optionId,
+        note,
+        answers,
+        values,
+      }) => ({
         permissionResult: await sessions.respondFromBot(
           sessionId,
           requestId,
@@ -8757,14 +7373,13 @@ export class AgentHost {
             : values
               ? { values }
               : { optionId: optionId!, ...(note === undefined ? {} : { note }) },
-          fromDevice(device),
         ),
       }),
       'sessions.copyBotWork': async ({ sessionId }) => ({
         session: await sessions.copyBotWorkSession(sessionId),
       }),
-      'sessions.botWorkDelivery': ({ sessionId, ...op }, { device }) =>
-        sessions.botWorkDelivery(sessionId, op, device?.id ?? null),
+      'sessions.botWorkDelivery': ({ sessionId, ...op }) =>
+        sessions.botWorkDelivery(sessionId, op, null),
       'sessions.deleteBotWork': async ({ sessionId }) => {
         await sessions.deleteBotWorkSession(sessionId)
         this.options.send({ type: 'host:media-revoke', sessionId })
@@ -8772,25 +7387,25 @@ export class AgentHost {
       'sessions.dispatchRemote': (params) => this.dispatcher.dispatchRemoteManual(params),
       'sessions.context': ({ sessionId }) => sessions.context(sessionId),
       'sessions.contextEstimates': ({ sessionId }) => sessions.contextEstimates(sessionId),
-      'sessions.queue': ({ sessionId, content, comments, language }, { portId, device }) => {
+      'sessions.queue': ({ sessionId, content, comments, language }, { portId }) => {
         sessions.assertUserWritable(sessionId)
         this.shareSurfaces(sessionId, content)
         return sessions.queue(
           sessionId,
           content,
           portId,
-          fromDevice(device),
+          undefined,
           comments,
           language === undefined ? undefined : { language },
         )
       },
-      'sessions.runCommand': (params, { portId, device }) => {
+      'sessions.runCommand': (params, { portId }) => {
         sessions.assertUserWritable(params.sessionId)
-        return this.runReplyCommand(params, portId, device)
+        return this.runReplyCommand(params, portId)
       },
-      'sessions.runProjectScript': (params, { device }) => {
+      'sessions.runProjectScript': (params) => {
         sessions.assertUserWritable(params.sessionId)
-        return this.runProjectScript(params, device)
+        return this.runProjectScript(params)
       },
       'sessions.unqueue': ({ sessionId, itemId, holdForUndo }) => {
         sessions.assertUserWritable(sessionId)
@@ -8859,10 +7474,6 @@ export class AgentHost {
         sessions.assertUserWritable(sessionId)
         return sessions.markUnread(sessionId, unread)
       },
-      'sessions.dismissReference': ({ sessionId, url }) => {
-        sessions.assertUserWritable(sessionId)
-        return sessions.dismissReference(sessionId, url)
-      },
       'sessions.delete': async ({ sessionId }) => {
         sessions.assertUserWritable(sessionId)
         await sessions.delete(sessionId)
@@ -8876,8 +7487,8 @@ export class AgentHost {
       'routines.update': ({ routineId, changes }) => routines.update(routineId, changes),
       'routines.delete': ({ routineId }) => routines.delete(routineId),
       'routines.runNow': ({ routineId }) => routines.runNow(routineId),
-      'routines.answerChange': ({ sessionId, entryId, decision }, { device }) =>
-        this.sessions.answerRoutine(sessionId, entryId, decision, fromDevice(device)),
+      'routines.answerChange': ({ sessionId, entryId, decision }) =>
+        this.sessions.answerRoutine(sessionId, entryId, decision),
       'routines.cancelRun': ({ runId }) => routines.cancelRun(runId),
       'routines.runs': ({ routineId, before }) => routines.runsOf(routineId, before),
       'routines.markSeen': ({ routineId }) => routines.markSeen(routineId),
@@ -8888,10 +7499,8 @@ export class AgentHost {
       'bots.create': (draft) => this.bots.create(draft),
       'bots.update': ({ botId, changes }) => this.bots.update(botId, changes),
       'bots.delete': ({ botId, keepSessions }) => this.bots.delete(botId, keepSessions ?? true),
-      // A paired device's answer crosses the encrypted channel, which caps one message.
-      'bots.export': async ({ botId }, { device }) => {
-        const limit = device ? BOT_MOVE_MAX_BYTES : BOT_EXPORT_MAX_BYTES
-        const { fileName, bytes } = await this.bots.export(botId, limit)
+      'bots.export': async ({ botId }) => {
+        const { fileName, bytes } = await this.bots.export(botId, BOT_EXPORT_MAX_BYTES)
         return { fileName, bytes: toArrayBuffer(bytes) }
       },
       'bots.setPaused': ({ botId, paused }) => this.bots.setPaused(botId, paused),
@@ -8923,25 +7532,17 @@ export class AgentHost {
       'bots.moveRequest': ({ requestId, hostId }) => this.bots.moveRequest(requestId, hostId),
       'bots.moveToFront': ({ requestId }) => this.bots.moveToFront(requestId),
       'bots.moveHome': ({ botId, hostId }) => this.bots.moveHome(botId, hostId),
-      'bots.moveIn': (bundle, { device }) => {
-        // Only another computer moving its Bot here sends this, never a window of this one.
-        if (!device) throw new HostError('restricted', 'A Bot moves in only from another computer.')
-        return this.bots.moveIn(bundle, device.id)
-      },
       'bots.archiveDone': ({ botId }) => this.bots.archiveDone(botId),
       'bots.archiveRequests': ({ requestIds }) => this.bots.archiveRequests(requestIds),
       'bots.cleanupRequests': ({ requestIds }) => this.bots.cleanupRequests(requestIds),
       'bots.unarchiveRequests': ({ requestIds }) => this.bots.unarchiveRequests(requestIds),
-      'bots.answerChange': (
-        { sessionId, entryId, decision, keepSessions, createdBotId },
-        { device },
-      ) =>
+      'bots.answerChange': ({ sessionId, entryId, decision, keepSessions, createdBotId }) =>
         this.sessions.answerBotChange(
           sessionId,
           entryId,
           decision,
           keepSessions,
-          fromDevice(device),
+          undefined,
           createdBotId,
         ),
       'bots.dismissIdle': ({ botIds }) => this.bots.dismissIdle(botIds),
@@ -8996,11 +7597,9 @@ export class AgentHost {
       'bots.spaceAdd': ({ botId, name, bytes }) =>
         this.bots.addToSpace(botId, name, new Uint8Array(bytes)),
       'bots.memoryProposals': ({ botId }) => this.bots.listMemoryProposals(botId),
-      'bots.answerMemoryProposal': ({ botId, sessionId, entryId, decision }, { device }) =>
+      'bots.answerMemoryProposal': ({ botId, sessionId, entryId, decision }) =>
         this.bots.answerMemoryProposal(botId, sessionId, entryId, () =>
-          memoryCall(() =>
-            this.sessions.answerMemory(sessionId, entryId, decision, fromDevice(device)),
-          ),
+          memoryCall(() => this.sessions.answerMemory(sessionId, entryId, decision)),
         ),
       'plugins.list': async () => ({ plugins: await this.plugins.list() }),
       'plugins.inspect': ({ source }) => this.plugins.inspect(source),
@@ -9071,11 +7670,16 @@ export class AgentHost {
       'workflows.suggestionFile': async ({ id }) => ({
         text: await this.workflowSuggestions.file(id),
       }),
-      'workflows.answerSuggestion': async (
-        { id, answer, agentId, options, permissionMode, stepModel, language },
-        { device },
-      ) => {
-        const from = fromDevice(device)
+      'workflows.answerSuggestion': async ({
+        id,
+        answer,
+        agentId,
+        options,
+        permissionMode,
+        stepModel,
+        language,
+      }) => {
+        const from = undefined
         switch (answer) {
           case 'start': {
             const first = {
@@ -9153,204 +7757,18 @@ export class AgentHost {
       'tasks.pin': ({ taskId, stepId, pick }) => this.tasks.pinStep(taskId, stepId, pick),
       'tasks.update': ({ taskId, ...change }) => this.tasks.update(taskId, change),
       'tasks.saveWorkflow': ({ taskId }) => this.saveTaskWorkflow(taskId),
-      'tasks.publishWorkflow': ({ taskId }) => this.publishTaskWorkflow(taskId),
       'sessions.removeAll': async () => {
         await sessions.removeAll()
         this.options.send({ type: 'host:media-revoke', sessionId: null })
       },
-      'permissions.respond': async (
-        { sessionId, requestId, optionId, note, answers, values },
-        { device },
-      ) => {
+      'permissions.respond': async ({ sessionId, requestId, optionId, note, answers, values }) => {
         const answer = answers
           ? { answers }
           : values
             ? { values }
             : { optionId: optionId!, ...(note === undefined ? {} : { note }) }
-        return this.respondPermission(sessionId, requestId, answer, fromDevice(device))
+        return this.respondPermission(sessionId, requestId, answer)
       },
-      'git.status': async ({ projectPath, watcher }, { portId }) => {
-        const git = this.requireGit()
-        const canonical = await this.gitProject(projectPath)
-        await this.env.ready()
-        if (!this.hub.has(portId)) return this.gitCall((g) => g.status(canonical))
-        const key = pathKey(canonical, this.options.platform)
-        if (this.gitRetains.add(key, canonical, portId, watcher ?? '')) {
-          git.retain(canonical, portId)
-        }
-        return this.gitCall((g) => g.status(canonical))
-      },
-      'git.repositories': ({ projectPath }) =>
-        this.gitProjectCall(projectPath, async (g, canonical) => {
-          await this.env.ready()
-          const taskFolder = sessions.worktreeByFolder(canonical)
-          if (taskFolder?.worktree.repositories) {
-            const owner =
-              projects.find(taskFolder.record.projectOwner ?? taskFolder.record.projectPath) ?? null
-            const projectRepos = owner ? await projects.repositoriesOf(owner) : []
-            return g.repositories(
-              taskFolder.worktree.repositories.map((entry) => {
-                const matched = projectRepos.find((r) =>
-                  samePath(r.path, entry.repo, this.options.platform),
-                )
-                return {
-                  root: entry.path,
-                  name: matched?.name ?? folderName(entry.repo, this.options.platform),
-                  source: matched?.source ?? 'discovered',
-                }
-              }),
-            )
-          }
-          const record = projects.find(canonical) ?? (await projects.matchRepository(canonical))
-          if (record) {
-            const repositories = await projects.repositoriesOf(record)
-            return g.repositories(
-              repositories
-                .filter((repository) => repository.git && repository.missing !== true)
-                .map(({ path, name, source }) => ({ root: path, name, source })),
-            )
-          }
-          if (!(await isInRepository(canonical, this.options.platform))) return []
-          return g.repositories([
-            {
-              root: canonical,
-              name: folderName(canonical, this.options.platform),
-              source: 'root',
-            },
-          ])
-        }),
-      'git.unwatch': async ({ projectPath, watcher }, { portId }) => {
-        const git = this.requireGit()
-        // The folder may be gone by now; the retained entry still knows its canonical path.
-        const canonical = await projects.resolveDirectory(projectPath).catch(() => projectPath)
-        const key = pathKey(canonical, this.options.platform)
-        const path = this.gitRetains.remove(key, portId, watcher ?? '')
-        if (path !== null) git.release(path, portId)
-      },
-      'git.fetch': ({ projectPath }) => this.gitProjectCall(projectPath, (g, p) => g.fetch(p)),
-      'git.pull': ({ projectPath }) => this.gitProjectCall(projectPath, (g, p) => g.pull(p)),
-      'git.push': ({ projectPath, remote, branch, tags }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.push(p, { remote, branch, tags })),
-      'git.pushTags': ({ projectPath, remote, branch }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.pushTags(p, remote, branch)),
-      'git.publish': ({ projectPath, name, visibility }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.publish(p, name, visibility)),
-      'git.createPullRequest': ({ projectPath, title, body, base, draft }) =>
-        this.gitProjectCall(projectPath, (g, p) =>
-          g.createPullRequest(p, { title, body, base, draft }),
-        ),
-      'git.commit': ({ projectPath, oid }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.commit(p, oid)),
-      'git.changes': ({ projectPath }) => this.gitProjectCall(projectPath, (g, p) => g.changes(p)),
-      'git.commitMessage': ({ projectPath, paths }) => this.commitMessage(projectPath, paths),
-      'git.pullRequestDraft': ({ projectPath, base }) => this.pullRequestDraft(projectPath, base),
-      'git.incoming': ({ projectPath, from }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.incoming(p, from)),
-      'git.fileDiff': ({ projectPath, path, oldPath, ref }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.fileDiff(p, path, oldPath, ref)),
-      'git.branches': ({ projectPath }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.branches(p)),
-      'git.graph': ({ projectPath, limit, skip }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.graph(p, { limit, skip })),
-      'git.switchBranch': ({ projectPath, branch, create }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.switchBranch(p, branch, create)),
-      'git.publishBranch': ({ projectPath, remote, tags }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.publishBranch(p, remote, tags)),
-      'git.commitChanges': ({ projectPath, message, paths }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.commitChanges(p, message, paths)),
-      'git.discardChanges': ({ projectPath, paths }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.discardChanges(p, paths)),
-      'git.pullRequest': ({ url, fresh }) => this.gitCall((g) => g.pullRequest(url, fresh)),
-      'git.issue': ({ url, fresh }) => this.gitCall((g) => g.issue(url, fresh)),
-      'git.stack': ({ url, fresh }) => this.gitCall((g) => g.stack(url, fresh)),
-      'git.searchReferences': ({ owner, repo, query }) =>
-        this.gitCall((g) => g.searchReferences(owner, repo, query)),
-      // Its first sweep probes gh, so it waits for the environment as every other git call does.
-      'git.watchReferences': ({ urls, boardUrls, refresh }, { portId }) =>
-        this.gitCall(async (g) => {
-          if (this.hub.has(portId)) {
-            g.watchReferences(portId, urls, boardUrls, refresh ? { refresh: true } : undefined)
-          }
-        }),
-      'git.avatarUrl': ({ login }) => this.gitCall((g) => g.avatarUrl(login)),
-      'git.currentPullRequest': ({ projectPath }) =>
-        this.gitProjectCall(projectPath, (g, p) => g.currentPullRequest(p)),
-      'git.tools': () => this.gitCall((g) => g.tools()),
-      'autofix.toggle': async ({ projectPath, pr, enabled }) => {
-        await this.env.ready()
-        const existing = this.autofix.get(pr.url)
-        const wantEnable = enabled ?? !this.autofix.hasActiveWatch(pr.url)
-        const canonical = wantEnable
-          ? await this.gitProject(projectPath)
-          : await this.gitProject(projectPath).catch((error: unknown) => {
-              if (
-                existing &&
-                samePath(path.resolve(projectPath), existing.projectPath, this.options.platform)
-              ) {
-                return existing.projectPath
-              }
-              throw error
-            })
-        if (wantEnable) {
-          if (pr.crossRepository === true) {
-            throw new HostError(
-              'invalid_params',
-              `Cross-repository (fork) pull request #${pr.number} is not supported by AutoFix`,
-            )
-          }
-          const status = await this.gitCall((g) => g.status(canonical))
-          const github = status.remote?.github
-          if (
-            !github ||
-            github.owner.toLowerCase() !== pr.owner.toLowerCase() ||
-            github.repo.toLowerCase() !== pr.repo.toLowerCase()
-          ) {
-            throw new HostError(
-              'invalid_params',
-              `Pull request #${pr.number} (${pr.owner}/${pr.repo}) does not match this repository's origin remote`,
-            )
-          }
-        }
-        return this.autofix.toggle({ projectPath: canonical, pr, enabled: wantEnable })
-      },
-      'autofix.retry': async ({ prUrl }) => {
-        await this.env.ready()
-        const existing = this.autofix.get(prUrl)
-        if (existing) {
-          await this.assertOpenFolder(existing.projectPath)
-          const parsed = githubReferenceOf(prUrl)
-          if (parsed?.kind === 'pull') {
-            const status = await this.gitCall((g) => g.status(existing.projectPath))
-            const github = status.remote?.github
-            if (
-              !github ||
-              github.owner.toLowerCase() !== parsed.owner.toLowerCase() ||
-              github.repo.toLowerCase() !== parsed.repo.toLowerCase()
-            ) {
-              throw new HostError(
-                'invalid_params',
-                `Pull request #${parsed.number} (${parsed.owner}/${parsed.repo}) does not match this repository's origin remote`,
-              )
-            }
-          }
-        }
-        return this.autofix.retry({ prUrl })
-      },
-      'autofix.snapshot': async (params) => {
-        if (!params?.projectPath) return this.autofix.snapshot()
-        const canonical = await this.gitProject(params.projectPath)
-        return this.autofix.snapshot(canonical)
-      },
-      'star.state': async () => {
-        await this.env.ready()
-        return this.star.state()
-      },
-      'star.add': async () => {
-        await this.env.ready()
-        return this.star.star()
-      },
-      'star.dismiss': () => this.star.dismiss(),
-      'star.opened': () => this.star.opened(),
       'attachments.add': ({ source, thumb }) =>
         'projectPath' in source
           ? this.filesCall(source.projectPath, async (root) => {
@@ -9384,10 +7802,9 @@ export class AgentHost {
           this.fileWatches.read(root, path)
           return list
         }),
-      'files.read': ({ projectPath, path, asText }, { device }) =>
+      'files.read': ({ projectPath, path, asText }) =>
         this.filesCall(projectPath, async (root) => {
-          // A device's media is read through its remote host, never main's media scheme.
-          const content = await this.files.read(root, path, asText, device !== null)
+          const content = await this.files.read(root, path, asText, false)
           this.fileWatches.opened(root, path)
           return content
         }),
@@ -9425,8 +7842,7 @@ export class AgentHost {
           ...(limit === undefined ? {} : { limit }),
         }),
       'fs.stat': ({ path }) => this.hostFs.stat(path),
-      'fs.read': ({ path, asText }, { device }) =>
-        this.hostFs.read(path, asText === true, device !== null),
+      'fs.read': ({ path, asText }) => this.hostFs.read(path, asText === true, false),
       'fs.write': ({ path, text, version }) => this.hostFs.write(path, text, version),
       'fs.mkdir': ({ path }) => this.hostFs.mkdir(path),
       'fs.rename': ({ from, to }) => this.hostFs.rename(from, to),
@@ -9435,15 +7851,6 @@ export class AgentHost {
         const root = await projects.resolveDirectory(projectPath)
         await this.assertOpenFolder(root)
         return this.media.open(root, path, sessionId)
-      },
-      'media.authorize': async ({ projectPath, path, sessionId }, { device }) => {
-        // A window has the media scheme; only a device's remote host streams from the path.
-        if (!device) {
-          throw new HostError('forbidden', 'Only a paired device may call "media.authorize"')
-        }
-        const root = await projects.resolveDirectory(projectPath)
-        await this.assertOpenFolder(root)
-        return this.media.authorize(root, path, sessionId ?? null)
       },
       'usage.summary': ({ dayStarts, from, to, scope, clock, model, project }) =>
         this.usage.summary(
@@ -9506,13 +7913,6 @@ export class AgentHost {
           type: artifactFileType(path),
           bytes: toArrayBuffer(await artifacts.bytes(found, file)),
         }
-      },
-      'artifacts.content': async ({ id, version }, { device }) => {
-        // A window has main's protocol; only a device's remote host serves the files from disk.
-        if (!device) {
-          throw new HostError('forbidden', 'Only a paired device may call "artifacts.content"')
-        }
-        return artifacts.content(id, version)
       },
       'artifacts.versions': async ({ id }) => (await artifacts.versions(id)).map(versionSummary),
       'artifacts.changes': async ({ id, from, to }) => ({
@@ -9587,17 +7987,13 @@ export class AgentHost {
         artifacts.editElement({ id, baseVersion, path, offset, change: { style, text } }),
       'artifacts.view': ({ id, page }, { portId }) => artifacts.view(id, portId, page),
       'artifacts.seen': async ({ id, version }) => ({ seen: await artifacts.see(id, version) }),
-      'artifacts.position': async ({ id }, { portId }) => {
+      'artifacts.position': async ({ id }) => {
         await artifacts.reaches(id)
-        return this.artifactPositions.get(this.hub.deviceOf(portId)?.id ?? LOCAL_DEVICE, id)
+        return this.artifactPositions.get(LOCAL_DEVICE, id)
       },
-      'artifacts.keepPosition': async ({ id, position }, { portId }) => {
+      'artifacts.keepPosition': async ({ id, position }) => {
         await artifacts.reaches(id)
-        await this.artifactPositions.keep(
-          this.hub.deviceOf(portId)?.id ?? LOCAL_DEVICE,
-          id,
-          position,
-        )
+        await this.artifactPositions.keep(LOCAL_DEVICE, id, position)
       },
       'artifacts.setParams': ({ id, baseVersion, path, values }) =>
         artifacts.setParams({ id, baseVersion, path, values }),
@@ -9605,71 +8001,19 @@ export class AgentHost {
       'artifacts.canvasOps': ({ id, ops, client, clientSeq }) =>
         artifacts.canvases.apply(id, ops, client, clientSeq),
       'artifacts.canvasConvert': ({ id }) => artifacts.canvases.convert(id),
-      'artifacts.runtime': ({ artifactId, message, stream }, { portId, device }) => {
-        // A window's frames reach the runtime through main; only a device's remote host relays.
-        if (!device) {
-          throw new HostError('forbidden', 'Only a paired device may call "artifacts.runtime"')
-        }
-        return this.runtimeRequests.fromPort(portId, artifactId, message, stream, (answer) => {
-          if (stream !== undefined) {
-            this.hub.send([portId], { type: 'artifacts.runtime', stream, answer })
-          }
-        })
-      },
       'artifacts.consent': ({ requestId, allow }, { portId }) =>
         this.consents.answer(requestId, allow, portId),
       'artifacts.consents': () => this.consents.list(),
       'artifacts.revokeConsent': ({ id }) => this.consents.revoke(id),
-      'browser.answer': ({ callId, answer }, ctx) => {
-        browserApp(ctx)
-        if (!this.deviceBrowser.answer(ctx.portId, callId, answer)) {
-          throw new HostError('not_found', 'This port was sent no such browser call')
-        }
-      },
-      'browser.waiting': ({ callId, waiting }, ctx) => {
-        browserApp(ctx)
-        if (this.deviceBrowser.owns(ctx.portId, callId)) {
-          this.artifactService.browserWaiting(callId, waiting)
-        }
-      },
-      'browser.origin': ({ sessionId, requestId, origin }, ctx) => {
-        browserApp(ctx)
-        // Only the app the session's calls go to asks for its page.
-        const target = browserTarget(
-          sessions.browserSender(sessionId),
-          this.hub,
-          this.options.hasMainBrowser === true,
-        )
-        if (target.kind !== 'device' || target.portId !== ctx.portId) {
-          throw new HostError('forbidden', 'This port does not drive the session’s browser')
-        }
-        sessions.browserOriginAsked(sessionId, requestId, origin, ctx.portId)
-      },
-      'browser.originSettled': ({ requestId, decision }, ctx) => {
-        browserApp(ctx)
-        sessions.browserOriginSettled(requestId, decision, ctx.portId, fromDevice(ctx.device))
-      },
-      'browser.handedBack': ({ sessionId, durationMs }, ctx) => {
-        browserApp(ctx)
-        const target = this.browserTurns.targetOf(sessionId)
-        if (target?.kind !== 'device' || target.portId !== ctx.portId) {
-          throw new HostError('forbidden', 'This port does not drive the session’s browser')
-        }
-        sessions.controlHandedBack(sessionId, 'browser', durationMs)
-      },
       'browser.tabs': ({ sessionId }) => {
         const page = sessions.browserSession(sessionId)
         return {
-          tabs: page ? this.browserTabs.list(page, this.browserTabSource(page)) : [],
+          tabs: page ? this.browserTabs.list(page, this.browserTabSource()) : [],
         }
       },
-      'browser.reportTabs': ({ sessionId, tabs }, ctx) => {
-        browserApp(ctx)
-        this.reportBrowserTabs(ctx.portId, sessionId, tabs)
-      },
       // 允许在普通会话与 Bot 工作会话中回应控制步骤交接，避免 bot_work 触发浏览器人工登录时被误拦。
-      'control.answerAsk': ({ sessionId, entryId, outcome }, { device }) => {
-        sessions.answerControlAsk(sessionId, entryId, outcome, fromDevice(device))
+      'control.answerAsk': ({ sessionId, entryId, outcome }) => {
+        sessions.answerControlAsk(sessionId, entryId, outcome)
         const target = this.browserTurns.targetOf(sessionId)
         if (!target || target.kind === 'main') {
           this.options.send({ type: 'host:browser-ask-answer', sessionId, outcome })
@@ -9677,83 +8021,40 @@ export class AgentHost {
           this.hub.send([target.portId], { type: 'browser.askAnswered', sessionId, outcome })
         }
       },
-      'computer.answerApp': ({ sessionId, entryId, decision }, { device }) => {
-        const requestId = sessions.answerComputerApp(
-          sessionId,
-          entryId,
-          decision,
-          fromDevice(device),
-        )
-        if (!this.computer?.answer(requestId, decision)) {
-          throw new HostError('not_found', t('session.waiting.app.gone'))
-        }
-      },
-      'sessions.answerProjectMcp': ({ sessionId, entryId, decision }, { device }) => {
-        sessions.answerProjectMcp(sessionId, entryId, decision, fromDevice(device))
+      'sessions.answerProjectMcp': ({ sessionId, entryId, decision }) => {
+        sessions.answerProjectMcp(sessionId, entryId, decision)
       },
       'sessions.answerProjectHooks': ({ sessionId, entryId }) => {
         sessions.answerProjectHooks(sessionId, entryId)
       },
-      'sessions.answerReport': ({ sessionId, entryId, outcome }, { device }) =>
-        sessions.answerReport(sessionId, entryId, outcome, fromDevice(device)),
-      'sessions.answerMemory': async ({ sessionId, entryId, decision }, { device }) => {
-        await memoryCall(() =>
-          sessions.answerMemory(sessionId, entryId, decision, fromDevice(device)),
-        )
+      'sessions.answerReport': ({ sessionId, entryId, outcome }) =>
+        sessions.answerReport(sessionId, entryId, outcome),
+      'sessions.answerMemory': async ({ sessionId, entryId, decision }) => {
+        await memoryCall(() => sessions.answerMemory(sessionId, entryId, decision))
         this.bots.dropMemoryProposal(sessionId, entryId)
       },
-      'sessions.answerBotTargetAccess': (
-        { sessionId, entryId, decision, projectMode, projectPaths, level, registerProject },
-        { device },
-      ) =>
+      'sessions.answerBotTargetAccess': ({
+        sessionId,
+        entryId,
+        decision,
+        projectMode,
+        projectPaths,
+        level,
+        registerProject,
+      }) =>
         sessions.answerBotTargetAccess(
           sessionId,
           entryId,
           decision,
           projectMode,
           projectPaths,
-          fromDevice(device),
+          undefined,
           level,
           registerProject,
         ),
       'sessions.undoMemory': ({ sessionId, entryId }) => {
         sessions.assertUserWritable(sessionId)
         return memoryCall(() => sessions.undoMemory(sessionId, entryId))
-      },
-      'sessions.answerBotSshAccess': ({ sessionId, entryId, decision, level }, { device }) =>
-        sessions.answerBotSshAccess(sessionId, entryId, decision, level, fromDevice(device)),
-      'sessions.answerSshAccess': ({ sessionId, entryId, decision, durationMinutes }, { device }) =>
-        sessions.answerSshAccess(sessionId, entryId, decision, durationMinutes, fromDevice(device)),
-      'sessions.answerSshExec': (
-        { sessionId, entryId, decision, canary, canaryAlias },
-        { device },
-      ) =>
-        sessions.answerSshExec(
-          sessionId,
-          entryId,
-          decision,
-          canary,
-          canaryAlias,
-          fromDevice(device),
-        ),
-      'sessions.answerSshRollout': ({ sessionId, entryId, decision }, { device }) =>
-        sessions.answerSshRollout(sessionId, entryId, decision, fromDevice(device)),
-      'ssh.listLeases': (params) => this.sshTools.leases.listActive(params?.sessionId),
-      'ssh.revokeLease': ({ leaseId, all }) => {
-        if (all) return { revoked: this.sshTools.leases.revokeAll().length }
-        if (!leaseId) return { revoked: 0 }
-        return { revoked: this.sshTools.leases.revoke(leaseId) ? 1 : 0 }
-      },
-      'ssh.listForwards': (params) => this.sshTools.portForwards.list(params?.sessionId),
-      'ssh.stopForward': ({ id, sessionId, all }) => ({
-        stopped: this.sshTools.stopForwardsFromUi({ id, sessionId, all }),
-      }),
-      'ssh.probeServers': async ({ serverIds }) => {
-        const snap = this.sshVault
-        const targets = serverIds
-          .map((id) => snap.servers.find((s) => s.id === id))
-          .filter((s): s is NonNullable<typeof s> => Boolean(s))
-        return probeManagedSshServers(targets, snap.servers, snap.credentials, this.sshSecrets)
       },
       'memory.overview': () => memoryCall(() => memory.overview()),
       'memory.list': ({ scope }) => memoryCall(() => memory.list(scope)),
@@ -9773,40 +8074,16 @@ export class AgentHost {
         }),
       'memory.importScan': () => memoryCall(() => memory.importScan()),
       'memory.import': ({ sources, global }) => memoryCall(() => memory.import(sources, global)),
-      'computer.stop': ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.stop(sessionId)
-      },
-      'computer.takeOver': ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.takeOver(sessionId)
-      },
-      'computer.handBack': ({ sessionId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.computer?.handBack(sessionId)
-      },
-      'computer.show': async ({ sessionId }, { device }) => {
-        // The window comes forward on this computer, for someone in front of it.
-        if (device) throw new HostError('forbidden', t('hostError.showHere'))
-        await this.computer?.show(sessionId)
-      },
-      'computer.declineSetup': ({ sessionId, entryId }, { device }) => {
-        const requestId = sessions.declineComputerSetup(sessionId, entryId, fromDevice(device))
-        if (!this.computer?.declineSetup(requestId)) {
-          throw new HostError('not_found', t('session.waiting.setup.gone'))
-        }
-      },
-      'fileAccess.decline': ({ sessionId, entryId }, { device }) => {
-        const requestId = sessions.declineFileAccess(sessionId, entryId, fromDevice(device))
+      'fileAccess.decline': ({ sessionId, entryId }) => {
+        const requestId = sessions.declineFileAccess(sessionId, entryId)
         if (!this.fileAccessTools.decline(requestId)) {
           throw new HostError('not_found', t('session.waiting.fileAccess.gone'))
         }
       },
       'fileAccess.pickFile': async (
         { sessionId, entryId, path: pickedDefault, runningSend },
-        { device, portId },
+        { portId },
       ) => {
-        if (device) throw new HostError('forbidden', t('hostError.fileAccessHere'))
         const found = sessions.findFileAccessEntry(sessionId, entryId)
         if (!found) throw new HostError('not_found', t('session.waiting.fileAccess.gone'))
         const targetPath = pickedDefault ?? found.entry.paths[0] ?? ''
@@ -9834,8 +8111,7 @@ export class AgentHost {
         const granted = await this.fileAccessTools.probeNow()
         return { granted }
       },
-      'fileAccess.reopen': async ({ sessionId, entryId }, { device }) => {
-        if (device) throw new HostError('forbidden', t('hostError.fileAccessHere'))
+      'fileAccess.reopen': async ({ sessionId, entryId }) => {
         const found = sessions.findFileAccessEntry(sessionId, entryId)
         if (!found) throw new HostError('not_found', t('session.waiting.fileAccess.gone'))
         const res = await this.requestFileAccessReopenViaMain({
@@ -9859,39 +8135,21 @@ export class AgentHost {
         })
         return { sent }
       },
-      'browser.answerOrigin': ({ sessionId, entryId, decision }, { device }) => {
-        const { owner, requestId } = sessions.answerOrigin(
-          sessionId,
-          entryId,
-          decision,
-          fromDevice(device),
-        )
+      'browser.answerOrigin': ({ sessionId, entryId, decision }) => {
+        const { owner, requestId } = sessions.answerOrigin(sessionId, entryId, decision)
         if (owner === '') {
           this.options.send({ type: 'host:browser-origin-decide', sessionId, requestId, decision })
         } else {
           this.hub.send([owner], { type: 'browser.originDecided', sessionId, requestId, decision })
         }
       },
-      'devices.answerAccess': ({ sessionId, entryId, decision }, { device }) => {
-        sessions.answerDeviceAccess(sessionId, entryId, decision, fromDevice(device))
-      },
-      'surfaces.answerAccess': ({ sessionId, entryId, decision }, { device }) => {
-        sessions.answerSurfaceAccess(sessionId, entryId, decision, fromDevice(device))
+      'surfaces.answerAccess': ({ sessionId, entryId, decision }) => {
+        sessions.answerSurfaceAccess(sessionId, entryId, decision)
       },
       'terminals.revokeAccess': ({ sessionId, terminalId }) => {
         sessions.assertUserWritable(sessionId)
         return this.revokeTerminal(sessionId, terminalId)
       },
-      'devices.revokeAccess': ({ sessionId, deviceId }) => {
-        sessions.assertUserWritable(sessionId)
-        this.artifactService.revokeDevice(sessionId, deviceId)
-        sessions.deviceAccessRevoked(sessionId, deviceId)
-      },
-      'devices.allowed': async () => {
-        await this.deviceAccess.ready
-        return { deviceIds: this.deviceAccess.list() }
-      },
-      'devices.forget': ({ deviceId }) => this.deviceAccess.remove(deviceId),
       'providers.list': () => this.providers.list(),
       'providers.get': ({ providerId }) => this.providers.get(providerId),
       'providers.presets': (params) => this.providers.presets(params ?? undefined),

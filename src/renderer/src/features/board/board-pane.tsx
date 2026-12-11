@@ -9,28 +9,15 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
-import {
-  ArrowExpand01Icon,
-  CloudUploadIcon,
-  DashboardSquare02Icon,
-  RefreshIcon,
-} from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, DashboardSquare02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { harnessOf, isAgentId } from '@shared/agents'
-import {
-  BOARD_STATUS_DEFAULT_LIMIT,
-  STATUS_PRIORITY_TIER,
-  type BoardSectionId,
-} from '@shared/board'
+import { BOARD_STATUS_DEFAULT_LIMIT, type BoardSectionId } from '@shared/board'
 import type { BackgroundTaskView, ThreadEntry, ToolEntry } from '@shared/thread'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { toast } from '@renderer/components/ui/toast'
 import { subagentRunning, useSubagentDigests } from '@renderer/features/session/subagent/progress'
 import { PaneBody, PaneEmpty, PaneIcon } from '@renderer/features/shell/panel-button'
 import { SortableList } from '@renderer/features/sidebar/sortable-list'
-import { useOutputs } from '@renderer/features/sidebar/use-outputs'
-import { sessionFolder } from '@renderer/lib/session-folder'
 import { artifactListShown, artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
 import {
   dragBoardWidth,
@@ -47,18 +34,9 @@ import {
   toggleBoardSection,
   useBoardStore,
 } from '@renderer/stores/board'
-import { resolveBoardGitContext } from '@renderer/stores/board-git'
-import {
-  hostGitOf,
-  loadProjectRepositories,
-  refreshAllProjectRepositories,
-  useGitStore,
-} from '@renderer/stores/git'
-import { useProjectsStore } from '@renderer/stores/projects'
-import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
+import { useSessionsStore } from '@renderer/stores/sessions'
+import { sessionFolder } from '@renderer/lib/session-folder'
 import { useThreadsStore } from '@renderer/stores/threads'
-import { branchName } from '@renderer/features/git/popover-keys'
-import { runStep } from '@renderer/features/git/steps'
 import { ArtifactRow } from './artifact-row'
 import {
   DRAWER_AUTO_PEEK_MS,
@@ -70,7 +48,6 @@ import {
   snapshotPartitions,
   subagentFailed,
   threadArtifacts,
-  threadReferences,
   type BoardArtifact,
   type DrawerPartitionKeys,
   type DrawerPartitionSnapshot,
@@ -80,17 +57,13 @@ import { CommandLogsDialog } from './command-logs-dialog'
 import { collectSessionCommandRuns } from './command-runs-model'
 import { EndedAgent, EndedCommandRow, EndedTask } from './earlier'
 import { computeOverlaySectionMaxHeights } from './floating-board-glide'
-import { BoardGitAllCleanRow, BoardGitMultiRepoList, BoardGitSectionContent } from './git-section'
 import { AgentLive, TaskLive } from './live-rows'
 import { ProjectCard } from './project-card'
 import { BoardSection } from './section-shell'
-import { collectBoardStatus } from './status-model'
-import { BoardStatusRow } from './status-section'
 import './board.css'
 
 const NO_ARTIFACTS: BoardArtifact[] = []
 const NO_TASKS: BackgroundTaskView[] = []
-const NO_REFS: string[] = []
 const NO_TOOL_ENTRIES: ToolEntry[] = []
 // Past this many live rows, those that do not wait for the user keep one line.
 const ROOMY = 6
@@ -217,12 +190,6 @@ export function BoardContent({
     const state = s.replicas[sessionId]?.state
     return state ? threadArtifacts(state) : NO_ARTIFACTS
   })
-  const liveThreadRefs = useThreadsStore(
-    useShallow((s) => {
-      const state = s.replicas[sessionId]?.state
-      return state ? threadReferences(state) : NO_REFS
-    }),
-  )
   const toolEntries = useThreadsStore(
     useShallow((s) => {
       const state = s.replicas[sessionId]?.state
@@ -250,70 +217,11 @@ export function BoardContent({
   const artifacts = useArtifactsStore(
     useShallow((s) => written.filter((a) => artifactStanding(s, a.artifactId) === 'live')),
   )
-  const outputs = useOutputs(summary)
 
   const sectionOrder = useBoardStore((s) => s.sectionOrder)
   const sectionOpen = useBoardStore((s) => s.sectionOpen)
   const historyMap = useBoardStore((s) => s.historyOpen[sessionId])
   const focusRequest = useBoardStore((s) => s.focusRequest)
-
-  const hostId = summary ? hostOfSession(summary) : null
-  const workFolder = summary ? sessionFolder(summary) : null
-  const projects = useProjectsStore((s) => s.projects)
-  const gitRepositories = useGitStore((s) => s.repositories)
-  const gitStatusMap = useGitStore((s) => s.status)
-  const gitCurrentPrMap = useGitStore((s) => s.currentPr)
-  const gitSelectedRepoMap = useGitStore((s) => s.selectedRepo)
-  const gitRunningMap = useGitStore((s) => s.running)
-  const gitFailedMap = useGitStore((s) => s.failed)
-  const boardGit = useMemo(
-    () =>
-      resolveBoardGitContext({
-        summary,
-        projects,
-        repositories: gitRepositories,
-        statusMap: gitStatusMap,
-        currentPrMap: gitCurrentPrMap,
-        selectedRepoMap: gitSelectedRepoMap,
-        runningMap: gitRunningMap,
-        failedMap: gitFailedMap,
-      }),
-    [
-      summary,
-      projects,
-      gitRepositories,
-      gitStatusMap,
-      gitCurrentPrMap,
-      gitSelectedRepoMap,
-      gitRunningMap,
-      gitFailedMap,
-    ],
-  )
-  const gitSummaryKey = boardGit.mode === 'none' ? null : boardGit.summaryKey
-  const shouldLoadGitSummaries = boardGit.mode === 'none' ? false : boardGit.shouldLoadSummaries
-  const reposLoading = useGitStore((s) =>
-    gitSummaryKey ? !!s.repositoriesLoading[gitSummaryKey] : false,
-  )
-  const refreshingAllRepos = useGitStore((s) =>
-    gitSummaryKey ? !!s.refreshingAllRepos[gitSummaryKey] : false,
-  )
-  const branchPr =
-    boardGit.mode === 'single'
-      ? boardGit.branchPr
-      : boardGit.mode === 'multi'
-        ? ((boardGit.activeRepoRoot ? gitCurrentPrMap[boardGit.activeRepoRoot] : null) ??
-          (workFolder ? gitCurrentPrMap[workFolder] : null) ??
-          (summary?.projectPath ? gitCurrentPrMap[summary.projectPath] : null) ??
-          null)
-        : null
-  // 仅订阅当前会话所属主机的 Git 缓存，避免其他主机状态变动带动当前看板重渲染。
-  const hostGit = useGitStore((s) => hostGitOf(s, hostId))
-
-  useEffect(() => {
-    if (gitSummaryKey && shouldLoadGitSummaries) {
-      void loadProjectRepositories(gitSummaryKey).catch(() => {})
-    }
-  }, [gitSummaryKey, shouldLoadGitSummaries])
 
   useEffect(() => {
     artifactListShown(true)
@@ -346,7 +254,7 @@ export function BoardContent({
   const liveTasks = orderedTasks.filter((task) => task.status === 'running')
   const endedTasks = orderedTasks.filter((task) => task.status !== 'running')
   const sessionHarness = summary && isAgentId(summary.agentId) ? harnessOf(summary.agentId) : null
-  const projectFolder = workFolder ?? summary?.projectPath ?? ''
+  const projectFolder = summary ? sessionFolder(summary) : ''
   const sessionCommandRuns = useMemo(
     () =>
       collectSessionCommandRuns({
@@ -365,21 +273,6 @@ export function BoardContent({
   const live = liveAgents.length + liveTasks.length
   const compact = live > ROOMY
 
-  const statusPartition = useMemo(
-    () =>
-      collectBoardStatus({
-        summary,
-        outputs,
-        threadRefs: liveThreadRefs,
-        branchPr,
-        pullRequestByUrl: (url) => hostGit.pullRequests[hostGit.pullRequestAliases[url] ?? url],
-        issueByUrl: (url) => hostGit.issues[url],
-        stackByUrl: (url) => hostGit.stacks[url],
-        limit: BOARD_STATUS_DEFAULT_LIMIT,
-      }),
-    [summary, outputs, liveThreadRefs, branchPr, hostGit],
-  )
-
   const visibleArtifacts = artifacts.slice(0, BOARD_STATUS_DEFAULT_LIMIT)
   const foldedArtifacts = artifacts.slice(BOARD_STATUS_DEFAULT_LIMIT)
 
@@ -394,14 +287,6 @@ export function BoardContent({
         shown: liveTasks.map((task) => task.id),
         folded: endedTasks.map((task) => task.id),
       },
-      status: {
-        shown: statusPartition.visible.map((entry) => entry.key),
-        folded: statusPartition.folded.map((entry) => entry.key),
-        // 仅当可见条目真实进入 SETTLED（合并/关闭）才触发 5s 自动展开，避免超过 8 条上限被挤出时误展开。
-        peekableFolded: statusPartition.folded
-          .filter((entry) => entry.priorityTier === STATUS_PRIORITY_TIER.SETTLED)
-          .map((entry) => entry.key),
-      },
       artifacts: {
         shown: visibleArtifacts.map((artifact) => artifact.artifactId),
         folded: foldedArtifacts.map((artifact) => artifact.artifactId),
@@ -413,7 +298,6 @@ export function BoardContent({
       ready: {
         agents: true,
         terminals: true,
-        status: summary !== undefined && outputs !== null,
         artifacts: true,
       },
       sectionOpen,
@@ -448,10 +332,8 @@ export function BoardContent({
   ]
 
   const hasSectionContent: Record<BoardSectionId, boolean> = {
-    git: boardGit.mode !== 'none',
     agents: subagents.length > 0,
     terminals: orderedTasks.length > 0 || plainCommandRuns.length > 0,
-    status: statusPartition.all.length > 0,
     artifacts: artifacts.length > 0,
   }
 
@@ -468,232 +350,6 @@ export function BoardContent({
     }
     const overlayMaxHeight =
       layout === 'floating' && overlay ? (overlayMaxHeights[id] ?? null) : null
-
-    if (id === 'git' && boardGit.mode === 'single') {
-      const gitStatus = boardGit.status
-      const gitRunning = gitRunningMap[gitStatus.projectPath] ?? null
-      const dirtyCount =
-        gitStatus.changes.staged +
-        gitStatus.changes.unstaged +
-        gitStatus.changes.untracked +
-        gitStatus.changes.conflicted
-      const ahead = gitStatus.upstream?.ahead ?? gitStatus.base?.ahead ?? 0
-      const behind = gitStatus.upstream?.behind ?? gitStatus.base?.behind ?? 0
-      const unpublished = !gitStatus.upstream && !gitStatus.head.detached && !!gitStatus.head.oid
-      const rollupParts: ReactNode[] = [branchName(gitStatus)]
-      if (unpublished) {
-        rollupParts.push(
-          <span key="unpub" className="kb-git-unpub" title={t('git.unpublished')}>
-            <PaneIcon icon={CloudUploadIcon} size={12} />
-          </span>,
-        )
-      } else {
-        if (ahead > 0) rollupParts.push(t('git.ahead', { count: ahead }))
-        if (behind > 0) rollupParts.push(t('git.behind', { count: behind }))
-      }
-      if (dirtyCount > 0) {
-        rollupParts.push(t('git.rollupChanges', { count: dirtyCount }))
-      } else if (!unpublished && ahead === 0 && behind === 0) {
-        rollupParts.push(t('git.rollupClean'))
-      }
-      const gitDot =
-        gitStatus.changes.conflicted > 0 || gitStatus.operation || behind > 0
-          ? 'live'
-          : gitRunning || dirtyCount > 0 || ahead > 0
-            ? 'green'
-            : null
-      const fetching = gitRunning?.kind === 'fetch'
-      return (
-        <BoardSection
-          key={id}
-          id={id}
-          index={index}
-          title={t('sections.git')}
-          open={open}
-          onToggleOpen={() => toggleBoardSection(id)}
-          rollup={joinRollup(rollupParts)}
-          rollupDot={gitDot}
-          headerAction={
-            gitStatus.remote ? (
-              <button
-                type="button"
-                className="kb-git-fetch"
-                title={fetching ? t('git.fetching') : t('git.fetch')}
-                aria-label={fetching ? t('git.fetching') : t('git.fetch')}
-                disabled={gitRunning !== null}
-                onClick={() => void runStep(gitStatus.projectPath, { kind: 'fetch' })}
-              >
-                <PaneIcon
-                  icon={RefreshIcon}
-                  size={13}
-                  spin={fetching ? 'kb-icon-spin' : undefined}
-                />
-              </button>
-            ) : undefined
-          }
-          sectionRef={setSectionRef}
-          overlayMaxHeight={overlayMaxHeight}
-          bodyContentRef={setBodyContentRef}
-          sortableDisabled={visibleSections.length <= 1}
-        >
-          <BoardGitSectionContent
-            sessionId={sessionId}
-            summary={summary}
-            status={gitStatus}
-            branchPr={boardGit.branchPr}
-          />
-        </BoardSection>
-      )
-    }
-
-    if (id === 'git' && boardGit.mode === 'multi') {
-      const repoTotal = boardGit.allRepos.length
-      const rollupParts: ReactNode[] = []
-      if (boardGit.dirtyRepoCount > 0 && boardGit.totalChanges > 0) {
-        rollupParts.push(
-          t('git.multiRollupDirty', {
-            changed: boardGit.dirtyRepoCount,
-            total: repoTotal,
-            count: boardGit.totalChanges,
-          }),
-        )
-      } else if (boardGit.totalAhead > 0 || boardGit.totalBehind > 0) {
-        rollupParts.push(
-          t('git.multiRollupCount', {
-            changed: boardGit.changedRepos.length,
-            total: repoTotal,
-          }),
-        )
-        if (boardGit.totalAhead > 0) {
-          rollupParts.push(t('git.ahead', { count: boardGit.totalAhead }))
-        }
-        if (boardGit.totalBehind > 0) {
-          rollupParts.push(t('git.behind', { count: boardGit.totalBehind }))
-        }
-      } else if (boardGit.changedRepos.length > 0) {
-        rollupParts.push(
-          t('git.multiRollupAttention', {
-            changed: boardGit.changedRepos.length,
-            total: repoTotal,
-          }),
-        )
-      } else {
-        rollupParts.push(t('git.multiRollupClean', { count: repoTotal }))
-      }
-
-      const gitDot =
-        boardGit.totalConflicts > 0 ||
-        boardGit.hasOperation ||
-        boardGit.hasFailure ||
-        boardGit.totalBehind > 0
-          ? 'live'
-          : refreshingAllRepos ||
-              boardGit.anyRunning ||
-              boardGit.totalChanges > 0 ||
-              boardGit.totalAhead > 0
-            ? 'green'
-            : null
-
-      const refreshHint = refreshingAllRepos
-        ? t('git.refreshingAllHint', { count: repoTotal })
-        : t('git.refreshAllHint', { count: repoTotal })
-
-      const handleRefreshAll = (): void => {
-        if (refreshingAllRepos) return
-        const roots = boardGit.allRepos.map((repo) => repo.root)
-        void refreshAllProjectRepositories(boardGit.summaryKey, roots).then((result) => {
-          if (result.total === 0) return
-          if (result.failed > 0) {
-            toast(
-              t('git.refreshedAllFailed', { total: result.total, count: result.failed }),
-              undefined,
-              { tone: 'warning' },
-            )
-            return
-          }
-          if (result.behindRepos > 0) {
-            toast(
-              t('git.refreshedAllBehind', { total: result.total, count: result.behindRepos }),
-              undefined,
-              { tone: 'info' },
-            )
-            return
-          }
-          toast(t('git.refreshedAll', { count: result.total }), undefined, { tone: 'info' })
-        })
-      }
-
-      const cleanOpen = historyMap?.git === true
-      const cleanList =
-        boardGit.cleanRepos.length > 0 ? (
-          <BoardGitMultiRepoList
-            repos={boardGit.cleanRepos}
-            variant="clean"
-            summaryKey={boardGit.summaryKey}
-            isTaskWorktree={boardGit.isTaskWorktree}
-            sessionId={sessionId}
-          />
-        ) : undefined
-
-      return (
-        <BoardSection
-          key={id}
-          id={id}
-          index={index}
-          title={t('sections.git')}
-          open={open}
-          onToggleOpen={() => toggleBoardSection(id)}
-          rollup={joinRollup(rollupParts)}
-          rollupDot={gitDot}
-          remainingCount={boardGit.cleanRepos.length}
-          moreLabel={t('git.cleanReposMore')}
-          drawerOpen={cleanOpen}
-          onToggleDrawer={() => setBoardHistoryOpen(sessionId, 'git', !cleanOpen)}
-          drawerContent={cleanList}
-          headerAction={
-            <Tooltip>
-              <TooltipTrigger render={<span className="inline-flex" />}>
-                <button
-                  type="button"
-                  className="kb-sec-header-action kb-git-refresh-all"
-                  aria-label={refreshHint}
-                  aria-busy={refreshingAllRepos || undefined}
-                  disabled={refreshingAllRepos}
-                  onClick={handleRefreshAll}
-                >
-                  <PaneIcon
-                    icon={RefreshIcon}
-                    size={11}
-                    spin={refreshingAllRepos ? 'kb-icon-spin' : undefined}
-                  />
-                  <span>{refreshingAllRepos ? t('git.refreshingAll') : t('git.refreshAll')}</span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="left">{refreshHint}</TooltipContent>
-            </Tooltip>
-          }
-          sectionRef={setSectionRef}
-          overlayMaxHeight={overlayMaxHeight}
-          bodyContentRef={setBodyContentRef}
-          sortableDisabled={visibleSections.length <= 1}
-        >
-          {boardGit.changedRepos.length > 0 ? (
-            <BoardGitMultiRepoList
-              repos={boardGit.changedRepos}
-              variant="changed"
-              summaryKey={boardGit.summaryKey}
-              isTaskWorktree={boardGit.isTaskWorktree}
-              sessionId={sessionId}
-            />
-          ) : (
-            <BoardGitAllCleanRow
-              count={repoTotal}
-              loading={reposLoading && !boardGit.hasLoadedStatus}
-            />
-          )}
-        </BoardSection>
-      )
-    }
 
     if (id === 'agents') {
       const waitingCount = liveAgents.filter(
@@ -850,75 +506,6 @@ export function BoardContent({
       )
     }
 
-    if (id === 'status') {
-      const { visible, folded, liveCount, attentionCount, backlogCount, settledCount } =
-        statusPartition
-      const singleLayer = visible.length === 0 && folded.length > 0
-      const drawerOpen = isDrawerOpen(id)
-      const rollupParts: ReactNode[] = []
-      if (liveCount > 0) rollupParts.push(t('section.rollupLive', { count: liveCount }))
-      if (attentionCount > 0) {
-        rollupParts.push(
-          <span key="att" className="kb-rollup--warn">
-            {t('section.rollupAttention', { count: attentionCount })}
-          </span>,
-        )
-      }
-      if (backlogCount > 0) rollupParts.push(t('section.rollupBacklog', { count: backlogCount }))
-      if (rollupParts.length === 0 && settledCount > 0) {
-        rollupParts.push(t('section.rollupSettled', { count: settledCount }))
-      }
-      const foldedList =
-        folded.length > 0 ? (
-          <>
-            {folded.map((entry) => (
-              <BoardStatusRow key={entry.key} sessionId={sessionId} hostId={hostId} entry={entry} />
-            ))}
-          </>
-        ) : undefined
-      return (
-        <BoardSection
-          key={id}
-          id={id}
-          index={index}
-          title={t('sections.status')}
-          open={singleLayer ? isSingleLayerOpen(id) : open}
-          onToggleOpen={() => (singleLayer ? toggleSingleLayer(id) : toggleBoardSection(id))}
-          rollup={joinRollup(rollupParts)}
-          rollupDot={
-            attentionCount > 0
-              ? 'live'
-              : liveCount > 0
-                ? 'green'
-                : statusPartition.foldedHasAttention
-                  ? 'danger'
-                  : null
-          }
-          remainingCount={singleLayer ? 0 : folded.length}
-          remainingHasFailure={singleLayer ? false : statusPartition.foldedHasAttention}
-          moreLabel={t('section.moreArchived')}
-          drawerOpen={singleLayer ? false : drawerOpen}
-          onToggleDrawer={singleLayer ? undefined : () => toggleDrawer(id)}
-          sectionRef={setSectionRef}
-          overlayMaxHeight={overlayMaxHeight}
-          bodyContentRef={setBodyContentRef}
-          sortableDisabled={visibleSections.length <= 1}
-          drawerContent={singleLayer ? undefined : foldedList}
-        >
-          {singleLayer
-            ? foldedList
-            : visible.map((entry) => (
-                <BoardStatusRow
-                  key={entry.key}
-                  sessionId={sessionId}
-                  hostId={hostId}
-                  entry={entry}
-                />
-              ))}
-        </BoardSection>
-      )
-    }
-
     const singleArtifacts = visibleArtifacts.length === 0 && foldedArtifacts.length > 0
     const drawerOpen = isDrawerOpen('artifacts')
     const foldedArtifactList =
@@ -1000,7 +587,7 @@ export function BoardContent({
     .map(
       (id) =>
         `${id}:${sectionOpen[id] ? 1 : 0}:${historyMap?.[id] === true ? 1 : 0}:${
-          id !== 'git' && peekOpen[id] === true ? 1 : 0
+          peekOpen[id] === true ? 1 : 0
         }`,
     )
     .join('|')

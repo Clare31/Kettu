@@ -24,7 +24,7 @@ import {
   type SkillSource,
 } from '@shared/marketplace'
 import type { AgentId } from '@shared/thread'
-import { listingIdOf } from '@shared/market-community'
+import { listingIdOf } from '@shared/local-metadata'
 import { applyListEdit, type ListEdit } from '@shared/settings'
 import { toast } from '@renderer/components/ui/toast'
 import { errorMessage } from '@renderer/lib/host'
@@ -40,18 +40,13 @@ import {
 import type { HostScope } from '@renderer/stores/host-scope'
 import { openMarketplace } from '@renderer/stores/view'
 import { oauthFlow } from './model'
-import { KETTU_ITEM } from './published-keys'
+import { KETTU_ITEM } from './model'
 
 // Bound to the namespace only: each call reads the language shown at the time.
 const t = i18n.getFixedT(null, 'marketplace')
 
 /** Which agents a server goes to. */
 export type AgentChoice = MarketServer['agents']
-
-/** Where a catalog server comes from: the Kettu Marketplace by its id, else the registry. */
-function sourceOf(server: CatalogServer): MarketServer['source'] {
-  return listingIdOf(server.id) ? 'kettu' : 'registry'
-}
 
 /** The name agents call a server by, from its registry name, or its title for a listing's. */
 function nameOf(server: CatalogServer, kept: MarketServer[]): string {
@@ -167,7 +162,7 @@ export async function installServer(
       id: server.id,
       name: nameOf(server, kept),
       title: server.title,
-      source: sourceOf(server),
+      source: 'registry',
       version: server.version,
       spec: server.spec,
       agents,
@@ -465,9 +460,7 @@ export async function importExternalSkillAction(
   }
 }
 
-/** 将 catalog 或 github 来源的技能更新至上游最新版本，保留既有开关与 Agent 分配。 */
 export async function updateManagedSkill(scope: HostScope, kept: MarketSkill): Promise<void> {
-  if (kept.source === 'kettu') return updateCommunitySkill(scope, kept)
   const source: SkillSource | null =
     kept.source === 'catalog'
       ? { kind: 'catalog', id: kept.id }
@@ -610,7 +603,7 @@ export async function connectServer(
             id: serverId,
             name: nameOf(server, others),
             title: server.title,
-            source: sourceOf(server),
+            source: 'registry',
             version: server.version,
             spec: server.spec,
             agents,
@@ -735,71 +728,4 @@ export async function disconnectServer(scope: HostScope, server: MarketServer): 
   } catch (e) {
     warn(t('toast.disconnectFailed', { name: server.title, error: errorMessage(e) }))
   }
-}
-
-/** Reads again where what came from the Kettu Marketplace stands, after it changed. */
-function communityChanged(scope: HostScope): void {
-  void scope.useMarketplaceStore.getState().loadCommunityInstalled(true)
-}
-
-/** Updates a skill from the Kettu Marketplace to its listing's version, keeping its choices. */
-export async function updateCommunitySkill(scope: HostScope, kept: MarketSkill): Promise<void> {
-  const listing = listingIdOf(kept.id)
-  if (!listing) return
-  const busy = busyKey('community', listing)
-  const market = scope.useMarketplaceStore
-  if (market.getState().busy.includes(busy)) return
-  setBusy(market, busy, true)
-  try {
-    const skill = await scope.request('market.addSkill', { source: { kind: 'kettu', id: listing } })
-    const current = keptSkills(scope).find((s) => s.id === kept.id)
-    if (current) {
-      await editSkills(scope, { put: [{ ...skill, agents: current.agents, on: current.on }] })
-    }
-    communityChanged(scope)
-    toast(t('toast.updated', { name: skill.name, version: skill.version ?? '' }), undefined, {
-      tone: 'success',
-    })
-  } catch (e) {
-    warnRetry(
-      t('toast.updateFailed', { name: kept.name, error: errorMessage(e) }),
-      () => void updateCommunitySkill(scope, kept),
-    )
-  } finally {
-    setBusy(market, busy, false)
-  }
-}
-
-/** Updates a server from the Kettu Marketplace to what its listing now runs, keeping its choices. */
-export async function updateCommunityServer(
-  scope: HostScope,
-  kept: MarketServer,
-  server: CatalogServer,
-  values: Record<string, string> = {},
-): Promise<void> {
-  try {
-    const current = keptServers(scope).find((s) => s.id === kept.id)
-    if (current) {
-      await editServers(scope, {
-        put: [{ ...current, title: server.title, version: server.version, spec: server.spec }],
-      })
-    }
-    communityChanged(scope)
-    if (!(await storeValues(scope, kept.id, server.title, values))) return
-    toast(t('toast.updated', { name: server.title, version: server.version }), undefined, {
-      tone: 'success',
-    })
-  } catch (e) {
-    warn(t('toast.updateFailed', { name: kept.title, error: errorMessage(e) }))
-  }
-}
-
-/** Sends a short report on a listing to the Kettu Marketplace. Throws when it could not. */
-export async function reportCommunity(
-  scope: HostScope,
-  id: string,
-  message: string,
-): Promise<void> {
-  await scope.request('market.reportCommunity', { id, message })
-  toast(t('toast.reported'), undefined, { tone: 'success' })
 }

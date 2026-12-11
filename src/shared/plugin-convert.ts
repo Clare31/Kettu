@@ -1,7 +1,7 @@
 // Turning a Claude Code or Codex plugin into a Kettu plugin: what came over, what was left out and
 // why. The conversion writes a new folder and never changes the one it read.
 
-import type { PublishAdds } from './market-publish'
+import type { PublishAdds } from './local-metadata'
 
 /** The harnesses whose plugins convert. */
 export type ConvertFrom = 'claude-code' | 'codex'

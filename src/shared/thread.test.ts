@@ -699,44 +699,6 @@ describe('isThreadEntry', () => {
       after: null,
     },
     {
-      kind: 'computer_app',
-      id: 'e:11',
-      requestId: 3,
-      appId: 'com.apple.textedit',
-      appName: 'TextEdit',
-      decision: null,
-      after: 't:1',
-    },
-    {
-      kind: 'computer_app',
-      id: 'e:12',
-      requestId: 4,
-      appId: 'com.apple.textedit',
-      appName: 'TextEdit',
-      decision: 'always',
-      device: { id: 'phone', name: 'Phone' },
-      after: null,
-    },
-    {
-      kind: 'computer_setup',
-      id: 'e:13',
-      requestId: 5,
-      steps: ['enable', 'accessibility', 'screen-recording'],
-      done: ['enable'],
-      outcome: null,
-      after: 't:1',
-    },
-    {
-      kind: 'computer_setup',
-      id: 'e:14',
-      requestId: 6,
-      steps: ['enable'],
-      done: [],
-      outcome: 'declined',
-      device: { id: 'phone', name: 'Phone' },
-      after: null,
-    },
-    {
       kind: 'problem_report',
       id: 'e:15',
       title: 'create_artifact rejects an SVG sprite',
@@ -895,15 +857,14 @@ describe('isThreadEntry', () => {
           row: 'color-mode',
         },
         {
-          id: 'remote.direct',
-          place: 'Remote access › Connections',
-          name: 'Direct connections',
+          id: 'browser.enabled',
+          place: 'Browser',
+          name: 'Browser enabled',
           from: { value: false, text: 'Off' },
           to: { value: true, text: 'On' },
-          warning: 'Lets devices on your network connect.',
-          section: 'remote',
+          section: 'browser',
           item: null,
-          row: 'direct',
+          row: 'enabled',
         },
       ],
       asked: true,
@@ -1104,24 +1065,11 @@ describe('isThreadEntry', () => {
     expect(isThreadEntry({ ...origin, requestId: 'one' })).toBe(false)
     expect(isThreadEntry({ ...origin, decision: 'maybe' })).toBe(false)
     expect(isThreadEntry({ ...origin, after: 1 })).toBe(false)
-    const app = valid.find((entry) => entry.kind === 'computer_app')!
-    expect(isThreadEntry({ ...app, requestId: 1.5 })).toBe(false)
-    expect(isThreadEntry({ ...app, appId: undefined })).toBe(false)
-    expect(isThreadEntry({ ...app, appName: 7 })).toBe(false)
-    expect(isThreadEntry({ ...app, decision: 'project' })).toBe(false)
-    expect(isThreadEntry({ ...app, after: 1 })).toBe(false)
     const report = valid.find((entry) => entry.kind === 'problem_report')!
     expect(isThreadEntry({ ...report, details: undefined })).toBe(false)
     expect(isThreadEntry({ ...report, at: '1700000000000' })).toBe(false)
     expect(isThreadEntry({ ...report, outcome: { kind: 'sent' } })).toBe(false)
     expect(isThreadEntry({ ...report, outcome: 'skipped' })).toBe(false)
-    const setup = valid.find((entry) => entry.kind === 'computer_setup')!
-    expect(isThreadEntry({ ...setup, requestId: 'five' })).toBe(false)
-    expect(isThreadEntry({ ...setup, steps: ['enable', 'camera'] })).toBe(false)
-    expect(isThreadEntry({ ...setup, steps: undefined })).toBe(false)
-    expect(isThreadEntry({ ...setup, done: 'enable' })).toBe(false)
-    expect(isThreadEntry({ ...setup, outcome: 'deny' })).toBe(false)
-    expect(isThreadEntry({ ...setup, after: 1 })).toBe(false)
     expect(isThreadEntry({ kind: 'git', id: 'g', event: 'commit' })).toBe(false)
     expect(isThreadEntry({ kind: 'git', id: 'g', event: 'branch', branch: 'x', after: 1 })).toBe(
       false,

@@ -7,21 +7,15 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  kettuId,
-  type BundlePlan,
-  type BundleRef,
-  type CommunityListing,
-} from '@shared/market-community'
-import { LISTING_ID, VERSION, type MarketListing, type PublishKind } from '@shared/market-publish'
+import { kettuId, LISTING_ID, VERSION, type BundlePlan } from '@shared/local-metadata'
 import type { CatalogServer, MarketServer } from '@shared/marketplace'
 import type { Platform } from '@shared/platform'
 import { HostError } from '../errors'
 import { t } from '../i18n'
 import { JsonFile, type LogFn } from '../storage'
-import { safeFilePath, type DownloadedFile } from './community'
 import {
   BUNDLE_LIMITS,
+  safeFilePath,
   fillArgs,
   planBundle,
   readManifest,
@@ -205,12 +199,7 @@ export interface BundlesDeps {
   home: string
   nodeVersion: string
   /** A listing's page and its current version's files, as the Kettu Marketplace gives them. */
-  listing(id: string): Promise<CommunityListing>
   /** A listing's current version and its files, which it reads again. */
-  download(
-    id: string,
-    kind: PublishKind,
-  ): Promise<{ listing: MarketListing; files: DownloadedFile[] }>
   /** A command on the agents' PATH, or null. */
   find(command: string): Promise<string | null>
   /** The servers the settings keep now. */
@@ -256,67 +245,6 @@ export class MarketBundlesService {
    * Downloads and checks a server listing's bundle and stages it. Nothing runs; a bundle that
    * cannot run here says why and stages nothing.
    */
-  async prepare(id: string): Promise<BundlePlan> {
-    const page = await this.deps.listing(id)
-    if (page.state !== 'listed') {
-      throw new HostError(
-        'not_found',
-        page.state === 'taken-down' ? t('marketCommunity.takenDown') : t('marketCommunity.gone'),
-      )
-    }
-    const { listing, bundle } = page
-    if (!bundle || !safeFilePath(listing.version)) throw refuse(t('marketBundle.noBundle'))
-    const data = await this.bytes(listing, bundle)
-    const { files, manifest } = await unpackBundle(data)
-    const read = readManifest(manifest, this.deps.platform)
-    const final = path.join(this.root, listing.id, listing.version)
-    const setup = await planBundle(read, {
-      dir: final,
-      platform: this.deps.platform,
-      home: this.deps.home,
-      files: new Set(files.map((file) => file.path)),
-      nodeVersion: this.deps.nodeVersion,
-      find: (command) => this.deps.find(command),
-    })
-    const records = await this.load()
-    const plan: BundlePlan = {
-      token: null,
-      name: read.displayName ?? read.name,
-      version: listing.version,
-      type: setup.type,
-      runs: setup.runs,
-      inputs: setup.inputs,
-      blocked: setup.blocked,
-      previous: records.servers[kettuId(listing.id)]?.args ?? null,
-    }
-    if (setup.blocked) return plan
-    const token = randomUUID()
-    const dir = path.join(this.root, `${PARTIAL}${token}`)
-    try {
-      await writeFiles(dir, files, setup.program)
-    } catch (error) {
-      await rm(dir, { recursive: true, force: true })
-      throw error
-    }
-    const timer = setTimeout(() => void this.cancel(token), STAGED_MS)
-    timer.unref?.()
-    this.staged.set(token, {
-      serverId: kettuId(listing.id),
-      recordId: listing.id,
-      dir,
-      final,
-      meta: {
-        title: listing.name,
-        publisher: listing.handle,
-        description: listing.description,
-        version: listing.version,
-        updated: listing.updatedAt || null,
-      },
-      setup,
-      timer,
-    })
-    return { ...plan, token }
-  }
 
   /**
    * 校验并暂存本机磁盘上的 `.mcpb` 压缩包，不启动任何进程；确认后走统一 `commit()` 落盘安装。
@@ -530,27 +458,6 @@ export class MarketBundlesService {
   }
 
   /** The bundle the page named, at the version it named; a newer one is refused for a retry. */
-  private async bytes(listing: MarketListing, bundle: BundleRef): Promise<Buffer> {
-    if (bundle.from === 'url') {
-      return fetchBundle(
-        this.deps.fetch ?? fetch,
-        bundle.url,
-        bundle.sha256,
-        BUNDLE_LIMITS.download,
-      )
-    }
-    // Each file is checked against its version's list as it downloads, but the list is read
-    // again: the version must still be the one the page named, and the file the one it listed.
-    const downloaded = await this.deps.download(listing.id, 'mcp-server')
-    if (downloaded.listing.version !== listing.version) throw refuse(t('marketBundle.changed'))
-    const file = downloaded.files.length === 1 ? downloaded.files[0] : undefined
-    if (!file || file.path !== bundle.path) throw refuse(t('marketBundle.noBundle'))
-    const sha256 = createHash('sha256').update(file.data).digest('hex')
-    if (file.data.byteLength !== bundle.size || sha256 !== bundle.sha256.toLowerCase()) {
-      throw refuse(t('marketBundle.mismatch'))
-    }
-    return file.data
-  }
 
   private async load(): Promise<BundleRecords> {
     if (this.records) return this.records

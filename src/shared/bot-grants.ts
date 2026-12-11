@@ -13,7 +13,6 @@ import {
   type BotGrantLevel,
   type BotMcpToolGrant,
   type BotRequestSourceKind,
-  type BotSshGrantLevel,
   type BotTemporaryGrant,
 } from './bots'
 import type { ModeRank } from './permission-modes'
@@ -73,10 +72,8 @@ export function botWorktreeForLevel(
 }
 
 function grantKey(grant: BotGrant): string {
-  if (grant.kind === 'ssh') return `ssh:${grant.serverId}`
   if (grant.kind === 'mcp_tool') return `mcp_tool:${grant.server}\0${grant.tool}`
   const host = grant.hostId ?? ''
-  if (grant.kind === 'computer') return `computer:${host}`
   // Remote platforms are not known here; a case-sensitive key keeps distinct paths apart.
   return `${grant.kind}:${host}:${normalizeBotProjectPath(grant.path, 'linux')}`
 }
@@ -87,14 +84,7 @@ export function normalizeBotGrants(grants: readonly unknown[]): BotGrant[] {
   for (const raw of grants) {
     if (!isBotGrant(raw)) continue
     let grant: BotGrant
-    if (raw.kind === 'ssh') {
-      grant = {
-        kind: 'ssh',
-        serverId: raw.serverId.trim(),
-        ...(raw.name?.trim() ? { name: raw.name.trim() } : {}),
-        level: raw.level,
-      }
-    } else if (raw.kind === 'mcp_tool') {
+    if (raw.kind === 'mcp_tool') {
       grant = {
         kind: 'mcp_tool',
         server: raw.server.trim(),
@@ -104,17 +94,13 @@ export function normalizeBotGrants(grants: readonly unknown[]): BotGrant[] {
     } else {
       const hostId = raw.hostId === null ? null : raw.hostId.trim()
       const hostName = raw.hostName?.trim() ? { hostName: raw.hostName.trim() } : {}
-      if (raw.kind === 'computer') {
-        grant = { kind: 'computer', hostId, ...hostName, level: raw.level }
-      } else {
-        grant = {
-          kind: raw.kind,
-          hostId,
-          ...hostName,
-          path: raw.path.trim(),
-          ...(raw.name?.trim() ? { name: raw.name.trim() } : {}),
-          level: raw.level,
-        }
+      grant = {
+        kind: raw.kind,
+        hostId,
+        ...hostName,
+        path: raw.path.trim(),
+        ...(raw.name?.trim() ? { name: raw.name.trim() } : {}),
+        level: raw.level,
       }
     }
     const key = grantKey(grant)
@@ -125,10 +111,6 @@ export function normalizeBotGrants(grants: readonly unknown[]): BotGrant[] {
   return [...byKey.values()]
 }
 
-/**
- * Grants for an allowlist of computers: a whole computer, its selected projects and its extra
- * folders at `level`; a read-only extra folder stays read-only.
- */
 export function grantsFromAuthorizedHosts(
   hosts: readonly BotAuthorizedHost[],
   level: BotGrantLevel,
@@ -136,19 +118,15 @@ export function grantsFromAuthorizedHosts(
   const grants: BotGrant[] = []
   for (const host of normalizeAuthorizedHosts(hosts)) {
     const hostName = host.hostName ? { hostName: host.hostName } : {}
-    if (host.projectMode === 'all_projects') {
-      grants.push({ kind: 'computer', hostId: host.hostId, ...hostName, level })
-    } else {
-      for (const project of host.projects) {
-        grants.push({
-          kind: 'project',
-          hostId: host.hostId,
-          ...hostName,
-          path: project.path,
-          ...(project.name ? { name: project.name } : {}),
-          level,
-        })
-      }
+    for (const project of host.projects) {
+      grants.push({
+        kind: 'project',
+        hostId: host.hostId,
+        ...hostName,
+        path: project.path,
+        ...(project.name ? { name: project.name } : {}),
+        level,
+      })
     }
     for (const folder of host.extraFolders ?? []) {
       grants.push({
@@ -164,15 +142,12 @@ export function grantsFromAuthorizedHosts(
   return normalizeBotGrants(grants)
 }
 
-/** The computers, projects and folders the grants name, as an allowlist of computers. */
 export function authorizedHostsFromGrants(grants: readonly BotGrant[]): BotAuthorizedHost[] {
   const hosts: BotAuthorizedHost[] = []
   for (const grant of grants) {
     if (!isBotPlaceGrant(grant)) continue
     const hostName = grant.hostName ? { hostName: grant.hostName } : {}
-    if (grant.kind === 'computer') {
-      hosts.push({ hostId: grant.hostId, ...hostName, projectMode: 'all_projects', projects: [] })
-    } else if (grant.kind === 'project') {
+    if (grant.kind === 'project') {
       hosts.push({
         hostId: grant.hostId,
         ...hostName,
@@ -197,7 +172,7 @@ export function authorizedHostsFromGrants(grants: readonly BotGrant[]): BotAutho
   return normalizeAuthorizedHosts(hosts)
 }
 
-/** The highest level among the project, folder and computer grants, or null without any. */
+/** The highest level among project and folder grants, or null without any. */
 export function highestGrantLevel(grants: readonly BotGrant[]): BotGrantLevel | null {
   let high: BotGrantLevel | null = null
   for (const grant of grants) {
@@ -214,8 +189,8 @@ export interface BotGrantTarget {
 }
 
 /**
- * The highest level any grant gives the target, or null when none covers it. A computer grant
- * covers its projects, not other folders; a one-time grant without a level is read-only.
+ * The highest level any grant gives the target, or null when none covers it.
+ * A one-time grant without a level is read-only.
  */
 export function grantLevelForTarget(
   grants: readonly BotGrant[],
@@ -233,7 +208,7 @@ export function grantLevelForTarget(
       if (grant.kind === 'folder' && coversFolder(grant.path)) level = maxLevel(level, grant.level)
       continue
     }
-    if (grant.kind === 'computer' || (grant.kind === 'project' && same(grant.path))) {
+    if (grant.kind === 'project' && same(grant.path)) {
       level = maxLevel(level, grant.level)
     }
   }
@@ -278,20 +253,6 @@ export function callerLevelOfRank(rank: ModeRank | null): BotGrantLevel {
   return 'read'
 }
 
-/** The SSH grants with the level each runs at for a session at `sessionLevel`. */
-export function sshGrantsAt(
-  grants: readonly BotGrant[],
-  sessionLevel: BotGrantLevel,
-): { serverId: string; level: BotSshGrantLevel }[] {
-  const readOnly = RANK[sessionLevel] < RANK.commands
-  const out: { serverId: string; level: BotSshGrantLevel }[] = []
-  for (const grant of grants) {
-    if (grant.kind !== 'ssh') continue
-    out.push({ serverId: grant.serverId, level: readOnly ? 'read' : grant.level })
-  }
-  return out
-}
-
 /** The level a Bot's message runs at in one of the user's sessions, and whether Kettu must lower it. */
 export interface BotTurnLevel {
   level: BotGrantLevel
@@ -313,12 +274,6 @@ export function botTurnLevel(grant: BotGrantLevel, sessionRank: ModeRank | null)
     : { level: session, lowers: false }
 }
 
-const SSH_RANK: Record<BotSshGrantLevel, number> = { read: 0, exec: 1 }
-
-/**
- * Whether `grant` asks for a resource or level that `holderGrants` does not itself cover.
- * Used to highlight wider grants on a Bot creation card proposed by another Bot.
- */
 export function grantNotHeldBy(
   grant: BotGrant,
   holderGrants: readonly BotGrant[],
@@ -326,22 +281,6 @@ export function grantNotHeldBy(
 ): boolean {
   if (grant.kind === 'mcp_tool') {
     return !hasBotMcpToolGrant(holderGrants, grant.server, grant.tool)
-  }
-  if (grant.kind === 'ssh') {
-    let held: BotSshGrantLevel | null = null
-    for (const candidate of holderGrants) {
-      if (candidate.kind !== 'ssh' || candidate.serverId !== grant.serverId) continue
-      if (held === null || SSH_RANK[candidate.level] > SSH_RANK[held]) held = candidate.level
-    }
-    return held === null || SSH_RANK[grant.level] > SSH_RANK[held]
-  }
-  if (grant.kind === 'computer') {
-    let held: BotGrantLevel | null = null
-    for (const candidate of holderGrants) {
-      if (candidate.kind !== 'computer' || candidate.hostId !== grant.hostId) continue
-      held = maxLevel(held, candidate.level)
-    }
-    return held === null || RANK[grant.level] > RANK[held]
   }
   const held = grantLevelForTarget(
     holderGrants,
@@ -365,8 +304,7 @@ export function widerGrantIndices(
   const out: number[] = []
   for (let i = 0; i < proposed.length; i++) {
     const grant = proposed[i]!
-    const platform =
-      grant.kind === 'ssh' || grant.kind === 'mcp_tool' ? 'linux' : platformOfHost(grant.hostId)
+    const platform = grant.kind === 'mcp_tool' ? 'linux' : platformOfHost(grant.hostId)
     if (grantNotHeldBy(grant, holderGrants, platform)) out.push(i)
   }
   return out

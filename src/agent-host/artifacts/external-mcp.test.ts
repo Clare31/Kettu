@@ -89,7 +89,6 @@ async function createService(
     skills: {
       of: () => [{ name: 'demo-skill', description: 'Demo skill', dir: '/tmp/demo-skill' }],
     },
-    computer: { call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) },
     ...overrides,
   } as unknown as ArtifactServiceDeps
   const service = new ArtifactService(deps)
@@ -236,11 +235,9 @@ describe('外部 MCP 双通道服务（Streamable HTTP + stdio 桥接）', () =>
     expect(names.has('send_message')).toBe(true)
     expect(names.has('create_artifact')).toBe(true)
     expect(names.has('browser_navigate')).toBe(true)
-    expect(names.has('device_list')).toBe(true)
     expect(names.has('terminal_run')).toBe(true)
     expect(names.has('list_skills')).toBe(true)
     expect(names.has('find_settings')).toBe(true)
-    // 必须排除会话 UI 工具、审批卡片写工具与 Computer Use
     expect(names.has('set_plan')).toBe(false)
     expect(names.has('suggest_next_message')).toBe(false)
     expect(names.has('render_ui')).toBe(false)
@@ -249,7 +246,6 @@ describe('外部 MCP 双通道服务（Streamable HTTP + stdio 桥接）', () =>
     expect(names.has('browser_ask_user')).toBe(false)
     expect(names.has('change_settings')).toBe(false)
     expect(names.has('add_mcp_server')).toBe(false)
-    expect(names.has('computer_click')).toBe(false)
 
     // 3. 硬调被屏蔽工具必须被服务端拒绝
     await expect(client.callTool({ name: 'change_settings', arguments: {} })).rejects.toThrow(

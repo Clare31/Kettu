@@ -3,7 +3,13 @@
 
 import path from 'node:path'
 import { diffHunkStats } from '@shared/diff-hunks'
-import type { LiveQuickOptions } from '@shared/remote/push'
+interface LiveQuickOptions {
+  target: 'question' | 'permission'
+  total: number
+  questionCount: number
+  multiSelect: boolean
+  items: { id: string; label: string; style: 'normal' | 'recommended' | 'allow' | 'deny' }[]
+}
 import {
   previewsCommand,
   type PendingPermission,

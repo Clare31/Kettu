@@ -5,7 +5,6 @@ import tailwindcss from '@tailwindcss/vite'
 import { cn } from 'cn/vite'
 import { pageRuntime } from './tools/build/page-runtime'
 import { pdfjsData } from './tools/build/pdfjs-data'
-import { ssh2PureJs } from './tools/build/ssh2-pure-js'
 import { thirdPartyNotices } from './tools/build/third-party-notices'
 
 const sharedAlias = { '@shared': resolve('src/shared') }
@@ -16,7 +15,7 @@ const runtime = (): ReturnType<typeof pageRuntime> =>
 export default defineConfig({
   main: {
     resolve: { alias: sharedAlias },
-    plugins: [ssh2PureJs(), notices(), runtime()],
+    plugins: [notices(), runtime()],
   },
   preload: {
     resolve: { alias: sharedAlias },
@@ -29,7 +28,6 @@ export default defineConfig({
           index: resolve('src/preload/index.ts'),
           tray: resolve('src/preload/tray.ts'),
           overlay: resolve('src/preload/overlay.ts'),
-          'computer-overlay': resolve('src/preload/computer-overlay.ts'),
         },
       },
     },
@@ -59,7 +57,6 @@ export default defineConfig({
           index: resolve('src/renderer/index.html'),
           tray: resolve('src/renderer/tray.html'),
           overlay: resolve('src/renderer/overlay.html'),
-          'computer-overlay': resolve('src/renderer/computer-overlay.html'),
         },
       },
     },

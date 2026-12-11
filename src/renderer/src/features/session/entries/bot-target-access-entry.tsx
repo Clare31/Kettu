@@ -19,7 +19,6 @@ import {
   BOT_GRANT_LEVELS,
   normalizeBotProjectPath,
   type BotGrantLevel,
-  type BotHostProjectMode,
   type BotTargetAccessDecision,
 } from '@shared/bots'
 import type { BotTargetAccessEntry as Entry } from '@shared/thread'
@@ -95,8 +94,6 @@ function BotTargetAccessCard({
     entry.availableProjects,
     entry.platform,
   ])
-  // Without a named project, the user picks the whole computer or some of its projects.
-  const [whole, setWhole] = useState(false)
   const [selectedPaths, setSelectedPaths] = useState<string[]>([])
 
   useEffect(() => {
@@ -129,10 +126,8 @@ function BotTargetAccessCard({
 
   const submit = async (decision: BotTargetAccessDecision, registerProject = false) => {
     if (busy) return
-    const projectMode: BotHostProjectMode =
-      !requested && whole ? 'all_projects' : 'selected_projects'
-    const projectPaths = requested ? [requested.path] : whole ? [] : selectedPaths
-    if (decision !== 'decline' && projectMode === 'selected_projects' && !projectPaths.length) {
+    const projectPaths = requested ? [requested.path] : selectedPaths
+    if (decision !== 'decline' && !projectPaths.length) {
       setHint(true)
       return
     }
@@ -145,7 +140,7 @@ function BotTargetAccessCard({
         ...(decision === 'decline'
           ? {}
           : {
-              projectMode,
+              projectMode: 'selected_projects',
               projectPaths,
               level,
               ...(registerProject ? { registerProject: true } : {}),
@@ -267,36 +262,22 @@ function BotTargetAccessCard({
           <div className="ks-bot-access__body">
             {!requested && (
               <div className="ks-bot-access__picks">
-                <label className="ks-bot-access__pick">
-                  <Checkbox
-                    checked={whole}
-                    disabled={busy}
-                    onCheckedChange={(checked) => {
-                      setHint(false)
-                      setWhole(checked === true)
-                    }}
-                  />
-                  <Icon icon={ComputerIcon} size={14} />
-                  <span>{t('bots:grants.wholeComputer')}</span>
-                  <small>{t('bots:grants.wholeComputerHint')}</small>
-                </label>
-                {!whole &&
-                  entry.availableProjects.map((proj) => {
-                    const key = normalizeBotProjectPath(proj.path, entry.platform)
-                    const granted = existingKeys.has(key)
-                    return (
-                      <label key={proj.path} className="ks-bot-access__pick" title={proj.path}>
-                        <Checkbox
-                          checked={granted || selectedKeys.has(key)}
-                          disabled={busy || granted}
-                          onCheckedChange={() => toggleProject(proj.path)}
-                        />
-                        <Icon icon={Folder01Icon} size={14} />
-                        <span>{proj.name}</span>
-                        {granted && <small>{t('bots:grants.added')}</small>}
-                      </label>
-                    )
-                  })}
+                {entry.availableProjects.map((proj) => {
+                  const key = normalizeBotProjectPath(proj.path, entry.platform)
+                  const granted = existingKeys.has(key)
+                  return (
+                    <label key={proj.path} className="ks-bot-access__pick" title={proj.path}>
+                      <Checkbox
+                        checked={granted || selectedKeys.has(key)}
+                        disabled={busy || granted}
+                        onCheckedChange={() => toggleProject(proj.path)}
+                      />
+                      <Icon icon={Folder01Icon} size={14} />
+                      <span>{proj.name}</span>
+                      {granted && <small>{t('bots:grants.added')}</small>}
+                    </label>
+                  )
+                })}
               </div>
             )}
             {levels.length > 1 && (

@@ -3,24 +3,13 @@
 // conversion left out is kept for the publish card of the folder it wrote.
 
 import path from 'node:path'
-import type { MarketCall, MarketResults } from '@shared/market-publish'
 import type { Platform } from '@shared/platform'
 import type { PluginConversion, PluginConverted } from '@shared/plugin-convert'
-import { HostError } from '../errors'
-import { t } from '../i18n'
 import { pathKey } from '../paths'
-import { convertFolder, convertHarnessPlugin, harnessOf, writeConverted } from '../plugins/convert'
-import type { PackageFile } from '../plugins/package'
-import { checkFileList, matches, modeOf } from './community'
-import { MarketCallError, hostFailure } from './publish-tools'
-
-const PARALLEL = 4
+import { convertFolder } from '../plugins/convert'
 
 export interface PluginConverterDeps {
   /** Makes an API call through main or the daemon; throws `MarketCallError`. */
-  call<K extends MarketCall['kind']>(
-    call: Extract<MarketCall, { kind: K }>,
-  ): Promise<MarketResults[K]>
   appVersion: string
   /** Where a listing's conversion is written, in a folder of its own for each. */
   folder: string
@@ -52,52 +41,8 @@ export class PluginConverter {
   }
 
   /** Writes a Kettu plugin from the files of a listing the account published as a harness plugin. */
-  async listing(id: string): Promise<PluginConverted> {
-    try {
-      const mine = await this.deps.call({ kind: 'mine' })
-      const listing = mine.listings.find((item) => item.id === id)
-      const version =
-        listing?.current ?? listing?.versions.find((item) => item.status === 'live')?.version
-      if (!listing || listing.kind !== 'plugin' || !version) {
-        throw new HostError('not_found', t('marketPublish.failure.not_found'))
-      }
-      const files = await this.download(id, version)
-      const from = harnessOf(files)
-      if (!from)
-        throw new HostError(
-          'invalid_params',
-          t('plugins.convert.notHarness', { path: listing.slug }),
-        )
-      const made = convertHarnessPlugin(files, from, listing.slug, this.deps.appVersion)
-      const dir = await writeConverted(path.join(this.deps.folder, made.name), made.files)
-      return this.remember({ path: dir, name: made.name, conversion: made.conversion })
-    } catch (error) {
-      if (error instanceof MarketCallError) throw hostFailure(error.failure)
-      throw error
-    }
-  }
 
   /** A version's files, each checked against the size and SHA-256 the service lists. */
-  private async download(id: string, version: string): Promise<PackageFile[]> {
-    const listed = await this.deps.call({ kind: 'version', id, version })
-    checkFileList(listed.files)
-    const files = new Array<PackageFile>(listed.files.length)
-    let next = 0
-    const worker = async (): Promise<void> => {
-      while (next < listed.files.length) {
-        const at = next++
-        const file = listed.files[at]!
-        const answer = await this.deps.call({ kind: 'file', id, version, path: file.path })
-        const data = Buffer.from(answer.data, 'base64')
-        if (!matches(file, data, answer.sha256)) {
-          throw new HostError('invalid_params', t('marketCommunity.mismatch', { path: file.path }))
-        }
-        files[at] = { path: file.path, data, mode: modeOf(data) }
-      }
-    }
-    await Promise.all(Array.from({ length: Math.min(PARALLEL, files.length) }, worker))
-    return files
-  }
 
   private remember(converted: PluginConverted): PluginConverted {
     this.made.set(this.keyOf(converted.path), converted.conversion)

@@ -116,8 +116,7 @@ function BotChangeCard({
     [agentName(fields.agentId, hostId), fields.model, formatEffort(fields.effort)]
       .filter(Boolean)
       .join(' · ')
-  const grantLabel = (grant: BotGrant): string =>
-    `${grantName(grant, homeHostLabel)} · ${levelName(grant, t)}`
+  const grantLabel = (grant: BotGrant): string => `${grantName(grant)} · ${levelName(grant, t)}`
   const limitsLabel = (value: BotLimits): string => {
     const parts: string[] = []
     if (value.maxConcurrent !== null) {
@@ -234,7 +233,7 @@ function BotChangeCard({
                 <del>{grantLabel(change.grant)}</del>
               ) : (
                 <>
-                  {grantName(change.grant, homeHostLabel)} ·{' '}
+                  {grantName(change.grant)} ·{' '}
                   {diff(levelName(change.from, t), levelName(change.grant, t))}
                 </>
               )}
@@ -406,24 +405,18 @@ function BotChangeCard({
 
 type T = TFunction<['bots', 'session']>
 
-function grantName(grant: BotGrant, homeHost: string): string {
+function grantName(grant: BotGrant): string {
   if (grant.kind === 'mcp_tool') return `${grant.server} · ${grant.tool}`
-  if (grant.kind === 'ssh') return grant.name ?? grant.serverId
-  if (grant.kind === 'computer') return grant.hostName ?? homeHost
   return grant.name ?? botProjectBasename(grant.path, grant.path.includes('\\') ? 'win32' : 'linux')
 }
 
 function levelName(grant: BotGrant, t: T): string {
   if (grant.kind === 'mcp_tool') return t('bots:grants.mcpToolAlways')
-  return grant.kind === 'ssh'
-    ? t(`bots:grants.sshLevels.${grant.level}`)
-    : t(`bots:grants.levels.${grant.level}`)
+  return t(`bots:grants.levels.${grant.level}`)
 }
 
 function grantKey(grant: BotGrant): string {
   if (grant.kind === 'mcp_tool') return `mcp_tool:${grant.server}:${grant.tool}`
-  if (grant.kind === 'ssh') return `ssh:${grant.serverId}`
-  if (grant.kind === 'computer') return `computer:${grant.hostId ?? ''}`
   return `${grant.kind}:${grant.hostId ?? ''}:${grant.path}`
 }
 

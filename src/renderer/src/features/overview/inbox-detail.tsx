@@ -594,10 +594,8 @@ export function OverviewRowDetail({ row }: { row: OverviewRow }) {
             <h3>{t('detail.outputs')}</h3>
             <div className="k-ov-takes">
               {facts.outputs.map((output) => (
-                <OutputChip key={output.kind === 'pr' ? output.url : output.id} output={output}>
-                  <small>
-                    {t(output.kind === 'pr' ? 'detail.pullRequest' : 'detail.artifact')}
-                  </small>
+                <OutputChip key={output.id} output={output}>
+                  <small>{t('detail.artifact')}</small>
                 </OutputChip>
               ))}
             </div>

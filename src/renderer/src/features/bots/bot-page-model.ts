@@ -1,7 +1,7 @@
 // What New Bot and a Bot's settings read and work out: the computers and SSH servers a Bot can be
 // granted, the agents that can run it, level words and a role's summary.
 
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { AgentStatus } from '@shared/agent-host'
@@ -12,15 +12,11 @@ import {
   type BotGrant,
   type BotGrantLevel,
   type BotHostTarget,
-  type BotSshGrantLevel,
 } from '@shared/bots'
 import type { Platform } from '@shared/platform'
-import type { ManagedSshServer } from '@shared/ssh-vault'
 import { canStart, menuAgents } from '@renderer/features/session/new-session/start-options'
 import { agentsOn, usableAgents, useAgentsStore } from '@renderer/stores/agents'
 import { useBotsStore } from '@renderer/stores/bots'
-import { hostScope, LOCAL_SCOPE } from '@renderer/stores/host-scope'
-import { refreshSshVault, useHostSshState } from '@renderer/stores/ssh-vault'
 
 export function platformName(platform: Platform): string {
   if (platform === 'darwin') return 'macOS'
@@ -48,20 +44,10 @@ export function useBotTargets(home: string | null): BotHostTarget[] {
   return targets
 }
 
-/** The SSH servers Kettu holds on the Bot's home host. */
-export function useSshServers(home: string | null): ManagedSshServer[] {
-  const { snapshot, loaded, loading } = useHostSshState(home)
-  useEffect(() => {
-    if (!loaded && !loading) void refreshSshVault(home === null ? LOCAL_SCOPE : hostScope(home))
-  }, [home, loaded, loading])
-  return useMemo(() => (snapshot?.servers ?? []).filter((s) => !s.deletedAt), [snapshot])
-}
-
 export function useLevelWords() {
   const { t } = useTranslation('bots')
   return {
     level: (level: BotGrantLevel) => t(`grants.levels.${level}`),
-    ssh: (level: BotSshGrantLevel) => t(`grants.sshLevels.${level}`),
   }
 }
 

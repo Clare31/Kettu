@@ -348,7 +348,6 @@ export class SettingsTools {
     return {
       platform: this.deps.platform,
       desktop: snapshot.desktop,
-      cloud: snapshot.file.cloud.enabled,
       agents: local.agents,
       harnesses: local.harnesses,
       modes: local.modes,

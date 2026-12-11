@@ -24,7 +24,7 @@ import { ShellBlock } from './shell-block'
 import { ThoughtSummaryView } from './thought-translation'
 import { toolCallStatus, useToolCallLabels } from './tool-call-model'
 import { ContentBlock, ToolMedia } from './tool-parts'
-import { useDiffStats } from './use-diff-stats'
+import { cachedStats } from './use-diff-stats'
 import { expandPrefsKey, shouldAutoExpandFull, useThreadExpandPrefs } from './use-opened'
 
 /**
@@ -177,7 +177,7 @@ export function ToolSummary({
   target: string
   note?: string
 }) {
-  const stats = useDiffStats(entry.content)
+  const stats = cachedStats(entry.content)
   const line = target.split('\n')[0]!
   return (
     <span title={target}>

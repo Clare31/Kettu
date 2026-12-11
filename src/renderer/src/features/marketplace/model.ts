@@ -15,20 +15,11 @@ import {
   type McpSpec,
 } from '@shared/marketplace'
 import type { TFunction } from 'i18next'
-import {
-  communityName,
-  listingIdOf,
-  type CommunityItem,
-  type CommunityStanding,
-} from '@shared/market-community'
-import { compareVersions } from '@shared/market-publish'
 import { basename } from '@renderer/lib/format'
 import { currentLocale } from '@renderer/lib/i18n'
 import type { HostScope } from '@renderer/stores/host-scope'
 import { workflowsKey, useWorkflowsStore } from '@renderer/stores/workflows'
 import { workflowName } from './workflow-model'
-import { publishedStore } from '@renderer/stores/market-published'
-import { publishedTitle } from './published-keys'
 import { pluginTitle } from './plugin-model'
 
 /** A server as its listing shows it; what only the catalog knows is null for one added by hand. */
@@ -130,21 +121,14 @@ export function findListing(scope: HostScope, id: string, kept: MarketServer[]):
   return server ? fromKept(server) : null
 }
 
-/**
- * What a listing shows: an MCP server, a skill or a workflow, by its id, or a listing of the Kettu
- * Marketplace, by the listing's.
- */
 export type ItemRef =
   | { kind: 'plugin'; id: string }
   | { kind: 'mcp'; id: string }
   | { kind: 'skill'; id: string }
   | { kind: 'workflow'; id: string }
-  | { kind: 'community'; id: string }
 
-/**
- * The `item` of a listing's view: `plugin:<id>` for an installed Kettu plugin, `mcp:<id>`,
- * `skill:<id>`, `workflow:<id>` or `community:<listing>`.
- */
+export const KETTU_ITEM = 'builtin:kettu'
+
 export function itemKey(ref: ItemRef): string {
   return `${ref.kind}:${ref.id}`
 }
@@ -154,13 +138,7 @@ export function parseItem(key: string): ItemRef | null {
   const kind = key.slice(0, colon)
   const rest = key.slice(colon + 1)
   if (colon < 0 || !rest) return null
-  if (
-    kind === 'plugin' ||
-    kind === 'mcp' ||
-    kind === 'skill' ||
-    kind === 'workflow' ||
-    kind === 'community'
-  ) {
+  if (kind === 'plugin' || kind === 'mcp' || kind === 'skill' || kind === 'workflow') {
     return { kind, id: rest }
   }
   return null
@@ -168,8 +146,6 @@ export function parseItem(key: string): ItemRef | null {
 
 /** A listing's name for the history, where the stores know it. */
 export function listingTitle(scope: HostScope, key: string): string | null {
-  const own = publishedTitle(publishedStore(scope.hostId, scope.request).getState().published, key)
-  if (own !== undefined) return own
   const ref = parseItem(key)
   if (!ref) return null
   if (ref.kind === 'plugin') {
@@ -183,35 +159,11 @@ export function listingTitle(scope: HostScope, key: string): string | null {
     return entry ? workflowName(entry, currentLocale()) : null
   }
   const { mcp, skills } = scope.useSettingsStore.getState().settings.marketplace
-  if (ref.kind === 'community') {
-    const item = communityItem(scope, ref.id)
-    return item ? communityName(item, currentLocale()) : null
-  }
   if (ref.kind === 'mcp') return findListing(scope, ref.id, mcp)?.title ?? null
   const name = catalogSkill(scope, ref.id)?.name ?? skills.find((s) => s.id === ref.id)?.name
   return name ? displayTitle(name) : null
 }
 
-/** A listing of the Kettu Marketplace, from its page or the directory the host last gave. */
-export function communityItem(
-  scope: HostScope,
-  id: string,
-): Pick<CommunityItem, 'name' | 'kind' | 'locales'> | null {
-  const { communityPages, communityListings } = scope.useMarketplaceStore.getState()
-  const page = communityListings[id]?.listing
-  if (page?.state === 'listed') return page.listing
-  for (const pages of Object.values(communityPages)) {
-    const found =
-      pages.items.find((item) => item.id === id) ?? pages.yours.find((item) => item.id === id)
-    if (found) return found
-  }
-  return null
-}
-
-/**
- * The key of a kept item's listing: the Kettu Marketplace's page for what came from it, else
- * the item's own.
- */
 /** 内置 kettu-* 技能详情页使用的 id 前缀。 */
 export const BUILTIN_SKILL_PREFIX = 'builtin:'
 
@@ -220,21 +172,7 @@ export function builtinSkillItemKey(name: string): string {
 }
 
 export function keptItemKey(kind: 'mcp' | 'skill', id: string): string {
-  const listing = listingIdOf(id)
-  return itemKey(listing ? { kind: 'community', id: listing } : { kind, id })
-}
-
-/** Whether a listing's current version is newer than, or replaces, the one installed. */
-export function updateFor(
-  standing: CommunityStanding | undefined,
-  installed: string | null,
-): string | null {
-  if (!standing || (standing.state !== 'listed' && standing.state !== 'unlisted')) return null
-  if (installed === null || standing.current === installed) return null
-  // A withdrawn version moves its installs to the current one, even a lower one.
-  return compareVersions(standing.current, installed) > 0 || !standing.versions.includes(installed)
-    ? standing.current
-    : null
+  return itemKey({ kind, id })
 }
 
 export function catalogSkill(scope: HostScope, id: string): CatalogSkill | null {

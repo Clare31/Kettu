@@ -162,14 +162,12 @@ describe('mayUse', () => {
     contents.mainFrame.url = 'http://localhost:5173/tray.html'
     for (const channel of [
       'settings:get',
-      'remote:status',
       'island:status',
       'agent-host:connect',
       'agent-host:restart',
       'tray:open',
       'tray:switch',
       'tray:limits-due',
-      'tray:host-agents',
     ]) {
       expect(mayUse(eventFrom(contents), channel)).toBe(true)
     }
@@ -190,20 +188,6 @@ describe('mayUse', () => {
     }
   })
 
-  it("takes no channel from computer use's overlay page", () => {
-    const contents = new FakeContents()
-    contents.mainFrame.url = 'http://localhost:5173/computer-overlay.html#label'
-    for (const channel of [
-      'settings:get',
-      'agent-host:connect',
-      'tray:open',
-      'tray:host-agents',
-      'app:get-info',
-    ]) {
-      expect(mayUse(eventFrom(contents), channel)).toBe(false)
-    }
-  })
-
   it("takes only the panel's channels from its window, whatever URL its page shows", () => {
     const contents = new FakeContents()
     const window = {}
@@ -211,7 +195,7 @@ describe('mayUse', () => {
     markPanel(window as never)
     // history.pushState can give the panel's page the window page's URL.
     expect(mayUse(eventFrom(contents), 'tray:resize')).toBe(true)
-    expect(mayUse(eventFrom(contents), 'tray:host-agents')).toBe(true)
+    expect(mayUse(eventFrom(contents), 'tray:limits-due')).toBe(true)
     expect(mayUse(eventFrom(contents), 'host-sessions:connect')).toBe(false)
     expect(mayUse(eventFrom(contents), 'hosts:status')).toBe(false)
     expect(mayUse(eventFrom(contents), 'settings:update')).toBe(false)
@@ -219,36 +203,6 @@ describe('mayUse', () => {
 })
 
 describe('registerTrayIpc', () => {
-  it('serves tray:host-agents only to the panel own webContents', async () => {
-    const panelContents = new FakeContents()
-    panelContents.mainFrame.url = 'http://localhost:5173/tray.html'
-    const panelWindow = {}
-    windows.set(panelContents, panelWindow)
-    markPanel(panelWindow as never)
-
-    const otherContents = new FakeContents()
-    const snapshot = vi.fn(() => [{ hostId: 'host-a', agents: [] }])
-    const panel = {
-      owns: (sender: WebContents) => sender === (panelContents as unknown as WebContents),
-      open: vi.fn(),
-      quit: vi.fn(),
-      hide: vi.fn(),
-      resize: vi.fn(),
-    }
-
-    registerTrayIpc(panel as never, { snapshot } as never)
-    const handler = ipcHandlers.get('tray:host-agents')
-    expect(handler).toBeTypeOf('function')
-
-    await expect(handler!(eventFrom(panelContents))).resolves.toEqual([
-      { hostId: 'host-a', agents: [] },
-    ])
-    expect(snapshot).toHaveBeenCalledTimes(1)
-
-    await expect(handler!(eventFrom(otherContents))).rejects.toThrow(/Rejected "tray:host-agents"/)
-    expect(snapshot).toHaveBeenCalledTimes(1)
-  })
-
   it("checks a switch's and the limit reads' arguments and takes them from the panel alone", async () => {
     const panelContents = new FakeContents()
     panelContents.mainFrame.url = 'http://localhost:5173/tray.html'
@@ -261,7 +215,7 @@ describe('registerTrayIpc', () => {
       switchTile: vi.fn(),
       limitsDue: vi.fn((keys: string[]) => keys.slice(0, 1)),
     }
-    registerTrayIpc(panel as never, { snapshot: vi.fn() } as never)
+    registerTrayIpc(panel as never)
     const toggle = ipcHandlers.get('tray:switch')!
     const due = ipcHandlers.get('tray:limits-due')!
 

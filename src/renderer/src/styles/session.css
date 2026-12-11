@@ -2628,8 +2628,6 @@
   padding-bottom: 10px;
 }
 
-/* Computer use's setup on Approval Card: a picture of the switch, the step and its dots; only
-   this computer's window can take a step, so elsewhere the card offers Not now alone. */
 .ks-thread .ui-apc.ks-setup {
   max-width: none;
 }
@@ -5545,7 +5543,6 @@
   color: var(--thread-ink);
 }
 
-/* A bar in the composer's place: a subagent's session, or computer use in progress. */
 .ks-bar {
   display: flex;
   gap: 10px;

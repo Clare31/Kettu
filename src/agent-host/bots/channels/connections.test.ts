@@ -50,7 +50,7 @@ function makeBot(id: string, handle: string, overrides: Partial<Bot> = {}): Bot 
     agentId: 'fake-agent',
     model: null,
     effort: null,
-    grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+    grants: [],
     limits: { ...DEFAULT_BOT_LIMITS },
     paused: false,
     mainSessionId: null,

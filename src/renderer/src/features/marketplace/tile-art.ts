@@ -42,7 +42,6 @@ import {
 import type { IconSvgElement } from '@hugeicons/react'
 import type { McpSpec, PluginHarness } from '@shared/marketplace'
 import type { WireWorkflowEntry } from '@shared/workflow'
-import { kettuId, type CommunityItem } from '@shared/market-community'
 import { brandMark, type Mark } from './brand-marks'
 import { pluginName } from './model'
 
@@ -127,29 +126,6 @@ export const workflowSubject = (workflow: {
   source: workflow.source,
 })
 
-/**
- * A listing's tile: a plugin's own icon, else its kind's glyph, and a maker's mark only for Kettu's
- * own publisher, since anyone else may take a name.
- */
-export function communitySubject(
-  item: Pick<CommunityItem, 'id' | 'kind' | 'harness' | 'slug' | 'icon'> & { official?: boolean },
-): TileSubject {
-  const official = item.official === true
-  if (item.kind === 'skill') return skillSubject(item.slug)
-  if (item.kind === 'workflow') return workflowSubject({ id: item.slug, source: 'community' })
-  if (item.kind === 'agent-plugin') {
-    return kettuPluginSubject({ name: item.slug, official, icon: item.icon })
-  }
-  if (item.kind === 'plugin') {
-    return pluginSubject({
-      harness: item.harness ?? 'claude-code',
-      id: item.slug,
-      marks: false,
-    })
-  }
-  return serverSubject({ id: kettuId(item.id), brand: null })
-}
-
 interface Glyph {
   icon: IconSvgElement
   /** The tile's color; the harness's for a plugin when absent. */
@@ -219,7 +195,6 @@ const CATEGORIES: [RegExp, IconSvgElement][] = [
   [/develop|engineer|code/, CodeIcon],
 ]
 
-// The user's workflows, colored by how they came; an older host's own as the community's.
 const WORKFLOW_COLOR: Record<WireWorkflowEntry['source'], string> = {
   official: 'var(--tile-teal)',
   github: 'var(--tile-sky)',

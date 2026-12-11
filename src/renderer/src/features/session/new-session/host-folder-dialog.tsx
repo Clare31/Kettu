@@ -25,7 +25,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { normalizeFolderName, validateFolderName } from '@shared/folder-name'
 import type { Platform } from '@shared/platform'
-import type { PathCompletion } from '@shared/remote/host-admin'
+import type { PathCompletion } from '@shared/agent-host'
 import { GlideHighlight } from '@renderer/components/glide-highlight'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -50,7 +50,7 @@ import { Separator } from '@renderer/components/ui/separator'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { HostIcon } from '@renderer/features/settings/remote-parts'
+import { HostIcon } from '@renderer/components/host-icon'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { NO_PROJECT_ICON } from '@renderer/features/shell/no-project-icon'
 import { ProjectFolderMark } from '@renderer/features/shell/project-icon'
@@ -62,7 +62,7 @@ import { cn } from '@renderer/lib/utils'
 import { HostScopeContext, hostScope } from '@renderer/stores/host-scope'
 import { useOtherHost } from '@renderer/stores/hosts'
 import { noProjectKey, useProjectsStore } from '@renderer/stores/projects'
-import { homeStart, separator } from '@renderer/web/host-path'
+import { homeStart, separator } from '@renderer/lib/path'
 import {
   crumbs,
   DRIVES,

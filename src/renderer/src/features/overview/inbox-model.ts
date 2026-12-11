@@ -119,24 +119,17 @@ export function isEntryWaiting(entry: ThreadEntry): boolean {
     case 'bot_work_request':
       return entry.permission !== null
     case 'browser_origin':
-    case 'device_access':
     case 'surface_access':
-    case 'computer_app':
     case 'project_mcp':
     case 'project_hooks':
       return entry.decision === null
-    case 'computer_setup':
     case 'control_ask':
     case 'problem_report':
-    case 'market_publish':
     case 'settings_change':
     case 'routine_change':
     case 'mcp_change':
     case 'bot_change':
     case 'bot_target_access':
-    case 'bot_ssh_access':
-    case 'ssh_access':
-    case 'ssh_exec':
       return entry.outcome === null
     case 'memory':
       return entry.status === 'proposed'
@@ -538,10 +531,6 @@ function accessEntryMeta(
   switch (entry.kind) {
     case 'browser_origin':
       return { requestKind: 'access', title: entry.origin, mono: false }
-    case 'computer_app':
-      return { requestKind: 'access', title: entry.appName, mono: false }
-    case 'computer_setup':
-      return { requestKind: 'access', title: fallback, mono: false }
     case 'file_access': {
       const first = entry.paths[0]
       const name = first ? first.replace(/\/+$/, '').split('/').pop() || first : fallback
@@ -553,8 +542,6 @@ function accessEntryMeta(
         title: entry.target || firstLine(entry.reason) || fallback,
         mono: false,
       }
-    case 'device_access':
-      return { requestKind: 'access', title: entry.deviceName || fallback, mono: false }
     case 'surface_access':
       return { requestKind: 'access', title: entry.targetName || fallback, mono: false }
     case 'project_mcp':
@@ -569,8 +556,6 @@ function accessEntryMeta(
       return { requestKind: 'access', title: entry.title || fallback, mono: false }
     case 'memory':
       return { requestKind: 'access', title: entry.title || fallback, mono: false }
-    case 'market_publish':
-      return { requestKind: 'access', title: entry.item.name || fallback, mono: false }
     case 'settings_change':
       return {
         requestKind: 'access',
@@ -595,29 +580,11 @@ function accessEntryMeta(
           : `${entry.botName} · ${entry.hostName}`,
         mono: false,
       }
-    case 'bot_ssh_access':
-      return {
-        requestKind: 'access',
-        title: `${entry.botName} · ${entry.alias || entry.endpoint}`,
-        mono: false,
-      }
     case 'bot_channel_reply':
       return {
         requestKind: 'access',
         title: entry.chatTitle ?? entry.channelTitle,
         mono: false,
-      }
-    case 'ssh_access':
-      return {
-        requestKind: 'access',
-        title: entry.targets.map((t) => t.alias || t.endpoint).join(', ') || fallback,
-        mono: false,
-      }
-    case 'ssh_exec':
-      return {
-        requestKind: 'access',
-        title: firstLine(entry.command) || fallback,
-        mono: Boolean(entry.command),
       }
     default:
       return { requestKind: 'access', title: fallback, mono: false }
@@ -780,14 +747,12 @@ export function settledOutcomeOf(entry: ThreadEntry): SettledOutcome | null {
       return { kind: 'denied', deviceName }
     }
     case 'browser_origin':
-    case 'device_access':
     case 'surface_access':
-    case 'computer_app':
     case 'project_mcp':
     case 'project_hooks': {
       const d = entry.decision
       if (!d) return null
-      const allowed = d === 'session' || d === 'always' || d === 'allow'
+      const allowed = d === 'session' || d === 'allow'
       return { kind: allowed ? 'allowed' : 'denied', deviceName: entry.device?.name ?? null }
     }
     case 'control_ask': {

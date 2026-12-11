@@ -5,7 +5,6 @@ import { bareHostLinks } from './bare-host-links'
 import { cjkPlugin, defaultRemarkPluginsNoSingleTilde } from './cjk-plugin'
 import { codexCitations } from './codex-citations'
 import { emojiShortcodes } from './emoji-shortcodes'
-import { githubRefs } from './github-refs'
 import { gluedLinks } from './glued-links'
 import { localImages } from './local-images'
 import { localLinks } from './local-links'
@@ -30,7 +29,6 @@ export const remarkPlugins: RemarkPlugins = [
   bareHostLinks,
   localLinks,
   localImages,
-  githubRefs,
 ]
 
 /** 文档型 Markdown 插件集：移除 remarkBreaks，遵循标准 CommonMark 软换行以免 80 列源文件锯齿断行。 */

@@ -17,11 +17,9 @@ import {
   Cancel01Icon,
   CodeIcon,
   Comment01Icon,
-  Download01Icon,
   FileNotFoundIcon,
   FloppyDiskIcon,
   FolderOpenIcon,
-  GitCompareIcon,
   Link01Icon,
   MessageAdd01Icon,
   MoreHorizontalIcon,
@@ -31,11 +29,8 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { officeFormatOf } from '@shared/artifact-office-file'
 import { isLargeHtmlPreview } from '@shared/files'
-import type { ChangeStatus } from '@shared/git'
-import { compareVersions } from '@shared/market-publish'
 import {
   DOCX_TYPE,
-  MEDIA_DOCUMENT_NAME,
   mediaGrantVersion,
   OFFICE_PREVIEW_LIMIT,
   XLS_TYPE,
@@ -59,19 +54,11 @@ import {
   PanelButton,
 } from '@renderer/features/shell/panel-button'
 import { createShellResizeDeferrer } from '@renderer/features/shell/shell-resize'
-import { useHostsStore } from '@renderer/stores/hosts'
-import {
-  canDownloadFromProject,
-  downloadHostFile,
-  downloadProjectFile,
-  transferHostIdOf,
-} from '@renderer/stores/transfers'
-import { openSettings, openSettingsItem, panelSession } from '@renderer/stores/view'
-import { useWebHostStore } from '@renderer/stores/web-host'
+import { panelSession } from '@renderer/stores/view'
 import { bytes, clock } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
-import { fileManagerName, formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
+import { fileManagerName, formatShortcut, isMod } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { playerFailure } from '@renderer/features/session/media/failure'
 import { PlayElsewhere, UnsupportedReason } from '@renderer/features/session/media/local-media'
@@ -110,7 +97,6 @@ import {
   type FileReviewItem,
 } from '@renderer/stores/file-reviews'
 import { addPreviewChatContext, usePreviewFloatingChat } from '@renderer/stores/preview-chat'
-import { ChangeBadge } from './change-badge'
 import { OfficeOpenBar } from './office-open'
 import { PathCopy, PreviewEditToggle } from './file-header'
 import { FileCommentPop, type AnchorBox } from './file-comment-pop'
@@ -150,16 +136,10 @@ export function FilePreview({
   projectPath,
   panel,
   file,
-  change,
-  onShowDiff,
 }: {
   projectPath: string
   panel: string
   file: OpenFile
-  /** The file's uncommitted change, when it has one. */
-  change: ChangeStatus | undefined
-  /** Shows that change in a diff tab, offered while the file has one. */
-  onShowDiff?: () => void
 }) {
   const { t } = useTranslation(['files', 'composer'])
   const source = useFilesStore((s) => s.markdownSource)
@@ -179,16 +159,6 @@ export function FilePreview({
   const markdown = isMarkdown(relPath) && file.content?.kind === 'text'
   const office = officeFormatOf(relPath)
   const local = isLocalProject(fileRoot)
-  const remoteDownloadable = canDownloadFromProject(fileRoot)
-  const triggerDownload = (): void => {
-    if (!remoteDownloadable) return
-    if (file.agent) {
-      const hostId = transferHostIdOf(fileRoot)
-      if (hostId) void downloadHostFile(hostId, relPath)
-      return
-    }
-    void downloadProjectFile(fileRoot, relPath)
-  }
   const sessionId = panelSession(panel)
   const composerTarget = useComposerTarget(panel)
   const floatingChat = usePreviewFloatingChat()
@@ -486,11 +456,6 @@ export function FilePreview({
                 <PaneIcon icon={BrowserIcon} />
               </PanelButton>
             )}
-            {onShowDiff && (
-              <PanelButton label={t('preview.showChanges')} onClick={onShowDiff}>
-                <PaneIcon icon={GitCompareIcon} />
-              </PanelButton>
-            )}
             {selected !== null && !file.agent && file.content?.kind === 'text' && (
               <PanelButton label={t('preview.addNote')} onClick={openSelectionReview}>
                 <PaneIcon icon={Comment01Icon} />
@@ -509,11 +474,7 @@ export function FilePreview({
                 <PaneIcon icon={CodeIcon} />
               </PanelButton>
             )}
-            {remoteDownloadable && (
-              <PanelButton label={t('transfer.download')} onClick={triggerDownload}>
-                <PaneIcon icon={Download01Icon} />
-              </PanelButton>
-            )}
+
             <DropdownMenu>
               <Tooltip>
                 <TooltipTrigger
@@ -534,12 +495,6 @@ export function FilePreview({
                 <TooltipContent>{t('panel.more')}</TooltipContent>
               </Tooltip>
               <DropdownMenuContent align="end" className="w-56">
-                {remoteDownloadable && (
-                  <DropdownMenuItem onClick={triggerDownload}>
-                    <PaneIcon icon={Download01Icon} size={16} />
-                    {t('transfer.download')}
-                  </DropdownMenuItem>
-                )}
                 <DropdownMenuItem onClick={() => copyPaths(fileRoot, [relPath], false)}>
                   <PaneIcon icon={Link01Icon} size={16} />
                   {t('tree.copyPath')}
@@ -564,7 +519,6 @@ export function FilePreview({
         }
       >
         <PathCopy path={displayPath} />
-        {change && <ChangeBadge status={change} />}
       </PaneContext>
       <Notes projectPath={projectPath} file={file} />
       {office && !file.agent && !file.root && !file.missing && (
@@ -915,15 +869,6 @@ function Body({
   const fileRoot = file.root ?? projectPath
   const relPath = file.relativePath ?? file.path
   const local = isLocalProject(fileRoot)
-  const downloadable = canDownloadFromProject(fileRoot)
-  const onDownload = () => {
-    if (file.agent) {
-      const hostId = transferHostIdOf(fileRoot)
-      if (hostId) void downloadHostFile(hostId, relPath)
-    } else {
-      void downloadProjectFile(fileRoot, relPath)
-    }
-  }
   if (error && !content) {
     return (
       <Notice title={t('preview.openFailed')} description={error}>
@@ -951,11 +896,6 @@ function Body({
             onClick={() => openOutside(openInEditor, fileRoot, relPath)}
           >
             {t('panel.openInEditor')}
-          </button>
-        )}
-        {downloadable && (
-          <button type="button" className="kp-btn" onClick={onDownload}>
-            {t('transfer.download')}
           </button>
         )}
       </Notice>
@@ -1014,20 +954,6 @@ function Body({
   )
 }
 
-/** Hosts before this read PDF, Word and Excel files as binary, since they preview none. */
-const DOCUMENT_PREVIEWS_SINCE = '0.1.18'
-
-/** The host of a project on another computer, or the web client's, as far as its welcome said. */
-function useProjectHost(projectPath: string): { name: string; version: string | null } | null {
-  const hostId = hostOfPath(projectPath)
-  const other = useHostsStore((s) =>
-    hostId === null ? null : (s.status?.hosts?.find((h) => h.id === hostId) ?? null),
-  )
-  const web = useWebHostStore((s) => s.host)
-  if (hostId !== null) return other
-  return isWeb ? web : null
-}
-
 /**
  * A file the host would not show. A document from a host too old to preview it says to update
  * Kettu there, and opens its page in Settings; an agent's own files are never previewed anyway.
@@ -1043,31 +969,6 @@ function BinaryFile({
 }) {
   const { t } = useTranslation('files')
   const relPath = file.relativePath ?? file.path
-  const host = useProjectHost(projectPath)
-  const old =
-    host?.version != null &&
-    !file.agent &&
-    MEDIA_DOCUMENT_NAME.test(relPath) &&
-    compareVersions(host.version, DOCUMENT_PREVIEWS_SINCE) < 0
-  if (host && old) {
-    const hostId = hostOfPath(projectPath)
-    return (
-      <Notice
-        title={t('preview.oldHostTitle', { name: host.name })}
-        description={t('preview.oldHostDescription', { version: host.version })}
-      >
-        <button
-          type="button"
-          className="kp-btn"
-          onClick={() =>
-            hostId === null ? openSettings('hosts') : openSettingsItem('hosts', hostId)
-          }
-        >
-          {t('preview.oldHostOpen', { name: host.name })}
-        </button>
-      </Notice>
-    )
-  }
   return (
     <Notice
       title={t('preview.binaryTitle')}
@@ -1080,22 +981,6 @@ function BinaryFile({
           onClick={() => openOutside(window.kettu.shell.showItem, projectPath, relPath)}
         >
           {t('preview.showIn', { name: fileManagerName() })}
-        </button>
-      )}
-      {canDownloadFromProject(projectPath) && (
-        <button
-          type="button"
-          className="kp-btn"
-          onClick={() => {
-            if (file.agent) {
-              const hostId = transferHostIdOf(projectPath)
-              if (hostId) void downloadHostFile(hostId, relPath)
-            } else {
-              void downloadProjectFile(projectPath, relPath)
-            }
-          }}
-        >
-          {t('transfer.download')}
         </button>
       )}
     </Notice>
@@ -1276,15 +1161,6 @@ function FileDocument({
         text={text}
       >
         <span className="mt-3 flex flex-wrap justify-center gap-1.5">
-          {canDownloadFromProject(projectPath) && (
-            <button
-              type="button"
-              className="kp-btn"
-              onClick={() => void downloadProjectFile(projectPath, path)}
-            >
-              {t('transfer.download')}
-            </button>
-          )}
           <PlayElsewhere url={grant.url} projectPath={projectPath} onError={setError} />
         </span>
         {error && <span className="text-xs text-danger">{error}</span>}
@@ -1416,15 +1292,6 @@ function FileMedia({
         text={failure?.message ?? bytes(grant.size)}
       >
         <span className="mt-3 flex flex-wrap justify-center gap-1.5">
-          {canDownloadFromProject(projectPath) && (
-            <button
-              type="button"
-              className="kp-btn"
-              onClick={() => void downloadProjectFile(projectPath, path)}
-            >
-              {t('transfer.download')}
-            </button>
-          )}
           <PlayElsewhere url={grant.url} projectPath={projectPath} onError={setError} />
         </span>
         {error && <span className="text-xs text-danger">{error}</span>}

@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto'
-import { homedir } from 'node:os'
-import { basename, isAbsolute, join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import {
   app,
   BrowserWindow,
@@ -10,42 +8,8 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   shell,
-  type WebContents,
 } from 'electron'
 import { ATTACHMENT_LIMIT } from '@shared/attachments'
-import { addressKey, parseDirectAddress } from '@shared/remote/address'
-import { DEVICE_ID } from '@shared/remote/device'
-import {
-  accountComputers,
-  attachClientKinds,
-  parsePairGroup,
-  type DiscoveredHosts,
-} from '@shared/remote/discovery'
-import {
-  isHostRelayRoute,
-  MAX_HOST_ADDRESSES,
-  normalizeHostDisplayName,
-  parseIdentityFile,
-  parseSshAddress,
-  type HostPairStart,
-  type HostRelayRoute,
-  type HostsStatus,
-  type SshManageAction,
-  type SshManageResult,
-} from '@shared/remote/hosts'
-import { parsePairingLink } from '@shared/remote/pairing'
-import {
-  createShortPairingCode,
-  redeemShortPairingCode,
-  revokeShortPairingCode,
-  type ShortPairingFetch,
-} from '@shared/remote/short-pairing'
-import { isRelayHostId } from '@shared/remote/relay'
-import { parseOwnRelayInput } from './own-relay'
-import type { DirectAddress } from '@shared/remote/protocol'
-import type { RemoteStatus } from '@shared/remote/status'
-import type { HostInboxStatus } from '@shared/remote/inbox'
-import type { UserForwardsStatus } from '@shared/remote/user-forwards'
 import {
   BROWSER_FIND_TEXT_MAX_CHARS,
   isBrowserDevToolsMode,
@@ -65,10 +29,8 @@ import {
   type NotificationSoundPreset,
 } from '@shared/notification-sounds'
 import { isAgentColor } from '@shared/settings'
-import { isComputerPermissionKind } from '@shared/computer-use'
 import type {
   AppInfo,
-  DiscoveredPairOptions,
   IpcInvokeChannel,
   IpcInvokeResult,
   IpcSendContract,
@@ -80,7 +42,6 @@ import type { ReleaseNotesRangeRequestOptions, ReleaseNotesRequestOptions } from
 import { parseReportRequest, type PreparedReport } from '@shared/report'
 import { isHarnessId, type HarnessId } from '@shared/thread'
 import { isTraySwitch, isTraySwitchAction, isTrayTarget, isTrayWidgetList } from '@shared/tray'
-import type { Account } from './account'
 import type { AgentFolders } from './agent-folders'
 import type { AgentHost } from './agent-host'
 import { grantClipboardFiles, grantPaths } from './attachments'
@@ -97,119 +58,62 @@ import { offerUrl, signInChoice, signInRequest, signInSite } from './browser/sig
 import { defaultBrowser } from './default-browser'
 import { debugStatus, prepareRelaunch } from './debug-mode'
 import { Editors } from './editors'
-import { sendEvent } from './events'
-import { deviceIdArg, deviceName, pairingCode, runnableProgram } from './host-admin'
+import { isDesktopAppBinary } from '../agent-host/desktop-app-binary'
+import { isExecutableFile } from './executable'
 import { t } from './i18n'
 import { loginItemStatus } from './login-item'
 import { createLogger } from './log'
 import { parseActionBatch } from './action-records'
 import { clearVerboseRecords, dismissUnexpectedExit, unexpectedExitNotice } from './app-log'
 import { grantedPath, type MediaGrants } from './media'
-import { copyImage, onHostText, revealMedia, saveMediaAs } from './media-actions'
+import { copyImage, revealMedia, saveMediaAs } from './media-actions'
 import { requestQuitByShortcut } from './menu'
 import type { IslandBridge } from './island/bridge'
 import { registerNativePluginIpc, type NativePluginIpcHost } from './native-plugins/ipc'
-import { registerConfigSyncIpc, type ConfigSyncIpcHost } from './sync/ipc'
 import { notifyTest, previewNotificationSound } from './notifications'
 import { openLocalFile } from './open-file'
 import type { QuitFlow } from './quit'
-import type { HostMedia } from './host-media'
-import type { HostSessions } from './host-sessions'
 import { assertSafeScratchRootOnDisk } from './settings-schema'
-import type { HostPairingListener, RemoteHost } from './remote-host'
-import type { RemoteOffers } from './remote-offer'
 import { isRendererUrl, rendererPage } from './renderer'
-import type { TrayHostAgentsFeed } from './tray-host-agents'
 import { limitKeys } from './tray-limit-reads'
 import type { TrayPanel } from './tray-panel'
 import type { SettingsStore } from './settings'
-import type { Sharing } from './sharing'
-import { listSshConfigHosts } from './ssh-config'
-import type { SshAuditLog } from './ssh-audit'
-import type { SshVault } from './ssh-vault'
-import type {
-  SshAuditQuery,
-  SshBatchImportOptions,
-  SshBulkUpdatePatch,
-  SshCredentialUpsertInput,
-  SshImportCandidate,
-  SshServerUpsertInput,
-} from '@shared/ssh-vault'
 import type { MarketKeys } from './market-keys'
-import { computerAppIcon, computerUseStatus, requestComputerPermission } from './computer-use'
 import { fullDiskAccessStatus, openFullDiskAccessSettings, startKettuAppDrag } from './file-access'
 import { framesSettled, isRevoked } from './subframes'
 import { systemNameForRun } from './system-name'
 import type { TerminalHost } from './terminal-host'
-import { saveCapture } from './device-captures'
-import type { DeviceHost } from './device-host'
 import { exportThemeFile, installThemeFile, revealThemeFile } from './theme-dialogs'
 import { exportConversationFile } from './conversation-export'
 import { exportUsageFile } from './usage-export'
 import { exportBotFile } from './bot-export'
 import type { ThemeStore } from './themes'
 import type { Updater } from './updater'
-import {
-  isComputerOverlay,
-  isDevToolsContents,
-  isOverlay,
-  isPanel,
-  syncWindowColorMode,
-} from './window'
+import { isDevToolsContents, isOverlay, isPanel, syncWindowColorMode } from './window'
 
 const log = createLogger('ipc')
 const actionLog = createLogger('action')
 
 export interface IpcDeps {
   settings: SettingsStore
-  account: Account
-  accountBase: string
-  accountFetch: ShortPairingFetch
   agentFolders: AgentFolders
   themes: ThemeStore
   avatars: Avatars
   agentHost: AgentHost
   terminalHost: TerminalHost
-  deviceHost: DeviceHost
   artifacts: Artifacts
   genUiFrames: GenUiFrames
   browserViews: BrowserViews
   externalBrowser: ExternalBrowserManager
   siteIcons: SiteIcons
   mediaGrants: MediaGrants
-  sharing: Sharing
   marketKeys: MarketKeys
-  sshVault: SshVault
-  sshAudit: SshAuditLog
-  remoteHost: RemoteHost
-  remoteOffers: RemoteOffers
-  hostSessions: HostSessions
-  hostMedia: HostMedia
-  remoteStatus(): RemoteStatus
-  /** 查询本机受控回环端口转发活跃状态。 */
-  userForwardsStatus(): UserForwardsStatus
-  /** 断开本机全部活跃的受控回环端口转发隧道。 */
-  disconnectAllUserForwards(): UserForwardsStatus
-  /** 查询本机流式文件收件箱状态与可用磁盘空间。 */
-  inboxStatus(): Promise<HostInboxStatus>
-  /** 打开系统目录选择对话框修改本机文件收件箱目录。 */
-  chooseInboxDir(window: BrowserWindow | null): Promise<HostInboxStatus | null>
-  /** 在系统文件管理器中打开当前本机文件收件箱目录。 */
-  openInboxDir(): Promise<void>
-  /** 配置 E2EE 云同步主进程编排服务。 */
-  configSync: ConfigSyncIpcHost
-  /** Settings › Hosts; it reads the computer's model the first time, then says it changed. */
-  hostsStatus(): HostsStatus
-  /** The computer's model, read once per run. */
-  computerModel(): Promise<string>
   updater: Updater
   quit: QuitFlow
   reports: Reports
   island: Pick<IslandBridge, 'state' | 'retry'>
   nativePlugins: NativePluginIpcHost
   onPageVisibility?: (windowId: number, hidden: boolean) => void
-  /** 远程访问页点击重试中继时同步清除账号刷新冷却并触发中继凭证重刷。 */
-  onRetryRelay?: () => void
 }
 
 interface Caller {
@@ -227,7 +131,6 @@ export function isTrusted(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
     frame !== null &&
     frame === event.sender.mainFrame &&
     !isOverlay(event.sender) &&
-    !isComputerOverlay(event.sender) &&
     isRendererUrl(frame.url) &&
     !isRevoked(event.sender) &&
     BrowserWindow.fromWebContents(event.sender) !== null
@@ -251,7 +154,6 @@ export function whenSettled<T>(
 const PANEL_CHANNELS = new Set<string>([
   'settings:get',
   'themes:get',
-  'remote:status',
   'island:status',
   'agent-host:connect',
   'agent-host:restart',
@@ -262,7 +164,6 @@ const PANEL_CHANNELS = new Set<string>([
   'tray:switch',
   'tray:save-widgets',
   'tray:limits-due',
-  'tray:host-agents',
 ])
 
 /**
@@ -270,15 +171,9 @@ const PANEL_CHANNELS = new Set<string>([
  * The panel is told by its window, since a page can change its URL with history.pushState.
  */
 export function mayUse(event: IpcMainInvokeEvent | IpcMainEvent, channel: string): boolean {
-  // The overlays' pages talk only to their own channels, which each checks itself.
   const page = rendererPage(event.senderFrame?.url)
-  if (
-    isOverlay(event.sender) ||
-    isComputerOverlay(event.sender) ||
-    isDevToolsContents(event.sender)
-  )
+  if (isOverlay(event.sender) || isDevToolsContents(event.sender) || page === 'overlay')
     return false
-  if (page === 'overlay' || page === 'computer-overlay') return false
   const panel = isPanel(event.sender) || page === 'tray'
   return !panel || PANEL_CHANNELS.has(channel)
 }
@@ -532,48 +427,6 @@ function browserOrigin(value: unknown): string {
   return value
 }
 
-/** A known host's id: untrusted input from the renderer. */
-function hostIdArg(value: unknown): string {
-  if (typeof value !== 'string' || !DEVICE_ID.test(value)) throw new Error('Not a host id')
-  return value
-}
-
-/** A local custom display name for a known host, or null to clear back to its hostname. */
-function hostDisplayNameArg(value: unknown): string | null {
-  if (value === null) return null
-  if (typeof value !== 'string') {
-    throw new Error('"hosts:set-display-name" takes a string or null')
-  }
-  const trimmed = value.trim()
-  if (trimmed === '') return null
-  const normalized = normalizeHostDisplayName(trimmed)
-  if (!normalized) throw new Error('Invalid host display name')
-  return normalized
-}
-
-/** The addresses a host is tried at, as the owner edited them: each one once, one at least. */
-function hostAddresses(value: unknown): DirectAddress[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_HOST_ADDRESSES) {
-    throw new Error(`A host takes 1 to ${MAX_HOST_ADDRESSES} addresses`)
-  }
-  const addresses = value.map(parseDirectAddress)
-  if (addresses.some((address) => address === null)) throw new Error('Not an address')
-  const kept = addresses as DirectAddress[]
-  if (new Set(kept.map(addressKey)).size !== kept.length) throw new Error('An address is repeated')
-  return kept
-}
-
-/** Per-host relay route preference, validated at the IPC boundary. */
-function hostRelayRouteArg(value: unknown): HostRelayRoute {
-  if (!isHostRelayRoute(value)) {
-    throw new Error('"hosts:set-relay-route" takes "auto", "own", or "official"')
-  }
-  return value
-}
-
-/** The longest text a pairing link may be: its version, keys and every address it may carry. */
-const MAX_PAIRING_LINK = 4096
-
 /** A request id main handed out for a new origin. */
 function originRequestId(value: unknown): number {
   if (!Number.isSafeInteger(value) || (value as number) < 1) {
@@ -688,45 +541,24 @@ export function notificationSoundPresetArg(value: unknown): NotificationSoundPre
 
 export function registerIpcHandlers({
   settings,
-  account,
-  accountBase,
-  accountFetch,
   agentFolders,
   themes,
   avatars,
   agentHost,
   terminalHost,
-  deviceHost,
   artifacts,
   genUiFrames,
   browserViews,
   externalBrowser,
   siteIcons,
   mediaGrants,
-  sharing,
   marketKeys,
-  sshVault,
-  sshAudit,
-  remoteHost,
-  remoteOffers,
-  hostSessions,
-  hostMedia,
-  remoteStatus,
-  userForwardsStatus,
-  disconnectAllUserForwards,
-  inboxStatus,
-  chooseInboxDir,
-  openInboxDir,
-  configSync,
-  hostsStatus,
-  computerModel,
   updater,
   quit,
   reports,
   island,
   nativePlugins,
   onPageVisibility,
-  onRetryRelay,
 }: IpcDeps): void {
   handle('app:get-info', 0, () => appInfo())
   handle('app:default-browser', 0, () => defaultBrowser(app))
@@ -946,10 +778,6 @@ export function registerIpcHandlers({
   handle('report:view', 2, (_, id, path) => reports.view(id, path))
   handle('report:save', 1, ({ window }, id) => reports.save(window, id))
   handle('report:discard', 1, (_, id) => reports.discard(id))
-  handle('report:submit', 1, async (_, id) => {
-    actionLog.info('report.submit')
-    return reports.submit(id)
-  })
   handle('report:recording', 0, () => reports.recordingState())
   handle('report:record', 1, (_, on) => {
     if (typeof on !== 'boolean') throw new Error('"report:record" takes a boolean')
@@ -992,14 +820,11 @@ export function registerIpcHandlers({
   handle('editors:open', 2, (_, editorId, target) => editors.open(editorId, target))
   handle('editors:choose', 1, ({ window }, target) => editors.choose(window, target))
 
-  handle('media:copy-image', 1, (_, source) => copyImage(source, mediaGrants, hostMedia))
-  handle('media:save-as', 1, ({ window }, source) =>
-    saveMediaAs(window, source, mediaGrants, hostMedia),
-  )
-  handle('media:reveal', 1, (_, url) => revealMedia(url, mediaGrants, hostMedia))
+  handle('media:copy-image', 1, (_, source) => copyImage(source, mediaGrants))
+  handle('media:save-as', 1, ({ window }, source) => saveMediaAs(window, source, mediaGrants))
+  handle('media:reveal', 1, (_, url) => revealMedia(url, mediaGrants))
 
   handle('media:open-external', 1, async (_, url) => {
-    if (hostMedia.byUrl(url)) throw new Error(onHostText())
     const error = await shell.openPath(await grantedPath(url, mediaGrants))
     if (error) throw new Error(error)
   })
@@ -1040,12 +865,6 @@ export function registerIpcHandlers({
     terminalHost.restart()
   })
   handle('terminal-host:running', 0, () => terminalHost.running)
-  handle('device-host:restart', 0, () => {
-    deviceHost.restart()
-  })
-  handle('devices:save-capture', 3, (_, device, kind, data) =>
-    saveCapture(app.getPath('downloads'), device, kind, data),
-  )
 
   handle('artifact:open', 1, ({ event }, id) => artifacts.open(event.sender, id))
   handle('artifact:close', 1, ({ event }, url) => artifacts.close(event.sender, url))
@@ -1074,29 +893,6 @@ export function registerIpcHandlers({
     artifacts.import(window, project, kind),
   )
 
-  handle('account:status', 0, () => account.status())
-  handle('account:check', 0, () => account.check())
-  handle('account:sign-in', 0, () => account.signIn())
-  handle('account:cancel-sign-in', 0, () => {
-    account.cancelSignIn()
-    return account.status()
-  })
-  handle('account:sign-out', 0, () => account.signOut())
-
-  handle('sharing:status', 0, () => sharing.status())
-  handle('sharing:refresh', 0, () => sharing.refresh())
-  handle('sharing:connect', 2, (_, token, accountId) => sharing.connect(token, accountId))
-  handle('sharing:remove', 0, () => sharing.remove())
-  handle('sharing:publish', 4, (_, id, version, target, access) =>
-    sharing.publish(id, version, target, access),
-  )
-  handle('sharing:update', 2, (_, id, version) => sharing.update(id, version))
-  handle('sharing:set-access', 2, (_, id, access) => sharing.setAccess(id, access))
-  handle('sharing:new-code', 1, (_, id) => sharing.newCode(id))
-  handle('sharing:open-link', 1, (_, id) => sharing.openLink(id))
-  handle('sharing:visitors', 1, (_, id) => sharing.visitors(id))
-  handle('sharing:unpublish', 1, (_, id) => sharing.unpublish(id))
-  handle('sharing:set-auto', 1, (_, enabled) => sharing.setAuto(enabled))
   // The store checks the patch against the server's spec in the settings.
   handle('marketplace:set-keys', 1, (_, patch) => marketKeys.set(patch))
   handle('marketplace:set-agent-env', 3, (_, agentId, variable, value) => {
@@ -1107,441 +903,6 @@ export function registerIpcHandlers({
       throw new TypeError('The environment value must be text or null')
     }
     return marketKeys.setAgentEnv(agentId, variable, value)
-  })
-  handle('ssh-vault:get', 0, () => sshVault.snapshot())
-  handle('ssh-vault:set-enabled', 1, (_, enabled) => {
-    if (typeof enabled !== 'boolean') throw new TypeError('enabled must be a boolean')
-    return sshVault.setEnabled(enabled)
-  })
-  handle('ssh-vault:upsert-server', 1, (_, input) => {
-    if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-      throw new TypeError('input must be an object')
-    }
-    return sshVault.upsertServer(input as SshServerUpsertInput)
-  })
-  handle('ssh-vault:bulk-update-servers', 2, (_, ids, patch) => {
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
-      throw new TypeError('ids must be a list of strings')
-    }
-    if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
-      throw new TypeError('patch must be an object')
-    }
-    return sshVault.bulkUpdateServers(ids, patch as SshBulkUpdatePatch)
-  })
-  handle('ssh-vault:delete-servers', 1, (_, ids) => {
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
-      throw new TypeError('ids must be a list of strings')
-    }
-    return sshVault.deleteServers(ids)
-  })
-  handle('ssh-vault:trust-host-keys', 1, (_, entries) => {
-    if (!Array.isArray(entries)) throw new TypeError('entries must be an array')
-    return sshVault.trustHostKeys(
-      entries as { serverId: string; algorithm: string; fingerprint: string }[],
-    )
-  })
-  handle('ssh-vault:upsert-credential', 1, (_, input) => {
-    if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-      throw new TypeError('input must be an object')
-    }
-    return sshVault.upsertCredential(input as SshCredentialUpsertInput)
-  })
-  handle('ssh-vault:delete-credential', 1, (_, id) => {
-    if (typeof id !== 'string' || !id) throw new TypeError('id must be a string')
-    return sshVault.deleteCredential(id)
-  })
-  handle('ssh-vault:discover-config', 0, () => sshVault.discoverFromSshConfig())
-  handle('ssh-vault:import-servers', 2, (_, candidates, options) => {
-    if (!Array.isArray(candidates)) throw new TypeError('candidates must be an array')
-    return sshVault.importServers(
-      candidates as SshImportCandidate[],
-      options as SshBatchImportOptions | undefined,
-    )
-  })
-  handle('ssh-vault:query-audit', 1, (_, query) =>
-    sshAudit.query(query as SshAuditQuery | undefined),
-  )
-  handle('ssh-vault:export-audit', 0, () => sshAudit.exportJsonl())
-
-  handle('remote:status', 0, () => remoteStatus())
-  // Each code belongs to the page that opened it, which alone hears it and answers it.
-  const codeOwners = new Map<number, WebContents>()
-  handle('remote:pair', 0, ({ event }) => {
-    const page = event.sender
-    const codeId = remoteHost.pair((pairing) => {
-      if (pairing.state === 'added' || pairing.state === 'void') codeOwners.delete(codeId!)
-      sendEvent(page, 'remote:pairing', { codeId: codeId!, pairing })
-    })
-    if (codeId === null) return null
-    codeOwners.set(codeId, page)
-    page.once('destroyed', () => {
-      if (codeOwners.get(codeId) !== page) return
-      codeOwners.delete(codeId)
-      remoteHost.closePairing(codeId)
-    })
-    return codeId
-  })
-  const ownCode = (sender: WebContents, value: unknown): number | null => {
-    const codeId = pairingCode(value)
-    return codeOwners.get(codeId) === sender ? codeId : null
-  }
-  handle('remote:pair-close', 1, ({ event }, codeId) => {
-    const owned = ownCode(event.sender, codeId)
-    if (owned === null) return
-    codeOwners.delete(owned)
-    remoteHost.closePairing(owned)
-  })
-  handle('remote:pair-answer', 3, ({ event }, codeId, add, name) => {
-    if (typeof add !== 'boolean') throw new Error('"remote:pair-answer" takes whether to add')
-    const owned = ownCode(event.sender, codeId)
-    if (owned !== null) remoteHost.answerPairing(owned, add, add ? deviceName(name) : '')
-  })
-  handle('remote:short-code-create', 2, async (_, value, expiresAt) => {
-    if (!settings.get().cloud.enabled) return null
-    const link = typeof value === 'string' && value.length <= MAX_PAIRING_LINK ? value.trim() : ''
-    if (!parsePairingLink(link)) return null
-    if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return null
-    const token =
-      account.status().state === 'signed-in'
-        ? ((await account.currentToken().catch(() => null))?.token ?? null)
-        : null
-    return createShortPairingCode({
-      base: accountBase,
-      link,
-      expiresAt,
-      token,
-      fetch: accountFetch,
-    })
-  })
-  handle('remote:short-code-redeem', 1, async (_, code) => {
-    if (!settings.get().cloud.enabled) return { ok: false, reason: 'unreachable' }
-    if (typeof code !== 'string') return { ok: false, reason: 'invalid' }
-    return redeemShortPairingCode({
-      base: accountBase,
-      code,
-      fetch: accountFetch,
-    })
-  })
-  handle('remote:short-code-revoke', 1, async (_, code) => {
-    if (!settings.get().cloud.enabled || typeof code !== 'string') return
-    await revokeShortPairingCode({
-      base: accountBase,
-      code,
-      fetch: accountFetch,
-    })
-  })
-  handle('remote:discovery-pending', 0, () => remoteHost.pendingDiscovery())
-  handle('remote:discovery-answer', 3, async (_, requestId, add, name) => {
-    if (typeof add !== 'boolean') throw new Error('"remote:discovery-answer" takes whether to add')
-    const named = add ? deviceName(name) : ''
-    return (await remoteHost.answerDiscovery(pairingCode(requestId), add, named)) ? null : 'gone'
-  })
-  handle('remote:offer', 0, () => remoteOffers.current)
-  handle('remote:answer-offer', 2, async (_, clientId, turnOn) => {
-    if (typeof clientId !== 'string' || typeof turnOn !== 'boolean') {
-      throw new Error('"remote:answer-offer" takes a client and whether to turn remote access on')
-    }
-    if (remoteOffers.answer(clientId) && turnOn)
-      await settings.update({ remote: { enabled: true } })
-  })
-  handle('remote:rename-device', 2, async (_, id, name) =>
-    (await remoteHost.renameDevice(deviceIdArg(id), deviceName(name))) ? null : 'not_renamed',
-  )
-  handle('remote:remove-device', 1, async (_, id) =>
-    (await remoteHost.removeDevice(deviceIdArg(id))) ? null : 'not_removed',
-  )
-  handle('remote:activity', 1, (_, id) => remoteHost.activity(deviceIdArg(id)))
-  handle('remote:reset', 0, () => remoteHost.reset())
-  handle('remote:retry-direct', 0, () => remoteHost.retryDirect())
-  handle('remote:retry-relay', 0, () => {
-    onRetryRelay?.()
-    remoteHost.retryRelay()
-  })
-  handle('remote:measure-relays', 0, () => remoteHost.measureRelays())
-  handle('remote:use-own-relay', 1, (_, input) => {
-    const parsed = parseOwnRelayInput(input)
-    if (!parsed) throw new Error('"remote:use-own-relay" takes an address, a key and a pin')
-    return remoteHost.useOwnRelay(parsed)
-  })
-  handle('remote:user-forwards-status', 0, () => userForwardsStatus())
-  handle('remote:user-forwards-disconnect-all', 0, () => disconnectAllUserForwards())
-  handle('remote:inbox-status', 0, () => inboxStatus())
-  handle('remote:inbox-choose-dir', 0, ({ window }) => chooseInboxDir(window))
-  handle('remote:inbox-open-dir', 0, () => openInboxDir())
-  handle('remote:list-host-ports', 0, () => remoteHost.listListeningPorts())
-  handle('remote:download-file', 1, async ({ window }, raw) => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('Invalid download params')
-    const { hostId, path: remotePath, projectPath, suggestedName } = raw as Record<string, unknown>
-    if (typeof hostId !== 'string' || !hostId || typeof remotePath !== 'string' || !remotePath) {
-      throw new Error('hostId and path are required')
-    }
-    const defaultName =
-      typeof suggestedName === 'string' && suggestedName.trim()
-        ? suggestedName.trim()
-        : basename(remotePath.replace(/[\\/]+$/, '')) || 'download'
-    const saveOpts: Electron.SaveDialogOptions = {
-      defaultPath: join(app.getPath('downloads'), defaultName),
-    }
-    const picked = window
-      ? await dialog.showSaveDialog(window, saveOpts)
-      : await dialog.showSaveDialog(saveOpts)
-    if (picked.canceled || !picked.filePath) return null
-    const transferId = `dl-${randomUUID()}`
-    const ok = remoteHost.startFileTransfer({
-      transferId,
-      hostId,
-      op: {
-        kind: 'pull-file',
-        path: remotePath,
-        ...(typeof projectPath === 'string' && projectPath ? { projectPath } : {}),
-        destPath: picked.filePath,
-        name: basename(picked.filePath),
-      },
-    })
-    if (!ok) throw new Error('Remote host is not running')
-    return { transferId }
-  })
-  handle('remote:download-archive', 1, async ({ window }, raw) => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('Invalid archive params')
-    const { hostId, paths, projectPath, archiveName } = raw as Record<string, unknown>
-    if (
-      typeof hostId !== 'string' ||
-      !hostId ||
-      !Array.isArray(paths) ||
-      paths.length === 0 ||
-      !paths.every((p) => typeof p === 'string' && p.length > 0)
-    ) {
-      throw new Error('hostId and non-empty paths are required')
-    }
-    const rawName =
-      typeof archiveName === 'string' && archiveName.trim()
-        ? archiveName.trim()
-        : paths.length === 1
-          ? `${basename((paths[0] as string).replace(/[\\/]+$/, '')) || 'archive'}.zip`
-          : 'kettu-archive.zip'
-    const defaultName = rawName.toLowerCase().endsWith('.zip') ? rawName : `${rawName}.zip`
-    const saveOpts: Electron.SaveDialogOptions = {
-      defaultPath: join(app.getPath('downloads'), defaultName),
-      filters: [{ name: 'ZIP Archive', extensions: ['zip'] }],
-    }
-    const picked = window
-      ? await dialog.showSaveDialog(window, saveOpts)
-      : await dialog.showSaveDialog(saveOpts)
-    if (picked.canceled || !picked.filePath) return null
-    const transferId = `dl-${randomUUID()}`
-    const ok = remoteHost.startFileTransfer({
-      transferId,
-      hostId,
-      op: {
-        kind: 'pull-archive',
-        paths: paths as string[],
-        ...(typeof projectPath === 'string' && projectPath ? { projectPath } : {}),
-        archiveName: basename(picked.filePath),
-        destPath: picked.filePath,
-        name: basename(picked.filePath),
-      },
-    })
-    if (!ok) throw new Error('Remote host is not running')
-    return { transferId }
-  })
-  handle('remote:upload-file', 1, async ({ window }, raw) => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('Invalid upload params')
-    const { hostId, targetDir, projectPath, overwrite } = raw as Record<string, unknown>
-    if (typeof hostId !== 'string' || !hostId) throw new Error('hostId is required')
-    const openOpts: Electron.OpenDialogOptions = {
-      properties: ['openFile', 'multiSelections'],
-    }
-    const picked = window
-      ? await dialog.showOpenDialog(window, openOpts)
-      : await dialog.showOpenDialog(openOpts)
-    if (picked.canceled || picked.filePaths.length === 0) return null
-    const transferIds: string[] = []
-    for (const localPath of picked.filePaths) {
-      const transferId = `ul-${randomUUID()}`
-      const ok = remoteHost.startFileTransfer({
-        transferId,
-        hostId,
-        op: {
-          kind: 'push-file',
-          localPath,
-          filename: basename(localPath),
-          ...(typeof targetDir === 'string' && targetDir ? { targetDir } : {}),
-          ...(typeof projectPath === 'string' && projectPath ? { projectPath } : {}),
-          ...(overwrite === 'replace' || overwrite === 'rename' ? { overwrite } : {}),
-          name: basename(localPath),
-        },
-      })
-      if (!ok) throw new Error('Remote host is not running')
-      transferIds.push(transferId)
-    }
-    return { transferIds }
-  })
-  handle('remote:cancel-transfer', 1, (_, transferId) => {
-    if (typeof transferId !== 'string' || !transferId) return
-    remoteHost.cancelFileTransfer(transferId)
-  })
-  handle('remote:open-tunnel', 1, (_, raw) => {
-    if (typeof raw !== 'object' || raw === null) throw new Error('Invalid tunnel params')
-    const { hostId, remoteHost: targetHost, remotePort, localPort } = raw as Record<string, unknown>
-    if (typeof hostId !== 'string' || !hostId || typeof remotePort !== 'number') {
-      throw new Error('hostId and remotePort are required')
-    }
-    return remoteHost.openClientTunnel({
-      hostId,
-      ...(typeof targetHost === 'string' && targetHost.trim()
-        ? { remoteHost: targetHost.trim() }
-        : {}),
-      remotePort,
-      ...(typeof localPort === 'number' ? { localPort } : {}),
-    })
-  })
-  handle('remote:close-tunnel', 1, (_, tunnelId) => {
-    if (typeof tunnelId !== 'string' || !tunnelId) throw new Error('tunnelId is required')
-    return remoteHost.closeClientTunnel(tunnelId)
-  })
-  handle('remote:list-tunnels', 1, (_, hostId) =>
-    remoteHost.listClientTunnels(typeof hostId === 'string' && hostId ? hostId : undefined),
-  )
-  handle('remote:discover-ports', 1, (_, hostId) => {
-    if (typeof hostId !== 'string' || !hostId) throw new Error('hostId is required')
-    return remoteHost.discoverClientPorts(hostId)
-  })
-  registerConfigSyncIpc(handle, configSync)
-
-  handle('hosts:status', 0, () => hostsStatus())
-  // Each pairing belongs to the page that pasted its link or typed the SSH address, which alone
-  // hears it.
-  const pairOwners = new Map<number, WebContents>()
-  const pairFor = async (
-    page: WebContents,
-    start: (listener: HostPairingListener) => Promise<number | null>,
-  ): Promise<HostPairStart> => {
-    const pairId = await start((id, pairing) => {
-      if (pairing.state === 'added' || pairing.state === 'failed') pairOwners.delete(id)
-      sendEvent(page, 'hosts:pairing', { pairId: id, pairing })
-    })
-    if (pairId === null) return { kind: 'unavailable' }
-    pairOwners.set(pairId, page)
-    page.once('destroyed', () => {
-      if (pairOwners.get(pairId) !== page) return
-      pairOwners.delete(pairId)
-      remoteHost.closeHostPairing(pairId)
-    })
-    return { kind: 'pairing', pairId }
-  }
-  handle('hosts:pair', 2, async ({ event }, value, target): Promise<HostPairStart> => {
-    const link = typeof value === 'string' && value.length <= MAX_PAIRING_LINK ? value.trim() : ''
-    const payload = parsePairingLink(link)
-    if (!payload) return { kind: 'invalid' }
-    if (target !== null && target !== undefined) hostIdArg(target)
-    const hostId = typeof target === 'string' ? target : undefined
-    const publicKey = Buffer.from(payload.hostKey).toString('base64')
-    if (publicKey === remoteHost.publicKey) {
-      return { kind: 'self' }
-    }
-    if (hostId !== undefined) {
-      const existing = remoteHost.knownHosts.find((entry) => entry.id === hostId)
-      if (!existing || existing.publicKey !== publicKey) {
-        return { kind: 'other_host' }
-      }
-    }
-    const model = await computerModel()
-    return pairFor(event.sender, (listener) => remoteHost.pairHost(link, model, listener, hostId))
-  })
-  handle('hosts:ssh-config', 0, () => listSshConfigHosts({ known: remoteHost.hosts ?? [] }))
-  handle('hosts:add-ssh', 1, async ({ event }, value): Promise<HostPairStart> => {
-    const address = parseSshAddress(value)
-    if (!address) return { kind: 'invalid' }
-    const model = await computerModel()
-    return pairFor(event.sender, (listener) => remoteHost.addSshHost(address, model, listener))
-  })
-  handle('hosts:choose-key-file', 0, async ({ window }) => {
-    const options: Electron.OpenDialogOptions = {
-      title: t('dialogs.chooseSshKey'),
-      defaultPath: join(homedir(), '.ssh'),
-      properties: ['openFile', 'showHiddenFiles', 'dontAddToRecent'],
-    }
-    const result = window
-      ? await dialog.showOpenDialog(window, options)
-      : await dialog.showOpenDialog(options)
-    return result.canceled ? null : parseIdentityFile(result.filePaths[0])
-  })
-  // 同时支持官方中继（需开启云服务并登录）与自建中继（本地模式或未登录也可免账号发现）。
-  handle('hosts:discover', 0, async (): Promise<DiscoveredHosts> => {
-    const cloudEnabled = settings.get().cloud.enabled
-    const status = cloudEnabled ? account.status() : null
-    const [discovered, clients] = await Promise.all([
-      remoteHost.discover(),
-      cloudEnabled && status?.state === 'signed-in' ? account.clients().catch(() => null) : null,
-    ])
-    if (clients && status?.state === 'signed-in') void account.syncClientName()
-    if (discovered.state !== 'ok' || !clients || status?.state !== 'signed-in') return discovered
-    const computers = accountComputers({
-      listed: discovered.hosts,
-      // Folded hosts too: one of this account that turned this computer away is still added.
-      known: remoteHost.knownHosts.filter((host) => !host.removed),
-      clients,
-      account: status.account.id,
-      now: Date.now(),
-    })
-    const hosts = attachClientKinds(discovered.hosts, clients)
-    return { ...discovered, hosts, computers }
-  })
-  handle('hosts:pair-discovered', 2, async ({ event }, relayId, value): Promise<HostPairStart> => {
-    if (!isRelayHostId(relayId)) return { kind: 'invalid' }
-    const options = discoveredPairOptions(value)
-    if (!options || (options.group && !options.group.hosts.includes(relayId))) {
-      return { kind: 'invalid' }
-    }
-    const model = await computerModel()
-    return pairFor(event.sender, (listener) =>
-      remoteHost.pairDiscovered(relayId, model, listener, options.group),
-    )
-  })
-  handle('hosts:pair-match', 3, ({ event }, value, match, reverse) => {
-    if (typeof match !== 'boolean' || typeof reverse !== 'boolean') {
-      throw new Error('"hosts:pair-match" takes whether they match and whether to let it in here')
-    }
-    const pairId = pairingCode(value)
-    // Only a computer that serves devices itself can let the host it connects to in.
-    const letIn = reverse && settings.get().remote.enabled
-    if (pairOwners.get(pairId) === event.sender) remoteHost.matchHostPairing(pairId, match, letIn)
-  })
-  handle('hosts:pair-close', 1, ({ event }, value) => {
-    const pairId = pairingCode(value)
-    if (pairOwners.get(pairId) !== event.sender) return
-    pairOwners.delete(pairId)
-    remoteHost.closeHostPairing(pairId)
-  })
-  handle('hosts:rename', 2, (_, id, name) =>
-    remoteHost.renameOnHost(hostIdArg(id), deviceName(name)) ? null : 'not_connected',
-  )
-  handle('hosts:set-display-name', 2, (_, id, name) =>
-    remoteHost.setHostDisplayName(hostIdArg(id), hostDisplayNameArg(name)) ? null : 'unknown_host',
-  )
-  handle('hosts:set-addresses', 2, (_, id, addresses) =>
-    remoteHost.setHostAddresses(hostIdArg(id), hostAddresses(addresses)) ? null : 'unknown_host',
-  )
-  handle('hosts:set-relay-route', 2, (_, id, route) =>
-    remoteHost.setHostRelayRoute(hostIdArg(id), hostRelayRouteArg(route)) ? null : 'unknown_host',
-  )
-  handle('hosts:remove', 1, (_, id) =>
-    remoteHost.removeHost(hostIdArg(id)) ? null : 'unknown_host',
-  )
-  handle('hosts:retry', 0, () => remoteHost.resume())
-  handle('hosts:measure-relays', 0, () => remoteHost.measureClientRelays())
-  const manageSsh = (id: unknown, action: SshManageAction): Promise<SshManageResult> =>
-    remoteHost.manageSshHost(hostIdArg(id), action)
-  handle('hosts:update-ssh', 1, (_, id) => manageSsh(id, { kind: 'update' }))
-  handle('hosts:change-ssh', 2, (_, id, value) => {
-    const address = parseSshAddress(value)
-    if (!address) throw new Error('"hosts:change-ssh" takes an SSH address')
-    return manageSsh(id, { kind: 'address', address })
-  })
-  handle('hosts:reconnect', 1, (_, id) => manageSsh(id, { kind: 'reconnect' }))
-  handle('hosts:uninstall', 2, (_, id, data) => {
-    if (typeof data !== 'boolean') throw new Error('"hosts:uninstall" takes whether to delete data')
-    return manageSsh(id, { kind: 'uninstall', data })
   })
 
   handle('browser:show', 3, (_, id, agent, readOnly) => {
@@ -1651,14 +1012,6 @@ export function registerIpcHandlers({
     if (browserViews.isReadOnly(page)) return
     browserViews.answerOrigin(page, originRequestId(requestId), originDecision(decision))
   })
-  handle('computer:status', 0, () => computerUseStatus())
-  handle('computer:request-permission', 1, (_, kind) => {
-    if (!isComputerPermissionKind(kind)) {
-      throw new Error('The permission must be accessibility or screen-recording')
-    }
-    return requestComputerPermission(kind)
-  })
-  handle('computer:app-icon', 1, (_, path) => computerAppIcon(absolutePath(path)))
   handle('file-access:status', 0, () => fullDiskAccessStatus())
   handle('file-access:open-settings', 0, () => openFullDiskAccessSettings())
   handle('file-access:start-app-drag', 0, (caller) => startKettuAppDrag(caller.event.sender))
@@ -1721,11 +1074,6 @@ export function registerIpcHandlers({
 
   on('agent-host:connect', (event) => agentHost.connect(event.sender))
   on('terminal-host:connect', (event) => terminalHost.connect(event.sender))
-  on('device-host:connect', (event) => deviceHost.connect(event.sender))
-  on('host-sessions:connect', (event) => {
-    hostSessions.connect(event.sender)
-    remoteHost.connectWindowEvents(event.sender)
-  })
 
   on('app:confirm-quit-unhandled', (event, id) => {
     if (Number.isSafeInteger(id)) quit.unhandled(id as number, event.sender)
@@ -1824,7 +1172,7 @@ export function registerIpcHandlers({
 }
 
 /** The menu bar panel's calls, taken from the panel's own page alone. */
-export function registerTrayIpc(panel: TrayPanel, hostAgents: TrayHostAgentsFeed): void {
+export function registerTrayIpc(panel: TrayPanel): void {
   on('tray:open', (event, target) => {
     if (panel.owns(event.sender) && isTrayTarget(target)) panel.open(target)
   })
@@ -1863,12 +1211,6 @@ export function registerTrayIpc(panel: TrayPanel, hostAgents: TrayHostAgentsFeed
     if (!parsed) throw new Error('"tray:limits-due" takes a list of account keys')
     return panel.limitsDue(parsed)
   })
-  handle('tray:host-agents', 0, ({ event }) => {
-    if (!panel.owns(event.sender)) {
-      throw new Error('Rejected "tray:host-agents" call from untrusted sender')
-    }
-    return hostAgents.snapshot()
-  })
 }
 
 /** Bringing sign-ins from the user's own browsers; nothing these answer holds a cookie's value. */
@@ -1882,11 +1224,12 @@ export function registerSignInIpc(signIns: SignIns): void {
   handle('sign-ins:offer', 1, (_, url) => signIns.offer(offerUrl(url)))
 }
 
-/** What a window asks of a pairing with a host of the account, or null when it is not that. */
-function discoveredPairOptions(value: unknown): DiscoveredPairOptions | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { group } = value as Record<string, unknown>
-  const parsed = group === undefined ? undefined : parsePairGroup(group)
-  if (parsed === null) return null
-  return parsed ? { group: parsed } : {}
+async function runnableProgram(file: string, platform: NodeJS.Platform): Promise<string> {
+  if (!(await isExecutableFile(file, platform))) {
+    throw new Error(t('hostAdmin.notProgram', { path: file }))
+  }
+  if (await isDesktopAppBinary(file, platform)) {
+    throw new Error(t('hostAdmin.desktopAppProgram', { path: file }))
+  }
+  return file
 }

@@ -61,7 +61,7 @@ function makeBot(overrides: Partial<Bot> = {}): Bot {
     agentId: 'claude-code',
     model: null,
     effort: null,
-    grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+    grants: [],
     limits: {
       maxConcurrent: 3,
       maxDaily: 50,
@@ -193,7 +193,6 @@ describe("A Bot main chat's permissions in its workspace", () => {
       threads: null,
       reportsDir: path.join(tmpDir, 'reports'),
       diagnostics: new Diagnostics(),
-      git: () => null,
       events: new Proxy({} as SessionEvents, {
         get: () => () => {},
       }),
@@ -1058,7 +1057,6 @@ describe('Bot report silent stall and idle release guards (#4714, #4723, #4604)'
       threads: null,
       reportsDir: path.join(tmpDir, 'reports'),
       diagnostics: new Diagnostics(),
-      git: () => null,
       events: new Proxy({} as SessionEvents, { get: () => () => {} }),
       settings: () => ({ startModes: {} }) as never,
       ...(options?.botWorkHasActiveRequest

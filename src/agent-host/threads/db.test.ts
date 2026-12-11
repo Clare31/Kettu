@@ -103,6 +103,35 @@ function turns(count: number, tools: number): PositionedEntry[] {
 
 const ids = (entries: readonly ThreadEntry[]): string[] => entries.map((e) => e.id)
 
+it('loads a version 16 conversation with obsolete desktop cards', () => {
+  const file = tempFile()
+  const db = open(file)
+  const entries = [
+    { pos: 0, entry: user('u0') },
+    { pos: 4, entry: agent('a0') },
+  ]
+  db.write('s1', { head, entries, setAside: [{ pos: 5, entry: agent('aside') }] })
+  db.close()
+
+  const raw = new DatabaseSync(file)
+  raw.exec('PRAGMA user_version = 16')
+  const insert = raw.prepare(
+    'INSERT INTO entries (session_id, pos, turn, entry_id, kind, json) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+  for (const [offset, kind] of ['computer_app', 'computer_setup', 'control_note'].entries()) {
+    insert.run('s1', offset + 1, 0, kind, kind, JSON.stringify({ kind, surface: 'computer' }))
+  }
+  raw
+    .prepare('INSERT INTO set_aside (session_id, pos, entry_id, json) VALUES (?, ?, ?, ?)')
+    .run('s1', 6, 'old', JSON.stringify({ kind: 'computer_app' }))
+  raw.close()
+
+  const migrated = open(file)
+  expect(migrated.load('s1')?.entries).toEqual(entries)
+  expect(migrated.load('s1')?.setAside).toEqual([{ pos: 5, entry: agent('aside') }])
+  migrated.close()
+})
+
 const breakdown: ContextBreakdown = {
   model: 'claude-opus-4-5',
   used: 42_000,
@@ -500,11 +529,7 @@ describe('the thread database', () => {
       user('u0'),
       artifact('w0', 'art_a', 'Plan', 'create'),
       artifact('w1', 'art_b', 'Sketch', 'create'),
-      reply(
-        'a0',
-        'Opened https://github.com/KettuAI/Kettu/issues/12 and ' +
-          '[the fix](https://github.com/KettuAI/cloud/pull/7/files#diff-1).',
-      ),
+      reply('a0', 'See [the guide](https://example.com/guide#setup).'),
       { kind: 'turn_end', id: 'end0', stopReason: 'end_turn', durationMs: 4000 },
       user('u1'),
       {
@@ -522,12 +547,8 @@ describe('the thread database', () => {
       },
       artifact('w2', 'art_a', 'Plan v2', 'update'),
       artifact('w3', 'art_b', 'Sketch', 'delete'),
-      reply('a1', 'Merged https://github.com/KettuAI/cloud/pull/7 and https://example.com/x.'),
-      reply('a2', 'Also see https://github.com/KettuAI/Kettu/pull/30'),
-      reply(
-        'a3',
-        'And github.com/KettuAI/Kettu/issues/31, not gist.github.com/KettuAI/Kettu/issues/1',
-      ),
+      reply('a1', 'See https://example.com/help and https://example.com/guide#setup.'),
+      reply('a2', 'Next steps'),
       reply('a4', '   \n\t '),
       { kind: 'turn_end', id: 'end1', stopReason: 'end_turn', durationMs: 9000 },
       user('u2'),
@@ -537,13 +558,8 @@ describe('the thread database', () => {
       head,
       outputs: {
         artifacts: [{ id: 'art_a', title: 'Plan v2' }],
-        references: [
-          'https://github.com/KettuAI/Kettu/issues/31',
-          'https://github.com/KettuAI/Kettu/pull/30',
-          'https://github.com/KettuAI/cloud/pull/7',
-          'https://github.com/KettuAI/Kettu/issues/12',
-        ],
-        reply: 'And github.com/KettuAI/Kettu/issues/31, not gist.github.com/KettuAI/Kettu/issues/1',
+        references: ['https://example.com/guide#setup', 'https://example.com/help'],
+        reply: 'Next steps',
         turnMs: 9000,
         plan: [
           { content: 'Read', priority: 'medium', status: 'completed' },

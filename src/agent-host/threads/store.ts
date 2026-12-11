@@ -15,7 +15,6 @@ import type { RuntimeCall, RuntimeCallName, RuntimeCalls } from '../artifacts/ru
 import { translate, type HostMessage } from '../i18n'
 import type { RoutineCall, RoutineCallName, RoutineCalls } from '../routines/calls'
 import type { TaskCall, TaskCallName, TaskCalls } from '../workflow/model'
-import type { AutoFixCall, AutoFixCallName, AutoFixCalls } from '../autofix/calls'
 import type { FindAnswer, SearchAnswer } from '../search/reads'
 import type { Snippet, SnippetPick } from '../search/index'
 import type { LogFn } from '../storage'
@@ -181,9 +180,7 @@ const RUNTIME_READ_OPS: ReadonlySet<RuntimeCallName> = new Set([
 ])
 const ROUTINE_READ_OPS: ReadonlySet<RoutineCallName> = new Set(['page', 'stats', 'active'])
 const TASK_READ_OPS: ReadonlySet<TaskCallName> = new Set(['all'])
-const AUTOFIX_READ_OPS: ReadonlySet<AutoFixCallName> = new Set(['get', 'all', 'active'])
-
-type DomainKind = 'artifact' | 'runtime' | 'routine' | 'task' | 'autofix'
+type DomainKind = 'artifact' | 'runtime' | 'routine' | 'task'
 
 /** A worker that stops more often than this within a minute is not started again. */
 const MAX_RESTARTS = 3
@@ -665,17 +662,6 @@ export class ThreadStore {
     return TASK_READ_OPS.has(name)
       ? this.readDomain(['task'], request)
       : this.domainWrite('task', request)
-  }
-
-  /** A call on the PR AutoFix watch table, which shares the database. */
-  autofix<K extends AutoFixCallName>(
-    name: K,
-    params: AutoFixCalls[K]['params'],
-  ): Promise<AutoFixCalls[K]['result']> {
-    const request: Request = { op: 'autofix', call: { name, params } as AutoFixCall }
-    return AUTOFIX_READ_OPS.has(name)
-      ? this.readDomain(['autofix'], request)
-      : this.domainWrite('autofix', request)
   }
 
   /** Settles once every request made so far is answered, whatever the answer. */

@@ -256,10 +256,7 @@ function waitingView(task: TaskRecord): WaitingView[] {
  * workflow's order the files and links its latest report handed over, then the documents they
  * handed in, each document once at its latest version.
  */
-export function deliverablesOf(
-  task: TaskRecord,
-  pullRequests: readonly string[],
-): TaskDeliverable[] {
+export function deliverablesOf(task: TaskRecord): TaskDeliverable[] {
   const out: TaskDeliverable[] = []
   const seen = new Set<string>()
   const add = (key: string, item: TaskDeliverable) => {
@@ -267,7 +264,6 @@ export function deliverablesOf(
     seen.add(key)
     out.push(item)
   }
-  for (const url of pullRequests) add(`pr:${url}`, { kind: 'pull_request', url })
   const reported = task.workflow.steps.flatMap((step) => {
     const round = task.rounds.findLast((r) => r.stepId === step.id && r.outcome !== null)
     return round ? [round] : []
@@ -291,7 +287,7 @@ export function deliverablesOf(
   return out
 }
 
-export function viewOf(task: TaskRecord, pullRequests: readonly string[] = []): TaskView {
+export function viewOf(task: TaskRecord): TaskView {
   return {
     ...summaryOf(task),
     text: task.text,
@@ -313,7 +309,7 @@ export function viewOf(task: TaskRecord, pullRequests: readonly string[] = []): 
       ? { stepModel: task.stepModel ? structuredClone(task.stepModel) : null }
       : {}),
     ...(task.ignorePlanLimits !== undefined ? { ignorePlanLimits: task.ignorePlanLimits } : {}),
-    deliverables: deliverablesOf(task, pullRequests),
+    deliverables: deliverablesOf(task),
   }
 }
 

@@ -3,20 +3,11 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { projectFileProblem } from '@shared/artifact-project-file'
 import { FilesService } from '../files'
-import type { Exec } from '../git/exec'
 import { tempFolder } from '../testing/temp'
 import { ArtifactProjectFiles, csvShapeOf, parseProjectFilesData, sameStamp } from './project-files'
 import type { FoundVersion } from './store'
 
 const ID = 'art_01J9Z3K4V5W6X7Y8Z9A0B1C2D3'
-
-const noGit: Exec = async () => ({
-  code: null,
-  stdout: '',
-  stderr: '',
-  failure: 'not-found',
-  message: 'git is not installed',
-})
 
 async function setup(options: { type?: string; scratch?: boolean } = {}) {
   const base = await realpath(await tempFolder('kettu-project-files-'))
@@ -25,7 +16,6 @@ async function setup(options: { type?: string; scratch?: boolean } = {}) {
   await mkdir(project)
   await mkdir(outside)
   const files = new FilesService({
-    exec: noGit,
     platform: process.platform === 'win32' ? 'win32' : 'darwin',
     media: async () => null,
     describeMedia: async () => null,

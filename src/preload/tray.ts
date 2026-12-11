@@ -27,7 +27,6 @@ function systemLocale(): Locale {
 
 const onShown = subscribe('tray:shown')
 const onHidden = subscribe('tray:hidden')
-const onHostAgentsChanged = subscribe('tray:host-agents-changed')
 
 // A new page starts as shown. It can hide before the page listens, which then hears of it at once.
 let shown = true
@@ -48,10 +47,6 @@ const api: TrayPanelApi = {
   themes: {
     get: () => invoke('themes:get'),
     onChanged: subscribe('themes:changed'),
-  },
-  remote: {
-    status: () => invoke('remote:status'),
-    onChanged: subscribe('remote:changed'),
   },
   island: {
     status: () => invoke('island:status'),
@@ -76,8 +71,6 @@ const api: TrayPanelApi = {
       if (!shown) queueMicrotask(listener)
       return onHidden(() => listener())
     },
-    hostAgents: () => invoke('tray:host-agents'),
-    onHostAgentsChanged,
   },
 }
 

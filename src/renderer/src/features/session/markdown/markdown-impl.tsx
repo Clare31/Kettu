@@ -27,7 +27,6 @@ import {
   type Components,
   type ExtraProps,
 } from 'streamdown'
-import { githubIssueUrl } from '@shared/git'
 import { Kbd } from '@renderer/components/ui/kbd'
 import { AgentFileLink, FileLink } from '@renderer/features/files/file-link'
 import {
@@ -37,7 +36,6 @@ import {
   useFileRef,
 } from '@renderer/features/files/file-refs'
 import { PreviewImage } from '@renderer/features/files/preview-image'
-import { useProjectRepository } from '@renderer/features/git/gh-reference-data'
 import { ConfirmedLink } from '@renderer/features/session/link-confirm'
 import { SessionIdContext } from '@renderer/features/session/media/grants'
 import { LocalMedia, MediaRows } from '@renderer/features/session/media/local-media'
@@ -58,7 +56,6 @@ import { codeThemeInput, useCodeThemes, type CodeThemes } from './code-themes'
 import { localImageTarget, parseImageDimension, pictureRun, spacedImages } from './local-images'
 import { ArtifactLink } from './artifact-link'
 import { INCOMPLETE_LINK, localTarget, unopenedTarget } from './local-links'
-import { bareReferenceNumber } from './github-refs'
 import { preprocessMarkdown } from './preprocess'
 import { useConcurrentStreaming, useSmoothStream } from './smooth-stream'
 import { rehypePlugins } from './rehype'
@@ -111,15 +108,6 @@ function isWebLink(href: string): boolean {
   return protocol === 'http:' || protocol === 'https:'
 }
 
-/** A `#12` in a reply: an issue or pull request of the project's own GitHub repository. */
-function BareReference({ number, children }: { number: number; children: ReactNode }) {
-  const repo = useProjectRepository()
-  if (!repo) return children
-  return (
-    <ConfirmedLink url={githubIssueUrl(repo.owner, repo.repo, number)}>{children}</ConfirmedLink>
-  )
-}
-
 /** A link: a project file, or a web link with its site's icon. */
 export function Link(props: ComponentProps<'a'> & ExtraProps) {
   const raw = typeof props.href === 'string' ? props.href : ''
@@ -137,8 +125,6 @@ export function Link(props: ComponentProps<'a'> & ExtraProps) {
   if (unopened !== null) return <span title={unopened}>{props.children}</span>
   // A link still streaming in, drawn as a link that opens nothing.
   if (raw === INCOMPLETE_LINK) return <span className="thread-link">{props.children}</span>
-  const bare = bareReferenceNumber(raw)
-  if (bare !== null) return <BareReference number={bare}>{props.children}</BareReference>
   if (!isWebLink(raw)) return <span title={raw}>{props.children}</span>
   return <ConfirmedLink url={raw}>{props.children}</ConfirmedLink>
 }

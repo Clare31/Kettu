@@ -12,7 +12,7 @@ import type { AgentStatus } from '@shared/agent-host'
 import type { AgentId } from '@shared/agents'
 import { CONTROL_WAIT_MS } from '@shared/control'
 import { createRedactor } from '@shared/log/redact'
-import { listingIdOf } from '@shared/market-community'
+import { listingIdOf } from '@shared/local-metadata'
 import {
   MARKET_NAME,
   runOf,

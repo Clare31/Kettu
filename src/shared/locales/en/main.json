@@ -217,7 +217,6 @@
     "notFolder": "“{{path}}” is not a folder on this host",
     "noPublish": "This host does not publish",
     "noUpdates": "This host is not updated from Settings",
-    "noComputerUse": "This host does not support computer use",
     "noDiagnostics": "This host does not expose diagnostics",
     "noRecording": "This host cannot record steps to reproduce",
     "noRestartNormally": "This host cannot be restarted from here",

@@ -13,42 +13,34 @@ import {
   ArrowRight01Icon,
   ArrowTurnBackwardIcon,
   ArrowUp01Icon,
-  ComputerIcon,
   ComputerTerminal01Icon,
   Cursor02Icon,
-  DashboardSquare01Icon,
   Globe02Icon,
   Key01Icon,
   KeyboardIcon,
   Layers01Icon,
   LockPasswordIcon,
-  SmartPhone01Icon,
-  StopCircleIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { activeBrowserControl } from '@shared/browser'
-import { stopShortcutText } from '@shared/computer-use'
 import type { ControlAgent, ControlAsk } from '@shared/control'
-import type { AgentId, ComputerUseView } from '@shared/thread'
+import type { AgentId } from '@shared/thread'
 import { useControlAgent } from '@renderer/components/control/use-control-agent'
-import { Spinner } from '@renderer/components/ui/spinner'
 import { usePane } from '@renderer/features/split/pane-context'
 import { SWARM_ICON } from '@renderer/features/swarm/swarm-icon'
 import { useSwarmContext } from '@renderer/features/swarm/use-swarm'
 import '@renderer/features/swarm/swarm.css'
-import { errorMessage, host } from '@renderer/lib/host'
-import { isWeb, platform } from '@renderer/lib/platform'
+import { errorMessage } from '@renderer/lib/host'
+import { isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { useSeconds } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
 import { openBotBrowser } from '@renderer/stores/bot-panel'
 import { useBrowserStore } from '@renderer/stores/browser'
-import { controlDevice, useDevicesStore } from '@renderer/stores/devices'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import { useSettingsStore } from '@renderer/stores/settings'
 import {
   handBackTerminal,
   orderTerminals,
@@ -65,7 +57,6 @@ import {
   toggleSidePane,
   useViewStore,
 } from '@renderer/stores/view'
-import { useAppIcon } from './app-icon'
 import {
   buildDockEntries,
   formatBackgroundDisplay,
@@ -83,42 +74,6 @@ import {
   type ScheduleHint,
 } from './live-dock-model'
 import { TurnDots } from './turn-dots'
-
-/** How far back from the thread's end a waiting computer app card is looked for. */
-const WAITING_LOOKBACK = 40
-
-/** The app's own icon as the system draws it, or a fallback window/computer glyph. */
-function AppMark({ icon, app }: { icon: string | null; app: string | null }) {
-  return (
-    <span className="ctl-app-icon">
-      {icon ? (
-        <img src={icon} alt="" draggable={false} />
-      ) : (
-        <HugeiconsIcon
-          icon={app ? DashboardSquare01Icon : ComputerIcon}
-          strokeWidth={1.9}
-          aria-hidden
-          className="size-3.75"
-        />
-      )}
-    </span>
-  )
-}
-
-/** The name of the app a computer_app card in this session waits on the user to allow. */
-function useWaitingApp(sessionId: string, enabled: boolean): string | null {
-  return useThreadsStore((s) => {
-    if (!enabled) return null
-    const state = s.replicas[sessionId]?.state
-    if (!state) return null
-    const { order, byId } = state
-    for (let i = order.length - 1; i >= Math.max(0, order.length - WAITING_LOOKBACK); i--) {
-      const entry = byId[order[i]!]
-      if (entry?.kind === 'computer_app' && entry.decision === null) return entry.appName
-    }
-    return null
-  })
-}
 
 /**
  * Isolated second ticker mounted only while a single background timer needs live countdown updates,
@@ -217,18 +172,11 @@ function AskText({
 
 interface DockHandlers {
   agent: ControlAgent | null
-  computerIcon: string | null
-  stopTitle: string
   scheduleHint: ScheduleHint
-  onComputerTakeOver: () => void
-  onComputerHandBack: () => void
-  onComputerStop: () => void
   onBrowserTakeOver: () => void
   onBrowserHandBack: () => void
   onBrowserDone: () => void
   onOpenBrowser?: () => void
-  onDeviceTakeOver: (id: string) => void
-  onDeviceHandBack: (id: string) => void
   onTerminalTakeOver: (id: string) => void
   onTerminalHandBack: (id: string) => void
   onTerminalPassword: (id: string) => void
@@ -238,11 +186,7 @@ interface DockHandlers {
 
 function GroupSubList({ entry, handlers }: { entry: DockGroupEntry; handlers: DockHandlers }) {
   const { t } = useTranslation('control')
-  const isTerminal = entry.groupKind === 'terminals'
-  const takeOver = (item: DockGroupItem) => {
-    if (item.surface === 'terminal') handlers.onTerminalTakeOver(item.id)
-    else handlers.onDeviceTakeOver(item.id)
-  }
+  const takeOver = (item: DockGroupItem) => handlers.onTerminalTakeOver(item.id)
 
   return (
     <div className="ks-sublist" data-group-list={entry.groupKind} role="list">
@@ -256,7 +200,7 @@ function GroupSubList({ entry, handlers }: { entry: DockGroupEntry; handlers: Do
         >
           <span className="ks-subitem__dot" aria-hidden />
           <span
-            className={cn('ks-subitem__name', isTerminal && 'font-mono')}
+            className={cn('ks-subitem__name', entry.groupKind === 'terminals' && 'font-mono')}
             title={item.name}
             dir="auto"
           >
@@ -331,10 +275,9 @@ function DockEntryRow({
 
   if (isDockGroupEntry(entry)) {
     const preview = formatGroupPreview(tControl, entry.items)
-    const isTerminals = entry.groupKind === 'terminals'
     const count = entry.items.length
-    const titleKey = isTerminals ? 'dock.groupTerminals' : 'dock.groupDevices'
-    const icon = isTerminals ? ComputerTerminal01Icon : SmartPhone01Icon
+    const titleKey = 'dock.groupTerminals'
+    const icon = ComputerTerminal01Icon
     const inner = (
       <>
         <span className="ks-row__mark" aria-hidden>
@@ -348,7 +291,7 @@ function DockEntryRow({
           <span className="ks-row__text" title={preview}>
             <Trans t={tControl} i18nKey={titleKey} values={{ count }} components={{ b }} />
             <i aria-hidden>·</i>
-            <span className={cn('ks-row__sub', isTerminals && 'font-mono')}>{preview}</span>
+            <span className="ks-row__sub font-mono">{preview}</span>
           </span>
         )}
       </>
@@ -399,19 +342,6 @@ function DockEntryRow({
   let actions: ReactNode = null
 
   switch (entry.kind) {
-    case 'computer-waiting':
-      mark = <HugeiconsIcon icon={DashboardSquare01Icon} strokeWidth={1.9} className="size-3.75" />
-      title = entry.app
-      text = (
-        <Trans
-          t={tSession}
-          i18nKey="computerBar.waiting"
-          values={{ app: entry.app }}
-          components={{ app: b }}
-        />
-      )
-      break
-
     case 'terminal-password':
       mark = <HugeiconsIcon icon={LockPasswordIcon} strokeWidth={1.9} className="size-3.5" />
       title = entry.name
@@ -470,22 +400,6 @@ function DockEntryRow({
       )
       break
 
-    case 'device-asks':
-      mark = <HugeiconsIcon icon={Key01Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.ask.target ?? entry.name
-      text = <AskText ask={entry.ask} agentName={agentName} fallback={entry.name} />
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--amber"
-          aria-describedby={textId}
-          onClick={() => handlers.onDeviceHandBack(entry.id)}
-        >
-          {tControl('actions.done')}
-        </button>
-      )
-      break
-
     case 'terminal-asks':
       mark = <HugeiconsIcon icon={Key01Icon} strokeWidth={1.9} className="size-3.5" />
       title = entry.ask.target ?? entry.name
@@ -501,86 +415,6 @@ function DockEntryRow({
         </button>
       )
       break
-
-    case 'computer-stopping':
-      mark = <Spinner className="size-3.5" />
-      title = tSession('computerBar.stopping')
-      text = tSession('computerBar.stopping')
-      break
-
-    case 'computer-agent': {
-      const target = entry.app ?? tControl('target.computer')
-      mark = <AppMark icon={handlers.computerIcon} app={entry.app} />
-      title = target
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey={entry.looking ? 'label.computer.looking' : 'label.computer.agent'}
-          values={{ agent: agentName, target }}
-          components={{ b }}
-        />
-      )
-      actions = (
-        <>
-          <button
-            type="button"
-            className="ks-tray-btn ks-tray-btn--on-fox"
-            aria-describedby={textId}
-            onClick={handlers.onComputerTakeOver}
-          >
-            <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" aria-hidden />
-            {tControl('actions.takeOver')}
-          </button>
-          <button
-            type="button"
-            className="ks-tray-btn ks-tray-btn--on-fox-white"
-            title={handlers.stopTitle}
-            aria-describedby={textId}
-            onClick={handlers.onComputerStop}
-          >
-            <HugeiconsIcon
-              icon={StopCircleIcon}
-              strokeWidth={1.9}
-              className="size-3.5"
-              aria-hidden
-            />
-            {tControl('actions.stop')}
-          </button>
-        </>
-      )
-      break
-    }
-
-    case 'computer-you': {
-      const held = entry.app ?? tControl('held.computer')
-      mark = <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" />
-      title = held
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey="label.computer.you"
-          values={{ agent: agentName, held }}
-          components={{ b, i: <i aria-hidden /> }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--ink"
-          aria-describedby={textId}
-          onClick={handlers.onComputerHandBack}
-        >
-          <HugeiconsIcon
-            icon={ArrowTurnBackwardIcon}
-            strokeWidth={1.9}
-            className="size-3.5"
-            aria-hidden
-          />
-          {tControl('actions.handBack')}
-        </button>
-      )
-      break
-    }
 
     case 'browser-you': {
       const held = tControl('held.tab')
@@ -612,35 +446,6 @@ function DockEntryRow({
       )
       break
     }
-
-    case 'device-you':
-      mark = <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.name
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey="label.you"
-          values={{ agent: agentName, held: entry.name }}
-          components={{ b, i: <i aria-hidden /> }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--ink"
-          aria-describedby={textId}
-          onClick={() => handlers.onDeviceHandBack(entry.id)}
-        >
-          <HugeiconsIcon
-            icon={ArrowTurnBackwardIcon}
-            strokeWidth={1.9}
-            className="size-3.5"
-            aria-hidden
-          />
-          {tControl('actions.handBack')}
-        </button>
-      )
-      break
 
     case 'terminal-you':
       mark = <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" />
@@ -696,30 +501,6 @@ function DockEntryRow({
       )
       break
     }
-
-    case 'device-agent':
-      mark = <HugeiconsIcon icon={SmartPhone01Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.name
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey="label.agent"
-          values={{ agent: agentName, target: entry.name }}
-          components={{ b }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--quiet"
-          aria-describedby={textId}
-          onClick={() => handlers.onDeviceTakeOver(entry.id)}
-        >
-          <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" aria-hidden />
-          {tControl('actions.takeOver')}
-        </button>
-      )
-      break
 
     case 'terminal-agent':
       mark = <HugeiconsIcon icon={ComputerTerminal01Icon} strokeWidth={1.9} className="size-3.5" />
@@ -827,7 +608,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   sessionId,
   agentId,
   hostId,
-  computerView,
   showSurfaces,
   showBackground,
   open,
@@ -838,8 +618,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   sessionId: string
   agentId: AgentId
   hostId: string | null
-  /** Active computer use view when computer controls may render; null otherwise. */
-  computerView: ComputerUseView | null
   /** Whether browser, device and terminal controls may render (user session, online, unarchived). */
   showSurfaces: boolean
   /** Whether active background work may render (hidden when the floating board is already open). */
@@ -855,18 +633,11 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   const { t: tSession } = useTranslation('session')
   const pane = usePane()
 
-  const [stopping, setStopping] = useState(false)
   const [groups, setGroups] = useState<ReadonlySet<DockGroupKind>>(() => new Set())
-
-  // Reset computer stopping indicator once the computer hold ends.
-  if (!computerView && stopping) setStopping(false)
   // Groups opened in the list fold again once it closes.
   if (!open && groups.size > 0) setGroups(new Set())
 
   const agent = useControlAgent(agentId, hostId)
-  const computerIcon = useAppIcon(computerView?.appPath ?? null)
-  const waitingApp = useWaitingApp(sessionId, !!computerView)
-  const stopShortcut = useSettingsStore((s) => s.settings.computerUse.stopShortcut)
   const projects = useProjectsStore((s) => s.projects)
   const swarm = useSwarmContext(sessionId)
   const sidePanelAvailable = useViewStore(
@@ -879,13 +650,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
 
   const browser = useBrowserStore((s) =>
     showSurfaces ? activeBrowserControl(s.bySession[sessionId]) : null,
-  )
-  const rawDevices = useDevicesStore(
-    useShallow((s) =>
-      showSurfaces && sidePanelAvailable
-        ? s.devices.filter((device) => device.sessionId === sessionId && device.operator !== null)
-        : [],
-    ),
   )
   const rawTerminals = useTerminalsStore(
     useShallow((s) => {
@@ -923,15 +687,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
     ),
   )
 
-  const devices = useMemo(
-    () =>
-      rawDevices.flatMap((device) =>
-        device.operator
-          ? [{ id: device.id, name: device.name, control: device.operator.control }]
-          : [],
-      ),
-    [rawDevices],
-  )
   const terminals = useMemo(
     () =>
       rawTerminals.map((terminal) => ({
@@ -979,17 +734,13 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   const entries = useMemo(
     () =>
       buildDockEntries({
-        computer: computerView,
-        computerWaitingApp: waitingApp,
-        computerStopping: stopping,
         browser,
-        devices,
         terminals,
         background,
         hasAgent: agent !== null,
         swarm: dockSwarm,
       }),
-    [computerView, waitingApp, stopping, browser, devices, terminals, background, agent, dockSwarm],
+    [browser, terminals, background, agent, dockSwarm],
   )
 
   const primary = entries[0] ?? null
@@ -1026,11 +777,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
     toggleSidePane(sessionId, 'swarm', true)
   }, [close, pane, sessionId])
 
-  const stopTitle =
-    hostId === null
-      ? `${tSession('computerBar.stopLabel')}  ${stopShortcutText(stopShortcut, platform)}`
-      : tSession('computerBar.stopLabel')
-
   const browserFailed = useCallback(
     (caught: unknown) => {
       console.error('Could not reach the page', caught)
@@ -1039,34 +785,10 @@ export const SessionLiveDock = memo(function SessionLiveDock({
     [onError],
   )
 
-  const onComputerStop = useCallback(async () => {
-    setStopping(true)
-    onError(null)
-    try {
-      await host('computer.stop', { sessionId })
-    } catch (caught) {
-      onError(errorMessage(caught))
-      setStopping(false)
-    }
-  }, [onError, sessionId])
-
-  const onComputerControl = useCallback(
-    (method: 'computer.takeOver' | 'computer.handBack') => {
-      onError(null)
-      host(method, { sessionId }).catch((caught: unknown) => onError(errorMessage(caught)))
-    },
-    [onError, sessionId],
-  )
-
   const handlers: DockHandlers = useMemo(
     () => ({
       agent,
-      computerIcon,
-      stopTitle,
       scheduleHint,
-      onComputerTakeOver: () => onComputerControl('computer.takeOver'),
-      onComputerHandBack: () => onComputerControl('computer.handBack'),
-      onComputerStop: () => void onComputerStop(),
       onBrowserTakeOver: () => {
         onError(null)
         if (!isWeb && !sidePanelAvailable) openBotBrowser(sessionId)
@@ -1088,8 +810,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
             },
           }
         : {}),
-      onDeviceTakeOver: (id) => controlDevice('devices.takeOver', id, sessionId),
-      onDeviceHandBack: (id) => controlDevice('devices.handBack', id, sessionId),
       onTerminalTakeOver: (id) => takeOverTerminal(id),
       onTerminalHandBack: (id) => handBackTerminal(id),
       onTerminalPassword: (id) => {
@@ -1104,16 +824,12 @@ export const SessionLiveDock = memo(function SessionLiveDock({
       browserFailed,
       browserOpen,
       close,
-      computerIcon,
-      onComputerControl,
-      onComputerStop,
       onError,
       openBoard,
       openSwarm,
       scheduleHint,
       sessionId,
       sidePanelAvailable,
-      stopTitle,
     ],
   )
 

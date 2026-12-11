@@ -14,7 +14,7 @@ import {
   type PluginItem,
   type PluginSkill,
 } from '@shared/plugins'
-import { MARKET_ICON_LIMITS } from '@shared/market-publish'
+import { MARKET_ICON_LIMITS } from '@shared/local-metadata'
 import { t } from '../i18n'
 import { frontmatter } from '../marketplace/frontmatter'
 import { SKILL_FILE, SKILL_MD_BYTES, skillFields } from '../marketplace/skill-catalog'
@@ -310,7 +310,6 @@ export function readPackage(files: readonly PackageFile[], appVersion: string): 
     links: kettu?.links ?? [],
     channels: kettu?.channels ?? [],
     botChannels: kettu?.botChannels ?? [],
-    syncBackend: kettu?.syncBackend ?? null,
     hooks,
     warnings,
   }

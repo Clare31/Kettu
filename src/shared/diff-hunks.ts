@@ -1,5 +1,5 @@
 // 无损结构化 Diff 纯函数内核：有界 Myers 行差分、自适应唯一上下文归一化、
-// 单趟原子反向补丁、@pierre/diffs 兼容 unified patch 生成与旧端降级展开。
+// Applies reverse patches for turn undo and expands diffs for older clients.
 // 零外部依赖，供 agent-host、renderer 与协议层共用。
 
 import type { DiffContent, DiffHunk } from './thread'
@@ -49,12 +49,6 @@ export interface CompactDiffOptions extends MyersDiffOptions {
 export type ReverseHunksResult =
   { ok: true; text: string } | { ok: false; reason: 'content_mismatch' | 'ambiguous_match' }
 
-/** `structuredDiffToPatch` 的可选配置。 */
-export interface StructuredDiffPatchOptions {
-  /** 覆盖写入 patch 头部的文件路径（默认使用 `diff.path`）。 */
-  fileName?: string
-}
-
 /** 结构化 Diff 的增删行统计。 */
 export interface DiffHunkStats {
   additions: number
@@ -66,24 +60,6 @@ interface OpRange {
   start: number
   end: number
   expandStep: number
-}
-
-const NO_NEWLINE_MARKER = '\\ No newline at end of file'
-
-// 路径含空白、双引号、反斜杠或 ASCII 控制字符时采用标准 Git C-quoting，防止被误判为 rename 或截断路径。
-// eslint-disable-next-line no-control-regex
-const NEEDS_GIT_QUOTE_RE = /[\s"\\\x00-\x1f\x7f]/
-
-const NAMED_GIT_ESCAPES: Record<number, string> = {
-  0x07: '\\a',
-  0x08: '\\b',
-  0x09: '\\t',
-  0x0a: '\\n',
-  0x0b: '\\v',
-  0x0c: '\\f',
-  0x0d: '\\r',
-  0x22: '\\"',
-  0x5c: '\\\\',
 }
 
 /** 计算文本的逻辑行数（空串为 0；非空串剥离末尾单个 `\n` 后按 `\n` 计数）。 */
@@ -640,114 +616,6 @@ function splitHunkLinesWithEol(text: string, atEnd: boolean): string[] {
   return lines
 }
 
-/** 将文件路径格式化为 `@pierre/diffs` `parsePatchFiles` 严格兼容的 git diff 路径（含必要时的 C-quoting）。 */
-function formatGitDiffPath(side: 'a' | 'b', rawPath: string): string {
-  const safePath = rawPath.length > 0 ? rawPath : 'file'
-  const prefixed = `${side}/${safePath}`
-  if (!NEEDS_GIT_QUOTE_RE.test(safePath)) {
-    return prefixed
-  }
-  let escaped = ''
-  for (let i = 0; i < prefixed.length; i++) {
-    const code = prefixed.charCodeAt(i)
-    const named = NAMED_GIT_ESCAPES[code]
-    if (named !== undefined) {
-      escaped += named
-    } else if (code < 0x20 || code === 0x7f) {
-      escaped += `\\${code.toString(8).padStart(3, '0')}`
-    } else {
-      escaped += prefixed[i]!
-    }
-  }
-  return `"${escaped}"`
-}
-
-/** 输出单行 patch body，并在该行缺少末尾 `\n` 时紧跟 `\ No newline at end of file`。 */
-function appendPatchLine(out: string[], prefix: ' ' | '-' | '+', lineWithEol: string): void {
-  if (lineWithEol.endsWith('\n')) {
-    out.push(`${prefix}${lineWithEol.slice(0, -1)}`)
-  } else {
-    out.push(`${prefix}${lineWithEol}`)
-    out.push(NO_NEWLINE_MARKER)
-  }
-}
-
-/**
- * 将结构化 Diff 转换为 `@pierre/diffs@1.6.0` `parsePatchFiles` 严格兼容的 git unified patch 字符串；
- * 若传入非结构化普通 diff，返回 `null`。
- */
-export function structuredDiffToPatch(
-  diff: DiffContent,
-  options?: StructuredDiffPatchOptions,
-): string | null {
-  const hunks = hunksOfDiff(diff)
-  if (!hunks || hunks.length === 0) return null
-
-  const rawName = options?.fileName ?? diff.path
-  const oldHeaderPath = formatGitDiffPath('a', rawName)
-  const newHeaderPath = formatGitDiffPath('b', rawName)
-
-  const out: string[] = [
-    `diff --git ${oldHeaderPath} ${newHeaderPath}`,
-    `--- ${oldHeaderPath}`,
-    `+++ ${newHeaderPath}`,
-  ]
-
-  for (let i = 0; i < hunks.length; i++) {
-    const hunk = hunks[i]!
-    const atEnd = hunk.atEnd === true
-    const oldLines = splitHunkLinesWithEol(hunk.oldText, atEnd)
-    const newLines = splitHunkLinesWithEol(hunk.newText, atEnd)
-
-    const oldCount = oldLines.length
-    const newCount = newLines.length
-    const oldHeaderStart = oldCount === 0 ? Math.max(0, hunk.oldStart - 1) : hunk.oldStart
-    const newHeaderStart = newCount === 0 ? Math.max(0, hunk.newStart - 1) : hunk.newStart
-    out.push(`@@ -${oldHeaderStart},${oldCount} +${newHeaderStart},${newCount} @@`)
-
-    const ops = diffLinesMyers(oldLines, newLines)
-    if (!ops) {
-      // 超出 Myers 预算时兜底：先输出全部删除行再输出全部新增行，保证行计数 100% 匹配头部。
-      for (let j = 0; j < oldLines.length; j++) appendPatchLine(out, '-', oldLines[j]!)
-      for (let j = 0; j < newLines.length; j++) appendPatchLine(out, '+', newLines[j]!)
-      continue
-    }
-
-    // 同一连续变更块内规范地先输出 `-` 再输出 `+`，确保 `\ No newline at end of file` 归属准确。
-    const pendingDeletes: string[] = []
-    const pendingInserts: string[] = []
-    const flushChanges = (): void => {
-      for (let j = 0; j < pendingDeletes.length; j++) {
-        appendPatchLine(out, '-', pendingDeletes[j]!)
-      }
-      for (let j = 0; j < pendingInserts.length; j++) {
-        appendPatchLine(out, '+', pendingInserts[j]!)
-      }
-      pendingDeletes.length = 0
-      pendingInserts.length = 0
-    }
-
-    for (let j = 0; j < ops.length; j++) {
-      const op = ops[j]!
-      if (op.type === 'equal') {
-        flushChanges()
-        appendPatchLine(out, ' ', op.line)
-      } else if (op.type === 'delete') {
-        pendingDeletes.push(op.line)
-      } else {
-        pendingInserts.push(op.line)
-      }
-    }
-    flushChanges()
-  }
-
-  return `${out.join('\n')}\n`
-}
-
-/**
- * 按 O(H) 逐块精确汇总结构化 Diff 的增删行数；非结构化普通 diff 返回 `null`。
- * 计数口径与 `structuredDiffToPatch` 及 `@pierre/diffs` `parsePatchFiles` 严格一致。
- */
 export function diffHunkStats(diff: DiffContent): DiffHunkStats | null {
   const hunks = hunksOfDiff(diff)
   if (!hunks || hunks.length === 0) return null

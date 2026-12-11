@@ -396,20 +396,13 @@ export function settled(entry: ThreadEntry, now?: number): ThreadEntry {
     case 'compaction':
       return entry.status === 'in_progress' ? { ...entry, status: 'cancelled' } : entry
     case 'browser_origin':
-    case 'device_access':
     case 'surface_access':
       // A request still waiting went unanswered: its page is gone with the session.
-      return entry.decision === null ? { ...entry, decision: 'timeout' } : entry
-    case 'computer_app':
-      // A request still waiting went unanswered: the call that asked ended with the session.
       return entry.decision === null ? { ...entry, decision: 'timeout' } : entry
     case 'project_mcp':
     case 'project_hooks':
       // A card still waiting went unanswered: the session's next start asks again.
       return entry.decision === null ? { ...entry, decision: 'timeout' } : entry
-    case 'computer_setup':
-      // A setup still waiting went unfinished: the call that asked ended with the session.
-      return entry.outcome === null ? { ...entry, outcome: 'timeout' } : entry
     case 'file_access':
       // A blocking file access request still waiting ended with the session.
       return entry.source === 'tool' && entry.outcome === null
@@ -418,12 +411,6 @@ export function settled(entry: ThreadEntry, now?: number): ThreadEntry {
     case 'control_ask':
       // A step still waiting ended with the turn that asked for it.
       return entry.outcome === null ? { ...entry, outcome: 'ended' } : entry
-    case 'market_publish':
-      // A card still waiting ended with the turn that asked; one on its way never heard back.
-      if (entry.outcome === null) return { ...entry, outcome: { kind: 'ended' } }
-      return entry.outcome.kind === 'publishing' || entry.outcome.kind === 'unlisting'
-        ? { ...entry, outcome: { kind: 'interrupted' } }
-        : entry
     case 'settings_change':
       // A card still waiting ended with the turn that asked, and changed nothing.
       return entry.outcome === null ? { ...entry, outcome: { kind: 'ended' } } : entry
@@ -444,8 +431,6 @@ export function settled(entry: ThreadEntry, now?: number): ThreadEntry {
             },
           }
         : entry
-    case 'bot_ssh_access':
-      return entry.outcome === null ? { ...entry, outcome: { decision: 'ended' } } : entry
     case 'bot_work_request':
       return entry.permission === null
         ? entry
@@ -458,12 +443,6 @@ export function settled(entry: ThreadEntry, now?: number): ThreadEntry {
       // stay waiting across idle releases and restarts until answered or withdrawn.
       return entry.status === 'waiting' && entry.blocking
         ? { ...entry, status: 'expired' as const, blocking: false }
-        : entry
-    case 'ssh_access':
-      return entry.outcome === null ? { ...entry, outcome: { kind: 'ended' } } : entry
-    case 'ssh_exec':
-      return entry.outcome === null
-        ? { ...entry, phase: 'settled', outcome: { kind: 'ended' } }
         : entry
     case 'tool': {
       const open = entry.status === 'pending' || entry.status === 'in_progress'

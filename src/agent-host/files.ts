@@ -1,6 +1,3 @@
-// A project's files for the Files pane: listed, read and searched through git when the project
-// is in a repository, and through a bounded walk of the folder when it is not.
-
 import { createHash, randomBytes } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import {
@@ -38,9 +35,7 @@ import {
 import type { MediaFile, MediaGrant } from '@shared/media'
 import type { Platform } from '@shared/platform'
 import { HostError, invalidParams, notFound } from './errors'
-import { commandFailureText, GIT_TIMEOUT_MS, type Exec, type ExecResult } from './git/exec'
 import { t } from './i18n'
-import { mapLimit } from './map-limit'
 import { isAbsolutePath, pathKey } from './paths'
 
 export interface FilesLimits {
@@ -50,14 +45,11 @@ export interface FilesLimits {
   htmlRead: number
   search: number
   matchChars: number
-  /** Files the search reads when the project is not in a repository. */
   scanFiles: number
   /** Directory levels below the project the walk reads. */
   depth: number
   /** Empty folders the list names. */
   folders: number
-  /** Entries read on disk to find empty folders among the ones git names untracked. */
-  folderScan: number
 }
 
 const DEFAULT_LIMITS: FilesLimits = {
@@ -69,25 +61,16 @@ const DEFAULT_LIMITS: FilesLimits = {
   scanFiles: 5_000,
   depth: 20,
   folders: 5_000,
-  folderScan: 20_000,
 }
 
-const GIT_MAX_BUFFER = 64 * 1024 * 1024
-// The same prefix git looks at to call a file binary.
 const BINARY_PROBE_BYTES = 8_000
 const SCAN_BATCH = 16
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(['.git', 'node_modules'])
 const EMPTY_SEARCH: FileSearch = { matches: [], truncated: false }
 // Copies named after a taken name: `name copy.ext`, then `name copy 2.ext` and on.
 const COPY_NAMES = 1_000
-// Folders one `git check-ignore` is asked about, short of any command line's limit.
-const IGNORE_BATCH = 100
-const NESTED_REPO_CONCURRENCY = 4
-const MAX_NESTED_REPO_DEPTH = 4
 
 export interface FilesServiceDeps {
-  /** Runs git; it must give git the agent environment. */
-  exec: Exec
   platform: Platform
   /** A grant on the media scheme for a file at its real path, or null when it is no media or document. */
   media(real: string, info: Stats): Promise<MediaGrant | null>
@@ -121,29 +104,10 @@ function byDepthThenCodeUnit(a: string, b: string): number {
   return depthDiff !== 0 ? depthDiff : byCodeUnit(a, b)
 }
 
-function topSegment(relative: string): string {
-  const slash = relative.indexOf('/')
-  return slash < 0 ? '' : relative.slice(0, slash)
-}
-
 function directoryGroupKey(directory: string): string {
   if (directory === '') return ''
   const slash = directory.indexOf('/')
   return slash < 0 ? directory : directory.slice(0, slash)
-}
-
-function groupByTopSegment(paths: readonly string[]): string[][] {
-  const buckets = new Map<string, string[]>()
-  for (const file of paths) {
-    const key = topSegment(file)
-    let bucket = buckets.get(key)
-    if (!bucket) {
-      bucket = []
-      buckets.set(key, bucket)
-    }
-    bucket.push(file)
-  }
-  return [...buckets.entries()].sort(([a], [b]) => byCodeUnit(a, b)).map(([, group]) => group)
 }
 
 /**
@@ -238,17 +202,6 @@ function selectFairPaths(
   return { paths: sortedUnique(picked), truncated: true }
 }
 
-/**
- * The output of a git command that succeeded; null when git cannot answer here, because it
- * is not installed or the folder is not in a repository; any other failure throws.
- */
-function gitOutput(label: string, result: ExecResult): string | null {
-  if (result.failure === 'not-found') return null
-  if (result.failure === 'cwd-missing') throw notFound(t('files.projectMissing'))
-  if (result.failure !== null) throw new HostError('git_error', commandFailureText(label, result))
-  return result.code === 0 ? result.stdout : null
-}
-
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
 /** The text of `bytes`, and whether writing it back as UTF-8 gives the same bytes. */
@@ -302,29 +255,6 @@ function cutLine(line: string, chars: number): string {
   return text.slice(0, end)
 }
 
-/** Parses `git grep -z -n` output: `path NUL line NUL text LF`, in that order. */
-function parseGrep(output: string, limit: number, chars: number): FileSearch {
-  const matches: FileMatch[] = []
-  let at = 0
-  while (at < output.length) {
-    const pathEnd = output.indexOf('\0', at)
-    if (pathEnd < 0) break
-    const lineEnd = output.indexOf('\0', pathEnd + 1)
-    if (lineEnd < 0) break
-    const textEnd = output.indexOf('\n', lineEnd + 1)
-    // The output was cut inside this record.
-    if (textEnd < 0) break
-    if (matches.length >= limit) return { matches, truncated: true }
-    matches.push({
-      path: output.slice(at, pathEnd),
-      line: Number(output.slice(pathEnd + 1, lineEnd)),
-      text: cutLine(output.slice(lineEnd + 1, textEnd), chars),
-    })
-    at = textEnd + 1
-  }
-  return { matches, truncated: false }
-}
-
 /** The name of the `n`th copy of `name`: `a copy.ts`, `a copy 2.ts`; a folder keeps no extension. */
 export function copyName(name: string, n: number, folder: boolean): string {
   const dot = folder ? -1 : name.lastIndexOf('.')
@@ -365,299 +295,7 @@ export class FilesService {
 
   /** The files under `root`, relative and sorted. `root` is a canonical project path. */
   async list(root: string): Promise<FileList> {
-    return (await this.listGit(root, this.limits.list, 0)) ?? this.walk(root, this.limits.list)
-  }
-
-  /**
-   * Lists a git repository's files, entering nested repositories (both untracked repositories
-   * reported with a trailing slash and tracked gitlink submodules) instead of dropping them.
-   * Returns null when `root` is not in a git repository or git is unavailable.
-   */
-  private async listGit(root: string, limit: number, depth: number): Promise<FileList | null> {
-    const [staged, others, deleted, untracked, excluded] = await Promise.all([
-      this.git(root, ['ls-files', '-z', '--stage']),
-      this.git(root, ['ls-files', '-z', '--others', '--exclude-standard']),
-      this.git(root, ['ls-files', '-z', '--deleted']),
-      // Untracked folders, each once as `name/` however much it holds, where empty ones may be.
-      this.git(root, ['ls-files', '-z', '--others', '--directory', '--exclude-standard']),
-      // An ignored folder once as `name/`, which git does not go into.
-      this.git(root, [
-        'ls-files',
-        '-z',
-        '--others',
-        '--ignored',
-        '--directory',
-        '--exclude-standard',
-      ]),
-    ])
-    const cached = gitOutput('git ls-files --stage', staged)
-    const extra = gitOutput('git ls-files --others', others)
-    const gone = gitOutput('git ls-files --deleted', deleted)
-    const folders = gitOutput('git ls-files --directory', untracked)
-    const ignored = gitOutput('git ls-files --ignored', excluded)
-    if (
-      cached === null ||
-      extra === null ||
-      gone === null ||
-      folders === null ||
-      ignored === null
-    ) {
-      return null
-    }
-    const missing = new Set(gone.split('\0'))
-    const rawFiles: string[] = []
-    const nestedRaw: string[] = []
-    for (const entry of cached.split('\0')) {
-      if (entry === '') continue
-      const tab = entry.indexOf('\t')
-      if (tab <= 0) continue
-      const filePath = entry.slice(tab + 1)
-      if (filePath === '' || missing.has(filePath)) continue
-      if (entry.startsWith('160000 ')) {
-        if (filePath !== '.' && !filePath.split('/').includes('..')) {
-          nestedRaw.push(filePath)
-        }
-        continue
-      }
-      rawFiles.push(filePath)
-    }
-    for (const entry of extra.split('\0')) {
-      if (entry === '') continue
-      if (entry.endsWith('/')) {
-        const prefix = entry.slice(0, -1)
-        if (prefix !== '' && prefix !== '.' && !prefix.split('/').includes('..')) {
-          nestedRaw.push(prefix)
-        }
-        continue
-      }
-      if (!missing.has(entry)) rawFiles.push(entry)
-    }
-    const ownPaths = sortedUnique(rawFiles)
-    const nested = sortedUnique(nestedRaw)
-    // A folder whose tracked files are all gone from disk is no untracked folder to git.
-    const emptied = this.foldersWithout(gone.split('\0'), ownPaths)
-    const empty = await this.emptyFolders(root, [...folders.split('\0'), ...emptied])
-    // Git names the project's own folder when it ignores all of it, so nothing else is listed.
-    if (depth === 0 && ignored.split('\0').includes('./')) {
-      const truncated = ownPaths.length > limit
-      const kept = truncated ? ownPaths.slice(0, limit) : ownPaths
-      const top = await this.realRoot(root)
-      const own = await this.children(top, top, '')
-      return {
-        paths: kept,
-        folders: empty,
-        ignored: own.files,
-        ignoredFolders: own.folders,
-        truncated: truncated || own.truncated,
-      }
-    }
-
-    const nestedGroups: string[][] = []
-    const nestedFolders: string[] = []
-    const nestedIgnoredFiles: string[] = []
-    const nestedIgnoredFolders: string[] = []
-    let nestedTruncated = false
-
-    const ownGroups =
-      ownPaths.length > limit || nested.length > 0 ? groupByTopSegment(ownPaths) : []
-
-    if (nested.length > 0 && depth < MAX_NESTED_REPO_DEPTH) {
-      const ownOverflowCount = ownGroups.filter((group) => group.length > limit).length
-      const subLimit = Math.min(limit, Math.ceil(limit / (ownOverflowCount + 1)) + 1)
-      const results = await mapLimit(nested, NESTED_REPO_CONCURRENCY, async (prefix) => {
-        const subRoot = this.paths.join(root, ...prefix.split('/'))
-        try {
-          const info = await lstat(subRoot)
-          if (!info.isDirectory()) return null
-          const sub = (await this.hasGitMarker(subRoot))
-            ? await this.listGit(subRoot, subLimit, depth + 1)
-            : await this.walk(subRoot, subLimit, depth + 1)
-          return sub ? { prefix, sub } : null
-        } catch {
-          return null
-        }
-      })
-      for (const item of results) {
-        if (!item) continue
-        const { prefix, sub } = item
-        const withPrefix = (entry: string): string => `${prefix}/${entry}`
-        if (sub.paths.length > 0) nestedGroups.push(sub.paths.map(withPrefix))
-        for (const f of sub.folders) nestedFolders.push(withPrefix(f))
-        for (const p of sub.ignored ?? []) nestedIgnoredFiles.push(withPrefix(p))
-        for (const f of sub.ignoredFolders ?? []) nestedIgnoredFolders.push(withPrefix(f))
-        if (
-          sub.paths.length === 0 &&
-          sub.folders.length === 0 &&
-          (sub.ignored?.length ?? 0) === 0 &&
-          (sub.ignoredFolders?.length ?? 0) === 0
-        ) {
-          nestedFolders.push(prefix)
-        }
-        if (sub.truncated) nestedTruncated = true
-      }
-    } else if (nested.length > 0 && ownPaths.length > limit) {
-      nestedTruncated = true
-    }
-
-    const selected =
-      ownPaths.length > limit || nestedGroups.length > 0
-        ? selectFairPaths([...ownGroups, ...nestedGroups], limit)
-        : { paths: ownPaths, truncated: false }
-    const truncatedPaths = selected.truncated || nestedTruncated
-    const kept = selected.paths
-    const allFolders =
-      nestedFolders.length > 0
-        ? sortedUnique([...empty, ...nestedFolders]).slice(0, this.limits.folders)
-        : empty
-
-    const ignoredBudget = Math.max(0, limit - kept.length)
-    const ownIgnored = this.ignoredEntries(ignored, ignoredBudget)
-    if (nestedIgnoredFiles.length === 0 && nestedIgnoredFolders.length === 0) {
-      return {
-        paths: kept,
-        folders: allFolders,
-        ignored: ownIgnored.files,
-        ignoredFolders: ownIgnored.folders,
-        truncated: truncatedPaths || ownIgnored.truncated,
-      }
-    }
-    const mergedIgnored = this.mergeIgnored(
-      ownIgnored.files,
-      ownIgnored.folders,
-      nestedIgnoredFiles,
-      nestedIgnoredFolders,
-      ignoredBudget,
-    )
-    return {
-      paths: kept,
-      folders: allFolders,
-      ignored: mergedIgnored.files,
-      ignoredFolders: mergedIgnored.folders,
-      truncated: truncatedPaths || ownIgnored.truncated || mergedIgnored.truncated,
-    }
-  }
-
-  /** Merges ignored files and folders from the root and nested repositories under one `limit`. */
-  private mergeIgnored(
-    ownFiles: readonly string[],
-    ownFolders: readonly string[],
-    nestedFiles: readonly string[],
-    nestedFolders: readonly string[],
-    limit: number,
-  ): { files: string[]; folders: string[]; truncated: boolean } {
-    const tagged = sortedUnique([
-      ...ownFiles,
-      ...nestedFiles,
-      ...ownFolders.map((folder) => `${folder}/`),
-      ...nestedFolders.map((folder) => `${folder}/`),
-    ])
-    const files: string[] = []
-    const folders: string[] = []
-    for (const entry of tagged) {
-      if (files.length + folders.length >= limit) return { files, folders, truncated: true }
-      if (entry.endsWith('/')) folders.push(entry.slice(0, -1))
-      else files.push(entry)
-    }
-    return { files, folders, truncated: false }
-  }
-
-  /**
-   * The ignored files and folders in `git ls-files --ignored --directory` output, at most `limit`
-   * of them. Git also names, as `name/`, an untracked folder it went into because only ignored
-   * entries are in it; that folder is no ignored one, and what it holds follows it in the output.
-   */
-  private ignoredEntries(
-    output: string,
-    limit: number,
-  ): { files: string[]; folders: string[]; truncated: boolean } {
-    const entries = sortedUnique(output.split('\0').filter((entry) => entry !== ''))
-    const files: string[] = []
-    const folders: string[] = []
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i]!
-      const folder = entry.endsWith('/')
-      if (folder && entries[i + 1]?.startsWith(entry)) continue
-      if (files.length + folders.length >= limit) return { files, folders, truncated: true }
-      if (folder) folders.push(entry.slice(0, -1))
-      else files.push(entry)
-    }
-    return { files, folders, truncated: false }
-  }
-
-  /**
-   * The outermost folders above the `deleted` paths that hold none of the sorted `paths`, as
-   * `name/`, where what was deleted may have left empty folders.
-   */
-  private foldersWithout(deleted: string[], paths: readonly string[]): string[] {
-    const folders = new Set<string>()
-    for (const path of deleted) {
-      for (let slash = path.indexOf('/'); slash > 0; slash = path.indexOf('/', slash + 1)) {
-        const folder = path.slice(0, slash + 1)
-        if (this.holdsListed(paths, folder)) continue
-        folders.add(folder)
-        break
-      }
-    }
-    return [...folders]
-  }
-
-  /** Whether a path of the sorted `paths` starts with `prefix`. */
-  private holdsListed(paths: readonly string[], prefix: string): boolean {
-    let low = 0
-    let high = paths.length
-    while (low < high) {
-      const mid = (low + high) >>> 1
-      if (paths[mid]! < prefix) low = mid + 1
-      else high = mid
-    }
-    return paths[low]?.startsWith(prefix) ?? false
-  }
-
-  /**
-   * The folders empty on disk under git's untracked `candidates`, leaving out what git ignores
-   * and nested repositories, whose files the list leaves out too.
-   */
-  private async emptyFolders(root: string, candidates: string[]): Promise<string[]> {
-    const found: string[] = []
-    let budget = this.limits.folderScan
-    const full = () => budget <= 0 || found.length >= this.limits.folders
-    const scan = async (folder: string, depth: number): Promise<void> => {
-      let entries
-      try {
-        entries = await readdir(this.paths.join(root, folder), { withFileTypes: true })
-      } catch {
-        return
-      }
-      budget -= entries.length
-      if (entries.length === 0) {
-        found.push(folder)
-        return
-      }
-      if (depth >= this.limits.depth || entries.some((entry) => entry.name === '.git')) return
-      for (const entry of entries) {
-        if (full()) return
-        if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) {
-          await scan(`${folder}/${entry.name}`, depth + 1)
-        }
-      }
-    }
-    for (const candidate of candidates) {
-      if (full()) break
-      const folder = candidate.endsWith('/') ? candidate.slice(0, -1) : ''
-      if (folder !== '') await scan(folder, folder.split('/').length)
-    }
-    const ignored = new Set<string>()
-    for (let from = 0; from < found.length; from += IGNORE_BATCH) {
-      const batch = found.slice(from, from + IGNORE_BATCH)
-      // `-z` takes only `--stdin`, so paths come one a line; one git cannot check is left out.
-      const result = await this.git(root, ['check-ignore', '--', ...batch])
-      if (result.failure !== null || (result.code !== 0 && result.code !== 1)) {
-        for (const folder of batch) ignored.add(folder)
-        continue
-      }
-      for (const line of result.stdout.split('\n')) ignored.add(line.replace(/\/$/, ''))
-    }
-    return sortedUnique(found.filter((folder) => !ignored.has(folder)))
+    return this.walk(root, this.limits.list)
   }
 
   /**
@@ -1075,71 +713,15 @@ export class FilesService {
   /** Lines that contain `query`, ignoring case. The query is literal text, not a pattern. */
   async search(root: string, query: string): Promise<FileSearch> {
     if (query === '') throw invalidParams('query must not be empty')
-    // Matching is by line, and git would take a line break as two patterns.
     if (/[\r\n]/.test(query)) return EMPTY_SEARCH
-    const result = await this.git(root, [
-      'grep',
-      '-z',
-      '-n',
-      '-I',
-      '-i',
-      '-F',
-      '--untracked',
-      '--exclude-standard',
-      '--no-color',
-      '-e',
-      query,
-      '--',
-    ])
-    if (result.failure === 'max-buffer') {
-      return {
-        ...parseGrep(result.stdout, this.limits.search, this.limits.matchChars),
-        truncated: true,
-      }
-    }
-    // Without --full-name the paths are relative to `root`, which may be below the repository's top.
-    if (result.failure === null && result.code === 1) return EMPTY_SEARCH
-    const output = gitOutput('git grep', result)
-    if (output === null) return this.scan(root, query)
-    return parseGrep(output, this.limits.search, this.limits.matchChars)
+    return this.scan(root, query)
   }
 
-  private git(root: string, args: string[]): Promise<ExecResult> {
-    return this.deps.exec('git', ['-c', 'core.quotepath=off', ...args], {
-      cwd: root,
-      timeoutMs: GIT_TIMEOUT_MS,
-      maxBuffer: GIT_MAX_BUFFER,
-    })
-  }
-
-  private hasGitMarker(folder: string): Promise<boolean> {
-    return lstat(this.paths.join(folder, '.git')).then(
-      () => true,
-      () => false,
-    )
-  }
-
-  /**
-   * Breadth-first walk for folders outside git, keeping shallow files when truncated. Nested git
-   * repositories discovered at each level are listed via `listGit` at that level before descending
-   * further into plain folders, and the list budget is shared fairly across top-level branches and
-   * nested repositories so one oversized folder cannot starve sibling projects.
-   */
-  private async walk(
-    root: string,
-    limit: number,
-    nestedDepth = 0,
-    maxDepth = this.limits.depth,
-  ): Promise<FileList> {
+  private async walk(root: string, limit: number): Promise<FileList> {
     const dirGroups = new Map<string, string[]>()
     const overflowDirGroups = new Set<string>()
-    const nestedGroups: string[][] = []
     const folders: string[] = []
-    const nestedFolders: string[] = []
-    const nestedIgnoredFiles: string[] = []
-    const nestedIgnoredFolders: string[] = []
     let truncated = false
-    let nestedTruncated = false
     let overflowCount = 0
     // Files in non-overflowed branches; once these alone exceed `limit`, deeper levels cannot fit.
     let activeCount = 0
@@ -1158,10 +740,9 @@ export class FilesService {
     }
 
     let level = ['']
-    for (let depth = 0; level.length > 0 && depth <= maxDepth; depth++) {
+    for (let depth = 0; level.length > 0 && depth <= this.limits.depth; depth++) {
       level.sort(byCodeUnit)
       const next: string[] = []
-      const levelNestedRepos: string[] = []
 
       for (const directory of level) {
         const groupKey = directoryGroupKey(directory)
@@ -1185,25 +766,15 @@ export class FilesService {
           folders.push(directory)
           continue
         }
-        if (
-          directory !== '' &&
-          nestedDepth < MAX_NESTED_REPO_DEPTH &&
-          entries.some((entry) => entry.name === '.git')
-        ) {
-          levelNestedRepos.push(directory)
-          continue
-        }
-
         entries.sort((a, b) => byCodeUnit(a.name, b.name))
         let bucket = dirGroups.get(groupKey)
         const cap = currentCap()
 
         for (const entry of entries) {
+          if (entry.name === '.git') continue
           const relative = directory === '' ? entry.name : `${directory}/${entry.name}`
           if (entry.isDirectory()) {
             if (!SKIPPED_DIRECTORIES.has(entry.name)) {
-              // At depth 0 each child folder is its own branch (and may be a git repo), so keep
-              // queueing children even if root-level direct files overflowed.
               if (directory === '' || !overflowDirGroups.has(groupKey)) {
                 next.push(relative)
               }
@@ -1232,54 +803,6 @@ export class FilesService {
         }
       }
 
-      if (levelNestedRepos.length > 0) {
-        const subLimit = Math.min(limit, currentCap())
-        const sortedNested = sortedUnique(levelNestedRepos)
-        const results = await mapLimit(sortedNested, NESTED_REPO_CONCURRENCY, async (prefix) => {
-          const subRoot = this.paths.join(root, ...prefix.split('/'))
-          const prefixDepth = prefix.split('/').length
-          try {
-            const sub =
-              (await this.listGit(subRoot, subLimit, nestedDepth + 1)) ??
-              (await this.walk(
-                subRoot,
-                subLimit,
-                nestedDepth + 1,
-                Math.max(0, maxDepth - prefixDepth),
-              ))
-            return { prefix, sub }
-          } catch {
-            return null
-          }
-        })
-        for (const item of results) {
-          if (!item) continue
-          const { prefix, sub } = item
-          const withPrefix = (entry: string): string => `${prefix}/${entry}`
-          if (sub.paths.length > 0) {
-            const prefixed = sub.paths.map(withPrefix)
-            nestedGroups.push(prefixed)
-            if (sub.truncated || prefixed.length >= currentCap()) {
-              overflowCount++
-            } else {
-              activeCount += prefixed.length
-            }
-          }
-          for (const f of sub.folders) nestedFolders.push(withPrefix(f))
-          for (const p of sub.ignored ?? []) nestedIgnoredFiles.push(withPrefix(p))
-          for (const f of sub.ignoredFolders ?? []) nestedIgnoredFolders.push(withPrefix(f))
-          if (
-            sub.paths.length === 0 &&
-            sub.folders.length === 0 &&
-            (sub.ignored?.length ?? 0) === 0 &&
-            (sub.ignoredFolders?.length ?? 0) === 0
-          ) {
-            nestedFolders.push(prefix)
-          }
-          if (sub.truncated) nestedTruncated = true
-        }
-      }
-
       if (depth >= 1 && activeCount > limit) {
         if (next.length > 0) truncated = true
         break
@@ -1287,32 +810,11 @@ export class FilesService {
       level = next
     }
 
-    const ownFolders = sortedUnique(folders)
-    const selected = selectFairPaths([...dirGroups.values(), ...nestedGroups], limit)
-    const truncatedPaths = truncated || selected.truncated || nestedTruncated
-    const kept = selected.paths
-    const allFolders =
-      nestedFolders.length > 0
-        ? sortedUnique([...ownFolders, ...nestedFolders]).slice(0, this.limits.folders)
-        : ownFolders
-
-    if (nestedIgnoredFiles.length === 0 && nestedIgnoredFolders.length === 0) {
-      return { paths: kept, folders: allFolders, truncated: truncatedPaths }
-    }
-    const ignoredBudget = Math.max(0, limit - kept.length)
-    const mergedIgnored = this.mergeIgnored(
-      [],
-      [],
-      nestedIgnoredFiles,
-      nestedIgnoredFolders,
-      ignoredBudget,
-    )
+    const selected = selectFairPaths([...dirGroups.values()], limit)
     return {
-      paths: kept,
-      folders: allFolders,
-      ignored: mergedIgnored.files,
-      ignoredFolders: mergedIgnored.folders,
-      truncated: truncatedPaths || mergedIgnored.truncated,
+      paths: selected.paths,
+      folders: sortedUnique(folders),
+      truncated: truncated || selected.truncated,
     }
   }
 
@@ -1324,7 +826,6 @@ export class FilesService {
     }
   }
 
-  /** Search for a project that git cannot answer for: reads the walk's files one by one. */
   private async scan(root: string, query: string): Promise<FileSearch> {
     const { paths, truncated: partial } = await this.walk(root, this.limits.scanFiles)
     const needle = query.toLowerCase()

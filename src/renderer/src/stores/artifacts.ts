@@ -74,18 +74,11 @@ export interface BatchArtifactTarget {
   id: string
   title: string
   versions: number
-  published: boolean
 }
 
 export type ArtifactDialog =
   | { kind: 'rename'; id: string; title: string }
-  | { kind: 'delete'; id: string; title: string; onDeleted?: () => void }
-  | {
-      kind: 'deleteBatch'
-      items: readonly BatchArtifactTarget[]
-      onDone?: (succeededIds: readonly string[]) => void
-    }
-  | { kind: 'erase'; id: string; title: string; versions: number; published: boolean }
+  | { kind: 'erase'; id: string; title: string; versions: number }
   | {
       kind: 'eraseBatch'
       mode: 'selected' | 'emptyTrash'
@@ -114,7 +107,7 @@ export type ArtifactDialog =
     }
 
 function dialogHasArtifact(dialog: ArtifactDialog, match: (id: string) => boolean): boolean {
-  if (dialog.kind === 'deleteBatch' || dialog.kind === 'eraseBatch') {
+  if (dialog.kind === 'eraseBatch') {
     return dialog.items.some((item) => match(item.id))
   }
   return match(dialog.id)

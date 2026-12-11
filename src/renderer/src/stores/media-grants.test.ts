@@ -297,7 +297,7 @@ describe('media grants cache', () => {
     expect(requestedPaths).toHaveLength(1)
   })
 
-  it('Windows 大小写/反斜杠与远程 kettu-host 工作区下复用缓存键且跨别名共享订阅更新', async () => {
+  it('Windows 大小写/反斜杠工作区下复用缓存键且跨别名共享订阅更新', async () => {
     vi.useFakeTimers()
     const requestedPaths: string[] = []
     let seq = 0
@@ -318,7 +318,7 @@ describe('media grants cache', () => {
       } satisfies MediaOpenResult
     })
 
-    const winRoot = 'kettu-host:0123456789abcdef0123456789abcdef:C:\\Users\\Dev\\Project'
+    const winRoot = 'C:\\Users\\Dev\\Project'
     const updatesA: string[] = []
     const updatesB: string[] = []
 

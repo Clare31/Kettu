@@ -47,9 +47,8 @@ function rememberScroll(key: string, top: number): void {
   if (pageScroll.size > REMEMBERED) pageScroll.delete(pageScroll.keys().next().value!)
 }
 
-/** 将市场页签归类到顶层三大空间，用于判断跨空间切换。 */
 function spaceOfTab(tab: MarketplaceTab): MarketSpace {
-  return tab === 'installed' ? 'installed' : tab === 'published' ? 'you' : 'discover'
+  return tab === 'installed' ? 'installed' : 'discover'
 }
 
 export default function MarketplacePage({
@@ -168,7 +167,6 @@ export default function MarketplacePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, scope])
 
-  // 在目录页内跨空间（发现 / 已安装 / 个人页）切换时回到顶部，避免短页强制截断 scrollTop 导致吸顶栏砸落。
   useLayoutEffect(() => {
     const prev = prevSpace.current
     prevSpace.current = { scope, space }

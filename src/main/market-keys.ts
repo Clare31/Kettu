@@ -21,8 +21,14 @@ import {
 import { t, tEnglish } from './i18n'
 import { quarantineFile, readJsonFile, writeFileAtomic } from './json-file'
 import type { Logger } from './log'
-import type { IdentityCipher } from './remote-identity'
 import { MAX_MARKET_SERVERS } from './settings-schema'
+
+export interface IdentityCipher {
+  available(): Promise<boolean>
+  encrypt(value: string): Promise<Buffer>
+  decrypt(value: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>
+  plainText(): boolean
+}
 
 /** The values of each server's inputs, by server id and input name, for the agent host alone. */
 export type MarketKeyValues = Record<string, Record<string, string>>

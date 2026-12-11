@@ -28,7 +28,6 @@ function hostSettings(): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: { mode: 'environment' },
-    git: { ...DEFAULT_SETTINGS.git },
     mcp: { kettu: { off: [] } },
     marketplace: { mcp: [], skills: [] },
     startModes: {},
@@ -43,7 +42,6 @@ function hostSettings(): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: 'claude-code',
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
   }
 }
@@ -216,7 +214,7 @@ describe('Bot webhook entries', () => {
       name: 'Dev',
       handle: 'dev',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: null, level: 'full' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' }],
       ...(limits
         ? {
             limits: {
@@ -580,7 +578,7 @@ describe('Bot webhook entries', () => {
       name: 'Dev',
       handle: 'dev',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: null, level: 'full' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' }],
       limits: { maxConcurrent: 1 },
     })
     const { webhookId, secret } = await manager.createWebhook(bot.id, {
@@ -690,7 +688,7 @@ describe('Bot webhook entries', () => {
       name: 'Dev',
       handle: 'dev',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
     })
     const { webhookId, secret } = await manager.createWebhook(bot.id, {
       name: 'Yunxiao Hook',

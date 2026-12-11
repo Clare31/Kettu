@@ -1,10 +1,8 @@
-import { useDevicesSection } from './devices-section'
 import {
   Fragment,
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -24,19 +22,10 @@ import { css as modelsCss } from '@renderer/components/affect/settings-models'
 import { css as prefsCss } from '@renderer/components/affect/settings-preferences'
 import { css as securityCss } from '@renderer/components/affect/settings-security'
 import { usePhoneWindow } from '@renderer/features/shell/narrow'
-import { useCloudOff } from '@renderer/lib/cloud'
 import { usePersistentStyles, type PersistentStyleSheet } from '@renderer/lib/persistent-styles'
-import { formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
+import { formatShortcut, isMod } from '@renderer/lib/platform'
 import { isShortcutRecordingActive } from '@renderer/lib/shortcuts'
-import {
-  hostScope,
-  HostScopeContext,
-  LOCAL_SCOPE,
-  useSettingsHostStore,
-  type HostScope,
-} from '@renderer/stores/host-scope'
-import { isAway, useOtherHost } from '@renderer/stores/hosts'
-import { useWebHostStore } from '@renderer/stores/web-host'
+import { HostScopeContext, LOCAL_SCOPE, type HostScope } from '@renderer/stores/host-scope'
 import {
   closeSettings,
   openSettings,
@@ -45,8 +34,6 @@ import {
   type SettingsSection,
 } from '@renderer/stores/view'
 import { Skel } from './controls'
-import { HostPicker } from './host-picker'
-import { HOST_SECTIONS } from './host-sections'
 import {
   excerpt,
   FlashContext,
@@ -58,10 +45,8 @@ import {
 } from './model'
 import { GroupLabel, PageHeader, RowFrame, RowGroup, RowText, SectionBody } from './rows'
 import { SettingsDialogFrame } from './settings-dialog'
-import { webClusters } from './web-sections'
 import {
   useAboutSection,
-  useAccountSection,
   useArchivedSection,
   useArtifactsSection,
   useAgentsSection,
@@ -70,22 +55,15 @@ import {
   useBrowserSection,
   useConversationSection,
   useGeneralSection,
-  useGitSection,
-  useHostsSection,
   useNotificationsSection,
-  useRemoteSection,
-  useSharingSection,
   useTerminalSection,
   useUsageSection,
 } from './section-defs'
 import { useAdvancedSection } from './advanced-section'
-import { useComputerUseSection } from './computer-section'
 import { useSystemPermissionsSection } from './system-permissions-section'
 import { useMemorySection } from './memory-section'
 import { useProvidersSection } from './providers/providers-section'
 import { useShortcutsSection } from './shortcuts-section'
-import { useSshServersSection } from './ssh-servers/ssh-servers-section'
-import { useSyncSection } from './sync-section-def'
 
 const FLASH_MS = 1200
 
@@ -124,26 +102,16 @@ function SettingsStyles() {
  * carries `ui-as kettu-settings`, which give it the box and the shell's variables.
  */
 export function SettingsContent({ titleId }: { titleId?: string }) {
-  const cloudOff = useCloudOff()
-  const webHasConfigSync = useWebHostStore((s) => s.info?.configSync !== false)
-  const account = useAccountSection()
-  const sync = useSyncSection()
-  const showSync = !isWeb || webHasConfigSync
   const client = [
     useGeneralSection(),
     useConversationSection(),
     useAppearanceSection(),
     useShortcutsSection(),
     useNotificationsSection(),
-    ...(cloudOff ? [] : [account]),
-    ...(showSync ? [sync] : []),
-    useHostsSection(),
     useBrowserSection(),
-    useDevicesSection(),
   ]
   const about = useAboutSection()
-  const hostId = useShownHost()
-  const scope = useMemo(() => (hostId === null ? LOCAL_SCOPE : hostScope(hostId)), [hostId])
+  const scope = LOCAL_SCOPE
   return (
     <HostScopeContext.Provider value={scope}>
       <AgentMarkHost.Provider value={scope.hostId}>
@@ -152,20 +120,6 @@ export function SettingsContent({ titleId }: { titleId?: string }) {
       </AgentMarkHost.Provider>
     </HostScopeContext.Provider>
   )
-}
-
-/**
- * The host the picker chose while it can be shown: known here, and not away. One that goes away
- * leaves the picker at this computer, so it does not come back by itself later.
- */
-function useShownHost(): string | null {
-  const chosen = useSettingsHostStore((s) => s.hostId)
-  const host = useOtherHost(chosen)
-  const shown = host && !isAway(host.connection) ? host.id : null
-  useEffect(() => {
-    if (chosen !== null && shown === null) useSettingsHostStore.setState({ hostId: null })
-  }, [chosen, shown])
-  return shown
 }
 
 function SettingsLayout({
@@ -190,23 +144,18 @@ function SettingsLayout({
       useProvidersSection(),
       useMemorySection(),
       useUsageSection(),
-      useGitSection(),
     ],
     [
       useArchivedSection(),
       useArtifactsSection(),
-      useSharingSection(),
       useTerminalSection(),
-      useSshServersSection(),
-      useComputerUseSection(),
       ...(systemPermissions ? [systemPermissions] : []),
     ],
-    [useRemoteSection(), useAdvancedSection()],
+    [useAdvancedSection()],
     [about],
   ]
   // The list and the page come from the same sections, so the web client lists only its own.
-  const clusters = isWeb ? webClusters(all) : all
-  const picker = !isWeb
+  const clusters = all
   const sections = clusters.flat()
   // Drawn as three groups, as the settings list has them: this client's, the host's, About.
   const groups =
@@ -315,9 +264,8 @@ function SettingsLayout({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const hostPage = HOST_SECTIONS.has(page.id)
   // Another host's values show once it sent them, never the defaults in their place.
-  const waiting = scope.useSettingsStore((s) => !s.loaded) && hostPage && scope.hostId !== null
+  const waiting = scope.useSettingsStore((s) => !s.loaded)
   return (
     <>
       <nav
@@ -344,7 +292,6 @@ function SettingsLayout({
         <div className="kettu-settings__list">
           {groups.map((group, i) => (
             <div key={i} className="kettu-settings__group">
-              {picker && i === 1 && <HostPicker hostId={scope.hostId} />}
               {group.map((section) => {
                 const count = hits.find((h) => h.id === section.id)?.rows.length ?? 0
                 return (
@@ -394,13 +341,10 @@ function SettingsLayout({
         )}
         <FlashContext.Provider value={flash}>
           {/* A client's section shows this computer's own, whichever host the picker chose. */}
-          <HostScopeContext.Provider value={hostPage ? scope : LOCAL_SCOPE}>
-            <AgentMarkHost.Provider value={hostPage ? scope.hostId : null}>
+          <HostScopeContext.Provider value={scope}>
+            <AgentMarkHost.Provider value={null}>
               <div
-                key={
-                  (searching ? 'results' : item ? `${page.id}/${item}` : page.id) +
-                  (hostPage ? `@${scope.hostId ?? ''}` : '')
-                }
+                key={(searching ? 'results' : item ? `${page.id}/${item}` : page.id) + ''}
                 className="ui-as-page ui-sg ui-ss ui-sm ui-spf kettu-settings__body"
                 data-section={!searching && !item ? page.id : undefined}
               >

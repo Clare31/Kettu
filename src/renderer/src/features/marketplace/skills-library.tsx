@@ -1,9 +1,3 @@
-// Installed › Skills 单一托管库管理页（B-2），严格对标高保真 06-installed-skills.html：
-// 三段单列全宽管理行：
-// 1. Your skills（托管技能 + 内置 kettu-* 技能可点开可独立开关 #3002 + 检查上游更新 + Reload）
-// 2. Found elsewhere（合并去重外部 Agent 目录 + 一键 Import to Kettu + 同名冲突 Compare 弹窗）
-// 3. Sync to terminal CLI（技能自动注入终端 CLI 状态与跳转）
-
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight01Icon,
@@ -11,7 +5,6 @@ import {
   MoreHorizontalIcon,
   RefreshIcon,
   SparklesIcon,
-  Upload04Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { BUILTIN_SKILL_GROUP, type KettuBuiltinGroup } from '@shared/kettu-builtin'
@@ -42,14 +35,12 @@ import {
   setSkillOn,
   updateManagedSkill,
 } from './actions'
-import { useAgentName, useBusy, useChoosableAgents, useCommunityLine } from './hooks'
+import { useAgentName, useBusy, useChoosableAgents } from './hooks'
 import { SkillConflictDialog, type SkillConflictState } from './local-skill-dialog'
 import { builtinSkillItemKey, homeShort, keptItemKey, matchesText } from './model'
 import { usePluginItemOff } from './plugin-hooks'
 import { isPluginItem } from './plugin-model'
 import { FromPlugin } from './plugin-ui'
-import { PublishFolderDialog } from './publish-dialogs'
-import type { FolderChoice } from './published-hooks'
 import { SkeletonRows } from './rows'
 import { skillSubject } from './tile-art'
 import { ItemTile } from './tiles'
@@ -62,7 +53,6 @@ interface MergedExternalSkill {
   agents: AgentId[]
 }
 
-/** 合并不同 Agent 指向同一路径的外部技能，按路径去重并汇总读取该目录的 Agent。 */
 function mergeExternalSkills(own: readonly AgentOwnSkill[]): MergedExternalSkill[] {
   const byPath = new Map<string, MergedExternalSkill>()
   for (const item of own) {
@@ -84,23 +74,15 @@ function mergeExternalSkills(own: readonly AgentOwnSkill[]): MergedExternalSkill
   return [...byPath.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-function ManagedSkillRow({
-  skill,
-  onPublish,
-}: {
-  skill: MarketSkill
-  onPublish?: (choice: FolderChoice) => void
-}) {
+function ManagedSkillRow({ skill }: { skill: MarketSkill }) {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
   const allAgents = useChoosableAgents()
   const agentName = useAgentName()
-  const communityStanding = useCommunityLine(skill.id, skill.version)
   const updateInfo = scope.useMarketplaceStore((s) => s.skillUpdates[skill.id])
   const busy = useBusy(busyKey('skill', skill.id))
   const fromPlugin = isPluginItem(skill.id)
   const pluginOff = usePluginItemOff(skill.id)
-  const canPublish = !isWeb && !fromPlugin && skill.source === 'local' && Boolean(skill.origin)
   const agents = skill.agents === 'all' ? allAgents.map((a) => a.id) : skill.agents
   const open = () => openMarketplace({ item: keptItemKey('skill', skill.id), tab: 'installed' })
   const sourceLabel =
@@ -110,9 +92,7 @@ function ManagedSkillRow({
         ? t('skill.source.local')
         : skill.source === 'github'
           ? t('skill.source.github')
-          : skill.source === 'kettu'
-            ? t('community.source')
-            : t('skill.source.catalog')
+          : t('skill.source.catalog')
 
   return (
     <div className="k-v2-mgmt-row" data-dim={!skill.on ? '' : undefined}>
@@ -133,7 +113,6 @@ function ManagedSkillRow({
           {skill.source === 'local' && (
             <code className="k-mkt-mono">{homeShort(skill.origin)}</code>
           )}
-          {communityStanding && <span>{communityStanding}</span>}
           {!skill.on && <span>{t('installed.off')}</span>}
         </span>
         {skill.description && <span className="k-v2-mgmt-row__desc">{skill.description}</span>}
@@ -159,16 +138,6 @@ function ManagedSkillRow({
               onClick={() => void reloadKeptSkill(scope, skill)}
             >
               {t('skills.reload')}
-            </Button>
-          )}
-          {canPublish && onPublish && (
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Icon icon={Upload04Icon} size={13} />}
-              onClick={() => onPublish({ path: skill.origin, draftId: null })}
-            >
-              {t('v2.publishHere')}
             </Button>
           )}
         </div>
@@ -205,7 +174,7 @@ function ManagedSkillRow({
   )
 }
 
-// 避免缺省配置时 selector 每次返回新数组引用，触发 React #185 无限更新循环。
+// Stable defaults prevent the selectors from returning a new array on every render.
 const EMPTY_DISABLED_BUILTIN_SKILLS: readonly string[] = []
 const EMPTY_DISABLED_MCP_GROUPS: readonly KettuBuiltinGroup[] = []
 
@@ -375,7 +344,6 @@ export function SkillsLibrary({
   const [syncBusy, setSyncBusy] = useState<Record<string, boolean>>({})
   const [conflict, setConflict] = useState<SkillConflictState | null>(null)
   const [conflictFolder, setConflictFolder] = useState<string | null>(null)
-  const [publishChoice, setPublishChoice] = useState<FolderChoice | null>(null)
 
   useEffect(() => {
     const store = scope.useMarketplaceStore.getState()
@@ -448,7 +416,6 @@ export function SkillsLibrary({
 
   return (
     <>
-      {/* 第一段：Your skills（用户托管技能 + Kettu 内置技能） */}
       <section className="ui-as-int-section k-mcp-section">
         <div className="k-mcp-section-head">
           <h2 className="ui-as-int-section__title">
@@ -485,7 +452,7 @@ export function SkillsLibrary({
         )}
         <div className="k-v2-mgmt-list">
           {filteredKept.map((skill) => (
-            <ManagedSkillRow key={skill.id} skill={skill} onPublish={setPublishChoice} />
+            <ManagedSkillRow key={skill.id} skill={skill} />
           ))}
           {filteredBuiltIn.map((skill) => (
             <BuiltinSkillRow key={`builtin:${skill.name}`} skill={skill} />
@@ -493,7 +460,6 @@ export function SkillsLibrary({
         </div>
       </section>
 
-      {/* 第二段：Found elsewhere（外部 Agent 目录去重列表 + 一键导入） */}
       <section className="ui-as-int-section k-mcp-section">
         <div className="k-mcp-section-head">
           <h2 className="ui-as-int-section__title">
@@ -528,7 +494,6 @@ export function SkillsLibrary({
         )}
       </section>
 
-      {/* 第三段：Sync to terminal CLI（会话自动注入 + 按 Agent 可选终端目录受管软链同步） */}
       <section className="ui-as-int-section k-mcp-section">
         <div className="k-mcp-section-head">
           <h2 className="ui-as-int-section__title">{t('skills.library.syncTitle')}</h2>
@@ -618,7 +583,6 @@ export function SkillsLibrary({
           })
         }}
       />
-      <PublishFolderDialog choice={publishChoice} onClose={() => setPublishChoice(null)} />
     </>
   )
 }

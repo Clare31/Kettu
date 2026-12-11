@@ -62,7 +62,6 @@ const KETTU_MCP_PREFIX = `mcp__${SERVICE_NAME.replace(/[^A-Za-z0-9_]/g, '_')}__`
 const KETTU_DELETE_ARTIFACT = `${KETTU_MCP_PREFIX}delete_artifact`
 const KETTU_TERMINAL_RUN = `${KETTU_MCP_PREFIX}terminal_run`
 const KETTU_TERMINAL_INPUT = `${KETTU_MCP_PREFIX}terminal_input`
-const KETTU_COMPUTER_PREFIX = `${KETTU_MCP_PREFIX}computer_`
 
 function compareKey(normalized: string, platform: Platform): string {
   return platform === 'win32' || platform === 'darwin' ? normalized.toLowerCase() : normalized
@@ -391,14 +390,6 @@ export function evaluatePiPermission(
       action: 'ask',
       risk: 'risky',
       reason: t('antigravity.auto.reason.terminalInput'),
-      sessionGrant: null,
-    }
-  }
-  if (payload.toolName.startsWith(KETTU_COMPUTER_PREFIX)) {
-    return {
-      action: 'ask',
-      risk: 'risky',
-      reason: t('antigravity.auto.reason.computerControl'),
       sessionGrant: null,
     }
   }

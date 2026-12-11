@@ -7,7 +7,6 @@ import {
   BubbleChatIcon,
   Cancel01Icon,
   Clock01Icon,
-  ServerStack01Icon,
   Shield01Icon,
   WebhookIcon,
 } from '@hugeicons/core-free-icons'
@@ -22,7 +21,6 @@ import {
   type BotTargetAccessDecision,
   type BotView,
 } from '@shared/bots'
-import type { BotSshAccessDecision } from '@shared/thread'
 import type { TaskSummary } from '@shared/workflow'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { toast } from '@renderer/components/ui/toast'
@@ -349,7 +347,7 @@ export function GrantAskRow({
   const targetEntry = useEntry(ask.sessionId, ask.entryId, 'bot_target_access')
   const [busy, setBusy] = useState(false)
   const chat = botChats(bot).find((item) => item.sessionId === ask.sessionId)
-  const name = ask.ssh?.alias ?? ask.projectName ?? ask.hostName
+  const name = ask.projectName ?? ask.hostName
   const minutesLeft = Math.max(0, Math.ceil((ask.expiresAt - now) / 60_000))
 
   const openSource = () => {
@@ -359,26 +357,8 @@ export function GrantAskRow({
     }
   }
 
-  const canAnswerSsh = Boolean(ask.ssh)
   const requestedPath = targetEntry?.requestedProjectPath ?? null
-  const canAnswerTarget = !ask.ssh && Boolean(requestedPath)
-
-  const answerSsh = async (decision: BotSshAccessDecision) => {
-    if (busy || !ask.ssh) return
-    setBusy(true)
-    try {
-      await host('sessions.answerBotSshAccess', {
-        sessionId: ask.sessionId,
-        entryId: ask.entryId,
-        decision,
-        ...(decision === 'decline' ? {} : { level: ask.ssh.level }),
-      })
-    } catch (error) {
-      toast(errorMessage(error), undefined, { tone: 'warning' })
-    } finally {
-      setBusy(false)
-    }
-  }
+  const canAnswerTarget = Boolean(requestedPath)
 
   const answerTarget = async (decision: BotTargetAccessDecision, registerProject = false) => {
     if (busy) return
@@ -412,24 +392,17 @@ export function GrantAskRow({
         : t('targetAccess.askWrite')
   const title = request?.title
     ? request.title
-    : ask.ssh
-      ? t(ask.ssh.level === 'exec' ? 'sshAccess.askRowExec' : 'sshAccess.askRowRead', { name })
-      : ask.registerProjectOnly
-        ? t('targetAccess.askRowRegisterProject', { name })
-        : t('targetAccess.askRow', { what, name })
-  const desc = ask.ssh
-    ? t(ask.ssh.level === 'exec' ? 'profile.grantSshExec' : 'profile.grantSshRead', {
-        name,
-        bot: bot.name,
-      })
     : ask.registerProjectOnly
-      ? t('profile.grantRegisterProject', { name, bot: bot.name })
-      : ask.projectName
-        ? t(ask.level === 'read' ? 'profile.grantRead' : 'profile.grantWrite', {
-            name: ask.projectName,
-            bot: bot.name,
-          })
-        : t('profile.grantHost', { name: ask.hostName, bot: bot.name })
+      ? t('targetAccess.askRowRegisterProject', { name })
+      : t('targetAccess.askRow', { what, name })
+  const desc = ask.registerProjectOnly
+    ? t('profile.grantRegisterProject', { name, bot: bot.name })
+    : ask.projectName
+      ? t(ask.level === 'read' ? 'profile.grantRead' : 'profile.grantWrite', {
+          name: ask.projectName,
+          bot: bot.name,
+        })
+      : t('profile.grantHost', { name: ask.hostName, bot: bot.name })
 
   const tile = request ? (
     <AgentMark
@@ -438,7 +411,7 @@ export function GrantAskRow({
       hostId={hostOfPath(onHost(request.targetHostId, request.projectPath))}
     />
   ) : (
-    <Glyph icon={ask.ssh ? ServerStack01Icon : Shield01Icon} size={16} />
+    <Glyph icon={Shield01Icon} size={16} />
   )
 
   return (
@@ -469,36 +442,7 @@ export function GrantAskRow({
           {minutesLeft > 0 && <span>{t('profile.expiresIn', { count: minutesLeft })}</span>}
         </span>
         <div className="kbp-ask__acts">
-          {canAnswerSsh ? (
-            <>
-              <button
-                type="button"
-                className="kbp-btn"
-                data-variant="primary"
-                disabled={busy}
-                onClick={() => void answerSsh('allow_once')}
-              >
-                {t('profile.allowOnce')}
-              </button>
-              <button
-                type="button"
-                className="kbp-btn"
-                disabled={busy}
-                onClick={() => void answerSsh('allow_permanent')}
-              >
-                {t('profile.alwaysAllow')}
-              </button>
-              <button
-                type="button"
-                className="kbp-btn"
-                data-variant="ghost"
-                disabled={busy}
-                onClick={() => void answerSsh('decline')}
-              >
-                {t('targetAccess.decline')}
-              </button>
-            </>
-          ) : canAnswerTarget && ask.registerProjectOnly ? (
+          {canAnswerTarget && ask.registerProjectOnly ? (
             <>
               <button
                 type="button"

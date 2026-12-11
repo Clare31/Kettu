@@ -7,14 +7,37 @@
 
 import type { Platform } from './platform'
 import { isPortError, PortRequestError, type PortError, type PortErrorCode } from './port-rpc'
-import {
-  DEFAULT_STREAM_WINDOW_BYTES,
-  isLaneStreamId,
-  isValidChannelName,
-  isValidLaneWindow,
-  isValidPluginId,
-  MAX_LANE_META_BYTES,
-} from './remote/data-lane'
+const DEFAULT_STREAM_WINDOW_BYTES = 512 * 1024
+const MAX_STREAM_WINDOW_BYTES = 2 * 1024 * 1024
+const MAX_LANE_META_BYTES = 16 * 1024
+
+function isLaneStreamId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 0xffffffff
+}
+
+function isValidPluginId(value: unknown): value is string {
+  return (
+    typeof value === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value) && !value.includes('..')
+  )
+}
+
+function isValidChannelName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/.test(value) &&
+    !value.includes('..') &&
+    !value.endsWith('/')
+  )
+}
+
+function isValidLaneWindow(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAX_STREAM_WINDOW_BYTES
+  )
+}
 
 /** 插件流总线二进制协议版本号。 */
 export const PLUGIN_STREAM_BUS_PROTOCOL_VERSION = 1

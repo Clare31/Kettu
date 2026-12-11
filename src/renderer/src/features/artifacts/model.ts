@@ -1,6 +1,6 @@
 // The Artifacts page's list: the filters, then the groups and their order.
 
-import type { ProjectIcon, ProjectRepository } from '@shared/agent-host'
+import type { ProjectIcon } from '@shared/agent-host'
 import {
   ARTIFACT_KEEP_DELETED_MS,
   type ArtifactSession,
@@ -14,10 +14,9 @@ export type ArtifactArrange = 'recent' | 'project' | 'session' | 'name'
 
 export const ARRANGEMENTS: readonly ArtifactArrange[] = ['recent', 'project', 'session', 'name']
 
-/** What the status filter picks: changed since last opened, waiting for a reply, published. */
-export type ArtifactStatus = 'updated' | 'reply' | 'published'
+export type ArtifactStatus = 'updated' | 'reply'
 
-export const ARTIFACT_STATUSES: readonly ArtifactStatus[] = ['updated', 'reply', 'published']
+export const ARTIFACT_STATUSES: readonly ArtifactStatus[] = ['updated', 'reply']
 
 /** The kinds Kettu makes: the types first, then pages. */
 export type ArtifactKind = 'document' | 'slides' | 'sheet' | 'web' | 'canvas'
@@ -120,7 +119,6 @@ export type GroupKind =
       path: string
       name: string
       icon?: ProjectIcon
-      repositories?: ProjectRepository[]
     }
   | { kind: 'no-project' }
   | { kind: 'session'; sessionId: string }
@@ -138,7 +136,6 @@ export interface ListContext {
     path: string
     name: string
     icon?: ProjectIcon
-    repositories?: ProjectRepository[]
   }[]
   /** Names in the interface language, with numbers in numeric order. */
   collator: Intl.Collator

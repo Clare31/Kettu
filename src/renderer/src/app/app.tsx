@@ -1,16 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { AppShell } from '@renderer/components/affect/app-shell'
 import { Toaster, useToastArea } from '@renderer/components/ui/toast'
 import { TooltipProvider } from '@renderer/components/ui/tooltip'
 import { ArtifactDialogs } from '@renderer/features/artifacts/artifact-dialogs'
-import { AutoPublishNotice } from '@renderer/features/artifacts/auto-publish-notice'
 import { ArtifactConsentDialog } from '@renderer/features/artifacts/consent-dialog'
-import { GitDialogsHost } from '@renderer/features/git/git-dialogs'
-import { BoardDragOverlay } from '@renderer/features/board/drag-overlay'
 import { FileDragOverlay } from '@renderer/features/files/file-drag-overlay'
-import { TransferTray } from '@renderer/features/files/transfer-tray'
 import { LinkConfirmHost } from '@renderer/features/session/link-confirm'
 import { MediaViewer } from '@renderer/features/session/media/media-viewer'
 import { HostBanner } from '@renderer/features/shell/host-banner'
@@ -38,19 +33,15 @@ import { CommandConfirmDialog } from '@renderer/features/updates/command-confirm
 import { useInstallWindow } from '@renderer/features/settings/harness-install'
 import { ReleaseNotesDialog } from '@renderer/features/updates/release-notes-dialog'
 import { UpdateDialog } from '@renderer/features/updates/update-dialog'
-import { useAccountShell } from '@renderer/features/account/account-row'
-import { HostSwitcher } from '@renderer/features/account/host-switcher'
 import { SidebarList, SidebarNotices } from '@renderer/features/sidebar/app-sidebar'
+import { useLocalShellFooter } from '@renderer/features/sidebar/local-shell-footer'
 import { SidebarHeadActions } from '@renderer/features/sidebar/sidebar-head-actions'
 import { useSidebarNav } from '@renderer/features/sidebar/sidebar-nav'
 import { ArchiveConfirmDialog } from '@renderer/features/sidebar/archive-confirm'
 import { CloseAllTerminalsDialog } from '@renderer/features/terminal/close-all-terminals'
-import { RemoveWorktreeDialog } from '@renderer/features/worktrees/remove-worktree-dialog'
-import { WorktreeSettingsDialog } from '@renderer/features/worktrees/worktree-settings-dialog'
 import { SearchDialog } from '@renderer/features/search/search-dialog'
 import { ReportDialog } from '@renderer/features/report/report-dialog'
 import { SignInsDialog } from '@renderer/features/browser/sign-ins-dialog'
-import { DiscoveryRequestDialog } from '@renderer/features/settings/discovery-request'
 import { useReportNotices } from '@renderer/features/report/report-notices'
 import { hasBand, isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
@@ -63,42 +54,23 @@ import {
 import { readJson, writeJson } from '@renderer/lib/storage'
 import { cn } from '@renderer/lib/utils'
 import { useOverlayPresence } from '@renderer/stores/overlays'
-import { prefersReducedMotion, useSettingsStore } from '@renderer/stores/settings'
+import { prefersReducedMotion } from '@renderer/stores/settings'
 import { showSearch, useViewStore } from '@renderer/stores/view'
-import { usePathRequest } from '@renderer/web/host-path-request'
 import { useKeyboardShortcuts } from './shortcuts'
 import { useAttentionNotices } from './attention-notices'
 import { useActionLog, useAppCommands } from './commands'
 import { QuitHint } from './quit-hint'
 
 const SettingsPage = lazy(() => import('@renderer/features/settings/settings-page'))
-// The picker for a folder or a program on a host reached over the channel, in place of a system
-// dialog; loaded once first asked for.
-const HostPathDialog = lazy(() => import('@renderer/web/host-path-dialog'))
-// The first run on a fresh install, over the whole window until it is done.
-const Onboarding = lazy(() => import('@renderer/features/onboarding/onboarding'))
 // What an install of a harness brings, shown before it runs; loaded once an Install first opens it.
 const InstallWindow = lazy(() => import('@renderer/features/settings/install-window'))
 
 export function App() {
   const settingsOpen = useViewStore((s) => s.settings.open)
-  // A browser shows another computer's host, whose own app ran its onboarding.
-  const onboarding = useSettingsStore((s) => !isWeb && s.loaded && !s.settings.onboarding.done)
-  const cloud = useSettingsStore((s) => s.settings.cloud.enabled)
-  // The window grows in under the onboarding as it leaves; a launch past it shows it at rest.
-  const [arriving, setArriving] = useState(false)
-  const [wasOnboarding, setWasOnboarding] = useState(onboarding)
-  if (wasOnboarding !== onboarding) {
-    setWasOnboarding(onboarding)
-    if (!onboarding && !prefersReducedMotion()) setArriving(true)
-  }
   // Settings stays mounted once loaded, so it closes with its own exit.
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   if (settingsOpen && !settingsLoaded) setSettingsLoaded(true)
-  const pathAsked = usePathRequest((s) => s.asked !== null)
   const installMounted = useInstallWindow((s) => s.mounted)
-  const [pathPicker, setPathPicker] = useState(false)
-  if (pathAsked && !pathPicker) setPathPicker(true)
   useKeyboardShortcuts()
   useAppCommands()
   useAttentionNotices()
@@ -114,12 +86,7 @@ export function App() {
           <div className="relative min-h-0 flex-1">
             {/* The workbench stays in view under Settings, which opens over it. */}
             <div
-              inert={settingsOpen || onboarding}
-              data-arriving={arriving ? '' : undefined}
-              // The main area is the last to settle.
-              onAnimationEnd={(event) => {
-                if (event.animationName === 'kettu-arrive-main') setArriving(false)
-              }}
+              inert={settingsOpen}
               // Isolate the workbench's own stacking layers (such as corner controls raised over a
               // narrow or peeking sidebar) beneath full-window overlays like Settings and dialogs.
               className="absolute inset-0 isolate"
@@ -137,13 +104,6 @@ export function App() {
             )}
           </div>
         </div>
-        <AnimatePresence>
-          {onboarding && (
-            <Suspense key="onboarding" fallback={null}>
-              <Onboarding />
-            </Suspense>
-          )}
-        </AnimatePresence>
         <LaunchCover />
         <QuitConfirm />
         <UpdateDialog />
@@ -157,29 +117,16 @@ export function App() {
         {!isWeb && <DebugRestartDialog />}
         <ArtifactDialogs />
         <ArtifactConsentDialog />
-        {cloud && <AutoPublishNotice />}
         <MediaViewer />
         <ShortcutsDialog />
         <SearchDialog />
         <ArchiveConfirmDialog />
         <CloseAllTerminalsDialog />
-        <RemoveWorktreeDialog />
-        <WorktreeSettingsDialog />
         <ReportDialog />
         {/* Kettu's browser, which sign-ins are brought into, runs in the desktop app alone. */}
         {!isWeb && <SignInsDialog />}
-        {/* Mount unconditionally so local-mode own-relay account-free discovery prompts work too. */}
-        <DiscoveryRequestDialog />
-        {pathPicker && (
-          <Suspense fallback={null}>
-            <HostPathDialog />
-          </Suspense>
-        )}
-        <GitDialogsHost />
         <LinkConfirmHost />
-        <BoardDragOverlay />
         <FileDragOverlay />
-        <TransferTray />
         <Toaster />
         <QuitHint />
       </div>
@@ -192,7 +139,6 @@ const SIDEBAR_WIDTH = SIDEBAR_WIDTH_STORAGE_KEY
 
 // Made once, so the frame's renders for its own props pass over them; each follows its stores.
 const SIDEBAR_HEAD_ACTIONS = <SidebarHeadActions />
-const HOST_SWITCHER = <HostSwitcher />
 const SIDEBAR_LIST = <SidebarList />
 const SIDEBAR_NOTICES = <SidebarNotices />
 const CORNER = <CornerControls />
@@ -207,7 +153,7 @@ function Workbench() {
   const collapsed = useViewStore((s) => s.sidebarCollapsed)
   const drawer = useViewStore((s) => s.sidebarDrawer)
   const nav = useSidebarNav()
-  const account = useAccountShell()
+  const footer = useLocalShellFooter()
   const peek = useViewStore((s) => s.sidebarPeek)
   const frame = useRef<HTMLDivElement>(null)
   useSidebarPeek(frame)
@@ -248,11 +194,10 @@ function Workbench() {
         header={false}
         sideCards={false}
         {...nav}
-        {...account}
+        {...footer}
         list={SIDEBAR_LIST}
         footCards={SIDEBAR_NOTICES}
         sidebarActions={SIDEBAR_HEAD_ACTIONS}
-        switcher={HOST_SWITCHER}
         onSearch={() => showSearch(true)}
         collapsed={collapsed}
         onCollapsedChange={(next) => useViewStore.setState({ sidebarCollapsed: next })}
@@ -276,7 +221,6 @@ function Workbench() {
           searchKey,
           menu: t('nav.label'),
           resize: t('nav.resize'),
-          account: t('account.signedOut'),
           openSidebar: t('nav.openSidebar'),
         }}
       >

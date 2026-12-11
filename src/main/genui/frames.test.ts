@@ -502,12 +502,8 @@ describe('GenUI navigation, network, window-open, and permission guards', () => 
       'local-fonts',
       'media',
     ]) {
-      expect(isPermissionAllowed(permission, { url, isMainFrame: false }, isOwnUrl, true)).toBe(
-        false,
-      )
-      expect(isPermissionAllowed(permission, { url, isMainFrame: true }, isOwnUrl, true)).toBe(
-        false,
-      )
+      expect(isPermissionAllowed(permission, { url, isMainFrame: false }, isOwnUrl)).toBe(false)
+      expect(isPermissionAllowed(permission, { url, isMainFrame: true }, isOwnUrl)).toBe(false)
     }
   })
 })

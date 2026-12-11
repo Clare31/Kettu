@@ -259,27 +259,6 @@
 :root[data-overlay-open] .kettu-frame.ui-as-app > .ui-as-main::before {
   -webkit-app-region: no-drag;
 }
-/* Leaving the onboarding, whose stage drew this window: the main area grows into place and the
-   sidebar slides in beside it. The main area settles last, which ends it. */
-[data-arriving] .kettu-frame.ui-as-app > .ui-as-main {
-  animation: kettu-arrive-main 480ms var(--ease-out-quint) 80ms backwards;
-}
-[data-arriving] .kettu-frame.ui-as-app > .ui-as-side {
-  animation: kettu-arrive-side 400ms var(--ease-out-quint) 140ms backwards;
-}
-@keyframes kettu-arrive-main {
-  from {
-    opacity: 0;
-    filter: blur(4px);
-    transform: scale(0.955);
-  }
-}
-@keyframes kettu-arrive-side {
-  from {
-    opacity: 0;
-    transform: translateX(-14px);
-  }
-}
 /* 侧栏滚动导航区隔离绘制与层叠边界，防止行内微动画与悬停态触发主内容区或整窗重绘。 */
 .kettu-frame.ui-as-app > .ui-as-side > .ui-as-side__nav {
   contain: layout paint style;
@@ -7059,20 +7038,6 @@ li[data-row-exit='dust'] > * {
 }
 :is(.kettu-settings, .kettu-sd) .k-account {
   min-height: 68px;
-}
-/* General > Kettu cloud: the mode's mark before the switch, lifted as the first run's pictures */
-:is(.kettu-settings, .kettu-sd) .k-cloud-mark {
-  filter: drop-shadow(0 2px 4px var(--onboarding-picture-shadow));
-}
-/* Self-hosted's mark: the hosts' glyph on a snow-tinted tile, beside the app icon. */
-.k-host-mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  border-radius: 23%;
-  color: var(--onboarding-snow-ink);
-  background: var(--onboarding-snow-tint);
-  box-shadow: inset 0 0 0 0.5px var(--onboarding-snow-line);
 }
 /* The hosted web client adds a third button, which wraps on a narrow page instead of overflowing. */
 :is(.kettu-settings, .kettu-sd) .k-account > .ui-sg-control {

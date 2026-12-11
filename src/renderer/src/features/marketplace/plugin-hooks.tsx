@@ -84,23 +84,11 @@ export function useInstalledPlugins(): InstalledKettuPlugin[] | null {
   return useMarketplaceStore((s) => s.plugins)
 }
 
-/** The plugin installed from a listing of the Kettu Marketplace, if there is one. */
-export function usePluginOfListing(listingId: string): InstalledKettuPlugin | null {
-  const plugins = useInstalledPlugins()
-  return (
-    plugins?.find((plugin) => plugin.source.kind === 'kettu' && plugin.source.id === listingId) ??
-    null
-  )
-}
-
 /** Who a plugin comes from: its listing's publisher, a repository's owner, or its author. */
 export function usePluginPublisher(): (plugin: InstalledKettuPlugin) => string {
   const { t } = useTranslation('marketplace')
   return (plugin) => {
     const { source } = plugin
-    if (source.kind === 'kettu') {
-      return /^@([^/]+)\//.exec(plugin.origin ?? '')?.[1] ?? t('community.source')
-    }
     if (source.kind === 'github') {
       return URL.parse(source.url)?.pathname.split('/')[1] || githubShort(source.url)
     }

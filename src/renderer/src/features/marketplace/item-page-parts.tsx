@@ -5,7 +5,6 @@ import { useState, type ReactNode } from 'react'
 import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
-  Flag02Icon,
   GithubIcon,
   Globe02Icon,
   SparklesIcon,
@@ -133,7 +132,6 @@ export function BeforeYouInstallBox({ title, items }: { title?: string; items: N
   )
 }
 
-/** Right-column Publisher card with optional website, source code, and report links. */
 export function PublisherBox({
   name,
   verified,
@@ -141,9 +139,6 @@ export function PublisherBox({
   avatar,
   website,
   repository,
-  onOpenPublisher,
-  onReport,
-  reportDisabled,
 }: {
   name: string
   verified: boolean
@@ -151,58 +146,34 @@ export function PublisherBox({
   avatar?: ReactNode
   website?: string | null
   repository?: string | null
-  onOpenPublisher?: () => void
-  onReport?: () => void
-  reportDisabled?: boolean
 }) {
   const { t } = useTranslation('marketplace')
   const initial = name.replace(/^@/, '').charAt(0).toUpperCase() || '?'
-  const hasLinks = Boolean(website || repository || onReport)
+  const hasLinks = Boolean(website || repository)
 
   const stripScheme = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '')
 
   return (
     <div className="mx-box">
       <h3>{t('listing.side.publisher')}</h3>
-      {onOpenPublisher ? (
-        <button type="button" className="mx-pub mx-pub--btn" onClick={onOpenPublisher}>
-          {avatar ?? (
-            <span
-              className="mx-av"
-              data-tone={verified && name === 'Kettu' ? 'kettu' : 'plain'}
-              aria-hidden="true"
-            >
-              {initial}
-            </span>
-          )}
-          <div>
-            <b>
-              <span>{name}</span>
-              {verified && <VerifiedBadge />}
-            </b>
-            {subtitle && <small>{subtitle}</small>}
-          </div>
-        </button>
-      ) : (
-        <div className="mx-pub">
-          {avatar ?? (
-            <span
-              className="mx-av"
-              data-tone={verified && name === 'Kettu' ? 'kettu' : 'plain'}
-              aria-hidden="true"
-            >
-              {initial}
-            </span>
-          )}
-          <div>
-            <b>
-              <span>{name}</span>
-              {verified && <VerifiedBadge />}
-            </b>
-            {subtitle && <small>{subtitle}</small>}
-          </div>
+      <div className="mx-pub">
+        {avatar ?? (
+          <span
+            className="mx-av"
+            data-tone={verified && name === 'Kettu' ? 'kettu' : 'plain'}
+            aria-hidden="true"
+          >
+            {initial}
+          </span>
+        )}
+        <div>
+          <b>
+            <span>{name}</span>
+            {verified && <VerifiedBadge />}
+          </b>
+          {subtitle && <small>{subtitle}</small>}
         </div>
-      )}
+      </div>
       {hasLinks && (
         <div className="mx-links">
           {website && (
@@ -216,12 +187,6 @@ export function PublisherBox({
               <Icon icon={GithubIcon} size={14} />
               <span>{t('redesign.item.sourceCode')}</span>
             </a>
-          )}
-          {onReport && (
-            <button type="button" disabled={reportDisabled} onClick={onReport}>
-              <Icon icon={Flag02Icon} size={14} />
-              <span>{t('redesign.item.reportProblem')}</span>
-            </button>
           )}
         </div>
       )}

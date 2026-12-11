@@ -1,9 +1,16 @@
 import { create } from 'zustand'
-import { DEBUG_OFF } from '@shared/debug'
-import type { DiagnosticsStatus } from '@shared/remote/host-admin'
-import { isWeb } from '@renderer/lib/platform'
+import type { DebugStatus } from '@shared/debug'
+import type { ReportRecording } from '@shared/ipc'
 import { useDebugStore } from './debug'
 import { useReportStore } from './report'
+
+export interface DiagnosticsStatus {
+  recording: ReportRecording | null
+  debug: DebugStatus
+  canRecord: boolean
+  canClearVerbose: boolean
+  canRestartNormally: boolean
+}
 
 export interface DiagnosticsStore {
   /** Current diagnostics state of this scope's host; null until loaded or on older hosts. */
@@ -25,20 +32,11 @@ function localDesktopStatus(): DiagnosticsStatus {
  * state, or the connected host's state in the web client.
  */
 export const useLocalDiagnosticsStore = create<DiagnosticsStore>()(() => ({
-  status: isWeb ? null : localDesktopStatus(),
+  status: localDesktopStatus(),
 }))
 
-if (!isWeb) {
-  const syncDesktop = (): void => {
-    useLocalDiagnosticsStore.setState({ status: localDesktopStatus() })
-  }
-  useDebugStore.subscribe(syncDesktop)
-  useReportStore.subscribe(syncDesktop)
+const syncDesktop = (): void => {
+  useLocalDiagnosticsStore.setState({ status: localDesktopStatus() })
 }
-
-/** Updates the web client's diagnostics, debug marker and recording pill together. */
-export function receiveWebDiagnostics(status: DiagnosticsStatus | null): void {
-  useLocalDiagnosticsStore.setState({ status })
-  useDebugStore.setState({ status: status?.debug ?? DEBUG_OFF })
-  useReportStore.setState({ recording: status?.recording ?? null })
-}
+useDebugStore.subscribe(syncDesktop)
+useReportStore.subscribe(syncDesktop)

@@ -58,7 +58,7 @@ export function usePreviewFloatingChat(): PreviewFloatingChatHost {
 
 /** Whether a side panel pane supports the fullscreen preview floating chat overlay. */
 export function isPreviewChatPane(pane: SidePane | undefined): boolean {
-  return pane === 'diff' || pane === 'files' || pane === 'file'
+  return pane === 'files' || pane === 'file'
 }
 
 /** Returns the session id when fullscreen preview floating chat should mount, else null. */

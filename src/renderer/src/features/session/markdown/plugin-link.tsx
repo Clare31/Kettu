@@ -4,11 +4,61 @@ import type { PluginViewIcon, PluginViewTone } from '@shared/plugin-views'
 import { Avatar, AvatarFallback, AvatarImage } from '@renderer/components/ui/avatar'
 import { Badge } from '@renderer/components/ui/badge'
 import { Glyph } from '@renderer/features/shell/glyph'
-import { Pill, Stat, Title } from '@renderer/features/git/gh-reference'
+import { sessionLinkProps, useLinkSessionId } from '../open-link'
 import { PluginMark } from '@renderer/features/plugin-views/plugin-mark'
 import { VIEW_ICONS } from '@renderer/features/plugin-views/icons'
 import { cn } from '@renderer/lib/utils'
 import { clipLinkTitle, type PluginLink } from './use-plugin-link'
+
+const PILL = {
+  open: 'bg-[color-mix(in_srgb,var(--success)_13%,transparent)] text-success',
+  closed: 'bg-[color-mix(in_srgb,var(--danger)_12%,transparent)] text-danger',
+  info: 'bg-[color-mix(in_srgb,var(--info)_13%,transparent)] text-info',
+  warning: 'bg-[color-mix(in_srgb,var(--warning)_13%,transparent)] text-warning',
+  gray: 'bg-hover text-secondary',
+} as const
+
+function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-5.5 shrink-0 items-center gap-1.25 rounded-md pr-2 pl-1.75 text-xs font-medium',
+        PILL[tone],
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+function Title({
+  url,
+  title,
+  sessionId,
+}: {
+  url: string
+  title: string
+  sessionId?: string | null
+}) {
+  const resolvedSessionId = useLinkSessionId(sessionId)
+  return (
+    <a
+      {...sessionLinkProps(url, resolvedSessionId)}
+      title={title}
+      className="line-clamp-3 rounded-sm font-heading text-subheading leading-snug font-medium text-primary no-underline underline-offset-2 focus-ring hover:underline"
+    >
+      {title}
+    </a>
+  )
+}
+
+function Stat({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-tertiary tabular">
+      {children}
+    </span>
+  )
+}
 
 const TONE_TEXT: Record<PluginViewTone, string> = {
   success: 'text-success',

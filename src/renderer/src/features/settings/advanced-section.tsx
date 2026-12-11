@@ -2,9 +2,8 @@ import type { ReactNode } from 'react'
 import { Setting07Icon } from '@hugeicons/core-free-icons'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import type { DiagnosticsStatus, HostInfo } from '@shared/remote/host-admin'
+import type { DiagnosticsStatus } from '@renderer/stores/diagnostics'
 import { useHostContext } from '@renderer/lib/host-features'
-import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { DebugModeRow } from './debug-mode'
 import type { GroupDef, RowDef, SectionDef } from './model'
@@ -27,25 +26,16 @@ function group(id: string, label: string): GroupDef {
 export interface AdvancedSectionInput {
   t: TFunction<'settings'>
   onHost: { context?: 'web'; host?: string }
-  remote: boolean
-  info: HostInfo | null
   diagnostics: DiagnosticsStatus | null
 }
 
 /** Builds Settings › Advanced, exposing host diagnostics to paired devices when supported. */
-export function buildAdvancedSection({
-  t,
-  onHost,
-  remote,
-  info,
-  diagnostics,
-}: AdvancedSectionInput): SectionDef {
+export function buildAdvancedSection({ t, onHost, diagnostics }: AdvancedSectionInput): SectionDef {
   const data = group('data', t('advanced.groups.data'))
-  const supportsDiagnostics = !remote || info?.diagnostics === true
-  const showLogs = !remote || Boolean(info?.logsPath)
-  const showRecordSteps = !remote || (supportsDiagnostics && diagnostics?.canRecord === true)
-  const showDetailedRecords = supportsDiagnostics
-  const showDebugMode = !remote || (supportsDiagnostics && diagnostics !== null)
+  const showLogs = true
+  const showRecordSteps = true
+  const showDetailedRecords = true
+  const showDebugMode = true
   const debugOn = diagnostics?.debug.on === true
   return {
     id: 'advanced',
@@ -140,8 +130,6 @@ export function useAdvancedSection(): SectionDef {
   const { t } = useTranslation('settings')
   const onHost = useHostContext()
   const scope = useHostScope()
-  const remote = isWeb || scope.hostId !== null
-  const info = scope.useInfoStore((s) => s.info)
   const diagnostics = scope.useDiagnosticsStore((s) => s.status)
-  return buildAdvancedSection({ t, onHost, remote, info, diagnostics })
+  return buildAdvancedSection({ t, onHost, diagnostics })
 }

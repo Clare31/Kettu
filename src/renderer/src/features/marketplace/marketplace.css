@@ -2809,11 +2809,6 @@
   gap: 0.5rem;
 }
 
-/* ==========================================================================
-   Marketplace v2 视觉规范（1:1 对标高保真 01-06，全量使用系统 CSS 变量）
-   ========================================================================== */
-
-/* 顶层三空间栏：Discover / Installed / Published + 右侧主机切换、搜索、上下文主按钮 */
 .k-v2-topbar {
   --k-v2-topbar-bleed: 16px;
   position: sticky;
@@ -2911,7 +2906,6 @@
   flex-wrap: wrap;
 }
 
-/* 显性主机切换胶囊（#3845，配对 >=2 主机时出现） */
 .k-v2-host-pill {
   display: inline-flex;
   align-items: center;
@@ -3163,7 +3157,6 @@
   text-overflow: ellipsis;
 }
 
-/* 行尾严格固定槽位垂直对齐（#4043）：[条件操作] -> [Agent标志组] -> [开关] -> [>] */
 .k-v2-mgmt-end {
   display: flex;
   align-items: center;
@@ -3342,15 +3335,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Published 未登录操作按钮组 */
-.k-v2-signedout-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-
 /* 冲突比对弹窗中的双栏代码/说明视图 */
 .k-v2-conflict-grid {
   display: grid;
@@ -3483,18 +3467,7 @@
   margin-left: auto;
 }
 
-/* Published 顶部发布者卡私有存储用量进度条 */
-.k-pub-storage {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.k-pub-storage__track {
+.k-pub-budget__track {
   display: inline-block;
   width: 96px;
   height: 4px;
@@ -3503,7 +3476,7 @@
   overflow: hidden;
 }
 
-.k-pub-storage__fill {
+.k-pub-budget__fill {
   display: block;
   height: 100%;
   border-radius: 99px;

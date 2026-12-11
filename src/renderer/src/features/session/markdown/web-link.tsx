@@ -10,16 +10,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import {
-  Copy01Icon,
-  Globe02Icon,
-  Link01Icon,
-  LinkSquare02Icon,
-  Tag01Icon,
-} from '@hugeicons/core-free-icons'
+import { Copy01Icon, Globe02Icon, Link01Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
-import { githubReferenceFromLink, type GitHubReference } from '@shared/git'
 import type { DefaultBrowser } from '@shared/ipc'
 import type { PluginLinkCard } from '@shared/plugin-refs'
 import { DEFAULT_SETTINGS, type LinkDestination } from '@shared/settings'
@@ -34,11 +27,6 @@ import {
 import { SiteIconImage } from '@renderer/components/site-icon-image'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import {
-  REFERENCE_CARD_CLASS,
-  ReferenceCard,
-  ReferenceText,
-} from '@renderer/features/git/gh-reference'
 import { useNoHover } from '@renderer/hooks/use-no-hover'
 import { formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
@@ -65,6 +53,8 @@ import {
 } from '../link-open'
 import { openLinkIn, rememberDestination, useLinkSessionId } from '../open-link'
 import { LinkCardView, PluginReferenceCard, PluginReferenceText } from './plugin-link'
+
+const LINK_CARD_CLASS = 'flex w-[340px] flex-col gap-2.5 px-3.5 pt-3.5 pb-3.25'
 import {
   clipLinkTitle,
   usePluginLink,
@@ -271,22 +261,18 @@ function AddressPreview({ url, failure }: { url: string; failure: PluginLinkFail
  */
 function MenuPreview({
   url,
-  reference,
   pluginLink,
   pluginFailure,
   webPreview,
 }: {
   url: string
-  reference: GitHubReference | null
   pluginLink: PluginLink | null
   pluginFailure: PluginLinkFailure | null
   webPreview: PluginLinkCard | null
 }) {
   const noHover = useNoHover()
   if (!noHover) return null
-  const card = reference ? (
-    <ReferenceCard reference={reference} />
-  ) : pluginLink ? (
+  const card = pluginLink ? (
     <PluginReferenceCard link={pluginLink} url={url} />
   ) : webPreview ? (
     <WebPreviewCard card={webPreview} url={url} />
@@ -294,7 +280,7 @@ function MenuPreview({
   return (
     <>
       {card ? (
-        <div inert className={cn(REFERENCE_CARD_CLASS, 'max-w-full px-2 pt-2 pb-1.75')}>
+        <div inert className={cn(LINK_CARD_CLASS, 'max-w-full px-2 pt-2 pb-1.75')}>
           {card}
         </div>
       ) : (
@@ -349,7 +335,6 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
 
   const label = children ?? url
   const bare = isBareLink(textOf(label), url)
-  const reference = useMemo<GitHubReference | null>(() => githubReferenceFromLink(url), [url])
   // A link a plugin knows, which is plain until the plugin's card for it has come.
   const {
     link: pluginLink,
@@ -361,7 +346,7 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
   const webPreview = useWebPreview(
     url,
     link,
-    webLinkPreviews && !reference && !pluginMatched && !isLocalLink(url),
+    webLinkPreviews && !pluginMatched && !isLocalLink(url),
   )
   const primary = defaultDestination(url, thread, context)
   const browserName = browser.name ?? t('link.yourBrowser')
@@ -420,11 +405,7 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
   )
   const text = (
     <InsideLink value>
-      {reference ? (
-        <ReferenceText reference={reference} bare={bare}>
-          {label}
-        </ReferenceText>
-      ) : pluginLink ? (
+      {pluginLink ? (
         <PluginReferenceText link={pluginLink} bare={bare}>
           {label}
         </PluginReferenceText>
@@ -439,7 +420,7 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
   return (
     <>
       <ContextMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        {reference || pluginLink || webPreview ? (
+        {pluginLink || webPreview ? (
           <HoverCard>
             <HoverCardTrigger delay={400} render={anchor}>
               {text}
@@ -448,11 +429,9 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
               anchor={firstLine}
               align="start"
               sideOffset={6}
-              className={REFERENCE_CARD_CLASS}
+              className={LINK_CARD_CLASS}
             >
-              {reference ? (
-                <ReferenceCard reference={reference} />
-              ) : pluginLink ? (
+              {pluginLink ? (
                 <PluginReferenceCard link={pluginLink} url={url} />
               ) : (
                 <WebPreviewCard card={webPreview!} url={url} />
@@ -502,7 +481,6 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
         >
           <MenuPreview
             url={url}
-            reference={reference}
             pluginLink={pluginLink}
             pluginFailure={pluginFailure}
             webPreview={webPreview}
@@ -526,14 +504,6 @@ function OuterWebLink({ url, children, confirm: Confirm }: WebLinkProps) {
             <HugeiconsIcon icon={Link01Icon} strokeWidth={1.9} aria-hidden />
             {t('link.copyMarkdown')}
           </ContextMenuItem>
-          {reference && reference.kind !== 'stack' && (
-            <ContextMenuItem
-              onClick={() => copy(`${reference.owner}/${reference.repo}#${reference.number}`)}
-            >
-              <HugeiconsIcon icon={Tag01Icon} strokeWidth={1.9} aria-hidden />
-              {t('link.copyReference')}
-            </ContextMenuItem>
-          )}
         </ContextMenuContent>
       </ContextMenu>
       {ask && (

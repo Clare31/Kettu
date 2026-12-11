@@ -155,10 +155,7 @@ export function PendingSessionView({ pending }: { pending: PendingSession }) {
         </NoDrag>
         <span className="flex-1" />
         {pending.projectPath !== null && (
-          <HeaderTools
-            projectPath={pending.projectPath}
-            panel={newSessionPanel(pending.projectPath)}
-          />
+          <HeaderTools panel={newSessionPanel(pending.projectPath)} />
         )}
       </TopBar>
       <div className="flex min-h-0 flex-1 flex-col">{body}</div>

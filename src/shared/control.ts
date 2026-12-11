@@ -12,7 +12,7 @@ import type { AgentId } from './thread'
 //   asks   the agent asked the user to do a step only a person can do; its call waits for Done.
 
 /** The surfaces an agent and the user share. */
-export const CONTROL_SURFACES = ['browser', 'device', 'terminal', 'computer'] as const
+export const CONTROL_SURFACES = ['browser', 'device', 'terminal'] as const
 export type ControlSurface = (typeof CONTROL_SURFACES)[number]
 
 export function isControlSurface(value: unknown): value is ControlSurface {

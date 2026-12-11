@@ -4,12 +4,10 @@ import type { GrantedAttachment } from '@shared/attachments'
 import type { AppCommand, KettuApi, QuitRequest } from '@shared/ipc'
 import { isLocale, type Locale } from '@shared/locale'
 import { TERMINAL_METHODS, type TerminalEvent, type TerminalsApi } from '@shared/terminal-host'
-import { DEVICE_METHODS, type DeviceEvent } from '@shared/device-host'
 import { hostRequestLimit } from '@shared/host-request-limits'
 import { filePaths } from './attachments'
-import { HostsClient } from './hosts-client'
 import { hostTransport, invoke, send, subscribe } from './ipc'
-import { PortClient, type ClientPort } from './port-client'
+import { PortClient } from './port-client'
 
 const agents = new PortClient<HostEvent>({
   label: 'agent host',
@@ -20,22 +18,6 @@ const agents = new PortClient<HostEvent>({
 })
 
 const requestHost = agents.request.bind(agents) as AgentsApi['request']
-
-const otherHosts = new HostsClient({
-  requestPort: () => ipcRenderer.send('host-sessions:connect'),
-  onPort: (listener) => {
-    ipcRenderer.on('host-sessions:port', (event) => {
-      const [port] = event.ports as unknown as ClientPort[]
-      if (port) listener(port)
-    })
-  },
-  onEventPort: (listener) => {
-    ipcRenderer.on('host-events:port', (event) => {
-      const [port] = event.ports as unknown as ClientPort[]
-      if (port) listener(port)
-    })
-  },
-})
 
 const terminals = new PortClient<TerminalEvent>({
   label: 'terminal host',
@@ -49,13 +31,6 @@ void invoke('terminal-host:running')
     if (running) terminals.connect()
   })
   .catch((error: unknown) => console.warn('Could not read terminal host status', error))
-
-const devices = new PortClient<DeviceEvent>({
-  label: 'device host',
-  methods: DEVICE_METHODS,
-  transport: hostTransport('device-host'),
-  lazy: true,
-})
 
 // Without a listener, main falls back to a native dialog instead of waiting forever.
 const quitListeners = new Set<(request: QuitRequest) => void>()
@@ -115,21 +90,8 @@ const onArtifactFrameFailed = subscribe('artifact:frame-failed')
 const onArtifactNavigated = subscribe('artifact:navigated')
 const onArtifactSelected = subscribe('artifact:selected')
 const onArtifactPageError = subscribe('artifact:page-error')
-const onAccountChanged = subscribe('account:changed')
-const onSharingChanged = subscribe('sharing:changed')
-const onSshVaultChanged = subscribe('ssh-vault:changed')
-const onRemoteChanged = subscribe('remote:changed')
-const onRemoteUserForwardsChanged = subscribe('remote:user-forwards-changed')
-const onRemoteInboxChanged = subscribe('remote:inbox-changed')
-const onRemoteTransferEvent = subscribe('remote:transfer-event')
-const onConfigSyncChanged = subscribe('config-sync:changed')
 const onIslandChanged = subscribe('island:changed')
 const onNativePluginsChanged = subscribe('native-plugins:changed')
-const onRemotePairing = subscribe('remote:pairing')
-const onRemoteDiscovery = subscribe('remote:discovery')
-const onRemoteOffer = subscribe('remote:offer')
-const onHostsChanged = subscribe('hosts:changed')
-const onHostPairing = subscribe('hosts:pairing')
 const onBrowserState = subscribe('browser:state')
 const onBrowserExternalState = subscribe('browser:external-state')
 const onBrowserExternalNotice = subscribe('browser:external-notice')
@@ -137,7 +99,6 @@ const onBrowserOpened = subscribe('browser:opened')
 const onBrowserAnnotated = subscribe('browser:annotated')
 const onBrowserFindResult = subscribe('browser:find-result')
 const onBrowserConsoleErrors = subscribe('browser:console-errors')
-const onDeviceOpened = subscribe('devices:opened')
 const onSiteIcon = subscribe('browser:site-icon')
 const onSignInsChanged = subscribe('sign-ins:changed')
 
@@ -227,145 +188,10 @@ const api: KettuApi = {
     openFrame: (html) => invoke('genui:open-frame', html),
     closeFrame: (url) => invoke('genui:close-frame', url),
   },
-  remote: {
-    status: () => invoke('remote:status'),
-    pair: () => invoke('remote:pair'),
-    closePairing: (codeId) => invoke('remote:pair-close', codeId),
-    answerPairing: (codeId, add, name) => invoke('remote:pair-answer', codeId, add, name),
-    createShortCode: (link, expiresAt) => invoke('remote:short-code-create', link, expiresAt),
-    redeemShortCode: (code) => invoke('remote:short-code-redeem', code),
-    revokeShortCode: (code) => invoke('remote:short-code-revoke', code),
-    pendingDiscovery: () => invoke('remote:discovery-pending'),
-    answerDiscovery: (requestId, add, name) =>
-      invoke('remote:discovery-answer', requestId, add, name),
-    onDiscovery: onRemoteDiscovery,
-    // Main tells this computer's user of a device that joined with a system notification.
-    onDeviceJoined: () => () => {},
-    offer: () => invoke('remote:offer'),
-    answerOffer: (clientId, turnOn) => invoke('remote:answer-offer', clientId, turnOn),
-    onOffer: onRemoteOffer,
-    renameDevice: (id, name) => invoke('remote:rename-device', id, name),
-    removeDevice: (id) => invoke('remote:remove-device', id),
-    activity: (id) => invoke('remote:activity', id),
-    reset: () => invoke('remote:reset'),
-    retryDirect: () => invoke('remote:retry-direct'),
-    retryRelay: () => invoke('remote:retry-relay'),
-    measureRelays: () => invoke('remote:measure-relays'),
-    useOwnRelay: (input) => invoke('remote:use-own-relay', input),
-    userForwardsStatus: () => invoke('remote:user-forwards-status'),
-    disconnectAllUserForwards: () => invoke('remote:user-forwards-disconnect-all'),
-    inboxStatus: () => invoke('remote:inbox-status'),
-    chooseInboxDir: () => invoke('remote:inbox-choose-dir'),
-    openInboxDir: () => invoke('remote:inbox-open-dir'),
-    listHostPorts: () => invoke('remote:list-host-ports'),
-    downloadFile: (input) => invoke('remote:download-file', input),
-    downloadArchive: (input) => invoke('remote:download-archive', input),
-    uploadFile: (input) => invoke('remote:upload-file', input),
-    cancelTransfer: (transferId) => invoke('remote:cancel-transfer', transferId),
-    openTunnel: (input) => invoke('remote:open-tunnel', input),
-    closeTunnel: (tunnelId) => invoke('remote:close-tunnel', tunnelId),
-    listTunnels: (hostId) => invoke('remote:list-tunnels', hostId ?? null),
-    discoverPorts: (hostId) => invoke('remote:discover-ports', hostId),
-    onChanged: onRemoteChanged,
-    onUserForwardsChanged: onRemoteUserForwardsChanged,
-    onInboxChanged: onRemoteInboxChanged,
-    onTransferEvent: onRemoteTransferEvent,
-    onPairing: onRemotePairing,
-  },
-  configSync: {
-    getState: () => invoke('config-sync:get-state'),
-    enableFresh: () => invoke('config-sync:enable-fresh'),
-    restoreWithRecoveryCode: (code) => invoke('config-sync:restore-recovery-code', code),
-    requestKeyHandoff: (targetHostId) =>
-      invoke('config-sync:request-key-handoff', targetHostId ?? null),
-    approveKeyHandoff: (requestId) => invoke('config-sync:approve-key-handoff', requestId),
-    rejectKeyHandoff: (requestId) => invoke('config-sync:reject-key-handoff', requestId),
-    getRecoveryCode: () => invoke('config-sync:get-recovery-code'),
-    setEnabled: (enabled) => invoke('config-sync:set-enabled', enabled),
-    setDomainEnabled: (domain, enabled) =>
-      invoke('config-sync:set-domain-enabled', domain, enabled),
-    setRelayPushEnabled: (enabled) => invoke('config-sync:set-relay-push-enabled', enabled),
-    setAutoTrustKeyHandoff: (enabled) => invoke('config-sync:set-auto-trust-handoff', enabled),
-    setRequireExecutableGate: (enabled) =>
-      invoke('config-sync:set-require-executable-gate', enabled),
-    setBackend: (backendId) => invoke('config-sync:set-backend', backendId),
-    syncNow: () => invoke('config-sync:sync-now'),
-    resolveGateItems: (input) => invoke('config-sync:resolve-gate-items', input),
-    resolveConflict: (input) => invoke('config-sync:resolve-conflict', input),
-    restoreSnapshot: (snapshotId) => invoke('config-sync:restore-snapshot', snapshotId),
-    resetCloudVault: () => invoke('config-sync:reset-cloud-vault'),
-    onChange: onConfigSyncChanged,
-  },
-  hosts: {
-    status: () => invoke('hosts:status'),
-    pair: (link, hostId) => invoke('hosts:pair', link, hostId ?? null),
-    sshConfig: () => invoke('hosts:ssh-config'),
-    addSsh: (address) => invoke('hosts:add-ssh', address),
-    chooseKeyFile: () => invoke('hosts:choose-key-file'),
-    closePairing: (pairId) => invoke('hosts:pair-close', pairId),
-    discover: () => invoke('hosts:discover'),
-    pairDiscovered: (relayId, options) => invoke('hosts:pair-discovered', relayId, options ?? {}),
-    matchPairing: (pairId, match, reverse) =>
-      invoke('hosts:pair-match', pairId, match, reverse === true),
-    rename: (id, name) => invoke('hosts:rename', id, name),
-    setDisplayName: (id, name) => invoke('hosts:set-display-name', id, name),
-    setAddresses: (id, addresses) => invoke('hosts:set-addresses', id, addresses),
-    setRelayRoute: (id, route) => invoke('hosts:set-relay-route', id, route),
-    remove: (id) => invoke('hosts:remove', id),
-    retry: () => invoke('hosts:retry'),
-    measureRelays: () => invoke('hosts:measure-relays'),
-    updateSsh: (id) => invoke('hosts:update-ssh', id),
-    changeSsh: (id, address) => invoke('hosts:change-ssh', id, address),
-    reconnect: (id) => invoke('hosts:reconnect', id),
-    uninstall: (id, data) => invoke('hosts:uninstall', id, data),
-    onChanged: onHostsChanged,
-    onPairing: onHostPairing,
-    request: (hostId, method, params) => otherHosts.request(hostId, method, params),
-    onSession: (listener) => otherHosts.onSession(listener),
-  },
-  account: {
-    status: () => invoke('account:status'),
-    check: () => invoke('account:check'),
-    signIn: () => invoke('account:sign-in'),
-    cancelSignIn: () => invoke('account:cancel-sign-in'),
-    signOut: () => invoke('account:sign-out'),
-    onChanged: onAccountChanged,
-  },
-  sharing: {
-    status: () => invoke('sharing:status'),
-    refresh: () => invoke('sharing:refresh'),
-    connect: (token, accountId) => invoke('sharing:connect', token, accountId),
-    remove: () => invoke('sharing:remove'),
-    publish: (id, version, target, access) =>
-      invoke('sharing:publish', id, version, target, access),
-    update: (id, version) => invoke('sharing:update', id, version),
-    setAccess: (id, access) => invoke('sharing:set-access', id, access),
-    newCode: (id) => invoke('sharing:new-code', id),
-    openLink: (id) => invoke('sharing:open-link', id),
-    visitors: (id) => invoke('sharing:visitors', id),
-    unpublish: (id) => invoke('sharing:unpublish', id),
-    setAuto: (enabled) => invoke('sharing:set-auto', enabled),
-    onChanged: onSharingChanged,
-  },
   marketplace: {
     setKeys: (patch) => invoke('marketplace:set-keys', patch),
     setAgentEnv: (agentId, variable, value) =>
       invoke('marketplace:set-agent-env', agentId, variable, value),
-  },
-  sshVault: {
-    get: () => invoke('ssh-vault:get'),
-    setEnabled: (enabled) => invoke('ssh-vault:set-enabled', enabled),
-    upsertServer: (input) => invoke('ssh-vault:upsert-server', input),
-    bulkUpdateServers: (ids, patch) => invoke('ssh-vault:bulk-update-servers', ids, patch),
-    deleteServers: (ids) => invoke('ssh-vault:delete-servers', ids),
-    trustHostKeys: (entries) => invoke('ssh-vault:trust-host-keys', entries),
-    upsertCredential: (input) => invoke('ssh-vault:upsert-credential', input),
-    deleteCredential: (id) => invoke('ssh-vault:delete-credential', id),
-    discoverConfig: () => invoke('ssh-vault:discover-config'),
-    importServers: (candidates, options) => invoke('ssh-vault:import-servers', candidates, options),
-    queryAudit: (query) => invoke('ssh-vault:query-audit', query),
-    exportAudit: () => invoke('ssh-vault:export-audit'),
-    onChanged: onSshVaultChanged,
   },
   settings: {
     get: () => invoke('settings:get'),
@@ -463,11 +289,6 @@ const api: KettuApi = {
     setEnabled: (id, enabled) => invoke('native-plugins:set-enabled', id, enabled),
     restart: (id) => invoke('native-plugins:restart', id),
     onChanged: onNativePluginsChanged,
-  },
-  computer: {
-    status: () => invoke('computer:status'),
-    requestPermission: (kind) => invoke('computer:request-permission', kind),
-    appIcon: (path) => invoke('computer:app-icon', path),
   },
   fileAccess: {
     status: () => invoke('file-access:status'),
@@ -630,14 +451,6 @@ const api: KettuApi = {
     restart: () => invoke('terminal-host:restart'),
     running: () => invoke('terminal-host:running'),
   } as TerminalsApi,
-  devices: {
-    request: (method, params) => devices.request(method, params),
-    onEvent: (listener) => devices.onEvent(listener),
-    onConnection: (listener) => devices.onConnection(listener),
-    restart: () => invoke('device-host:restart'),
-    onOpened: onDeviceOpened,
-    saveCapture: (device, kind, data) => invoke('devices:save-capture', device, kind, data),
-  } as KettuApi['devices'],
 }
 
 contextBridge.exposeInMainWorld('kettu', api)

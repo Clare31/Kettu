@@ -43,7 +43,6 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
   'list_workflows',
   'suggest_workflow',
   'browser_navigate',
-  'device_list',
   'request_file_access',
 ])
 
@@ -61,7 +60,6 @@ export const STEP_CORE_TOOLS: ReadonlySet<string> = new Set([
   'read_artifact',
   'list_artifacts',
   'browser_navigate',
-  'device_list',
   'report_step',
   'pick_step_agents',
   'request_file_access',

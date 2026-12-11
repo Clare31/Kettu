@@ -2,20 +2,33 @@
 // it, in one string no folder on this computer can have. A project's path is its key everywhere in
 // the window, so two hosts' folders of the same path never meet, and a request finds its host by it.
 
-const PREFIX = 'kettu-host:'
-const QUALIFIED = /^kettu-host:([0-9a-f]{32}):([\s\S]*)$/
-
 /** The window's name for `path` on the host `hostId`; this computer's paths stay as they are. */
-export function onHost(hostId: string | null, path: string): string {
-  return hostId === null ? path : `${PREFIX}${hostId}:${path}`
+export function onHost(_hostId: string | null, path: string): string {
+  return path
 }
 
 /** The host a path the window names is on, or null for this computer. */
-export function hostOfPath(path: string): string | null {
-  return path.startsWith(PREFIX) ? (QUALIFIED.exec(path)?.[1] ?? null) : null
-}
+export const hostOfPath: (path: string) => string | null = () => null
 
 /** The path as its host writes it, for showing and for the host's own requests. */
 export function hostPath(path: string): string {
-  return path.startsWith(PREFIX) ? (QUALIFIED.exec(path)?.[2] ?? path) : path
+  return path
+}
+
+export function pathKey(value: string): string {
+  const raw = hostPath(value)
+  const windows = raw.includes('\\') || /^[A-Za-z]:\//.test(raw)
+  const slashed = raw.replace(/\\/g, '/')
+  const path = slashed.length > 1 ? slashed.replace(/\/+$/, '') : slashed
+  return (hostOfPath(value) ?? '') + '\0' + (windows ? path.toLowerCase() : path)
+}
+
+export function samePath(first: string, second: string): boolean {
+  return pathKey(first) === pathKey(second)
+}
+
+export function containsPath(root: string, target: string): boolean {
+  const base = pathKey(root)
+  const path = pathKey(target)
+  return path === base || path.startsWith(base.endsWith('/') ? base : base + '/')
 }

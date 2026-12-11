@@ -367,16 +367,11 @@ export type BotTargetAccessOutcome =
 export const BOT_GRANT_LEVELS = ['read', 'write', 'commands', 'full'] as const
 export type BotGrantLevel = (typeof BOT_GRANT_LEVELS)[number]
 
-/** How far a Bot may go on a granted Kettu-managed SSH server. */
-export const BOT_SSH_GRANT_LEVELS = ['read', 'exec'] as const
-export type BotSshGrantLevel = (typeof BOT_SSH_GRANT_LEVELS)[number]
-
 export const BOT_MAX_GRANTS = 200
 
 /**
- * One resource a Bot may touch. A computer grant covers every project on it, including ones
- * added later; hostId null is the Bot's home computer. An `mcp_tool` grant persistently allows
- * one concrete MCP tool (`server` + exact `tool` name, never a blanket router wildcard).
+ * One resource a Bot may touch. A null hostId is the Bot's home computer.
+ * An `mcp_tool` grant allows only the exact server and tool.
  */
 export type BotGrant =
   | {
@@ -387,19 +382,15 @@ export type BotGrant =
       name?: string
       level: BotGrantLevel
     }
-  | { kind: 'computer'; hostId: string | null; hostName?: string; level: BotGrantLevel }
-  | { kind: 'ssh'; serverId: string; name?: string; level: BotSshGrantLevel }
   | { kind: 'mcp_tool'; server: string; tool: string; grantedAt?: number }
 
-/** A Bot grant referencing a computer, registered project, or extra folder. */
-export type BotPlaceGrant = Extract<BotGrant, { kind: 'project' | 'folder' | 'computer' }>
+export type BotPlaceGrant = Extract<BotGrant, { kind: 'project' | 'folder' }>
 
 /** A Bot grant persistently allowing one concrete MCP tool (`server` + exact `tool`). */
 export type BotMcpToolGrant = Extract<BotGrant, { kind: 'mcp_tool' }>
 
-/** Whether `grant` targets a computer, registered project, or folder (as opposed to SSH or MCP tool). */
 export function isBotPlaceGrant(grant: BotGrant): grant is BotPlaceGrant {
-  return grant.kind === 'project' || grant.kind === 'folder' || grant.kind === 'computer'
+  return grant.kind === 'project' || grant.kind === 'folder'
 }
 
 /** How a webhook entry verifies incoming calls. */
@@ -1330,8 +1321,6 @@ export interface BotGrantAsk {
   expiresAt: number
   /** True when this card asks to register an unregistered local folder as a sidebar project. */
   registerProjectOnly?: true
-  /** An ask for an SSH server instead, `hostName` being its endpoint. */
-  ssh?: { alias: string; level: BotSshGrantLevel }
 }
 
 /** The most characters of a reply Kettu sends back to a chat channel. */
@@ -2388,15 +2377,9 @@ export function isBotGrantLevel(value: unknown): value is BotGrantLevel {
   return (BOT_GRANT_LEVELS as readonly unknown[]).includes(value)
 }
 
-export function isBotSshGrantLevel(value: unknown): value is BotSshGrantLevel {
-  return (BOT_SSH_GRANT_LEVELS as readonly unknown[]).includes(value)
-}
-
 const GRANT_KEYS: Record<BotGrant['kind'], ReadonlySet<string>> = {
   project: new Set(['kind', 'hostId', 'hostName', 'path', 'name', 'level']),
   folder: new Set(['kind', 'hostId', 'hostName', 'path', 'name', 'level']),
-  computer: new Set(['kind', 'hostId', 'hostName', 'level']),
-  ssh: new Set(['kind', 'serverId', 'name', 'level']),
   mcp_tool: new Set(['kind', 'server', 'tool', 'grantedAt']),
 }
 
@@ -2416,13 +2399,7 @@ function isValidBotMcpIdentifier(value: string): boolean {
 export function isBotGrant(value: unknown): value is BotGrant {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const o = value as Record<string, unknown>
-  if (
-    o.kind !== 'project' &&
-    o.kind !== 'folder' &&
-    o.kind !== 'computer' &&
-    o.kind !== 'ssh' &&
-    o.kind !== 'mcp_tool'
-  ) {
+  if (o.kind !== 'project' && o.kind !== 'folder' && o.kind !== 'mcp_tool') {
     return false
   }
   if (!Object.keys(o).every((key) => GRANT_KEYS[o.kind as BotGrant['kind']].has(key))) return false
@@ -2442,20 +2419,10 @@ export function isBotGrant(value: unknown): value is BotGrant {
         (typeof o.grantedAt === 'number' && Number.isFinite(o.grantedAt) && o.grantedAt >= 0))
     )
   }
-  if (o.kind === 'ssh') {
-    return (
-      typeof o.serverId === 'string' &&
-      o.serverId.trim().length > 0 &&
-      o.serverId.length <= 200 &&
-      optionalText(o.name) &&
-      isBotSshGrantLevel(o.level)
-    )
-  }
   const hostOk =
     o.hostId === null ||
     (typeof o.hostId === 'string' && o.hostId.trim().length > 0 && o.hostId.length <= 200)
   if (!hostOk || !optionalText(o.hostName) || !isBotGrantLevel(o.level)) return false
-  if (o.kind === 'computer') return true
   return (
     typeof o.path === 'string' &&
     o.path.trim().length > 0 &&

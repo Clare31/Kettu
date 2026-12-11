@@ -161,7 +161,6 @@ function createHarness(options: HarnessOptions = {}) {
     threads: null,
     reportsDir: path.join(dir, 'reports'),
     diagnostics,
-    git: () => null,
     events,
     settings: () => ({ startModes: {} }) as never,
     ...(options.now ? { now: options.now } : {}),

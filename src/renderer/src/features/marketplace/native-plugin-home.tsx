@@ -1,8 +1,3 @@
-// Tier 3 客户端原生插件单一家园（PluginHome）：
-// 1:1 还原 `designs/marketplace-v2-hifi/08-plugin-home-island.html`，
-// 提供完全独立的组件与 Hook，可直接挂载至 Marketplace 的 Installed › Plugins › This computer
-// 及 ListingPage，零侵入现有 Marketplace 页面文件。
-
 import { useState, type ReactNode } from 'react'
 import {
   Alert02Icon,

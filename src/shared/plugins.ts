@@ -7,7 +7,6 @@ import type { McpSpec } from './marketplace'
 import type { PluginLinkDecl, PluginMentionDecl } from './plugin-refs'
 import type { PluginChannelDecl, PluginNoticeKind } from './plugin-channels'
 import { customUrlOrigin, type PluginBotChannelDecl } from './plugin-bot-channels'
-import type { PluginSyncBackendDecl } from './plugin-sync'
 import type { PluginActionDecl, PluginViewDecl } from './plugin-views'
 
 export const PLUGIN_NAMESPACE = 'sh.kettu'
@@ -129,7 +128,6 @@ export const PLUGIN_HOOK_EVENTS = {
   'session.pullRequestChanged': 'sessions.summary',
   'task.stepStarted': 'sessions.summary',
   'task.stepEnded': 'sessions.summary',
-  'autofix.changed': 'sessions.summary',
 } as const satisfies Record<string, FixedPermission>
 
 export type PluginHookEvent = keyof typeof PLUGIN_HOOK_EVENTS
@@ -467,7 +465,6 @@ export interface PluginContents {
   /** The bidirectional Bot channels it declares; absent from a host older than them. */
   botChannels?: PluginBotChannelDecl[]
   /** 可插拔 E2EE 云同步存储后端声明；未声明或旧版宿主中缺省/为 null。 */
-  syncBackend?: PluginSyncBackendDecl | null
   /** Portable hooks in the package, which never run in Kettu. */
   hooks: boolean
   /** What was reported and left out: unknown manifest fields, items that do not read. */

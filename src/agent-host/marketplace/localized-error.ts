@@ -1,6 +1,6 @@
 // Problems a Marketplace check found, in two languages.
 
-import type { MarketProblem } from '@shared/market-publish'
+import type { MarketProblem } from '@shared/local-metadata'
 import type { HostKey } from '../i18n'
 import { english, user, type Say } from '../localized-error'
 

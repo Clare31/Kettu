@@ -60,7 +60,6 @@ function makeSettings(): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: { mode: 'environment' },
-    git: { ...DEFAULT_SETTINGS.git },
     mcp: { kettu: { off: [] } },
     marketplace: { mcp: [], skills: [] },
     startModes: {},
@@ -75,7 +74,6 @@ function makeSettings(): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: 'claude-code',
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
   }
 }
@@ -141,7 +139,7 @@ function makeBot(overrides: Partial<Bot> = {}): Bot {
     agentId: 'claude-code',
     model: null,
     effort: null,
-    grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+    grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
     limits: { ...DEFAULT_BOT_LIMITS },
     paused: false,
     mainSessionId: null,
@@ -337,7 +335,6 @@ describe('SessionManager Bot work session ownership and read-only rules (#3901)'
       threads: null,
       reportsDir: path.join(tmpDir, 'reports'),
       diagnostics: new Diagnostics(),
-      git: () => null,
       events,
       settings: () => ({ startModes: {} }) as never,
       botWorkFrom: (botId) => ({
@@ -831,7 +828,6 @@ describe('BotManager work-request routing, escalation, and copyAsMySession (#390
           description: null,
           missing: false,
           branch: null,
-          pr: null,
           cache: null,
           model: null,
           pinnedAt: null,

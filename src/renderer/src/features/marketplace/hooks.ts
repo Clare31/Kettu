@@ -13,18 +13,9 @@ import { agentName, menuAgents, usableAgents } from '@renderer/stores/agents'
 import { useHostScope, type HostScope } from '@renderer/stores/host-scope'
 import { busyKey } from '@renderer/stores/marketplace'
 import { count } from '@renderer/lib/format'
-import { listingIdOf } from '@shared/market-community'
 import { missingSettings, pluginState } from '@shared/plugins'
 import { errorMessage } from '@renderer/lib/host'
-import {
-  catalogEntry,
-  fromCatalog,
-  fromKept,
-  matchesQuery,
-  oauthFlow,
-  updateFor,
-  type Listing,
-} from './model'
+import { catalogEntry, fromCatalog, fromKept, matchesQuery, oauthFlow, type Listing } from './model'
 
 /** An agent's name on the host the page shows. */
 export function useAgentName(): (agentId: AgentId) => string {
@@ -233,18 +224,6 @@ export function useConnectionText(): (connection: MarketConnection | null) => st
  * For an item installed from the Kettu Marketplace, by its kept id: the newer version its listing
  * has, or that it was taken down; null for any other item, or one that is current.
  */
-export function useCommunityLine(id: string, installed: string | null): string | null {
-  const { t } = useTranslation('marketplace')
-  const { useMarketplaceStore } = useHostScope()
-  const listing = listingIdOf(id)
-  const standing = useMarketplaceStore((s) =>
-    listing ? s.communityInstalled?.standings[listing] : undefined,
-  )
-  if (!standing) return null
-  if (standing.state === 'taken-down') return t('community.takenDownLine')
-  const update = updateFor(standing, installed)
-  return update ? t('community.updateLine', { version: update }) : null
-}
 
 /** The agents that may get Kettu's tools, those turned off, and the switch that changes one. */
 export function useKettuSwitches() {

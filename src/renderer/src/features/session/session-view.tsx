@@ -12,10 +12,8 @@ import { AnimatePresence } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { isActivelyRunning, type SessionSummary } from '@shared/agent-host'
 import { isBotWorkSession } from '@shared/bots'
-import { isWorktreeUnreadable } from '@shared/git'
 import type { AgentId } from '@shared/thread'
 import { onAppEvent } from '@renderer/app/events'
-import { SurfaceLight } from '@renderer/components/control/surface-light'
 import { useToastFloor } from '@renderer/components/ui/toast'
 import { ProjectPathContext } from '@renderer/features/files/file-refs'
 import { harnessAtFault } from '@renderer/features/agents/problem-fix'
@@ -37,13 +35,12 @@ import {
   type FloatingBoardInterruptedValues,
 } from '@renderer/features/board/floating-board-glide'
 import { usePhoneWindow } from '@renderer/features/shell/narrow'
-import { SHEET_INSIDE_RADIUS } from '@renderer/features/shell/sheet'
 import { createShellResizeDeferrer } from '@renderer/features/shell/shell-resize'
 import { usePane } from '@renderer/features/split/pane-context'
 import { StepSentBack } from '@renderer/features/tasks/step-crumb'
 import { useScrollbarGutter } from '@renderer/hooks/use-scrollbar-gutter'
 import { errorMessage, host } from '@renderer/lib/host'
-import { isMac, isWeb } from '@renderer/lib/platform'
+import { isMac } from '@renderer/lib/platform'
 import { usesModelProviders } from '@renderer/features/agents/readiness'
 import { useMissingCopy } from '@renderer/features/settings/harness-install'
 import { agentName, agentsOn, isAgentRemoved, useAgentsStore } from '@renderer/stores/agents'
@@ -55,7 +52,6 @@ import {
   useProjectsStore,
 } from '@renderer/stores/projects'
 import { hostOfSession, sessionArchived, useSessionsStore } from '@renderer/stores/sessions'
-import { useHostSshState } from '@renderer/stores/ssh-vault'
 import { prefersReducedMotion } from '@renderer/stores/settings'
 import { focusSession, reloadSession, useThreadsStore } from '@renderer/stores/threads'
 import {
@@ -67,7 +63,6 @@ import {
   openHarnessSettings,
   addSideTab,
   setPanelBoardNarrow,
-  shownPanel,
   toggleSidePane,
   useViewStore,
 } from '@renderer/stores/view'
@@ -110,7 +105,6 @@ import { awaitsAnswer } from './turn-phase'
 import { useSessionView } from './use-thread'
 import { firstWaiting, pressWaitingCard } from './waiting-card'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import { WorktreeGoneComposer, WorktreeState } from './worktree/worktree-state'
 
 /** A session: its thread, and the composer or the subagent bar under it. */
 export function SessionView({
@@ -185,20 +179,7 @@ function SessionBody({
   const otherHost = useOtherHost(hostId)
   // Its host is offline: what the thread showed stays, and nothing goes to it.
   const away = otherHost && isAway(otherHost.connection) ? otherHost : null
-  // It holds the computer: the composer carries the label, and while the agent has the app and
-  // the Computer pane is closed, the light runs along the column's edges.
-  const computer = !!session?.computer && !archived && !away
-  const paneShown = useViewStore(
-    (s) => shownPanel(s) === sessionId && s.sidePane[sessionId] === 'computer',
-  )
-  const lit = computer && session?.computer?.control !== 'you' && !paneShown
-  // The Computer tab joins the side panel's row by itself once the session uses this computer.
   const isBotMain = summary.origin === 'bot_main'
-  const computerTab = computer && !isWeb && hostId === null && !isBotMain
-  useEffect(() => {
-    if (computerTab) addSideTab(sessionId, 'computer')
-  }, [computerTab, sessionId])
-
   useEffect(() => {
     preloadRenderers()
     void focusSession(sessionId)
@@ -281,22 +262,11 @@ function SessionBody({
     status === 'starting',
   )
 
-  // 仅当工作树元数据本身损坏不可读时保持只读；正常已删工作树与分支允许用户发下一条消息自动新建续聊。
-  const unreadableWorktree =
-    summary.worktree?.state === 'gone' && isWorktreeUnreadable(summary.worktree)
-
-  const { forwards: hostSshForwards } = useHostSshState(hostId)
-  const hasSessionSshForwards = hostSshForwards.some((item) => item.sessionId === sessionId)
+  const folderUnavailable = summary.worktree?.state === 'gone'
 
   // Where the session takes a message, its state is the composer tray's top row.
   const takesMessages =
-    !away &&
-    !isSubagent &&
-    !isBotWork &&
-    !sessionIsArchived &&
-    !archivedProject &&
-    !unreadableWorktree &&
-    !!session
+    !away && !isSubagent && !isBotWork && !sessionIsArchived && !archivedProject && !!session
   // One state at a time, the one that most stands in the way first.
   const stateRow =
     session && status === 'failed' && movedTo && agentStatus?.movedAccounts?.refused ? (
@@ -343,19 +313,11 @@ function SessionBody({
       !isBotWork &&
       !running &&
       status !== 'starting' ? (
-      // The rows above win over this one, so only a gone worktree keeps it from continuing.
       <InterruptedRow
         sessionId={sessionId}
         interrupted={interrupted}
-        canResume={summary.worktree?.state !== 'gone'}
+        canResume={!folderUnavailable}
       />
-    ) : summary.worktree &&
-      !archived &&
-      !isSubagent &&
-      !isBotWork &&
-      !unreadableWorktree &&
-      summary.worktree.state !== 'ready' ? (
-      <WorktreeState sessionId={sessionId} worktree={summary.worktree} />
     ) : actionError ? (
       <ActionErrorRow error={actionError} onDismiss={() => setActionError(null)} />
     ) : null
@@ -425,7 +387,7 @@ function SessionBody({
           agentName={name}
           working={running}
           commenting={
-            !!session && !away && !archived && summary.origin !== 'subagent' && !unreadableWorktree
+            !!session && !away && !archived && summary.origin !== 'subagent' && !folderUnavailable
           }
         />
         <ThreadWidthGrips gutter={gutter} />
@@ -836,14 +798,8 @@ function SessionBody({
             >
               <div className="px-8 pb-6">
                 <div className="mx-auto flex w-full max-w-(--thread-column) flex-col gap-2">
-                  {!takesMessages && (stateRow || hasSessionSshForwards) && (
-                    <ComposerTray
-                      key={sessionId}
-                      alone
-                      state={stateRow}
-                      sessionId={sessionId}
-                      hostId={hostId}
-                    />
+                  {!takesMessages && stateRow && (
+                    <ComposerTray key={sessionId} alone state={stateRow} />
                   )}
                   <ExtensionWidgets
                     sessionId={sessionId}
@@ -877,9 +833,6 @@ function SessionBody({
                       )
                     ) : archivedProject ? (
                       <ArchivedProjectComposer project={archivedProject} />
-                    ) : unreadableWorktree ? (
-                      // 工作树元数据损坏不可读时保持只读，避免误落回项目主目录。
-                      <WorktreeGoneComposer />
                     ) : session ? (
                       // Its menus and its tray, grown upward, open over the thread above it.
                       <div className="relative z-10 has-aria-expanded:z-20">
@@ -896,7 +849,6 @@ function SessionBody({
                               session={session}
                               agentId={summary.agentId}
                               hostId={hostId}
-                              computerView={computer ? (session.computer ?? null) : null}
                               showBackground={!showFloatingBoard}
                             />
                           }
@@ -923,16 +875,7 @@ function SessionBody({
             <FloatingBoardRail sessionId={sessionId} overlay={overlayFloatingBoard} />
           )}
         </div>
-        <AnimatePresence>
-          {lit && (
-            <SurfaceLight
-              key="computer"
-              placement="inside"
-              act={session?.computer?.act?.seq ?? 0}
-              radius={SHEET_INSIDE_RADIUS}
-            />
-          )}
-        </AnimatePresence>
+        <AnimatePresence></AnimatePresence>
         <Announcer summary={summary} name={name} />
       </div>
     </LinkSessionContext>

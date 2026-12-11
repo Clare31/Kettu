@@ -15,7 +15,6 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import type { BusyCounts } from '@shared/host-control'
-import { relaySummary, type RemoteStatus } from '@shared/remote/status'
 import {
   DEFAULT_SETTINGS,
   DEFAULT_TRAY_ICON_COLOR,
@@ -77,39 +76,6 @@ export function stateLine(counts: BusyCounts): string {
   if (counts.running > 0) parts.push(t('tray.running', { count: counts.running }))
   if (counts.waiting > 0) parts.push(t('tray.waiting', { count: counts.waiting }))
   return parts.length > 0 ? parts.join(' · ') : t('tray.noneRunning')
-}
-
-/** Remote access's line while it is on: whether it runs and how many devices are online. */
-export function remoteLine(status: Pick<RemoteStatus, 'state' | 'online'>): string | null {
-  switch (status.state) {
-    case 'off':
-      return null
-    case 'starting':
-      return t('tray.remoteStarting')
-    case 'failed':
-      return t('tray.remoteFailed')
-    case 'on':
-      return t('tray.remoteOn', { count: status.online.length })
-  }
-}
-
-/** The relay's line under remote access's, or null while it is off or remote access is. */
-export function relayLine(status: Pick<RemoteStatus, 'state' | 'relay'>): string | null {
-  if (status.state !== 'on') return null
-  switch (relaySummary(status.relay)) {
-    case 'connected':
-      return t('tray.relayConnected')
-    case 'connecting':
-      return t('tray.relayConnecting')
-    case 'failed':
-      return t('tray.relayFailed')
-    case 'conflict':
-      return t('tray.relayConflict')
-    case 'signed_out':
-      return t('tray.relaySignedOut')
-    default:
-      return null
-  }
 }
 
 function callPortal(method: 'ReadOne' | 'Read', signal?: AbortSignal): Promise<string | null> {
@@ -236,7 +202,6 @@ export interface TrayDeps {
   checkForUpdates(): void
   /** Settings › Advanced, where a debug run lists its ports. */
   openDebugMode(): void
-  setRemoteEnabled(enabled: boolean): void
   /**
    * Opens or closes the menu bar panel under the icon, on macOS; false while it cannot open yet,
    * and the short menu opens instead.
@@ -252,7 +217,6 @@ export class KettuTray {
   private readonly platform: NodeJS.Platform
   private tray: Tray | null = null
   private counts: BusyCounts = { running: 0, waiting: 0 }
-  private remote: Pick<RemoteStatus, 'state' | 'online' | 'relay'> = { state: 'off', online: [] }
   private white = false
   private style: TrayIconStyle
   private color: string = DEFAULT_TRAY_ICON_COLOR
@@ -347,14 +311,6 @@ export class KettuTray {
     this.scheduleMenuUpdate()
   }
 
-  setRemote(remote: Pick<RemoteStatus, 'state' | 'online' | 'relay'>): void {
-    const same =
-      remoteLine(remote) === remoteLine(this.remote) && relayLine(remote) === relayLine(this.remote)
-    if (same) return
-    this.remote = remote
-    this.scheduleMenuUpdate()
-  }
-
   private scheduleMenuUpdate(): void {
     if (this.platform === 'darwin' || !this.visible) return
     if (this.menuTimer !== null) clearTimeout(this.menuTimer)
@@ -376,21 +332,10 @@ export class KettuTray {
   }
 
   private menu(): Menu {
-    const remote = remoteLine(this.remote)
-    const relay = relayLine(this.remote)
-    // Where no panel shows what goes on, the menu's first lines do; the relay's line shows in
-    // every menu, since the panel names only the devices.
     const status: MenuItemConstructorOptions[] =
       this.platform === 'darwin'
-        ? relay
-          ? [{ label: relay, enabled: false }, { type: 'separator' }]
-          : []
-        : [
-            { label: stateLine(this.counts), enabled: false },
-            ...(remote ? [{ label: remote, enabled: false }] : []),
-            ...(relay ? [{ label: relay, enabled: false }] : []),
-            { type: 'separator' },
-          ]
+        ? []
+        : [{ label: stateLine(this.counts), enabled: false }, { type: 'separator' }]
     // The panel's and the window's own keys, which only macOS has; a tray menu's accelerators
     // only label the items.
     const key = (accelerator: string) =>
@@ -403,13 +348,6 @@ export class KettuTray {
         click: () => this.deps.open(),
       },
       { label: t('tray.newSession'), ...key('CmdOrCtrl+N'), click: () => this.deps.newSession() },
-      { type: 'separator' },
-      {
-        label: t('tray.remoteAccess'),
-        type: 'checkbox',
-        checked: remote !== null,
-        click: () => this.deps.setRemoteEnabled(remote === null),
-      },
       { type: 'separator' },
       ...(isDebugRun()
         ? [{ label: t('tray.debugMode'), click: () => this.deps.openDebugMode() }]

@@ -1,6 +1,5 @@
-import { app, MessageChannelMain, type MessagePortMain, type WebContents } from 'electron'
+import { app, type WebContents } from 'electron'
 import type { BusyTerminal, MainToTerminalHost, TerminalHostToMain } from '@shared/host-control'
-import type { PortDevice } from '@shared/remote/device'
 import type { ProxySettings, TerminalSettings } from '@shared/settings'
 import {
   TERMINAL_CALL_TIMEOUT_MS,
@@ -102,21 +101,6 @@ export class TerminalHost {
 
   revoke(webContents: WebContents): void {
     this.host.revoke(webContents)
-  }
-
-  /**
-   * A port for a paired device's terminals, starting the host if it has not run yet; null while it
-   * cannot run.
-   */
-  connectDevice(device: PortDevice): MessagePortMain | null {
-    this.host.start()
-    const { port1, port2 } = new MessageChannelMain()
-    if (this.host.post({ type: 'terminal-host:connect', windowId: -1, device }, [port1])) {
-      return port2
-    }
-    port1.close()
-    port2.close()
-    return null
   }
 
   restart(): void {

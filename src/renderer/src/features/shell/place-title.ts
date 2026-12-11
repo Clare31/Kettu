@@ -6,8 +6,6 @@ import { AGENT_NAMES, agentName } from '@renderer/stores/agents'
 import { useArtifactsStore } from '@renderer/stores/artifacts'
 import { listingTitle } from '@renderer/features/marketplace/model'
 import { providerName, useProvidersStore } from '@renderer/stores/providers'
-import { otherHosts, useHostsStore } from '@renderer/stores/hosts'
-import { useRemoteStore } from '@renderer/stores/remote'
 import { useRoutinesStore } from '@renderer/stores/routines'
 import { useBotsStore } from '@renderer/stores/bots'
 import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
@@ -116,10 +114,6 @@ function itemName({ section, item }: SettingsPlace): string | null {
       return AGENT_NAMES[item as HarnessId] ?? null
     case 'providers':
       return providerName(item)
-    case 'hosts':
-      return otherHosts(useHostsStore.getState()).find((host) => host.id === item)?.name ?? null
-    case 'remote':
-      return useRemoteStore.getState().status?.devices.find((d) => d.id === item)?.name ?? null
     default:
       return null
   }

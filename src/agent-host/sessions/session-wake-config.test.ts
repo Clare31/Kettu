@@ -489,7 +489,6 @@ function buildManager(
     projects,
     scratch,
     diagnostics,
-    git: () => null,
     events,
     platform: 'darwin',
     reportsDir: path.join(dir, 'reports'),

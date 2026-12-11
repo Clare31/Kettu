@@ -3,14 +3,11 @@ import {
   Alert02Icon,
   Archive02Icon,
   ArrowTurnBackwardIcon,
-  GitBranchIcon,
-  GitCommitIcon,
   PlayIcon,
   SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
-import { StarLine } from '@renderer/features/github-star/star-prompts'
 import type { KettuRole, Project, SessionSummary, StartNotice } from '@shared/agent-host'
 import { harnessOf } from '@shared/agents'
 import { checkHarnessProviderCompatibility, supportsModelProviders } from '@shared/agent-providers'
@@ -60,15 +57,13 @@ import { useHostLabel } from '@renderer/features/sidebar/host-label'
 import { ClosePaneButton, HeaderTools } from '@renderer/features/shell/header-tools'
 import { NoDrag, TopBar } from '@renderer/features/shell/top-bar'
 import { usePane } from '@renderer/features/split/pane-context'
-import { useCloudOff } from '@renderer/lib/cloud'
 import { basename, limitPhrase, longAgo, resetTime } from '@renderer/lib/format'
-import { errorMessage, hostAt } from '@renderer/lib/host'
+import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { newestLimits } from '@renderer/lib/plan-readings'
 import { isMod } from '@renderer/lib/platform'
 import { useClock, useNow } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
-import { useAccountStore } from '@renderer/stores/account'
 import { draftAttachments } from '@renderer/stores/attachments'
 import {
   agentKey,
@@ -86,12 +81,6 @@ import {
   useAgentsStore,
   usePlanReadings,
 } from '@renderer/stores/agents'
-import { loadProjectRepositories, useGitStore } from '@renderer/stores/git'
-import {
-  isProjectRepository,
-  needsRepositorySummaries,
-  sameRepoPath,
-} from '@renderer/stores/project-repos'
 import { useHostDefaultAgent } from '@renderer/stores/host-scope'
 import { shownHosts, useOtherHosts } from '@renderer/stores/hosts'
 import {
@@ -103,9 +92,8 @@ import {
 import { hostOfSession, sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useKettuRoles } from '@renderer/stores/kettu-roles'
-import { useHostWorkflows, useWorkflowsStore } from '@renderer/stores/workflows'
+import { useHostWorkflows } from '@renderer/stores/workflows'
 import { useTasksStore } from '@renderer/stores/tasks'
-import { branchHold, useWorktreeChoice, worktreeRequest } from '@renderer/stores/worktree-choice'
 import { refreshLimits } from '@renderer/stores/usage'
 import {
   chooseNewSessionHost,
@@ -198,24 +186,10 @@ import {
   taskStarted,
   useWorkflowChoice,
 } from './new-session/workflow-choice'
-import { TaskWorktreeNote, TaskWorktreeTag } from './new-session/workflow-menu'
 import { WorkflowComposerCap } from './new-session/workflow-composer-cap'
 import { WorkflowLaunchCard } from './new-session/workflow-launch-card'
 import { ModeSwitch } from './new-session/mode-switch'
 import { runsSteps, workflowName } from './new-session/workflow-picks'
-import { WorktreeTrayTag } from './worktree/worktree-tag'
-import {
-  currentBase,
-  useWorktreeRepoCandidates,
-  useWorktreeStatus,
-} from './new-session/worktree-base'
-import {
-  resolveSelectedWorktreeRepos,
-  resolveWorktreeBaseInfo,
-  resolveWorktreeBaseRepo,
-  shouldUseMultiRepoWorktree,
-} from './new-session/worktree-repos'
-import { WorktreeMenu, WorktreeNote } from './new-session/worktree-menu'
 import { ParentLink } from './session-header'
 import { ColumnScroller } from './session-states'
 import { TurnDots } from './turn-dots'
@@ -327,7 +301,7 @@ export function NewSessionView({
         )}
         <span className="flex-1" />
         {toolsPath ? (
-          <HeaderTools projectPath={toolsPath} panel={newSessionPanel(toolsPath)} />
+          <HeaderTools panel={newSessionPanel(toolsPath)} />
         ) : (
           <NoDrag className="kp-bar-tools">
             <ClosePaneButton />
@@ -354,7 +328,6 @@ export function NewSessionView({
           </DraftComposer>
         </section>
       </ColumnScroller>
-      {!parent && !inWorkflowMode && <StarLine hidden={holdsMessage} />}
       <DropOverlay shown={drop.over} starting={false} agentName="" />
     </div>
   )
@@ -362,12 +335,6 @@ export function NewSessionView({
 
 function WelcomeHeading() {
   const { t } = useTranslation('session')
-  const cloudOff = useCloudOff()
-  const account = useAccountStore((s) =>
-    s.status?.state === 'signed-in' ? s.status.account.name?.trim() || null : null,
-  )
-  // Self-hosted, there is no account to name.
-  const name = cloudOff ? null : account
   // 仅在会话列表首次加载完成时计算一次 lastStartedAt，不跟随每次后台心跳全表扫描数百会话。
   const loaded = useSessionsStore((s) => s.loaded)
   const lastStarted = useMemo(
@@ -380,7 +347,7 @@ function WelcomeHeading() {
   )
   const [period, moment] = key.split(':') as [GreetingPeriod, GreetingMoment]
   const hello = t(`newSession.greeting.hello.${moment === 'back' ? 'back' : period}`)
-  const greeting = name ? t('newSession.greeting.named', { hello, name }) : hello
+  const greeting = hello
   const own = moment === 'first' || moment === 'back' ? null : moment
   const shortLines = own
     ? (t(`newSession.greeting.lines.${own}`, { returnObjects: true }) as readonly string[])
@@ -488,61 +455,7 @@ function DraftComposer({
   const heldBy = useBoxText(box, (text) => attachmentsBlock(attachments, text)?.message ?? null)
   const held = heldBy === null ? null : attachmentsBlock(attachments, box.source.text)
   const holdsMessage = useBoxText(box, (text) => hasMessage(text, attachments, artifacts))
-  // A sub-session works in its parent's worktree, so only a top-level session in a repository
-  // with a commit (or a multi-repo project with at least one valid repository) chooses one.
   const workingPath = !parent && !inScratch && project ? (projectPath ?? project.path) : null
-  const gitStatus = useWorktreeStatus(workingPath ?? '')
-  const multiRepoWorktree = !parent && !inScratch && shouldUseMultiRepoWorktree(project)
-  const repoCandidates = useWorktreeRepoCandidates(multiRepoWorktree ? project : null, workingPath)
-  const ownerProjectPath = project?.path ?? workingPath ?? ''
-  const userPickedRepos = useWorktreeChoice((s) =>
-    ownerProjectPath ? s.repositories[ownerProjectPath] : undefined,
-  )
-  const defaultRepoSetting = useWorktreeChoice((s) =>
-    ownerProjectPath ? s.defaultRepositories[ownerProjectPath] : undefined,
-  )
-  const selectedWorktreeRepos = useMemo(
-    () =>
-      multiRepoWorktree
-        ? resolveSelectedWorktreeRepos(repoCandidates, userPickedRepos, defaultRepoSetting)
-        : [],
-    [multiRepoWorktree, repoCandidates, userPickedRepos, defaultRepoSetting],
-  )
-  const worktreeBaseRepo = useMemo(
-    () =>
-      resolveWorktreeBaseRepo({
-        projectPath: workingPath,
-        multiRepo: multiRepoWorktree,
-        selectedRepos: selectedWorktreeRepos,
-      }),
-    [workingPath, multiRepoWorktree, selectedWorktreeRepos],
-  )
-  const worktreeBaseStatus = useWorktreeStatus(worktreeBaseRepo ?? '')
-  const canUseWorktree = !!gitStatus || (multiRepoWorktree && repoCandidates.length > 0)
-  const plainProjectRoot =
-    multiRepoWorktree &&
-    !!project?.repositories?.some((repo) => repo.source === 'root' && !repo.git)
-  const shouldLoadProjectRepos =
-    !parent && !inScratch && !!project && needsRepositorySummaries(project)
-  useEffect(() => {
-    if (shouldLoadProjectRepos && project) {
-      void loadProjectRepositories(project.path).catch(() => {})
-    }
-  }, [shouldLoadProjectRepos, project])
-
-  const whereWorktree = useWorktreeChoice((s) =>
-    workingPath ? s.where[workingPath] === 'worktree' : false,
-  )
-  const noWorktreeRepos =
-    canUseWorktree && multiRepoWorktree && whereWorktree && selectedWorktreeRepos.length === 0
-  const branchHeld = useWorktreeChoice((s) =>
-    canUseWorktree && workingPath && s.where[workingPath] === 'worktree'
-      ? branchHold(s, workingPath)
-      : null,
-  )
-  const templateError = useWorktreeChoice((s) =>
-    workingPath ? (s.templateError[workingPath] ?? null) : null,
-  )
   // A task runs in a project of its own host, never as a sub-session or with No project.
   const taskProject = !parent && !inScratch && project && !folderMissing ? project : null
   const taskPath = taskProject ? (workingPath ?? taskProject.path) : null
@@ -564,7 +477,6 @@ function DraftComposer({
             entry.id === selection.workflowId && usableWorkflow(entry),
         )
       : undefined
-  const marketTarget = selection?.kind === 'market' ? selection : null
   // 态①画廊态（selection === null）下若用户直接输入需求发送，平滑走 AI 规划流程图分支。
   const aiGenerateMode = workflowMode && (selection === null || selection.kind === 'ai')
   const startingTask = workflowMode && selection !== null && selection.kind !== 'ai'
@@ -584,13 +496,13 @@ function DraftComposer({
         ? !!agentId && !!taskProject && holdsMessage && !held
         : !!agentId &&
           !!taskProject &&
-          (!!workflow || !!marketTarget) &&
+          !!workflow &&
           !libraryPendingApproval &&
           holdsMessage &&
           !held &&
           attachments.length === 0 &&
           !firstOff
-      : !!agentId && ready && holdsMessage && !held && !branchHeld && !noWorktreeRepos)
+      : !!agentId && ready && holdsMessage && !held)
   const parentConfig = useSessionView(parent?.id ?? '')?.config
   const cachedEntry = useAgentOptionsStore((s) =>
     agentId ? optionsOn(s, hostId)[agentId] : undefined,
@@ -764,7 +676,6 @@ function DraftComposer({
     if (!agentId || !taskPath) return
     displacedRef.current = null
     const taken = box.take()
-    const base = gitStatus ? currentBase(gitStatus) : null
     const pins = Object.keys(draftStepPins).length > 0 ? draftStepPins : undefined
     try {
       const view = await useTasksStore.getState().start(
@@ -777,7 +688,6 @@ function DraftComposer({
           options,
           ...(pins ? { pins } : {}),
           ...(permissionMode ? { permissionMode } : {}),
-          ...(base ? { worktree: { base } } : {}),
         },
         hostId,
       )
@@ -816,7 +726,7 @@ function DraftComposer({
               prepared: preparedList,
             })
           : null
-      if (startingTask && (workflow || marketTarget)) {
+      if (startingTask && workflow) {
         const sourceConfig = preparedList ?? entry?.config
         const explicitPermission = useWorkflowChoice.getState().permissionMode
         const effective =
@@ -835,25 +745,7 @@ function DraftComposer({
         if (resolvedPermission === undefined && rawMode && !(rawMode.id in kept)) {
           kept[rawMode.id] = rawMode.value
         }
-        let targetEntry: WireWorkflowEntry | undefined = workflow
-        if (!targetEntry && marketTarget) {
-          try {
-            const added = await hostAt(hostId, 'market.addCommunityWorkflow', {
-              id: marketTarget.listingId,
-            })
-            targetEntry = await hostAt(hostId, 'workflows.approve', {
-              workflowId: added.id,
-              hash: added.hash,
-            })
-            await useWorkflowsStore.getState().load(hostId)
-          } catch (error) {
-            box.setError(errorMessage(error))
-            return
-          }
-        }
-        if (targetEntry) {
-          await startTask(targetEntry, kept, resolvedPermission)
-        }
+        await startTask(workflow, kept, resolvedPermission)
         return
       }
       const preparedId = prepared?.summary?.id ?? null
@@ -883,29 +775,6 @@ function DraftComposer({
           (ref) => ({ type: 'ref' as const, ref: { kind: 'plugin' as const, ...ref } }),
         ),
       ]
-      // A worktree chosen before the project's status is read is still a worktree.
-      const resolvedBaseStatus =
-        worktreeBaseRepo && sameRepoPath(worktreeBaseRepo, workingPath)
-          ? (gitStatus ?? worktreeBaseStatus)
-          : worktreeBaseStatus
-      const defaultWorktreeBase = multiRepoWorktree
-        ? resolveWorktreeBaseInfo({
-            repoPath: worktreeBaseRepo,
-            status: resolvedBaseStatus,
-            candidates: repoCandidates,
-          }).current
-        : gitStatus
-          ? currentBase(gitStatus)
-          : null
-      const worktree =
-        workingPath && !inScratch
-          ? worktreeRequest(
-              workingPath,
-              defaultWorktreeBase,
-              multiRepoWorktree ? selectedWorktreeRepos : undefined,
-              worktreeBaseRepo,
-            )
-          : null
       displacedRef.current = null
       void startNewSession(
         activeAgentId,
@@ -913,7 +782,6 @@ function DraftComposer({
         content,
         options,
         preparedId,
-        worktree,
         role?.ref ?? null,
         hostId,
         paneId,
@@ -938,15 +806,7 @@ function DraftComposer({
             ? t('newSession.workflow.stepAgents')
             : startingTask && attachments.length > 0
               ? t('newSession.workflow.textOnly')
-              : !workflowMode && noWorktreeRepos
-                ? t('worktree.selectAtLeastOneRepo')
-                : !workflowMode && branchHeld === 'invalid'
-                  ? t('worktree.branchInvalid')
-                  : !workflowMode && branchHeld === 'failed'
-                    ? t('worktree.templateFailed', { message: templateError })
-                    : !workflowMode && branchHeld === 'reading'
-                      ? t('worktree.templateReading')
-                      : (held?.message ?? null)
+              : (held?.message ?? null)
   const blockedEnter = useBlockedEnter({
     // A missing folder is said under the box already.
     reason: folderMissing ? null : blocked,
@@ -1229,7 +1089,7 @@ function DraftComposer({
                       : aiGenerateMode
                         ? t('newSession.workflow.aiPromptPlaceholder')
                         : t('newSession.workflow.promptPlaceholder', {
-                            name: marketTarget?.name ?? (workflow ? workflowName(workflow) : ''),
+                            name: workflow ? workflowName(workflow) : '',
                           })
                     : t('newSession.describeTask')
               }
@@ -1294,9 +1154,7 @@ function DraftComposer({
                         ? t('agentStart.sending')
                         : aiGenerateMode
                           ? t('newSession.workflow.ctaGenerate')
-                          : marketTarget
-                            ? t('newSession.workflow.ctaAddAndStart')
-                            : t('newSession.workflow.ctaStart')}
+                          : t('newSession.workflow.ctaStart')}
                     </span>
                   </button>
                 </TooltipTrigger>
@@ -1367,22 +1225,6 @@ function DraftComposer({
                   onChooseRole={chooseRole}
                   hostId={hostId}
                 />
-                {startingTask && gitStatus ? (
-                  <TaskWorktreeTag base={currentBase(gitStatus)} />
-                ) : canUseWorktree && workingPath ? (
-                  <WorktreeMenu
-                    projectPath={workingPath}
-                    status={gitStatus}
-                    ownerProjectPath={project?.path}
-                    multiRepo={multiRepoWorktree}
-                    plainRoot={plainProjectRoot}
-                    repoCandidates={repoCandidates}
-                  />
-                ) : parent?.worktree ? (
-                  <WorktreeTrayTag worktree={parent.worktree} />
-                ) : (
-                  !inScratch && workingPath && <BranchLabel projectPath={workingPath} />
-                )}
               </span>
               {!parent && workflowEnabled && (
                 <ModeSwitch
@@ -1432,20 +1274,6 @@ function DraftComposer({
           <p className="kettu-start__error" role="alert">
             {shownError}
           </p>
-        )}
-        {startingTask && gitStatus ? (
-          <TaskWorktreeNote base={currentBase(gitStatus)} />
-        ) : (
-          !workflowMode &&
-          canUseWorktree &&
-          workingPath && (
-            <WorktreeNote
-              projectPath={workingPath}
-              status={gitStatus}
-              multiRepo={multiRepoWorktree}
-              selectedRepoCount={selectedWorktreeRepos.length}
-            />
-          )
         )}
         {agentId && role && (
           <RoleNotices role={role} agentId={agentId} agents={roleAgents} hostId={hostId} />
@@ -1637,12 +1465,7 @@ function ParentProject({ project, scratch }: { project: Project | null; scratch:
         {scratch ? (
           <Glyph icon={NO_PROJECT_ICON} size={14} />
         ) : (
-          <ProjectMark
-            icon={project?.icon}
-            open
-            repo={isProjectRepository(project)}
-            folderSize={17}
-          />
+          <ProjectMark icon={project?.icon} open folderSize={17} />
         )}
         <span className="kettu-tray-link__text">
           {scratch ? t('newSession.noProject') : project?.name}
@@ -1652,34 +1475,6 @@ function ParentProject({ project, scratch }: { project: Project | null; scratch:
         )}
       </TooltipTrigger>
       <TooltipContent>{t('newSession.subSessionProject')}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/**
- * The branch the session starts on, shown and not chosen: the session's tray owns it once the
- * session runs. It gives way first when the tray runs short.
- */
-function BranchLabel({ projectPath }: { projectPath: string }) {
-  const { t } = useTranslation('session')
-  const head = useGitStore((s) => {
-    const status = s.status[projectPath]
-    return status?.repo ? status.head : null
-  })
-  if (!head) return null
-  const name = head.branch ?? head.oid?.slice(0, 7)
-  if (!name) return null
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className="ui-as-tray-link kettu-tray-link--branch" data-static="" />}
-      >
-        <Glyph icon={head.branch ? GitBranchIcon : GitCommitIcon} size={13} />
-        <span className={cn('kettu-tray-link__text', !head.branch && 'font-mono')}>{name}</span>
-      </TooltipTrigger>
-      <TooltipContent>
-        {name} · {head.branch ? t('newSession.branchHint') : t('newSession.commitHint')}
-      </TooltipContent>
     </Tooltip>
   )
 }

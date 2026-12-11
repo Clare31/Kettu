@@ -8,7 +8,6 @@ import type { Locale } from '@shared/locale'
 import {
   TRAY_BROADCASTS,
   TRAY_PANEL_HEIGHT,
-  type TrayHostAgents,
   type TraySwitch,
   type TraySwitchAction,
   type TrayTarget,
@@ -71,10 +70,8 @@ const PAGE_COMMANDS = {
 } as const
 
 const SETTING_ROWS: Record<TraySwitch, { section: string; row: string }> = {
-  remote: { section: 'remote', row: 'remote' },
   island: { section: 'notifications', row: 'island' },
   sound: { section: 'notifications', row: 'sound' },
-  'prevent-sleep': { section: 'remote', row: 'prevent-sleep' },
   theme: { section: 'appearance', row: 'theme' },
 }
 
@@ -221,12 +218,6 @@ export class TrayPanel {
     this.height = height
     this.failed = false
     if (this.pending || (this.shown && this.window?.isVisible())) this.place()
-  }
-
-  /** Pushes other connected hosts' agents to the panel while it shows. */
-  sendHostAgents(hosts: TrayHostAgents[]): void {
-    const window = this.alive()
-    if (window && this.shown) window.webContents.send('tray:host-agents-changed', hosts)
   }
 
   private alive(): BrowserWindow | null {

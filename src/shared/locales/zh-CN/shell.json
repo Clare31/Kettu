@@ -160,7 +160,6 @@
       "swarm": "Swarm",
       "sideChat": "侧聊",
       "requests": "请求",
-      "computer": "电脑",
       "artifact": "产物",
       "plugins": "插件",
       "artifacts": "产物",
@@ -170,11 +169,9 @@
         "terminal": "这台电脑已关闭",
         "firstMessage": "发出第一条消息后",
         "webBrowser": "仅桌面应用",
-        "webComputer": "仅桌面应用",
         "noDevices": "需要 Xcode 或 Android SDK",
         "otherHost": "仅这台电脑的项目",
-        "noRequests": "此智能体不提供",
-        "computer": "智能体用电脑时"
+        "noRequests": "此智能体不提供"
       }
     },
     "reference": "在对话中引用",

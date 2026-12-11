@@ -4,7 +4,6 @@
 import type { AgentStatus } from '@shared/agent-host'
 import { harnessOf } from '@shared/agents'
 import type { IslandState } from '@shared/island'
-import { relaySummary, type RemoteStatus } from '@shared/remote/status'
 import { isActiveRun, type RoutineRun, type RoutineView } from '@shared/routines'
 import { limitReaders } from '@shared/session-groups'
 import type { AgentColor, SidebarPage } from '@shared/settings'
@@ -12,7 +11,6 @@ import type { AgentId } from '@shared/thread'
 import {
   TRAY_LIMITS_STALE_MS,
   TRAY_PAGES,
-  type TrayHostAgents,
   type TrayPage,
   type TraySwitchAction,
 } from '@shared/tray'
@@ -38,48 +36,6 @@ import {
   readAtOf,
   type PlanReading,
 } from '@renderer/lib/plan-readings'
-
-/** Remote access as its tile says it, in the states its page in Settings has. */
-export type RemoteTile =
-  | { kind: 'off' }
-  | { kind: 'starting' }
-  | { kind: 'on'; online: number; devices: number }
-  | { kind: 'connecting' }
-  | { kind: 'relay-failed' }
-  | { kind: 'conflict' }
-  | { kind: 'failed' }
-
-/**
- * The tile's state from the host's report and the setting. With Kettu's cloud off, only the
- * owner's own relay counts.
- */
-export function remoteTile(
-  status: RemoteStatus | null,
-  enabled: boolean,
-  cloudOff: boolean,
-): RemoteTile {
-  const state = status?.state ?? 'off'
-  if (state === 'failed') return { kind: 'failed' }
-  if (state === 'starting' || (state === 'off' && enabled)) return { kind: 'starting' }
-  if (state === 'off' || !status) return { kind: 'off' }
-  const own = status.relay?.own
-  const relay = cloudOff
-    ? own
-      ? relaySummary({ state: 'off', own })
-      : null
-    : relaySummary(status.relay)
-  if (relay === 'conflict') return { kind: 'conflict' }
-  if (relay === 'failed') return { kind: 'relay-failed' }
-  if (relay === 'connecting' && status.direct.state !== 'listening') return { kind: 'connecting' }
-  return { kind: 'on', online: status.online.length, devices: status.devices.length }
-}
-
-/** What the round button does in each state: on and off, or starting again after a failure. */
-export function remoteAction(tile: RemoteTile): TraySwitchAction | null {
-  if (tile.kind === 'failed') return 'retry'
-  if (tile.kind === 'starting') return null
-  return tile.kind === 'off' ? 'on' : 'off'
-}
 
 export type IslandTile =
   | { kind: 'on' }
@@ -176,13 +132,9 @@ const rank = (cell: LimitCell): number =>
  * This computer's accounts with the newest reading of each across every connected computer, in
  * the order the panel shows them.
  */
-export function limitsView(
-  local: readonly AgentStatus[],
-  others: readonly TrayHostAgents[],
-  now: number,
-): LimitsView {
+export function limitsView(local: readonly AgentStatus[], now: number): LimitsView {
   const agents = shownAgents(local)
-  const readings = newestReadings([{ hostId: null, agents }, ...others])
+  const readings = newestReadings([{ hostId: null, agents }])
   const { cards } = usageCards([{ hostId: null, agents }], readings, {}, {}, now)
   const byId = new Map(agents.map((agent) => [agent.id, agent]))
   const cells: LimitCell[] = []
@@ -228,13 +180,9 @@ export function limitsView(
  * newest reading anywhere is `TRAY_LIMITS_STALE_MS` old or more, or that were never read. Only
  * agents already running are asked, so no agent starts for it.
  */
-export function dueReads(
-  local: readonly AgentStatus[],
-  others: readonly TrayHostAgents[],
-  now: number,
-): Map<string, AgentId> {
+export function dueReads(local: readonly AgentStatus[], now: number): Map<string, AgentId> {
   const agents = shownAgents(local)
-  const readings: Map<string, PlanReading> = newestReadings([{ hostId: null, agents }, ...others])
+  const readings: Map<string, PlanReading> = newestReadings([{ hostId: null, agents }])
   const byId = new Map(agents.map((agent) => [agent.id, agent]))
   const due = new Map<string, AgentId>()
   for (const agentId of limitReaders(agents)) {

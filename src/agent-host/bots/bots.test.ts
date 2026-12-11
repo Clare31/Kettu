@@ -47,7 +47,6 @@ function makeHostSettings(overrides: Partial<HostSettings> = {}): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: { mode: 'environment' },
-    git: { ...DEFAULT_SETTINGS.git },
     mcp: { kettu: { off: [] } },
     marketplace: { mcp: [], skills: [] },
     startModes: {},
@@ -62,7 +61,6 @@ function makeHostSettings(overrides: Partial<HostSettings> = {}): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: 'claude-code',
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
     ...overrides,
   }
@@ -473,8 +471,8 @@ describe('BotManager & BotTools', () => {
       handle: 'mgr',
       agentId: 'claude-code',
       grants: [
-        { kind: 'computer', hostId: null, level: 'write' },
-        { kind: 'computer', hostId: 'host-linux', level: 'write' },
+        { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' },
+        { kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'write' },
       ],
       limits: { maxConcurrent: 1, maxDaily: 5, timeLimitMinutes: 30, maxUnattendedRounds: 2 },
     })
@@ -664,7 +662,7 @@ describe('BotManager & BotTools', () => {
     const createPromise = tools.call(caller, CREATE_BOT, {
       name: 'PR 审查官',
       handle: 'reviewer',
-      grants: [{ kind: 'computer', hostId: null, level: 'read' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'read' }],
     })
     expect(asks).toHaveLength(1)
     expect(asks[0]?.action).toBe('create')
@@ -853,7 +851,7 @@ describe('BotManager & BotTools', () => {
       name: 'Temp Bot',
       handle: 'temp',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: 'host-linux', level: 'write' }],
+      grants: [{ kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'write' }],
     })
     const m1 = await manager.sendMain({ botId: bot2.id, text: 'First main turn' })
     await manager.resetMain(bot2.id)
@@ -960,7 +958,9 @@ describe('BotManager & BotTools', () => {
       handle: 'localbot',
       agentId: 'claude-code',
     })
-    expect(localBot.grants).toEqual([{ kind: 'computer', hostId: null, level: 'write' }])
+    expect(localBot.grants).toEqual([
+      { kind: 'project', hostId: null, path: '/Users/dev/app', name: 'app', level: 'write' },
+    ])
 
     const emptySelected = await manager.create({
       name: 'Empty Selected',
@@ -1066,7 +1066,7 @@ describe('BotManager & BotTools', () => {
       await reloaded.load()
       const migratedEmpty = await reloaded.get('bot-legacy0001')
       const migratedList = await reloaded.get('bot-legacy0002')
-      expect(migratedEmpty.grants).toEqual([{ kind: 'computer', hostId: null, level: 'write' }])
+      expect(migratedEmpty.grants).toEqual([])
       expect(migratedList.grants).toEqual([
         { kind: 'project', hostId: null, path: '/Users/dev/app', name: 'app', level: 'write' },
       ])
@@ -1158,12 +1158,11 @@ describe('BotManager & BotTools', () => {
         }),
       ).rejects.toMatchObject({ code: 'forbidden' })
 
-      // 6. A computer grant on another computer allows its registered projects, not arbitrary paths.
       const allBot = await reloaded.create({
         name: 'All Bot',
         handle: 'allbot',
         agentId: 'claude-code',
-        grants: [{ kind: 'computer', hostId: 'host-linux', level: 'commands' }],
+        grants: [{ kind: 'project', hostId: 'host-linux', path: '/srv/secret', level: 'commands' }],
       })
       const remoteOk = await reloaded.dispatch({
         botId: allBot.id,
@@ -1490,7 +1489,7 @@ describe('BotManager & BotTools', () => {
       handle: 'dev',
       agentId: 'claude-code',
       roleMarkdown: 'Open a PR into dev.',
-      grants: [{ kind: 'computer', hostId: 'host-linux', level: 'commands' }],
+      grants: [{ kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'commands' }],
     })
     const work = await manager.dispatch({
       botId: bot.id,
@@ -2382,7 +2381,7 @@ describe('BotManager & BotTools', () => {
 
       // 1. Legacy 'local' at edit -> this computer, read-write files.
       const loc = await migratedMgr.get('bot-migloc001')
-      expect(loc.grants).toEqual([{ kind: 'computer', hostId: null, level: 'write' }])
+      expect(loc.grants).toEqual([])
 
       // 2. Legacy 'selected' at commands -> one project grant per project.
       const sel = await migratedMgr.get('bot-migsel001')
@@ -2399,7 +2398,7 @@ describe('BotManager & BotTools', () => {
 
       // 3. Legacy 'all' at read keeps this computer only; paired computers are never added.
       const all = await migratedMgr.get('bot-migall001')
-      expect(all.grants).toEqual([{ kind: 'computer', hostId: null, level: 'read' }])
+      expect(all.grants).toEqual([])
       remoteOnline = true
       await expect(
         migratedMgr.dispatch({
@@ -2738,7 +2737,7 @@ describe('BotManager & BotTools', () => {
         handle: 'upgradebot',
         agentId: 'claude-code',
         grants: [
-          { kind: 'computer', hostId: null, hostName: 'MacBook Pro', level: 'read' },
+          { kind: 'project', hostId: null, hostName: 'MacBook Pro', path: appDir, level: 'read' },
           { kind: 'folder', hostId: null, path: extraDir, name: 'notes-dir', level: 'read' },
           {
             kind: 'project',
@@ -2781,6 +2780,7 @@ describe('BotManager & BotTools', () => {
       // 1. 已有等级已满足（read >= read）：直接返回 already_authorized 且不弹卡
       const satisfiedRead = await tools.call(caller, REQUEST_BOT_TARGET_ACCESS, {
         hostId: null,
+        projectPath: appDir,
         level: 'read',
         reason: '读取本地项目文件',
       })
@@ -2791,11 +2791,10 @@ describe('BotManager & BotTools', () => {
         level: 'read',
       })
 
-      // 2. read -> full（本地整机升级）：不得返回 already_authorized，且卡片中低权限项目不应被标记为已授权
       nextAnswer = {
         decision: 'allow_permanent',
-        projectMode: 'all_projects',
-        projectPaths: [],
+        projectMode: 'selected_projects',
+        projectPaths: [appDir, apiDir],
         level: 'full',
       }
       const upgradedComputer = await tools.call(caller, REQUEST_BOT_TARGET_ACCESS, {
@@ -2812,7 +2811,7 @@ describe('BotManager & BotTools', () => {
       })
       expect(upgradedComputer.structuredContent).toMatchObject({
         outcome: 'allow_permanent',
-        projectMode: 'all_projects',
+        projectMode: 'selected_projects',
         level: 'full',
       })
 
@@ -2837,7 +2836,6 @@ describe('BotManager & BotTools', () => {
       })
       expect(dispatched.level).toBe('full')
 
-      // 3. 本地整机已为 full，但普通文件夹 extraDir 仍只有 read：请求 extraDir full 不得被整机授权误判为 already_authorized
       nextAnswer = {
         decision: 'allow_permanent',
         projectMode: 'selected_projects',
@@ -3356,8 +3354,8 @@ describe('BotManager & BotTools', () => {
       handle: 'holdbot',
       agentId: 'claude-code',
       grants: [
-        { kind: 'computer', hostId: null, level: 'write' },
-        { kind: 'computer', hostId: 'host-linux', level: 'write' },
+        { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' },
+        { kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'write' },
       ],
       limits: { maxConcurrent: 1, maxDaily: 20, timeLimitMinutes: 30, maxUnattendedRounds: 10 },
     })
@@ -3724,9 +3722,9 @@ describe('BotManager & BotTools', () => {
       name: 'Ops Bot',
       handle: 'ops',
       agentId: 'claude-code',
-      authorizedHosts: [
-        { hostId: null, projectMode: 'all_projects', projects: [] },
-        { hostId: 'host-linux', projectMode: 'all_projects', projects: [] },
+      grants: [
+        { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' },
+        { kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'write' },
       ],
     })
 
@@ -3896,10 +3894,10 @@ describe('BotManager & BotTools', () => {
       name: 'Owner Ops Bot',
       handle: 'ownerops',
       agentId: 'codex',
-      grants: [{ kind: 'computer', hostId: null, level: 'full' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' }],
     })
     expect((await manager.get(bot.id)).grants).toEqual([
-      { kind: 'computer', hostId: null, level: 'full' },
+      { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' },
     ])
 
     // Local owner dispatch (default source.kind = 'main') runs at the grant and forwards mode and serviceTier.
@@ -3964,7 +3962,7 @@ describe('BotManager & BotTools', () => {
       name: 'Channel Ops Bot',
       handle: 'channelops',
       agentId: 'codex',
-      grants: [{ kind: 'computer', hostId: null, level: 'full' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' }],
     })
 
     const withWrite = await manager.bindChannel(bot.id, channelKey, { maxLevel: 'write' })
@@ -4496,7 +4494,7 @@ describe('Bot work finishes, reports and times out reliably (#3692)', () => {
       name: 'Ops Bot',
       handle: 'ops',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
       ...(limits ? { limits: limits as never } : {}),
     })
   }
@@ -5060,8 +5058,8 @@ describe('Bot work waits for offline computers and resumes cut-off work (#3695)'
       handle: 'dev',
       agentId: 'claude-code',
       grants: [
-        { kind: 'computer', hostId: null, level: 'commands' },
-        { kind: 'computer', hostId: 'devbox', level: 'commands' },
+        { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' },
+        { kind: 'project', hostId: 'devbox', path: '/srv/api', level: 'commands' },
       ],
       limits: { maxConcurrent: 1, maxDaily: 50, timeLimitMinutes: 60, maxUnattendedRounds: 10 },
     })
@@ -5293,7 +5291,7 @@ describe('Bot work waits for offline computers and resumes cut-off work (#3695)'
         agentId: 'claude-code',
         roleMarkdown: 'Reviews pull requests.',
         grants: [
-          { kind: 'computer', hostId: null, level: 'commands' },
+          { kind: 'project', hostId: null, path: tmpDir, level: 'commands' },
           { kind: 'project', hostId: 'devbox', path: '/srv/api', level: 'write' },
         ],
       })
@@ -5327,7 +5325,7 @@ describe('Bot work waits for offline computers and resumes cut-off work (#3695)'
       expect(moved.roleMarkdown).toBe('Reviews pull requests.')
       expect(moved.mainSessionId).toBeNull()
       expect(moved.grants).toEqual([
-        { kind: 'computer', hostId: 'macbook', level: 'commands' },
+        { kind: 'project', hostId: 'macbook', path: tmpDir, level: 'commands' },
         { kind: 'project', hostId: null, path: '/srv/api', level: 'write' },
       ])
       expect(await readFile(path.join(otherMemory, bot.id, 'mem-1.md'), 'utf8')).toBe(
@@ -5383,7 +5381,7 @@ describe('Bot topics and grouped retries (#3696)', () => {
       handle: 'rev',
       agentId: 'claude-code',
       roleMarkdown: 'Review pull requests.',
-      grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
       limits: { ...DEFAULT_BOT_LIMITS, maxConcurrent: 5 },
     })
   }
@@ -5653,8 +5651,8 @@ describe('Bot terminal and archived request guard (#3681)', () => {
       agentId: 'claude-code',
       roleMarkdown: 'Run tasks.',
       grants: [
-        { kind: 'computer', hostId: null, level: 'commands' },
-        { kind: 'computer', hostId: 'devbox', level: 'commands' },
+        { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' },
+        { kind: 'project', hostId: 'devbox', path: '/srv/app', level: 'commands' },
       ],
       limits: { ...DEFAULT_BOT_LIMITS, maxConcurrent: 5 },
     })
@@ -6068,7 +6066,7 @@ describe('Bot terminal and archived request guard (#3681)', () => {
         name: 'Local Bot',
         handle: 'localbot',
         agentId: 'claude-code',
-        grants: [{ kind: 'computer', hostId: null, level: 'write' }],
+        grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' }],
       })
       const localPreamble = await mgr.mainContextPreamble(localBot.id)
       expect(localPreamble).toContain('MacBook')
@@ -6080,8 +6078,8 @@ describe('Bot terminal and archived request guard (#3681)', () => {
         handle: 'remotebot',
         agentId: 'claude-code',
         grants: [
-          { kind: 'computer', hostId: null, level: 'write' },
-          { kind: 'computer', hostId: 'remote-1', level: 'write' },
+          { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' },
+          { kind: 'project', hostId: 'remote-1', path: '/srv/app', level: 'write' },
         ],
       })
       const firstRemotePreamble = await mgr.mainContextPreamble(remoteBot.id)
@@ -6173,7 +6171,7 @@ describe('BotManager disposal and teardown (#3725)', () => {
         name: 'Drain Bot',
         handle: 'drainbot',
         agentId: 'claude-code',
-        grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+        grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
         limits: { ...DEFAULT_BOT_LIMITS, maxConcurrent: 1 },
       })
       const first = await localManager.dispatch({
@@ -6237,7 +6235,7 @@ describe('BotManager disposal and teardown (#3725)', () => {
         name: 'Flush Bot',
         handle: 'flushbot',
         agentId: 'claude-code',
-        grants: [{ kind: 'computer', hostId: null, level: 'commands' }],
+        grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
       })
       await localManager.sendMain({ botId: bot.id, text: 'Start' })
       const req = await localManager.dispatch({
@@ -7186,7 +7184,7 @@ describe('Bot main-chat work report metadata (#3904)', () => {
   })
 })
 
-describe('Bot worktree allocation by permission level (#3902)', () => {
+describe('Bot dispatch by permission level', () => {
   let tmpDir: string
   const managers: BotManager[] = []
 
@@ -7199,7 +7197,7 @@ describe('Bot worktree allocation by permission level (#3902)', () => {
     await rm(tmpDir, { recursive: true, force: true })
   })
 
-  it('allocates worktrees for write-capable local/remote/channel dispatches and runs read-only, workspace, and extra folders directly', async () => {
+  it('runs local work directly and preserves remote dispatch permissions', async () => {
     const sessions = makeFakeSessionBridge()
     const userDataDir = path.join(tmpDir, 'userdata')
     const homeDir = path.join(tmpDir, 'home')
@@ -7265,7 +7263,6 @@ describe('Bot worktree allocation by permission level (#3902)', () => {
       limits: { ...DEFAULT_BOT_LIMITS, maxConcurrent: 10 },
     })
 
-    // 1. Main-chat write-capable dispatch gets a worktree even when worktree is omitted or false.
     const writeReq = await manager.dispatch({
       botId: bot.id,
       targetHostId: null,
@@ -7274,11 +7271,11 @@ describe('Bot worktree allocation by permission level (#3902)', () => {
       prompt: 'Fix login bug',
       worktree: false,
     })
-    expect(writeReq.worktree).toBe(true)
+    expect(writeReq.worktree).toBe(false)
     expect(vi.mocked(sessions.bridge.createWorkSession).mock.calls.at(-1)?.[0]).toMatchObject({
       projectPath: '/Users/dev/app',
       level: 'full',
-      worktree: true,
+      worktree: false,
     })
 
     // 2. Read-only project dispatch runs in the project folder even when caller passes worktree: true.
@@ -7339,7 +7336,6 @@ describe('Bot worktree allocation by permission level (#3902)', () => {
       registerProject: false,
     })
 
-    // 5. External channel respects its entry ceiling: default read -> no worktree; write -> worktree.
     const channelReadReq = await manager.dispatch({
       botId: bot.id,
       targetHostId: null,
@@ -7371,7 +7367,7 @@ describe('Bot worktree allocation by permission level (#3902)', () => {
       },
     })
     expect(channelWriteReq.level).toBe('write')
-    expect(channelWriteReq.worktree).toBe(true)
+    expect(channelWriteReq.worktree).toBe(false)
 
     // 6. Remote dispatch sets worktree from permission level regardless of params.worktree.
     await manager.dispatch({
@@ -8363,7 +8359,14 @@ describe('Bots hand work along a chain started by the user, and private Bots (#4
     if (tmpDir) await rm(tmpDir, { recursive: true, force: true })
   })
 
-  const grant = [{ kind: 'computer' as const, hostId: null, level: 'commands' as const }]
+  const grant = [
+    {
+      kind: 'project' as const,
+      hostId: null,
+      path: '/Users/dev/KettuAI',
+      level: 'commands' as const,
+    },
+  ]
   const make = (name: string, handle: string) =>
     manager.create({ name, handle, agentId: 'claude-code', grants: grant })
 
@@ -9505,7 +9508,7 @@ describe('Bot 半失效任务自愈、中断恢复、原会话丢失与重试状
       name: 'Ops',
       handle: 'ops-remote-perm',
       agentId: 'claude-code',
-      grants: [{ kind: 'computer', hostId: 'host-mac', level: 'write' }],
+      grants: [{ kind: 'project', hostId: 'host-mac', path: '/Users/dev/app', level: 'write' }],
     })
     const { sessionId: mainId } = await manager.sendMain({ botId: bot.id, text: 'Deploy' })
     const req = await manager.dispatch({

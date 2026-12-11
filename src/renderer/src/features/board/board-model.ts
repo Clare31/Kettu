@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next'
 import type { SessionSummary } from '@shared/agent-host'
-import { githubReferenceFromLink, schemelessGitHubLinks } from '@shared/git'
 import { subagentRunning } from '@shared/session-groups'
 import type { BackgroundTaskView, ThreadState } from '@shared/thread'
 import { labelText, toolLabel } from '@renderer/features/session/entries/helpers'
@@ -179,70 +178,6 @@ export function threadArtifacts({
   return artifacts
 }
 
-const HTTPS_GITHUB_URL =
-  /https:\/\/(?:www\.)?github\.com\/[^\s<>"'`)\]}\u3000-\u303f\u4e00-\u9fff]+/g
-
-function extractGitHubReferences(text: string): string[] {
-  if (!text.includes('github.com/')) return []
-  const out: string[] = []
-  const seen = new Set<string>()
-  const push = (href: string) => {
-    const cleaned = href.replace(/[.,;:!?]+$/, '')
-    const ref = githubReferenceFromLink(cleaned)
-    if (!ref || seen.has(ref.url)) return
-    seen.add(ref.url)
-    out.push(ref.url)
-  }
-  for (const match of text.matchAll(HTTPS_GITHUB_URL)) push(match[0])
-  for (const link of schemelessGitHubLinks(text)) push(link.url)
-  return out
-}
-
-/**
- * Canonical GitHub PR/issue/stack URLs mentioned in live thread replies and prompts, latest first.
- * Keeps the board's Status section responsive in real time without waiting on SQLite output polling.
- */
-// A board reads the references again on every update of any thread, and the thread on every
-// patch: the whole result is kept for its state, and each entry's links for the entry, which is
-// replaced, not changed, when it grows.
-const referenced = new WeakMap<
-  ThreadState['byId'],
-  { order: ThreadState['order']; references: string[] }
->()
-const entryReferences = new WeakMap<object, string[]>()
-
-export function threadReferences({ order, byId }: Pick<ThreadState, 'order' | 'byId'>): string[] {
-  const kept = referenced.get(byId)
-  if (kept?.order === order) return kept.references
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (let i = order.length - 1; i >= 0; i--) {
-    const entry = byId[order[i]!]
-    if (!entry || (entry.kind !== 'agent' && entry.kind !== 'user')) continue
-    let found = entryReferences.get(entry)
-    if (!found) {
-      found = extractGitHubReferences(
-        entry.kind === 'agent'
-          ? entry.markdown
-          : entry.content
-              .map((part) => (part.type === 'text' ? part.text : ''))
-              .filter(Boolean)
-              .join('\n'),
-      )
-      entryReferences.set(entry, found)
-    }
-    for (let j = found.length - 1; j >= 0; j--) {
-      const url = found[j]!
-      if (seen.has(url)) continue
-      seen.add(url)
-      out.push(url)
-    }
-  }
-  referenced.set(byId, { order, references: out })
-  return out
-}
-
-/** The counts in words, each null when zero: "3 running" and "1 needs you". */
 export function summaryParts(
   t: TFunction<'board'>,
   { running, needs }: BoardActivity,
@@ -255,14 +190,9 @@ export function summaryParts(
 
 export const DRAWER_AUTO_PEEK_MS = 5_000
 
-export type DrawerSectionId = 'agents' | 'terminals' | 'status' | 'artifacts'
+export type DrawerSectionId = 'agents' | 'terminals' | 'artifacts'
 
-export const DRAWER_SECTIONS: readonly DrawerSectionId[] = [
-  'agents',
-  'terminals',
-  'status',
-  'artifacts',
-]
+export const DRAWER_SECTIONS: readonly DrawerSectionId[] = ['agents', 'terminals', 'artifacts']
 
 export interface DrawerPartitionKeys {
   shown: readonly string[]
@@ -326,7 +256,6 @@ export function snapshotPartitions(
   return {
     agents: ready?.agents === false ? null : snapshotPartition(keys.agents),
     terminals: ready?.terminals === false ? null : snapshotPartition(keys.terminals),
-    status: ready?.status === false ? null : snapshotPartition(keys.status),
     artifacts: ready?.artifacts === false ? null : snapshotPartition(keys.artifacts),
   }
 }

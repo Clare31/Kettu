@@ -186,12 +186,7 @@ describe('electronNodeRuntime', () => {
 
   it('is used at every Electron ELECTRON_RUN_AS_NODE runtime call site across src/', () => {
     const root = path.resolve(import.meta.dirname, '../..')
-    const expectedSites = [
-      'src/main/agent-host.ts',
-      'src/main/device-host.ts',
-      'src/device-host/runtime.ts',
-      'src/agent-host/testing/harness.ts',
-    ]
+    const expectedSites = ['src/main/agent-host.ts', 'src/agent-host/testing/harness.ts']
 
     for (const rel of expectedSites) {
       const content = readFileSync(path.join(root, rel), 'utf8')

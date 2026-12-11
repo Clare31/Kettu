@@ -61,7 +61,6 @@ import { ItemTile } from './tiles'
 
 /** What a caller knows of a plugin that its package does not say. */
 export interface PluginMeta {
-  /** The listing's publisher, for a plugin from the Kettu Marketplace. */
   publisher?: string
   official?: boolean
 }
@@ -304,11 +303,8 @@ function useByline(plan: PluginPlan, meta: PluginMeta): string {
   const { t } = useTranslation('marketplace')
   const { source, contents } = plan
   const from =
-    source.kind === 'kettu'
-      ? (meta.publisher ?? t('community.source'))
-      : source.kind === 'github'
-        ? githubShort(source.url)
-        : t('plugin.install.fromFolder')
+    meta.publisher ??
+    (source.kind === 'github' ? githubShort(source.url) : t('plugin.install.fromFolder'))
   return [from, contents.version, source.kind === 'local' ? t('plugin.install.dev') : null]
     .filter(Boolean)
     .join(' · ')

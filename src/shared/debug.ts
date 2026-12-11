@@ -1,7 +1,14 @@
 // Debug mode: one run of Kettu, or of the daemon, with debugging ports open on 127.0.0.1 only.
 // The ports have no authentication, so a run never opens one without saying so.
 
-import { MIN_OWN_PORT, parsePort } from './remote/address'
+const MIN_OWN_PORT = 1024
+
+function parsePort(text: string): number | null {
+  const trimmed = text.trim()
+  if (!/^\d{1,5}$/.test(trimmed)) return null
+  const port = Number(trimmed)
+  return port >= MIN_OWN_PORT && port <= 65535 ? port : null
+}
 
 /** The only address a debugging port listens on. */
 export const DEBUG_HOST = '127.0.0.1'

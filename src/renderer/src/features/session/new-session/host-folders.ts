@@ -3,8 +3,8 @@
 // drives, a drive's root has the drives above it, as Windows' This PC.
 
 import type { Platform } from '@shared/platform'
-import type { PathCompletion } from '@shared/remote/host-admin'
-import { joinPath, separator } from '@renderer/web/host-path'
+import type { PathCompletion } from '@shared/agent-host'
+import { joinPath, separator } from '@renderer/lib/path'
 
 export interface Crumb {
   name: string

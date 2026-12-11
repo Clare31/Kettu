@@ -54,7 +54,6 @@ describe('AgentFiles', () => {
 
   const files = () =>
     new FilesService({
-      exec: async () => ({ code: 0, stdout: '', stderr: '', failure: null, message: '' }),
       platform,
       media: async () => null,
       describeMedia: async () => null,

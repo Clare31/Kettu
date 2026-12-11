@@ -1,8 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { access, constants, lstat, readlink, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { withLongPaths } from '@shared/git'
-import type { Platform } from '@shared/platform'
+import { withLongPaths, type Platform } from '@shared/platform'
 import type { ProxySettings } from '@shared/settings'
 
 export interface ShellSpec {

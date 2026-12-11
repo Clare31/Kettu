@@ -24,12 +24,10 @@ import {
   type WorkflowProblem,
   type WorkflowStep,
 } from '@shared/workflow'
-import { kettuId } from '@shared/market-community'
 import type { AgentId } from '@shared/thread'
 import type { Caller } from '../artifacts/tools'
 import { HostError } from '../errors'
 import { currentLocale } from '../i18n'
-import type { MarketCommunityService } from '../marketplace/community'
 import {
   DEFAULT_REPORT_TIMEOUT_MS,
   ReportAbortError,
@@ -327,7 +325,6 @@ export interface WorkflowCallOptions {
 
 export interface WorkflowToolsDeps {
   library: Pick<WorkflowLibrary, 'list' | 'suggest'>
-  marketplace: Pick<MarketCommunityService, 'publicWorkflows'>
   suggestions: Pick<WorkflowSuggestions, 'suggest' | 'draft' | 'keep'>
   report(sessionId: string, input: ReportInput, options?: ReportOptions): Promise<ReportResult>
   pick(sessionId: string, picks: PickInput[]): Promise<PickResult>
@@ -651,44 +648,13 @@ export class WorkflowTools {
 
   private async list(input: unknown): Promise<CallToolResult> {
     objectOf(input ?? {}, [])
-    const entries = await this.usable()
-    const { items, status } = await this.deps.marketplace.publicWorkflows()
     const locale = currentLocale()
-    const installs = new Map(items.map((item) => [item.id, item.installs]))
-    const library = entries.map((entry) => {
-      const origin = entry.origin?.kind === 'community' ? entry.origin : null
-      return {
-        id: entry.id,
-        ...workflowListing(entry.workflow!, locale),
-        publisher: origin?.handle ?? null,
-        official: origin?.official ?? false,
-        installs: origin ? (installs.get(origin.listingId) ?? null) : null,
-        version: origin?.version ?? null,
-      }
-    })
-    const marketplace = items.map((item) => ({
-      id: kettuId(item.id),
-      ...(item.workflow
-        ? workflowListing(item.workflow, locale)
-        : {
-            name: item.name,
-            description: item.description,
-            when: null,
-            steps: (item.steps ?? []).map((name) => ({ name })),
-          }),
-      publisher: item.handle,
-      official: item.official,
-      installs: item.installs,
-      version: item.version,
+    const library = (await this.usable()).map((entry) => ({
+      id: entry.id,
+      ...workflowListing(entry.workflow!, locale),
     }))
-    const listed = { library, marketplace, marketplace_status: status }
-    const why =
-      status === 'signed_out'
-        ? 'Sign in to the Kettu Marketplace on this host to list its workflows.'
-        : status === 'unavailable'
-          ? 'The Kettu Marketplace workflow catalog is unavailable.'
-          : ''
-    return result(why ? `${why}\n${JSON.stringify(listed)}` : JSON.stringify(listed), listed)
+    const listed = { library }
+    return result(JSON.stringify(listed), listed)
   }
 
   private async suggest(sessionId: string, input: unknown): Promise<CallToolResult> {

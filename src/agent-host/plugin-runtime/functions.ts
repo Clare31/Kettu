@@ -17,7 +17,6 @@ import {
   type HttpTransport,
 } from './network'
 import { ownCalls, type PluginOwnDeps } from './own-api'
-import { remoteCalls, type PluginRemoteDeps } from './remote-api'
 import { sessionCalls, type PluginSessionsDeps } from './sessions-api'
 import { wsCalls, type PluginWebSockets } from './ws'
 
@@ -76,8 +75,6 @@ export interface PluginApiDeps {
   ws?: PluginWebSockets
   bots?: PluginBotBridgeDeps
   connector?: PluginConnectorDeps
-  /** Tier 2 插件远程数据原语（`remote.hosts` / `remote.forward` / `remote.inbox` / `remote.stream`）。 */
-  remote?: PluginRemoteDeps
 }
 
 export function createPluginApi(deps: PluginApiDeps): Readonly<Record<string, PluginApiCall>> {
@@ -148,6 +145,5 @@ export function createPluginApi(deps: PluginApiDeps): Readonly<Record<string, Pl
     ...sessionCalls(deps.sessions),
     ...botCalls,
     ...connectorCalls,
-    ...remoteCalls(deps.remote),
   })
 }

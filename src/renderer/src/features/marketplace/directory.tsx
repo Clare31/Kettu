@@ -1,7 +1,3 @@
-// Marketplace directory shell: two spaces (Discover / Installed), top-right @handle chip for
-// Your page, one 3-column card everywhere, Discover organized by purpose with search counts and
-// Workflows intro.
-
 import {
   lazy,
   Suspense,
@@ -27,8 +23,7 @@ import {
   Search01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { BundlePlan } from '@shared/market-community'
-import type { PublishKind } from '@shared/market-publish'
+import type { BundlePlan } from '@shared/local-metadata'
 import { Dropdown, EmptyState, Icon, SearchField } from '@renderer/components/affect/app-shell'
 import { Button } from '@renderer/components/affect/button'
 import { toast } from '@renderer/components/ui/toast'
@@ -36,16 +31,9 @@ import { mediumAgo } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { currentLocale } from '@renderer/lib/i18n'
 import { isWeb } from '@renderer/lib/platform'
-import { useCloudOffHere } from '@renderer/features/settings/use-cloud-off-here'
-import { useAccountStore } from '@renderer/stores/account'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { isAway, useOtherHosts } from '@renderer/stores/hosts'
-import {
-  SEARCH_MAX,
-  SEARCH_MIN,
-  communityScopeKey,
-  type CommunityScope,
-} from '@renderer/stores/marketplace'
+import { SEARCH_MAX, SEARCH_MIN } from '@renderer/stores/marketplace'
 import {
   setMarketplaceHost,
   setMarketplaceSubtab,
@@ -75,13 +63,9 @@ import { addWorkflowFromFile, retryWorkflows, useWorkflows } from './workflow-ac
 import { AddWorkflowDialog } from './workflows'
 
 const loadInstalledView = () => import('./installed')
-const loadPublishedView = () => import('./published')
 
 const InstalledView = lazy(() =>
   loadInstalledView().then((module) => ({ default: module.InstalledView })),
-)
-const PublishedView = lazy(() =>
-  loadPublishedView().then((module) => ({ default: module.PublishedView })),
 )
 const McpAddDialog = lazy(() =>
   import('./mcp-review').then((module) => ({ default: module.McpAddDialog })),
@@ -111,25 +95,6 @@ const AddFromLocalChooserDialog = lazy(() =>
 const DISCOVER_KINDS: readonly DiscoverKind[] = ['all', 'plugins', 'skills', 'mcp', 'workflow']
 const SEARCH_DELAY_MS = 260
 
-const tabToPublishKind = (tab: MarketplaceTab): PublishKind | null =>
-  tab === 'plugins'
-    ? 'agent-plugin'
-    : tab === 'skills'
-      ? 'skill'
-      : tab === 'mcp'
-        ? 'mcp-server'
-        : tab === 'workflow'
-          ? 'workflow'
-          : null
-
-function communityScopeFor(tab: MarketplaceTab, query: string): CommunityScope {
-  const kind = tabToPublishKind(tab)
-  const q = query.slice(0, SEARCH_MAX)
-  // Search always loads the unified community scope so kind chips can show true counts across all kinds.
-  if (q) return { q }
-  return kind ? { kind } : {}
-}
-
 function useDiscoverSources(): DiscoverSources {
   const { hostId, useMarketplaceStore } = useHostScope()
   const catalog = useMarketplaceStore((s) => s.catalog)
@@ -144,7 +109,6 @@ function useDiscoverSources(): DiscoverSources {
     () => (hostId === null && !isWeb ? nativeAll.plugins.filter((p) => p.compatible) : []),
     [hostId, nativeAll.plugins],
   )
-  const communityPages = useMarketplaceStore((s) => s.communityPages)
 
   return useMemo(
     () => ({
@@ -156,7 +120,6 @@ function useDiscoverSources(): DiscoverSources {
       workflowsPending,
       nativePlugins,
       search,
-      communityPages,
     }),
     [
       catalog,
@@ -167,7 +130,6 @@ function useDiscoverSources(): DiscoverSources {
       workflowsPending,
       nativePlugins,
       search,
-      communityPages,
     ],
   )
 }
@@ -256,23 +218,18 @@ export function Directory({
     [discovery, skillsData?.own, keptSkills, agentName, t, locale],
   )
 
-  const space: MarketSpace =
-    tab === 'installed' ? 'installed' : tab === 'published' ? 'you' : 'discover'
+  const space: MarketSpace = tab === 'installed' ? 'installed' : 'discover'
   const discoverKind: DiscoverKind =
     tab === 'plugins' || tab === 'skills' || tab === 'mcp' || tab === 'workflow' ? tab : 'all'
 
   const prefetchInstalled = useCallback(() => {
     void loadInstalledView()
   }, [])
-  const prefetchYou = useCallback(() => {
-    void loadPublishedView()
-  }, [])
 
   // 空闲时预加载已安装与个人页分包，消除首次点击时的骨架闪跳与二次高度重排。
   useEffect(() => {
     const prefetch = () => {
       void loadInstalledView()
-      void loadPublishedView()
     }
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(prefetch, { timeout: 600 })
@@ -325,37 +282,6 @@ export function Directory({
     }
     void store.find(registry)
   }, [registry, useMarketplaceStore])
-
-  const communityKey =
-    space === 'discover' ? communityScopeKey(communityScopeFor(tab, filter)) : null
-  useEffect(() => {
-    const store = useMarketplaceStore.getState()
-    if (!filter) store.clearCommunitySearch()
-    if (communityKey !== null) store.ensureCommunity(communityScopeFor(tab, filter))
-    // communityKey tracks tab and filter together.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [communityKey, useMarketplaceStore])
-
-  // Refresh community pages when account sign-in or cloud toggle changes.
-  const accountState = useAccountStore((s) => s.status?.state ?? null)
-  const cloudOff = useCloudOffHere()
-  useEffect(() => {
-    if (scope.hostId !== null || accountState === null) return
-    const expected = accountState === 'signed-in' && !cloudOff
-    const store = useMarketplaceStore.getState()
-    const stale = Object.values(store.communityPages).some(
-      (page) => !page.loading && page.signedIn !== expected,
-    )
-    if (stale) {
-      useMarketplaceStore.setState({ communityPages: {} })
-      void store.loadCommunity({}, true)
-      if (communityKey !== null && communityKey !== communityScopeKey({})) {
-        void store.loadCommunity(communityScopeFor(tab, filter), true)
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountState, cloudOff, scope.hostId, useMarketplaceStore])
-
   const pickLocalSkillFolder = async () => {
     const picked = await scope.api.dialogs.openProject()
     if (picked) setLocalSkillFolder(picked)
@@ -458,21 +384,10 @@ export function Directory({
   return (
     <div className="ui-as-integrations k-mkt mx">
       <MarketAway>
-        <MarketShellHeader
-          space={space}
-          end={barEnd}
-          onPrefetchInstalled={prefetchInstalled}
-          onPrefetchYou={prefetchYou}
-        />
+        <MarketShellHeader space={space} end={barEnd} onPrefetchInstalled={prefetchInstalled} />
 
         <div ref={stageRef} className="mx-space-panel">
-          {space === 'you' ? (
-            <div key="you">
-              <Suspense fallback={<SkeletonSection />}>
-                <PublishedView query="" />
-              </Suspense>
-            </div>
-          ) : space === 'installed' ? (
+          {space === 'installed' ? (
             <div key="installed">
               <Suspense fallback={<SkeletonSection />}>
                 <InstalledView
@@ -601,7 +516,6 @@ function DiscoverBody({
 }) {
   const { t, i18n } = useTranslation('marketplace')
   const locale = i18n.language
-  const { useMarketplaceStore } = useHostScope()
   const src = useDiscoverSources()
   const isSearching = query.length > 0
 
@@ -679,21 +593,6 @@ function DiscoverBody({
               <DiscoverCard key={entry.key} entry={entry} tab={kind} hideKind={kind !== 'all'} />
             ))}
           </div>
-          {expandedSection.hasMorePages && expandedSection.communityScope && (
-            <div style={{ marginTop: 16 }}>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() =>
-                  void useMarketplaceStore
-                    .getState()
-                    .loadMoreCommunity(expandedSection.communityScope!)
-                }
-              >
-                {t('more.load')}
-              </Button>
-            </div>
-          )}
         </section>
       ) : (
         <>
@@ -722,7 +621,7 @@ function DiscoverBody({
                     : kind === 'plugins'
                       ? t(isWeb ? 'empty.pluginsWeb' : 'empty.plugins')
                       : kind === 'workflow'
-                        ? t('workflow.communityEmpty')
+                        ? t('installed.noWorkflows')
                         : t('catalog.emptyText')
                 }
               />
@@ -753,11 +652,9 @@ function DiscoverSection({
   onSeeAll: () => void
 }) {
   const { t } = useTranslation('marketplace')
-  const { useMarketplaceStore } = useHostScope()
   const limit = section.previewLimit
   const shown = limit ? section.entries.slice(0, limit) : section.entries
-  const hasOverflow =
-    Boolean(limit && section.entries.length > limit) || Boolean(limit && section.hasMorePages)
+  const hasOverflow = Boolean(limit && section.entries.length > limit)
 
   return (
     <section className="mx-sec">
@@ -766,11 +663,7 @@ function DiscoverSection({
           <h2>
             {t(section.titleKey as 'sections.featured')}
             {section.showCount && section.entries.length > 0 && (
-              <small>
-                {section.hasMorePages
-                  ? t('sections.countOpen', { count: section.entries.length })
-                  : section.entries.length}
-              </small>
+              <small>{section.entries.length}</small>
             )}
           </h2>
           {section.subtitleKey && (
@@ -792,20 +685,6 @@ function DiscoverSection({
         {shown.length === 0 &&
           Array.from({ length: section.pending }, (_, i) => <MarketCardSkeleton key={i} />)}
       </div>
-
-      {!limit && section.hasMorePages && section.communityScope && (
-        <div style={{ marginTop: 16 }}>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              void useMarketplaceStore.getState().loadMoreCommunity(section.communityScope!)
-            }
-          >
-            {t('more.load')}
-          </Button>
-        </div>
-      )}
     </section>
   )
 }
@@ -876,7 +755,6 @@ function SearchResultsView({
 function DiscoverNotes({
   kind,
   registry,
-  query,
   src,
 }: {
   kind: DiscoverKind
@@ -926,18 +804,6 @@ function DiscoverNotes({
     notes.push(
       <QuietNote key="workflows" action={<Retry onRetry={() => retryWorkflows(scope)} />}>
         {t('workflow.readFailed', { error: workflows.error })}
-      </QuietNote>,
-    )
-  }
-  const community = communityScopeFor(kind, query)
-  const communityFailure = src.communityPages[communityScopeKey(community)]?.error ?? null
-  if (communityFailure) {
-    notes.push(
-      <QuietNote
-        key="community"
-        action={<Retry onRetry={() => store().loadCommunity(community, true)} />}
-      >
-        {t('notes.community', { error: communityFailure })}
       </QuietNote>,
     )
   }

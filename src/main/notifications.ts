@@ -1,6 +1,5 @@
 import { BrowserWindow, Notification } from 'electron'
 import type { HostToMain } from '@shared/host-control'
-import type { DiscoveryRequestEvent } from '@shared/remote/discovery'
 import {
   ATTENTION_SETTING,
   attentionNotice,
@@ -14,7 +13,7 @@ import {
   type NotificationSoundPreset,
   type NotificationSoundScenario,
 } from '@shared/notification-sounds'
-import type { HostAttention } from '@shared/remote/host-admin'
+import type { HostAttention } from '@shared/attention'
 import type { SettingsFile } from '@shared/settings'
 import { sendCommand, sendEvent } from './events'
 import { t } from './i18n'
@@ -155,98 +154,6 @@ function validAnswer(value: unknown): { requestId: string; optionId: string } | 
     optionId.length <= 200
     ? { requestId, optionId }
     : null
-}
-
-let discovery: { requestId: number; notification: Notification } | null = null
-/** The request last notified, which its later events do not notify again. */
-let notifiedRequest: number | null = null
-
-/**
- * A device of the account asks to be added: an OS notification while no window is focused, whose
- * click shows the window that asks the owner. It goes once the request ends.
- */
-export function notifyDiscovery(
-  event: DiscoveryRequestEvent,
-  settings: SettingsFile,
-  show: () => void,
-): void {
-  if (event.request.state !== 'confirm') {
-    if (discovery?.requestId === event.requestId) {
-      discovery.notification.close()
-      discovery = null
-    }
-    return
-  }
-  // The same request again, now that its device confirmed the code, is no new notice, even when
-  // the first one was dismissed or failed.
-  if (notifiedRequest === event.requestId) return
-  if (BrowserWindow.getFocusedWindow()) {
-    playScenarioSound('approval', settings, { focused: true })
-    return
-  }
-  playScenarioSound('approval', settings, { focused: false })
-  if (!Notification.isSupported()) return
-  notifiedRequest = event.requestId
-  discovery?.notification.close()
-  const notification = new Notification({
-    title: t('notifications.discoveryTitle'),
-    body: t('notifications.discoveryBody', { name: event.request.device.name }),
-    silent: true,
-  })
-  const forget = (): void => {
-    if (discovery?.notification === notification) discovery = null
-  }
-  notification.on('click', () => {
-    forget()
-    show()
-  })
-  notification.on('close', forget)
-  notification.on('failed', (_, error) => {
-    forget()
-    log.warn(`Notification failed: ${error}`)
-  })
-  discovery = { requestId: event.requestId, notification }
-  notification.show()
-}
-
-/**
- * A device joined this computer: an OS notification, focused or not, with Remove; Remove and its
- * click both do `ask`, the device's page with its remove confirmation, as removing asks first.
- */
-export function notifyJoined(
-  device: { id: string; name: string },
-  hostName: string,
-  settings: SettingsFile,
-  ask: () => void,
-): void {
-  playScenarioSound('turnEnded', settings, { focused: appFocused() })
-  if (!Notification.isSupported()) return
-  const key = `joined:${device.id}`
-  shown.get(key)?.close()
-  const notification = new Notification({
-    title: t('notifications.joinedTitle', { name: device.name, host: hostName }),
-    body: t('notifications.joinedBody'),
-    silent: true,
-    actions: [{ type: 'button' as const, text: t('notifications.remove') }],
-  })
-  const forget = (): void => {
-    if (shown.get(key) === notification) shown.delete(key)
-  }
-  notification.on('click', () => {
-    forget()
-    ask()
-  })
-  notification.on('action', () => {
-    forget()
-    ask()
-  })
-  notification.on('close', forget)
-  notification.on('failed', (_, error) => {
-    forget()
-    log.warn(`Notification failed: ${error}`)
-  })
-  shown.set(key, notification)
-  notification.show()
 }
 
 /**

@@ -27,33 +27,20 @@ import {
   DropdownMenuTrigger,
 } from '@renderer/components/ui/dropdown-menu'
 import { Button } from '@renderer/components/ui/button'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { toast } from '@renderer/components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { HostSwitchBar } from '@renderer/features/account/host-switch'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { NO_PROJECT_ICON } from '@renderer/features/shell/no-project-icon'
 import { ProjectMark } from '@renderer/features/shell/project-icon'
 import { UpdateCardView } from '@renderer/features/updates/update-card'
-import { FleetSidebarCard } from '@renderer/features/updates/fleet-sidebar-card'
 import { NoticeCard } from '@renderer/features/updates/update-notice'
 import { useUpdates } from '@renderer/features/updates/use-updates'
 import { errorMessage, hostAt } from '@renderer/lib/host'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
 import { useSameList } from '@renderer/lib/use-same-list'
-import { useFleetSidebarSummary } from '@renderer/stores/fleet-updates'
-import { loadProjectRepositories } from '@renderer/stores/git'
-import { isMultiRepoProject, isProjectRepository } from '@renderer/stores/project-repos'
-import {
-  isAway,
-  reorderHostOrder,
-  shownHosts,
-  useOtherHost,
-  useOtherHosts,
-} from '@renderer/stores/hosts'
-import { useInsecureState } from '@renderer/stores/insecure-notice'
+import { isAway, shownHosts, useOtherHost, useOtherHosts } from '@renderer/stores/hosts'
 import {
   activeProjects,
   canReorderPinnedProjects,
@@ -94,39 +81,30 @@ import {
 } from '@renderer/stores/sessions'
 import { registerSidebarSortGroup } from '@renderer/features/split/sidebar-reorder'
 import { listedTasks, pinnedTasks, useTasksStore } from '@renderer/stores/tasks'
-import { botsOn, useBotsStore } from '@renderer/stores/bots'
 import {
   openAgentSettings,
   openSettings,
   PINNED_GROUP,
   showAllRows,
-  THIS_COMPUTER,
   useViewStore,
 } from '@renderer/stores/view'
 import { dismissSignIn } from '@renderer/stores/sign-in-notice'
-import { StarCard } from '@renderer/features/github-star/star-prompts'
 import { IdleBotsCard } from '@renderer/features/bots/idle-bots-card'
 import { useIdleBots } from '@renderer/features/bots/use-idle-bots'
 import { projectNameHints } from '@renderer/features/session/project-names'
 import { ActivityView } from './activity-view'
-import { AddProjectButton, HostAddButton } from './add-project'
+import { AddProjectButton } from './add-project'
 import { ArchiveProjectDialog } from './archive-project'
 import { EditProjectDialog } from './edit-project'
-import { BotsGroup, HostBots } from './bot-group'
-import { HostEmpty, HostHeading, HostStateText, NeedsYouGroup } from './host-groups'
-import { useHostLabel } from './host-label'
+import { BotsGroup } from './bot-group'
 import { RemoteHostPill } from './host-pill'
 import { resolveRemoteHostPill, showsHostAcrossHosts } from './host-pill-model'
 import { ImportSessionsDialog } from './import-sessions'
-import { InsecureCard } from './insecure-card'
-import { RemoteOfferCard } from './remote-offer-card'
-import { useRemoteOffer } from './use-remote-offer'
 import { usesModelProviders } from '@renderer/features/agents/readiness'
 import { signInLabel, useNotices } from './notices'
 import { SignInEndCard } from './sign-in-end-card'
 import { SignInAgentMark, SignInMarkStack } from './sign-in-mark'
 import { NoProjectMenuItems, PinnedSortMenuItems, ProjectMenuItems } from './project-menu'
-import { ProjectReposCard, ProjectRepoSummaryBadge } from './project-repos-card'
 import { RemoveProjectDialog } from './remove-project'
 import { GroupRenameHints } from './rename-hints'
 import { RenameScope } from './rename-scope'
@@ -200,7 +178,6 @@ export function SidebarList() {
 
   return (
     <div className="kettu-side-list" role="presentation" onKeyDown={moveRowFocus}>
-      <HostSwitchBar />
       <div
         role="group"
         aria-label={t('nav.sessions')}
@@ -232,56 +209,6 @@ export function SidebarList() {
           </div>
         ) : sidebarView === 'activity' ? (
           <ActivityView />
-        ) : hosts ? (
-          <>
-            <NeedsYouGroup hosts={hosts} away={away} />
-            {/* 仅选中单台主机时，Bots 独立成组且项目区隐藏冗余主机头，直接回退为标准 Projects 分组。 */}
-            {hosts.length === 1 && (
-              <BotsGroup hostId={hosts[0]} away={hosts[0] !== null && away.includes(hosts[0])} />
-            )}
-            <PinnedGroup
-              projects={visibleProjects}
-              allProjects={projects}
-              stop={stop}
-              hosts={hosts}
-              away={away}
-              onEdit={editProject}
-              onImport={importSessions}
-              onArchive={archiveProject}
-              onRemove={removeProject}
-            />
-            {hosts.length === 1 ? (
-              <SingleHostProjects
-                hostId={hosts[0]}
-                projects={visibleProjects}
-                stop={stop}
-                onEdit={editProject}
-                onImport={importSessions}
-                onArchive={archiveProject}
-                onRemove={removeProject}
-              />
-            ) : (
-              <SortableList
-                className="kettu-side-hosts"
-                onMove={(from, to) => moveHost(hosts, from, to)}
-                onPress={toggleGroup}
-              >
-                {hosts.map((hostId, index) => (
-                  <HostSection
-                    key={hostId ?? THIS_COMPUTER}
-                    hostId={hostId}
-                    index={index}
-                    projects={visibleProjects}
-                    stop={stop}
-                    onEdit={editProject}
-                    onImport={importSessions}
-                    onArchive={archiveProject}
-                    onRemove={removeProject}
-                  />
-                ))}
-              </SortableList>
-            )}
-          </>
         ) : (
           <>
             <BotsGroup />
@@ -342,12 +269,6 @@ export function SidebarList() {
 /** Whether `hostId` has a session started with No project that the list shows. */
 function useHasNoProjectSessions(hostId: string | null): boolean {
   return useSessionsStore((s) => hasNoProjectSessions(s.byId, hostId))
-}
-
-/** `hosts` with the one at `from` moved to `to`, kept as this window's order. */
-function moveHost(hosts: readonly (string | null)[], from: number, to: number): void {
-  const order = reorderHostOrder(useViewStore.getState().hostOrder, hosts, from, to)
-  useViewStore.setState({ hostOrder: order })
 }
 
 /**
@@ -437,26 +358,13 @@ function SingleHostProjects({
   )
   const scratch = useHasNoProjectSessions(hostId)
   const pinned = useProjectsStore((s) => noProjectPinned(s.noProjects, hostId))
-  const showState = remoteHost !== null && remoteHost.connection.state !== 'online'
   return (
     <div className="ui-as-side__group" role="group" aria-label={t('nav.projects')}>
       <div className="ui-as-side__label kettu-projects-label">
         <span>{t('nav.projects')}</span>
-        {showState ? (
-          <span className="kettu-projects-state">
-            <HostStateText host={remoteHost} />
-          </span>
-        ) : (
-          !away && <AddProjectButton hostId={hostId} />
-        )}
+        <AddProjectButton hostId={hostId} />
       </div>
-      {own.length === 0 &&
-        !scratch &&
-        (hostId === null ? (
-          <span className="ui-as-side__empty">{t('nav.empty')}</span>
-        ) : (
-          <HostEmpty />
-        ))}
+      {own.length === 0 && !scratch && <span className="ui-as-side__empty">{t('nav.empty')}</span>}
       {!pinned && (
         <ProjectGroup
           project={null}
@@ -480,89 +388,6 @@ function SingleHostProjects({
         away={away}
       />
     </div>
-  )
-}
-
-/** 多机视图下某台主机的完整分组（含可折叠主机头、该机 Bots、无项目组与项目列表）。 */
-function HostSection({
-  hostId,
-  index,
-  projects,
-  stop,
-  onEdit,
-  onImport,
-  onArchive,
-  onRemove,
-}: {
-  hostId: string | null
-  index: number
-  projects: readonly Project[]
-  stop: SidebarTabStop | null
-  onEdit: (project: Project) => void
-  onImport: (project: Project) => void
-  onArchive: (project: Project) => void
-  onRemove: (project: Project) => void
-}) {
-  const away = isAway(useOtherHost(hostId)?.connection ?? null)
-  const own = projects.filter((project) => hostOfPath(project.path) === hostId)
-  const scratch = useHasNoProjectSessions(hostId)
-  const pinned = useProjectsStore((s) => noProjectPinned(s.noProjects, hostId))
-  const key = hostGroup(hostId)
-  const open = useViewStore((s) => !s.collapsedProjects[key])
-  const label = useHostLabel(hostId)
-  const hasBots = useBotsStore((s) => botsOn(s.byId, s.homes, hostId).length > 0)
-  return (
-    <SortableGroup
-      id={key}
-      index={index}
-      disabled={false}
-      as="section"
-      label={label}
-      className="ui-as-side__group"
-    >
-      {(handleRef) => (
-        <>
-          <div className="kettu-host-head">
-            <HostHeading
-              hostId={hostId}
-              open={open}
-              stop={stop}
-              onToggle={() => toggleGroup(key)}
-              handleRef={handleRef}
-            />
-            {!away && <HostAddButton hostId={hostId} hostName={label} />}
-          </div>
-          {open && (
-            <>
-              <HostBots hostId={hostId} away={away} />
-              {!pinned && (
-                <ProjectGroup
-                  project={null}
-                  stop={stop}
-                  onEdit={onEdit}
-                  onImport={onImport}
-                  onArchive={onArchive}
-                  onRemove={onRemove}
-                  hostId={hostId}
-                  away={away}
-                />
-              )}
-              <ProjectList
-                projects={own}
-                stop={stop}
-                onEdit={onEdit}
-                onImport={onImport}
-                onArchive={onArchive}
-                onRemove={onRemove}
-                hostId={hostId}
-                away={away}
-              />
-              {own.length === 0 && !scratch && !hasBots && <HostEmpty />}
-            </>
-          )}
-        </>
-      )}
-    </SortableGroup>
   )
 }
 
@@ -623,10 +448,6 @@ function ProjectGroup({
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuMounted, setMenuMounted] = useState(false)
   if (menuOpen && !menuMounted) setMenuMounted(true)
-  const [reposCardOpen, setReposCardOpen] = useState(false)
-  const [reposCardMounted, setReposCardMounted] = useState(false)
-  if (reposCardOpen && !reposCardMounted) setReposCardMounted(true)
-  const multiRepo = !!project && isMultiRepoProject(project)
   const noProject = useProjectsStore((s) =>
     project ? undefined : s.noProjects[noProjectKey(hostId)],
   )
@@ -720,7 +541,6 @@ function ProjectGroup({
   const canStart = !project?.missing && !away
   const hasEndContent =
     Boolean(remoteHostPill) ||
-    (multiRepo && Boolean(project)) ||
     Boolean(folderSummary && hasSessionIndicator(folderSummary.row, null))
 
   const row = (
@@ -753,12 +573,7 @@ function ProjectGroup({
       {!project ? (
         <Glyph icon={NO_PROJECT_ICON} />
       ) : (
-        <ProjectMark
-          icon={project.icon}
-          open={open}
-          repo={isProjectRepository(project)}
-          folderSize={18}
-        />
+        <ProjectMark icon={project.icon} open={open} folderSize={18} />
       )}
       <span className="ui-as-side__text">
         {name}
@@ -773,13 +588,12 @@ function ProjectGroup({
       </span>
       <RowEnd empty={!hasEndContent}>
         {remoteHostPill && <RemoteHostPill host={remoteHostPill} />}
-        {multiRepo && project && <ProjectRepoSummaryBadge project={project} />}
         {folderSummary && (
           <SessionIndicator
             status={folderSummary.row}
             expiring={null}
             label={folderLabel}
-            collapseEmpty={Boolean(remoteHostPill) || (multiRepo && Boolean(project))}
+            collapseEmpty={Boolean(remoteHostPill)}
           />
         )}
       </RowEnd>
@@ -884,44 +698,10 @@ function ProjectGroup({
             if (!next) setMenuMounted(false)
           }}
         >
-          {/* Multi-repo projects replace the path tooltip with an interactive repositories card. */}
-          {multiRepo && project ? (
-            <HoverCard
-              open={reposCardOpen && !menuOpen && !moreOpen}
-              onOpenChange={setReposCardOpen}
-              onOpenChangeComplete={(next) => {
-                if (!next) setReposCardMounted(false)
-              }}
-            >
-              <HoverCardTrigger
-                delay={400}
-                closeDelay={150}
-                onPointerEnter={() => void loadProjectRepositories(project.path).catch(() => {})}
-                render={<ContextMenuTrigger render={row} />}
-              />
-              {reposCardMounted && (
-                <HoverCardContent
-                  side="right"
-                  align="start"
-                  sideOffset={10}
-                  alignOffset={-4}
-                  className="w-[320px] p-1.25"
-                >
-                  <ProjectReposCard
-                    project={project}
-                    open={open}
-                    folderLabel={folderLabel}
-                    onClose={() => setReposCardOpen(false)}
-                  />
-                </HoverCardContent>
-              )}
-            </HoverCard>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger render={<ContextMenuTrigger render={row} />} delay={700} />
-              {tooltip}
-            </Tooltip>
-          )}
+          <Tooltip>
+            <TooltipTrigger render={<ContextMenuTrigger render={row} />} delay={700} />
+            {tooltip}
+          </Tooltip>
           {menuMounted && <ContextMenuContent>{menuItems}</ContextMenuContent>}
         </ContextMenu>
         <span className="ui-as-chat-row__tools">
@@ -1370,33 +1150,13 @@ function moveRowFocus(event: KeyboardEvent<HTMLDivElement>): void {
 export function SidebarNotices() {
   const { signIn, signInEnd } = useNotices()
   const { card, items, batch } = useUpdates()
-  const fleet = useFleetSidebarSummary()
-  const insecure = useInsecureState() === 'shown'
-  const offer = useRemoteOffer()
   const idleBots = useIdleBots()
-  const hasUpdateCard = Boolean(fleet || card)
   return (
     <>
-      {insecure && <InsecureCard />}
       {signIn.length > 0 && <SignInCard agents={signIn} />}
       {signInEnd && <SignInEndCard card={signInEnd} />}
-      {offer && <RemoteOfferCard offer={offer} />}
       {idleBots.length > 0 && <IdleBotsCard bots={idleBots} />}
-      {fleet ? (
-        <FleetSidebarCard summary={fleet} items={items} batch={batch} />
-      ) : (
-        card && <UpdateCardView card={card} items={items} batch={batch} />
-      )}
-      <StarCard
-        blocked={
-          insecure ||
-          signIn.length > 0 ||
-          !!signInEnd ||
-          !!offer ||
-          idleBots.length > 0 ||
-          hasUpdateCard
-        }
-      />
+      {card && <UpdateCardView card={card} items={items} batch={batch} />}
     </>
   )
 }

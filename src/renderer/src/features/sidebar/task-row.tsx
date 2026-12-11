@@ -22,7 +22,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
-import type { SessionPullRequest, SessionSummary } from '@shared/agent-host'
+import type { SessionSummary } from '@shared/agent-host'
 import { resolveTaskBotOwner } from '@shared/bot-sidebar-state'
 import type { TaskSummary, TaskView } from '@shared/workflow'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
@@ -81,9 +81,7 @@ import { cacheGone, useGoneLabel, useSessionCache, type SessionCache } from './s
 import { RowBody, RowEnd, SessionIndicator } from './session-indicator'
 import { DeleteSessionDialog, SessionMenuItems } from './session-menu'
 import { runSessionMenuAccelerator } from './session-menu-model'
-import { sessionPullRequests } from './session-prs'
 import { INDENT_PAD, NESTED_STEP, ROW_PAD, TreeLine } from './session-row'
-import { PullRequestsBadge } from './pr-badge'
 import { useHoverOutputsPrefetch } from './use-hover-prefetch'
 import { useRenaming } from './use-renaming'
 
@@ -180,7 +178,6 @@ export const TaskRow = memo(function TaskRow({
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuMounted, setMenuMounted] = useState(false)
   if (menuOpen && !menuMounted) setMenuMounted(true)
-  const [badgeOpen, setBadgeOpen] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const variants = useMemo(() => rowVariants(task.id), [task.id])
@@ -195,9 +192,6 @@ export const TaskRow = memo(function TaskRow({
     taskRowStatus(task, sessions, !expanded, view),
     origin && !flat && !expanded ? rowStatus(origin, true) : null,
   )
-  const { prs, sessionByUrl } = useMemo(() => pullRequestsOf(sessions), [sessions])
-  const hasBadges = prs.length > 0
-  const activeBadgeOpen = hasBadges && badgeOpen
   const fromSessionId = !context ? (task.from?.sessionId ?? null) : null
   const fromSessionBot = useSessionsStore((s) =>
     fromSessionId ? s.byId[fromSessionId]?.bot : undefined,
@@ -257,15 +251,6 @@ export const TaskRow = memo(function TaskRow({
       <span className="ui-as-side__text" dir="auto">
         {task.title}
       </span>
-      {hasBadges && (
-        <PullRequestsBadge
-          prs={prs}
-          sessionIdOf={(pr) => sessionByUrl.get(pr.url) ?? null}
-          hostId={hostId}
-          onOpen={() => setCardOpen(false)}
-          onPopupOpenChange={setBadgeOpen}
-        />
-      )}
       {inlineStepsToggle ? (
         <span
           role="button"
@@ -413,8 +398,7 @@ export const TaskRow = memo(function TaskRow({
         data-indent={indent || undefined}
         data-menu={menuOpen || moreOpen || undefined}
         data-has-tools={!rename.renaming ? '' : undefined}
-        data-has-badges={hasBadges || inlineStepsToggle ? '' : undefined}
-        data-badge-open={activeBadgeOpen ? '' : undefined}
+        data-has-badges={inlineStepsToggle ? '' : undefined}
       >
         {rename.renaming ? (
           <>
@@ -680,25 +664,6 @@ function OriginRowItem({
       )}
     </motion.li>
   )
-}
-
-/** A task's pull requests: those its steps' sessions opened or found on its branch, once each. */
-function pullRequestsOf(sessions: readonly (SessionSummary | undefined)[]): {
-  prs: SessionPullRequest[]
-  sessionByUrl: Map<string, string>
-} {
-  const byUrl = new Map<string, SessionPullRequest>()
-  const sessionByUrl = new Map<string, string>()
-  for (const summary of sessions) {
-    if (!summary) continue
-    for (const pr of sessionPullRequests(summary)) {
-      if (!byUrl.has(pr.url)) {
-        byUrl.set(pr.url, pr)
-        sessionByUrl.set(pr.url, summary.id)
-      }
-    }
-  }
-  return { prs: [...byUrl.values()], sessionByUrl }
 }
 
 /**

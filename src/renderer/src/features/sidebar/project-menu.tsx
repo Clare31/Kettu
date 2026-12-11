@@ -6,7 +6,6 @@ import {
   FolderEditIcon,
   FolderMinusIcon,
   FolderOpenIcon,
-  GitBranchIcon,
   PencilEdit02Icon,
   PinIcon,
   PinOffIcon,
@@ -34,20 +33,16 @@ import {
 } from '@renderer/components/ui/dropdown-menu'
 import { openHostSettingsItem } from '@renderer/features/settings/host-sections'
 import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
-import { openWorktreeSettings } from '@renderer/features/worktrees/worktree-settings-model'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { fileManagerName, isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
-import { useGitStore } from '@renderer/stores/git'
-import { useHostsStore, useTerminalAllowed } from '@renderer/stores/hosts'
+import { useTerminalAllowed } from '@renderer/stores/hosts'
 import {
   canArchiveProject,
   canSortProjectSessions,
   projectSessionSort,
 } from '@renderer/stores/projects'
-import { useWebHostStore } from '@renderer/stores/web-host'
 import {
-  hostSupportsWorktreeSettings,
   isNoProjectMenuItemDisabled,
   isProjectMenuItemDisabled,
   noProjectMenuGroups,
@@ -56,16 +51,6 @@ import {
   type NoProjectMenuItem,
   type ProjectMenuItem,
 } from './project-menu-model'
-
-/** The version reported by a remote host (or the web client's host); null on the local desktop host. */
-function useProjectHostVersion(hostId: string | null): string | null {
-  const other = useHostsStore((s) =>
-    hostId === null ? null : (s.status?.hosts?.find((h) => h.id === hostId)?.version ?? null),
-  )
-  const web = useWebHostStore((s) => s.host?.version ?? null)
-  if (hostId !== null) return other
-  return isWeb ? web : null
-}
 
 /**
  * A project's actions. A context menu is a Base UI menu, so the same items serve the project
@@ -100,23 +85,12 @@ export function ProjectMenuItems({
   const gone = project.missing
   // Only this computer's folders open in its file manager.
   const revealable = !isWeb && local
-  // Left out once the project is known not to contain any Git repository.
-  const git = useGitStore((s) => {
-    if (project.repositories) {
-      return project.repositories.some((repo) => repo.git && !repo.missing)
-    }
-    return s.status[project.path]?.repo !== null
-  })
-  const hostVersion = useProjectHostVersion(hostId)
-  const worktreeSettings = hostSupportsWorktreeSettings(hostVersion)
   const pinned = project.pinnedAt != null
   const sortMode = projectSessionSort(project)
 
   const groups = projectMenuGroups({
     revealable,
     terminal,
-    git,
-    worktreeSettings,
     canPin: project.pinnedAt !== undefined,
     canSort: Boolean(onSortChange) && canSortProjectSessions(project),
     canArchive: canArchiveProject(project),
@@ -186,17 +160,6 @@ export function ProjectMenuItems({
           >
             <MenuGlyph icon={FolderOpenIcon} />
             {t('project.menu.showIn', { name: fileManagerName() })}
-          </DropdownMenuItem>
-        )
-      case 'worktreeSettings':
-        return (
-          <DropdownMenuItem
-            key={item}
-            disabled={disabled}
-            onClick={() => openWorktreeSettings(project)}
-          >
-            <MenuGlyph icon={GitBranchIcon} />
-            {t('project.menu.worktreeSettings')}
           </DropdownMenuItem>
         )
       case 'showArchived':

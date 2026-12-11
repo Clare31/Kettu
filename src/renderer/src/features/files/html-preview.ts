@@ -2,7 +2,6 @@
 // loopback address: in a tab of the session's browser, or in the default browser.
 
 import { isPreviewableHtmlPath } from '@shared/html-preview'
-import type { ClientForwardTunnel } from '@shared/remote/transfers'
 import { toast } from '@renderer/components/ui/toast'
 import { revealSurface } from '@renderer/features/shell/open-surfaces'
 import { errorMessage, hostAt } from '@renderer/lib/host'
@@ -13,32 +12,6 @@ import { openBotBrowser } from '@renderer/stores/bot-panel'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { hasSessionSidePanel, toggleSidePane } from '@renderer/stores/view'
-
-const previewTunnels = new Map<string, Promise<ClientForwardTunnel>>()
-
-async function ensurePreviewTunnel(
-  hostId: string,
-  remotePort: number,
-): Promise<ClientForwardTunnel> {
-  const key = `${hostId}:${remotePort}`
-  const existing = previewTunnels.get(key)
-  if (existing) {
-    try {
-      const tunnel = await existing
-      const live = await window.kettu.remote.listTunnels(hostId)
-      if (live.some((item) => item.id === tunnel.id)) return tunnel
-    } catch {
-      // Stale or closed tunnel; open a fresh one below.
-    }
-    previewTunnels.delete(key)
-  }
-  const opened = window.kettu.remote.openTunnel({ hostId, remotePort }).catch((error) => {
-    previewTunnels.delete(key)
-    throw error
-  })
-  previewTunnels.set(key, opened)
-  return opened
-}
 
 /** Whether `path`, relative to the session's folder, names an HTML file a page can show. */
 export function isHtmlFile(path: string): boolean {
@@ -61,16 +34,7 @@ export function useHtmlPreview(sessionId: string | null, folder: string | null):
 async function pageUrl(sessionId: string, path: string, folder?: string | null): Promise<string> {
   const summary = useSessionsStore.getState().byId[sessionId]
   const hostId = folder ? hostOfPath(folder) : summary ? hostOfSession(summary) : null
-  const rawUrl = await hostAt(hostId, 'files.preview', { sessionId, path })
-  if (hostId === null) return rawUrl
-  const parsed = URL.parse(rawUrl)
-  if (!parsed) return rawUrl
-  const remotePort = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80))
-  if (!Number.isInteger(remotePort) || remotePort <= 0) return rawUrl
-  const tunnel = await ensurePreviewTunnel(hostId, remotePort)
-  parsed.hostname = tunnel.localHost
-  parsed.port = String(tunnel.localPort)
-  return parsed.toString()
+  return hostAt(hostId, 'files.preview', { sessionId, path })
 }
 
 function samePage(a: string | null, b: string): boolean {

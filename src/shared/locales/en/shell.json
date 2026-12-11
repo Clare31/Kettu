@@ -160,7 +160,6 @@
       "swarm": "Swarm",
       "sideChat": "Side chat",
       "requests": "Requests",
-      "computer": "Computer",
       "artifact": "Artifact",
       "plugins": "Plugins",
       "artifacts": "Artifacts",
@@ -170,11 +169,9 @@
         "terminal": "Off on this computer",
         "firstMessage": "After the first message",
         "webBrowser": "Desktop app only",
-        "webComputer": "Desktop app only",
         "noDevices": "Needs Xcode or Android SDK",
         "otherHost": "This computer's projects only",
-        "noRequests": "Not given by this agent",
-        "computer": "While an agent uses it"
+        "noRequests": "Not given by this agent"
       }
     },
     "reference": "Reference in conversation",

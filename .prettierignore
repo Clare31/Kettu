@@ -1,5 +1,6 @@
 out
 dist
+.code-review-graph/
 pnpm-lock.yaml
 .worktrees
 src/renderer/src/lib/cn-tables.ts

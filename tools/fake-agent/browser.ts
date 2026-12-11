@@ -3,7 +3,6 @@
 // new site's card and bar while it waits.
 
 import type { McpServer } from '@agentclientprotocol/sdk/unstable'
-import { steps } from './computer.ts'
 import type { Scenario, Turn } from './turn.ts'
 
 interface CallResult {
@@ -81,73 +80,56 @@ export const openSite: Scenario = async (turn) => {
   return 'end_turn'
 }
 
-/**
- * `/device <tool> <json>` calls one `device_*` tool, as an agent would, and reports its answer: the
- * text, and the screenshot as an image in the tool call.
- */
-export const deviceTool: Scenario = async (turn) => {
-  const server = kettu(turn.session.mcpServers)
-  const text = turn.text.trim()
-  const space = text.indexOf(' ')
-  const name = space === -1 ? text : text.slice(0, space)
-  let args: Record<string, unknown>
-  try {
-    args = space === -1 ? {} : (JSON.parse(text.slice(space + 1)) as Record<string, unknown>)
-  } catch {
-    await say(turn, 'The arguments are not JSON.')
-    return 'end_turn'
-  }
-  if (!server || !name) {
-    await say(turn, server ? 'Name a device tool.' : 'This session has no Kettu tools.')
-    return 'end_turn'
-  }
-  const [{ Client }, { StreamableHTTPClientTransport }] = await Promise.all([
-    import('@modelcontextprotocol/sdk/client/index.js'),
-    import('@modelcontextprotocol/sdk/client/streamableHttp.js'),
-  ])
-  const client = new Client({ name: 'fake-agent', version: '0.1.0' })
-  const headers = Object.fromEntries(server.headers.map((h) => [h.name, h.value]))
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(server.url), { requestInit: { headers } }),
-  )
-  const callId = `device-${turn.session.turns}`
-  await turn.send({
-    sessionUpdate: 'tool_call',
-    toolCallId: callId,
-    title: `mcp__${server.name}__${name}`,
-    kind: 'other',
-    status: 'in_progress',
-    rawInput: args,
-    locations: [],
-    content: [],
-  })
-  const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 600_000 })
-  const content = result.content as {
-    type: string
-    text?: string
-    data?: string
-    mimeType?: string
-  }[]
-  const answer = content.find((block) => block.type === 'text')?.text ?? ''
-  await turn.send({
-    sessionUpdate: 'tool_call_update',
-    toolCallId: callId,
-    status: result.isError === true ? 'failed' : 'completed',
-    content: content.map((block) =>
-      block.type === 'image'
-        ? {
-            type: 'content',
-            content: { type: 'image', data: block.data!, mimeType: block.mimeType! },
-          }
-        : { type: 'content', content: { type: 'text', text: block.text ?? '' } },
-    ),
-  })
-  await say(turn, answer.length > 1500 ? `${answer.slice(0, 1500)}…` : answer)
-  return 'end_turn'
-}
-
 /** The shortest tool time limit of the harnesses, Codex's for an MCP call. */
 const CALL_LIMIT_MS = 60_000
+const MAX_WAIT_MS = 120_000
+
+type Step = { wait: number } | { name: string; args: Record<string, unknown> }
+
+function splitCalls(text: string): string[] {
+  const out: string[] = []
+  const escapes: Record<string, string> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' }
+  let part = ''
+  let inString = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!
+    if (inString) {
+      if (c === '\\') part += c + (text[++i] ?? '')
+      else {
+        if (c === '"') inString = false
+        part += escapes[c] ?? c
+      }
+    } else if (c === ';' && /\s/.test(text[i - 1] ?? '') && /\s/.test(text[i + 1] ?? '')) {
+      out.push(part.trim())
+      part = ''
+    } else {
+      if (c === '"') inString = true
+      part += c
+    }
+  }
+  out.push(part.trim())
+  return out
+}
+
+function steps(text: string, first: string): Step[] | string {
+  const out: Step[] = []
+  for (const part of text.trim() ? splitCalls(text.trim()) : [first]) {
+    const [, name = first, rest = ''] = /^(\S*)\s*([\s\S]*)$/.exec(part) ?? []
+    if (name === 'wait') {
+      const ms = rest ? Number(rest.split(/\s+/)[0]) : NaN
+      if (!Number.isFinite(ms) || ms < 0) return 'A wait takes milliseconds, such as wait 5000.'
+      out.push({ wait: Math.min(ms, MAX_WAIT_MS) })
+      continue
+    }
+    try {
+      const args = rest ? (JSON.parse(rest) as Record<string, unknown>) : {}
+      out.push({ name: name || first, args })
+    } catch {
+      return 'The arguments must be JSON, such as {"url":"https://example.com/"}.'
+    }
+  }
+  return out
+}
 
 /**
  * `/browser <tool> [arguments] ; wait <ms> ; ...` calls Kettu's browser tools in turn, as an agent

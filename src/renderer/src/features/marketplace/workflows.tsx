@@ -1,17 +1,8 @@
-// Workflows in the Marketplace's directory: their rows, the workflow tab's three groups, their section on
-// Installed, and adding one from a GitHub file or a .yaml file. They come from the host's workflow
-// library, not the catalogs, but for the Community group's listings not added yet.
-
-import { lazy, Suspense, useId, useState, type CSSProperties, type FormEvent } from 'react'
-import {
-  ArrowRight01Icon,
-  File02Icon,
-  MoreHorizontalIcon,
-  Upload04Icon,
-} from '@hugeicons/core-free-icons'
+import { useId, useState, type CSSProperties, type FormEvent } from 'react'
+import { ArrowRight01Icon, File02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { stepName, type WireWorkflowEntry } from '@shared/workflow'
-import { Dropdown, Icon } from '@renderer/components/affect/app-shell'
+import { Icon } from '@renderer/components/affect/app-shell'
 import { Button } from '@renderer/components/affect/button'
 import { Dialog, DialogClose } from '@renderer/components/ui/dialog'
 import { SetButton, SettingSwitch } from '@renderer/features/settings/controls'
@@ -25,24 +16,14 @@ import {
 } from '@renderer/features/settings/settings-dialog'
 import { errorMessage } from '@renderer/lib/host'
 import { currentLocale } from '@renderer/lib/i18n'
-import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { busyKey } from '@renderer/stores/marketplace'
 import { openMarketplace, type MarketplaceTab } from '@renderer/stores/view'
-import { useBusy } from './hooks'
-import { itemKey, parentPath } from './model'
-import type { FolderChoice } from './published-hooks'
-
-const PublishFolderDialog = lazy(() =>
-  import('./publish-dialogs').then((module) => ({ default: module.PublishFolderDialog })),
-)
+import { itemKey } from './model'
 import {
-  addCommunityWorkflow,
   addWorkflowFile,
   retryWorkflows,
   setWorkflowEnabled,
   showAdded,
-  useWorkflowStanding,
   useWorkflows,
 } from './workflow-actions'
 import {
@@ -60,7 +41,6 @@ import {
   githubRepo,
   isWorkflowFileUrl,
   kettuPublisher,
-  listingOrigin,
   waitsForYou,
   workflowDescription,
   workflowMatches,
@@ -72,10 +52,6 @@ import { workflowSubject } from './tile-art'
 import { ItemTile } from './tiles'
 import { PluginByline } from './plugin-ui'
 
-/**
- * Who a workflow comes from, after its name: a publisher of the Kettu Marketplace, with the Kettu
- * mark for Kettu's own, a repository's owner, a file, an agent or you.
- */
 export function WorkflowByline({ entry }: { entry: WireWorkflowEntry }) {
   const { t } = useTranslation('marketplace')
   const origin = entry.origin
@@ -90,15 +66,13 @@ export function WorkflowByline({ entry }: { entry: WireWorkflowEntry }) {
   }
   if (origin?.kind === 'plugin') return <PluginByline origin={origin} />
   const text =
-    origin?.kind === 'community'
-      ? t('workflow.by.community', { handle: origin.handle })
-      : origin?.kind === 'github'
-        ? t('workflow.by.github', { owner: githubRepo(origin.url)?.split('/')[0] ?? 'GitHub' })
-        : entry.source === 'file'
-          ? t('workflow.by.file')
-          : entry.source === 'agent'
-            ? t('workflow.by.agent')
-            : t('workflow.by.you')
+    origin?.kind === 'github'
+      ? t('workflow.by.github', { owner: githubRepo(origin.url)?.split('/')[0] ?? 'GitHub' })
+      : entry.source === 'file'
+        ? t('workflow.by.file')
+        : entry.source === 'agent'
+          ? t('workflow.by.agent')
+          : t('workflow.by.you')
   return <span className="k-workflow-by">{text}</span>
 }
 
@@ -130,18 +104,12 @@ export function WorkflowRow({
   tab: MarketplaceTab
   fresh?: boolean
 }) {
-  const { t, i18n } = useTranslation('marketplace')
+  const { i18n } = useTranslation('marketplace')
   const locale = i18n.language
   const name = workflowName(entry, locale)
   const state = workflowState(entry)
   const workflow = entry.workflow
-  const { update, takenDown } = useWorkflowStanding(entry)
   const open = () => openMarketplace({ item: itemKey({ kind: 'workflow', id: entry.id }), tab })
-  const standing = update
-    ? t('workflow.newVersion', { version: update })
-    : takenDown
-      ? t('community.takenDownLine')
-      : null
   return (
     <ItemRow
       title={name}
@@ -155,11 +123,7 @@ export function WorkflowRow({
           {workflow && <StepsCount count={workflow.steps.length} />}
         </>
       }
-      line={
-        [standing, workflow ? workflowDescription(entry, locale) : rowLine(entry)]
-          .filter(Boolean)
-          .join(' · ') || null
-      }
+      line={workflow ? workflowDescription(entry, locale) : rowLine(entry)}
       extra={
         workflow ? (
           <StepsLine
@@ -175,9 +139,7 @@ export function WorkflowRow({
       fresh={fresh}
       onOpen={open}
       end={
-        update ? (
-          <WorkflowUpdateButton entry={entry} name={name} tab={tab} size="md" />
-        ) : state === 'ready' ? (
+        state === 'ready' ? (
           <InstalledCheck name={name} onOpen={open} />
         ) : (
           <WorkflowStateBadge state={state} />
@@ -187,77 +149,18 @@ export function WorkflowRow({
   )
 }
 
-/** Update: the listing's newer version replaces the file, and waits for approval at once. */
-export function WorkflowUpdateButton({
-  entry,
-  name,
-  tab,
-  size,
-  version,
-}: {
-  entry: WireWorkflowEntry
-  name: string
-  tab: MarketplaceTab
-  size?: 'md'
-  /** Named on the button, as a listing's page names it. */
-  version?: string
-}) {
-  const { t } = useTranslation('marketplace')
-  const scope = useHostScope()
-  const listingId = listingOrigin(entry)?.listingId ?? ''
-  const busy = useBusy(busyKey('community', listingId))
-  return (
-    <Button
-      size={size}
-      variant={size ? 'secondary' : 'primary'}
-      loading={busy}
-      aria-label={t('row.action', { action: t('workflow.update.button'), name })}
-      onClick={() =>
-        !busy && void addCommunityWorkflow(scope, { id: listingId, name }, { update: true, tab })
-      }
-    >
-      {busy
-        ? t('community.updating')
-        : version
-          ? t('community.update', { version })
-          : t('workflow.update.button')}
-    </Button>
-  )
-}
-
-/** Installed › Workflows 管理行：支持就地启用/隐藏开关（#2853）与本地工作流发布入口。 */
-function InstalledWorkflowRow({
-  entry,
-  onPublish,
-}: {
-  entry: WireWorkflowEntry
-  onPublish: (choice: FolderChoice) => void
-}) {
+function InstalledWorkflowRow({ entry }: { entry: WireWorkflowEntry }) {
   const { t, i18n } = useTranslation('marketplace')
   const scope = useHostScope()
   const locale = i18n.language
   const name = workflowName(entry, locale)
   const state = workflowState(entry)
   const workflow = entry.workflow
-  const { update, takenDown } = useWorkflowStanding(entry)
   const enabled = entry.enabled !== false
   const [toggling, setToggling] = useState(false)
   const open = () =>
     openMarketplace({ item: itemKey({ kind: 'workflow', id: entry.id }), tab: 'installed' })
-  const canPublish =
-    !isWeb &&
-    Boolean(entry.file) &&
-    entry.origin?.kind !== 'community' &&
-    entry.origin?.kind !== 'plugin'
-
-  const standing = update
-    ? t('workflow.newVersion', { version: update })
-    : takenDown
-      ? t('community.takenDownLine')
-      : null
-  const desc = [standing, workflow ? workflowDescription(entry, locale) : rowLine(entry)]
-    .filter(Boolean)
-    .join(' · ')
+  const desc = workflow ? workflowDescription(entry, locale) : rowLine(entry)
 
   const toggle = async (next: boolean) => {
     setToggling(true)
@@ -275,11 +178,6 @@ function InstalledWorkflowRow({
         <span className="k-v2-mgmt-row__top">
           <span className="k-v2-mgmt-row__title">{name}</span>
           {state !== 'ready' && <WorkflowStateBadge state={state} />}
-          {update && (
-            <span className="k-v2-tag" data-tone="attention">
-              {t('workflow.newVersion', { version: update })}
-            </span>
-          )}
         </span>
         <span className="k-v2-mgmt-row__facts">
           <WorkflowByline entry={entry} />
@@ -289,32 +187,6 @@ function InstalledWorkflowRow({
         {desc && <span className="k-v2-mgmt-row__desc">{desc}</span>}
       </button>
       <div className="k-v2-mgmt-end">
-        <div className="k-v2-slot-act">
-          {update && <WorkflowUpdateButton entry={entry} name={name} tab="installed" size="md" />}
-          {canPublish && (
-            <Dropdown
-              align="end"
-              items={[
-                {
-                  label: t('v2.publishHere'),
-                  icon: Upload04Icon,
-                  onSelect: () => onPublish({ path: parentPath(entry.file!), draftId: null }),
-                },
-              ]}
-              trigger={({ open: menuOpen, toggle: toggleMenu }) => (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t('listing.more', { name })}
-                  aria-expanded={menuOpen}
-                  onClick={toggleMenu}
-                >
-                  <Icon icon={MoreHorizontalIcon} size={15} />
-                </Button>
-              )}
-            />
-          )}
-        </div>
         <span className="k-v2-slot-switch">
           <SettingSwitch
             label={t('listing.switch', { name })}
@@ -338,13 +210,11 @@ function InstalledWorkflowRow({
   )
 }
 
-/** Installed's workflow section: every workflow the host keeps, with enable/hide switches (B-5). */
 export function InstalledWorkflows({ query, index }: { query: string; index: number }) {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
   const { entries, loaded, error } = useWorkflows()
   const locale = currentLocale()
-  const [publishChoice, setPublishChoice] = useState<FolderChoice | null>(null)
   const shown = entries.filter((entry) => workflowMatches(entry, query, locale))
   if (loaded && query.trim() && shown.length === 0) return null
   return (
@@ -364,14 +234,9 @@ export function InstalledWorkflows({ query, index }: { query: string; index: num
       ) : (
         <div className="k-v2-mgmt-list">
           {shown.map((entry) => (
-            <InstalledWorkflowRow key={entry.id} entry={entry} onPublish={setPublishChoice} />
+            <InstalledWorkflowRow key={entry.id} entry={entry} />
           ))}
         </div>
-      )}
-      {publishChoice !== null && (
-        <Suspense fallback={null}>
-          <PublishFolderDialog choice={publishChoice} onClose={() => setPublishChoice(null)} />
-        </Suspense>
       )}
     </section>
   )

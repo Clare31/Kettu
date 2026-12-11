@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { documentFileName, projectFileProblem } from '@shared/artifact-project-file'
 import { ARTIFACT_TITLE_CHARS, longer } from '@shared/artifacts'
-import { CLOUDFLARE_FREE_WORKERS } from '@shared/sharing'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,17 +38,14 @@ import { errorCode, errorMessage, host } from '@renderer/lib/host'
 import { useHostContext } from '@renderer/lib/host-features'
 import {
   askArtifactDialog,
-  deleteArtifact,
   eraseArtifact,
   renameArtifact,
   useArtifactsStore,
   type ArtifactDialog,
 } from '@renderer/stores/artifacts'
 import { TurnDots } from '@renderer/features/session/turn-dots'
-import { artifactSharing } from './artifact-host'
-import { runBatchErase, runBatchSoftDelete } from './batch-ops'
+import { runBatchErase } from './batch-ops'
 import { removeCard } from './card-dust'
-import { deletedToast } from './menu-entries'
 
 /** Renaming and deleting permanently, asked from any artifact's menu. */
 export function ArtifactDialogs() {
@@ -74,8 +70,6 @@ export function ArtifactDialogs() {
           {dialog?.kind === 'saveBack' && <SaveBackForm key={dialog.id} dialog={dialog} />}
         </DialogContent>
       </Dialog>
-      <DeleteDialog dialog={dialog?.kind === 'delete' ? dialog : null} onClose={close} />
-      <BatchDeleteDialog dialog={dialog?.kind === 'deleteBatch' ? dialog : null} onClose={close} />
       <EraseDialog dialog={dialog?.kind === 'erase' ? dialog : null} onClose={close} />
       <BatchEraseDialog dialog={dialog?.kind === 'eraseBatch' ? dialog : null} onClose={close} />
     </>
@@ -316,164 +310,6 @@ function SaveBackForm({ dialog }: { dialog: Extract<ArtifactDialog, { kind: 'sav
   )
 }
 
-/** The checkbox that takes a published page down with its artifact; checked by default. */
-function UnpublishToo({
-  checked,
-  onChange,
-  count,
-}: {
-  checked: boolean
-  onChange: (checked: boolean) => void
-  /** When set, uses plural copy for batch actions naming how many selected items are published. */
-  count?: number
-}) {
-  const { t } = useTranslation('artifacts')
-  return (
-    <label className="flex items-start gap-2.5 rounded-code bg-subtle px-3 py-2.5 text-left">
-      <Checkbox
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
-        className="mt-0.5"
-      />
-      <span className="flex flex-col gap-px">
-        <span className="text-ui font-medium text-primary">
-          {count === undefined ? t('dialog.unpublishToo') : t('dialog.unpublishMany', { count })}
-        </span>
-        <span className="text-xs text-secondary">
-          {count === undefined
-            ? t('dialog.unpublishTooDescription')
-            : t('dialog.unpublishManyDescription')}
-        </span>
-      </span>
-    </label>
-  )
-}
-
-function DeleteDialog({
-  dialog,
-  onClose,
-}: {
-  dialog: Extract<ArtifactDialog, { kind: 'delete' }> | null
-  onClose: () => void
-}) {
-  const { t } = useTranslation(['artifacts', 'common'])
-  // Kept while the dialog closes, so its text does not empty during the exit.
-  const [shown, setShown] = useState(dialog)
-  const [unpublish, setUnpublish] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  if (dialog && dialog !== shown) {
-    setShown(dialog)
-    setUnpublish(true)
-    setBusy(false)
-    setError(null)
-  }
-  const remove = async (): Promise<void> => {
-    if (!shown || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      if (unpublish) {
-        const result = await artifactSharing(shown.id).unpublish(shown.id)
-        if ('failed' in result) {
-          setError(t(`share.failures.${result.failed}`, { count: CLOUDFLARE_FREE_WORKERS }))
-          return
-        }
-      }
-    } catch (failure) {
-      setError(errorMessage(failure))
-      return
-    } finally {
-      setBusy(false)
-    }
-    // Closed first, since the card's dust is read from the window the dialog covers.
-    onClose()
-    try {
-      await removeCard(shown.id, () => deleteArtifact(shown.id))
-      deletedToast(shown.id, shown.title)
-      shown.onDeleted?.()
-    } catch (failure) {
-      toast(errorMessage(failure))
-    }
-  }
-  return (
-    <AlertDialog open={dialog !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {t('dialog.deleteTitle', { title: shown?.title ?? '' })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{t('dialog.deleteDescription')}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {shown && <UnpublishToo checked={unpublish} onChange={setUnpublish} />}
-        {error && <p className="text-xs text-danger">{error}</p>}
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void remove()}>
-            {t('dialog.delete')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
-function BatchDeleteDialog({
-  dialog,
-  onClose,
-}: {
-  dialog: Extract<ArtifactDialog, { kind: 'deleteBatch' }> | null
-  onClose: () => void
-}) {
-  const { t } = useTranslation(['artifacts', 'common'])
-  const [shown, setShown] = useState(dialog)
-  const [unpublish, setUnpublish] = useState(true)
-  const [busy, setBusy] = useState(false)
-  if (dialog && dialog !== shown) {
-    setShown(dialog)
-    setUnpublish(true)
-    setBusy(false)
-  }
-  const items = shown?.items ?? []
-  const count = items.length
-  const publishedCount = items.filter((item) => item.published).length
-
-  const confirm = async (): Promise<void> => {
-    if (!shown || busy) return
-    setBusy(true)
-    try {
-      const result = await runBatchSoftDelete(shown.items, { unpublishPublished: unpublish })
-      onClose()
-      if (result.succeededIds.length > 0) shown.onDone?.(result.succeededIds)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <AlertDialog open={dialog !== null} onOpenChange={(open) => !open && !busy && onClose()}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('dialog.deleteBatchTitle', { count })}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t('dialog.deleteBatchDescription', { count: publishedCount })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        {publishedCount > 0 && (
-          <UnpublishToo checked={unpublish} onChange={setUnpublish} count={publishedCount} />
-        )}
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t('common:actions.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void confirm()}>
-            {busy && <TurnDots phase="working" />}
-            {busy ? t('dialog.deleting') : t('batch.moveToTrash', { count })}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )
-}
-
 function BatchEraseDialog({
   dialog,
   onClose,
@@ -484,16 +320,13 @@ function BatchEraseDialog({
   const { t } = useTranslation(['artifacts', 'common'])
   const onHost = useHostContext()
   const [shown, setShown] = useState(dialog)
-  const [unpublish, setUnpublish] = useState(true)
   const [busy, setBusy] = useState(false)
   if (dialog && dialog !== shown) {
     setShown(dialog)
-    setUnpublish(true)
     setBusy(false)
   }
   const items = shown?.items ?? []
   const count = items.length
-  const publishedCount = items.filter((item) => item.published).length
   const isEmptyTrash = shown?.mode === 'emptyTrash'
 
   const confirm = async (): Promise<void> => {
@@ -502,7 +335,6 @@ function BatchEraseDialog({
     try {
       const result = await runBatchErase(shown.items, {
         mode: shown.mode,
-        unpublishPublished: unpublish,
       })
       onClose()
       if (result.succeededIds.length > 0) shown.onDone?.(result.succeededIds)
@@ -525,9 +357,6 @@ function BatchEraseDialog({
             })}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {publishedCount > 0 && (
-          <UnpublishToo checked={unpublish} onChange={setUnpublish} count={publishedCount} />
-        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('common:actions.cancel')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={() => void confirm()}>
@@ -555,38 +384,23 @@ function EraseDialog({
   const onHost = useHostContext()
   // Kept while the dialog closes, so its text does not empty during the exit.
   const [shown, setShown] = useState(dialog)
-  const [unpublish, setUnpublish] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (dialog && dialog !== shown) {
     setShown(dialog)
-    setUnpublish(true)
     setBusy(false)
     setError(null)
   }
   const remove = async (): Promise<void> => {
     if (!shown || busy) return
     setBusy(true)
-    setError(null)
-    try {
-      if (unpublish && shown.published) {
-        const result = await artifactSharing(shown.id).unpublish(shown.id)
-        if ('failed' in result) {
-          setError(t(`share.failures.${result.failed}`, { count: CLOUDFLARE_FREE_WORKERS }))
-          return
-        }
-      }
-    } catch (failure) {
-      setError(errorMessage(failure))
-      return
-    } finally {
-      setBusy(false)
-    }
     onClose()
     try {
       await removeCard(shown.id, () => eraseArtifact(shown.id))
     } catch (failure) {
       toast(errorMessage(failure))
+    } finally {
+      setBusy(false)
     }
   }
   return (
@@ -600,7 +414,6 @@ function EraseDialog({
             {t('dialog.eraseDescription', { count: shown?.versions ?? 1, ...onHost })}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {shown?.published && <UnpublishToo checked={unpublish} onChange={setUnpublish} />}
         {error && <p className="text-xs text-danger">{error}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel>{t('common:actions.cancel')}</AlertDialogCancel>

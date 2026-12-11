@@ -8,7 +8,7 @@ import path from 'node:path'
 import { app, type BrowserWindow, dialog, type NativeImage } from 'electron'
 import JSZip from 'jszip'
 import { flushLog } from '@shared/log/process-log'
-import { bundleForDevice, ReportShelf } from '@shared/log/report-bundle'
+import { ReportShelf } from '@shared/log/report-bundle'
 import {
   isReportPath,
   RECORDING_MAX_MS,
@@ -19,13 +19,9 @@ import {
   type ReportFileInfo,
   type ReportFileView,
   type ReportRequest,
-  type ReportSubmitFailure,
-  type ReportSubmitResult,
 } from '@shared/report'
 import type { SettingsFile } from '@shared/settings'
 import type { ReportRecording } from '@shared/ipc'
-import type { DeviceReport } from '@shared/remote/host-admin'
-import type { ReportUpload } from './account/service'
 import { t } from './i18n'
 import { createLogger } from './log'
 
@@ -65,9 +61,6 @@ export interface ReportDeps {
   /** A recording ended: the dialog opens with its span. */
   onRecorded(span: { from: number; to: number }): void
   /** Submits with this computer's sign-in; null for its id once it is. */
-  submit(
-    upload: ReportUpload,
-  ): Promise<{ ok: true; id: string } | { ok: false; reason: ReportSubmitFailure }>
   /** This app's version and system, as a bug report names them. */
   about(): Promise<{ version: string; system: string }>
 }
@@ -114,20 +107,6 @@ export class Reports {
   async prepare(window: BrowserWindow | null, request: ReportRequest): Promise<PreparedReport> {
     const built = await this.build(request, window)
     return this.keep(built.file, built.files, built.size, request)
-  }
-
-  /** The bundle for a device of the owner's: the zip itself, kept here for it to submit. */
-  async forDevice(request: ReportRequest): Promise<DeviceReport> {
-    await flushLog()
-    const built = await this.deps.build({
-      request: { ...request, extras: request.extras.filter((extra) => extra !== 'screenshot') },
-      parent: this.deps.parent(),
-      settings: this.deps.settings(),
-      crashDir: app.getPath('crashDumps'),
-      screenshot: null,
-    })
-    if (!built.ok) log.warn(`No problem report for a device: ${built.message}`)
-    return bundleForDevice(built, request, this.shelf)
   }
 
   /** A bundle another host built, checked and kept like this computer's. */
@@ -211,20 +190,6 @@ export class Reports {
    * Submits a bundle this computer built, as the user reviewed it, with this computer's sign-in.
    * One another host built is that host's to submit.
    */
-  async submit(id: unknown): Promise<ReportSubmitResult> {
-    const kept = this.shelf.get(id)
-    if (!kept?.request) return { ok: false, reason: 'failed' }
-    const [bytes, about] = await Promise.all([readFile(kept.file), this.deps.about()])
-    const result = await this.deps.submit({
-      bundle: new Uint8Array(bytes),
-      description: kept.request.description,
-      version: about.version,
-      platform: about.system,
-    })
-    if (!result.ok) return result
-    log.info('Submitted a problem report', { id: result.id, size: kept.size })
-    return { ok: true, id: result.id, ...about }
-  }
 
   recordingState(): ReportRecording | null {
     if (!this.recording) return null

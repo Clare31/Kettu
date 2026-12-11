@@ -74,21 +74,16 @@ import {
 import { SurfacesPane, SurfaceTabs } from './surface-tabs'
 
 const FilesPanel = lazy(() => import('@renderer/features/files/files-panel'))
-const DocPane = lazy(() => import('@renderer/features/files/doc-pane'))
 const PreviewFloatingChat = lazy(() =>
   import('@renderer/features/files/preview-floating-chat').then((module) => ({
     default: module.PreviewFloatingChat,
   })),
 )
 const ArtifactViewer = lazy(() => import('@renderer/features/artifacts/artifact-viewer'))
-const DevicesPane = lazy(() => import('@renderer/features/devices/devices-pane'))
-const ComputerPane = lazy(() => import('@renderer/features/computer/computer-pane'))
 const RequestsPane = lazy(() => import('@renderer/features/requests/requests-pane'))
 const BoardPane = lazy(() => import('@renderer/features/board/board-pane'))
 const SwarmPane = lazy(() => import('@renderer/features/swarm/swarm-pane'))
 const SideChatPane = lazy(() => import('@renderer/features/side-chat/side-chat-rail'))
-const GitPane = lazy(() => import('@renderer/features/git/pane/git-pane'))
-const BranchGraphPane = lazy(() => import('@renderer/features/git/pane/branch-graph-pane'))
 const ArtifactsListPane = lazy(() => import('@renderer/features/artifacts/side-list'))
 const PluginPane = lazy(() => import('@renderer/features/plugin-views/plugin-pane'))
 const BrowserPane = lazy(() =>
@@ -596,20 +591,10 @@ export function SidePanelArea({
                       <Suspense fallback={<div className="min-h-0 flex-1" />}>
                         {held === 'files' || held === 'file' ? (
                           <FilesPanel projectPath={renderProjectPath} panel={renderPanel} />
-                        ) : held === 'diff' ? (
-                          <DocPane projectPath={renderProjectPath} panel={renderPanel} />
-                        ) : held === 'git' ? (
-                          <GitPane panel={renderPanel} projectPath={renderProjectPath} />
-                        ) : held === 'gitGraph' ? (
-                          <BranchGraphPane panel={renderPanel} projectPath={renderProjectPath} />
                         ) : held === 'browser' ? (
                           <BrowserPane panel={renderPanel} maximized={maximized} />
-                        ) : held === 'devices' ? (
-                          <DevicesPane panel={renderPanel} />
                         ) : held === 'surfaces' ? (
                           <SurfacesPane panel={renderPanel} projectPath={renderProjectPath} />
-                        ) : held === 'computer' ? (
-                          <ComputerPane panel={renderPanel} />
                         ) : held === 'requests' ? (
                           <RequestsPane key={renderPanel} panel={renderPanel} />
                         ) : held === 'board' ? (

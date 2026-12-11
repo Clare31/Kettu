@@ -4,7 +4,6 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import { readTextThumb } from '@shared/attachments'
 import { splitSessionMentionsPrompt, type ParsedSessionMention } from '@shared/bot-session-mentions'
-import { githubReferenceFromLink } from '@shared/git'
 import type { PluginMentionRef } from '@shared/plugin-refs'
 import {
   isSkillCommand,
@@ -21,24 +20,14 @@ import { parseLineRangeText, shouldReadAsText } from '@renderer/features/files/f
 import { FileHoverPreview } from '@renderer/features/files/file-hover-preview'
 import { relativeToRoot } from '@renderer/features/files/file-location'
 import { ProjectPathContext } from '@renderer/features/files/file-refs'
-import { ReferenceHoverCard } from '@renderer/features/git/gh-reference'
-import { useProjectRepository } from '@renderer/features/git/gh-reference-data'
 import { host } from '@renderer/lib/host'
 import { onHost } from '@renderer/lib/host-paths'
 import { hostPlatform, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
-import { useGitStore } from '@renderer/stores/git'
-import {
-  collectProjectGitHubRepos,
-  findProjectForRepoPath,
-  resolveActiveRepository,
-} from '@renderer/stores/project-repos'
-import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useBrowserStore } from '@renderer/stores/browser'
-import { useDevicesStore } from '@renderer/stores/devices'
 import {
   ensureSessionBrowserTabs,
   useSessionBrowserTabsStore,
@@ -47,7 +36,7 @@ import { useTerminalsStore } from '@renderer/stores/terminals'
 import { revealSurface } from '@renderer/features/shell/open-surfaces'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { artifactListShown, useArtifactsStore } from '@renderer/stores/artifacts'
-import { hasSessionSidePanel, openBot, openSession } from '@renderer/stores/view'
+import { openBot, openSession } from '@renderer/stores/view'
 import { openViewer } from '@renderer/stores/viewer'
 import { AttachmentTile, type TileView } from '../attachments/attachment-tile'
 import { openAttachmentPath } from '../attachments/open-attachment'
@@ -269,23 +258,20 @@ function useSentEntry(sessionId: string | null | undefined, entryId: string | nu
 const MENTIONED: Partial<Record<ContentRef['kind'], string>> = {
   terminal: 'terminal',
   page: 'page',
-  device: 'device',
 }
 
-/** The terminals, browser tabs and devices a sent prompt referenced, as mentions name them. */
+/** The terminals and browser tabs a sent prompt referenced, as mentions name them. */
 function surfacesOf(entry: ThreadEntry | undefined): MentionSurfaces {
   if (entry?.kind !== 'user') return NO_SURFACES
   const terminal: MentionItem[] = []
   const page: MentionItem[] = []
-  const device: MentionItem[] = []
   for (const c of entry.content) {
     if (c.type !== 'ref') continue
     const { ref } = c
     if (ref.kind === 'terminal') terminal.push({ id: ref.terminalId, name: ref.name })
     if (ref.kind === 'page') page.push({ id: ref.tabId, name: ref.name })
-    if (ref.kind === 'device') device.push({ id: ref.deviceId, name: ref.name })
   }
-  return { terminal, page, device }
+  return { terminal, page }
 }
 
 /** The items of plugins a sent prompt mentioned, which its words after `@` name. */
@@ -329,12 +315,6 @@ function useSentResolver(
       .map((p) => p.id)
       .join('\n'),
   )
-  const devices = useDevicesStore((s) =>
-    surfaces.device
-      .filter((d) => s.devices.some((device) => device.id === d.id))
-      .map((d) => d.id)
-      .join('\n'),
-  )
   const botsById = useBotsStore((s) => s.byId)
   const bots = useMemo<BotMentionRef[]>(
     () =>
@@ -363,16 +343,14 @@ function useSentResolver(
       plugins,
       bots,
     )
-    const live = new Set(
-      [terminals, localPages, reportedPages, devices].flatMap((ids) => ids.split('\n')),
-    )
+    const live = new Set([terminals, localPages, reportedPages].flatMap((ids) => ids.split('\n')))
     return (token: string) => {
       const target = resolve(token)
       return target && isSurfaceMention(target.kind) && !live.has(target.surfaceId ?? '')
         ? { ...target, missing: true }
         : target
     }
-  }, [attachments, surfaces, plugins, bots, files, terminals, localPages, reportedPages, devices])
+  }, [attachments, surfaces, plugins, bots, files, terminals, localPages, reportedPages])
 }
 
 /** Opens a sent attachment as its tile does: an image in the viewer, a file or folder itself. */
@@ -420,45 +398,6 @@ function ChipText({
   markdown: boolean
 }) {
   const projectPath = useContext(ProjectPathContext)
-  const repo = useProjectRepository()
-  const projects = useProjectsStore((s) => s.projects)
-  const ownerProject = useMemo(
-    () => (projectPath ? findProjectForRepoPath(projects, projectPath) : undefined),
-    [projectPath, projects],
-  )
-  const ownerPath = ownerProject?.path ?? null
-  const summaries = useGitStore((s) => (ownerPath ? s.repositories[ownerPath] : undefined))
-  const selectedRepo = useGitStore((s) => (ownerPath ? s.selectedRepo[ownerPath] : undefined))
-  const statusMap = useGitStore((s) => s.status)
-  const activeRepoRoot = useMemo(
-    () =>
-      projectPath
-        ? resolveActiveRepository({
-            project: ownerProject,
-            summaries,
-            sessionFolder: projectPath,
-            selectedRepo,
-          })
-        : null,
-    [projectPath, ownerProject, summaries, selectedRepo],
-  )
-  const repoOwner = repo?.owner ?? null
-  const repoName = repo?.repo ?? null
-  const githubRepo = useMemo(
-    () => (repoOwner && repoName ? { owner: repoOwner, repo: repoName } : null),
-    [repoOwner, repoName],
-  )
-  const githubRepos = useMemo(() => {
-    if (!projectPath || githubRepo) return undefined
-    const { repos } = collectProjectGitHubRepos({
-      project: ownerProject,
-      sessionFolder: projectPath,
-      activeRepoRoot,
-      statusMap,
-      summaries,
-    })
-    return repos.length > 0 ? repos : undefined
-  }, [projectPath, githubRepo, ownerProject, activeRepoRoot, statusMap, summaries])
   const entry = useSentEntry(sessionId, entryId)
   const attachments = useMemo(() => attachmentsOf(entry), [entry])
   const surfaces = useMemo(() => surfacesOf(entry), [entry])
@@ -475,10 +414,8 @@ function ChipText({
       ],
       skills: commands?.filter(isSkillCommand).map((c) => c.name) ?? [],
       resolve,
-      githubRepo,
-      githubRepos,
     }),
-    [commands, command, resolve, githubRepo, githubRepos],
+    [commands, command, resolve],
   )
   const links = useLinkOpener(sessionId)
   const opener = (chip: Chip): ((from: HTMLElement) => void) | null => {
@@ -504,7 +441,6 @@ function ChipText({
           !!useBrowserStore.getState().bySession[sessionId]?.tabs.some((tab) => tab.id === id)
         return hasLocal ? () => revealSurface(sessionId, kind, id) : null
       }
-      if (kind === 'device' && !hasSessionSidePanel(sessionId)) return null
       return () => revealSurface(sessionId, kind, id)
     }
     const attachment = attachments.find((a) => a.id === chip.attachmentKey)
@@ -569,32 +505,6 @@ function ChipText({
       )
     }
     // A selection copies what was typed: the chip's look is left out of it, its text is not.
-    const githubRef = chip.kind === 'link' ? githubReferenceFromLink(chip.url) : null
-    if (githubRef && open) {
-      return (
-        <>
-          <ReferenceHoverCard
-            reference={githubRef}
-            sessionId={sessionId ?? null}
-            side="top"
-            sideOffset={6}
-            trigger={
-              <button
-                type="button"
-                aria-label={raw}
-                onClick={(event) => open(event.currentTarget)}
-                className="rounded-[7px] align-middle outline-none select-none focus-visible:focus-ring"
-              >
-                <ChipView chip={chip} surface />
-              </button>
-            }
-          />
-          <span aria-hidden className="sr-only">
-            {raw}
-          </span>
-        </>
-      )
-    }
     return (
       <>
         {open ? (

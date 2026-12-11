@@ -211,7 +211,6 @@
     "notFolder": "“{{path}}”不是这台电脑上的文件夹",
     "noPublish": "这台电脑不支持发布",
     "noUpdates": "这台电脑不能在设置里更新",
-    "noComputerUse": "这台电脑不支持 Computer use",
     "noDiagnostics": "这台电脑不支持远程诊断",
     "noRecording": "这台电脑不支持录制复现步骤",
     "noRestartNormally": "无法从这里重启这台电脑上的 Kettu",

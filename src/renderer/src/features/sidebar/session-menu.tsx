@@ -4,13 +4,11 @@ import {
   ArrowMoveDownRightIcon,
   Cancel01Icon,
   CancelCircleIcon,
-  FolderRemoveIcon,
   ComputerTerminal01Icon,
   Copy01Icon,
   Delete02Icon,
   Download04Icon,
   FolderOpenIcon,
-  GitBranchIcon,
   Layout2ColumnIcon,
   LinkSquare02Icon,
   PencilEdit02Icon,
@@ -24,7 +22,7 @@ import {
   StopCircleIcon,
   ViewIcon,
 } from '@hugeicons/core-free-icons'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionSummary } from '@shared/agent-host'
 import type { SessionView } from '@shared/thread'
@@ -67,14 +65,12 @@ import {
 import { toast } from '@renderer/components/ui/toast'
 import { OpenInEditorMenu } from '@renderer/features/files/open-in-editor-menu'
 import { isLocalProject } from '@renderer/features/files/operations'
-import { PrIcon } from '@renderer/features/git/pr-icon'
 import { modelName } from '@renderer/features/session/conversation-markdown'
 import { exportConversation } from '@renderer/features/session/export-conversation'
-import { sessionLinkProps } from '@renderer/features/session/open-link'
 import { TurnDots } from '@renderer/features/session/turn-dots'
 import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
 import { useTokenUnit } from '@renderer/hooks/use-token-unit'
-import { basename, tokens } from '@renderer/lib/format'
+import { tokens } from '@renderer/lib/format'
 import { errorMessage, host } from '@renderer/lib/host'
 import { hostPath } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
@@ -87,7 +83,6 @@ import {
   usableAgents,
   useAgentsStore,
 } from '@renderer/stores/agents'
-import { pullRequestOf, useGitStore } from '@renderer/stores/git'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { clearSelection } from '@renderer/stores/session-selection'
 import {
@@ -114,7 +109,6 @@ import {
 } from '@renderer/stores/view'
 import {
   ACCELERATORS,
-  canDeleteAtOnce,
   isAccidentalMenuStop,
   isRunning,
   MULTI_ACCELERATORS,
@@ -134,7 +128,6 @@ import { workAtStake, type WorkItem } from './running-work'
 import { RunningWorkList } from './running-work-list'
 import { dissolveRows } from './row-dust'
 import { markReturning } from './row-exit'
-import { sessionPullRequests } from './session-prs'
 import { SubagentsMenu } from './subagents-menu'
 import { listedSubagents } from './subagents'
 import { sessionFolder } from '@renderer/lib/session-folder'
@@ -142,12 +135,6 @@ import {
   refreshSessionTerminals,
   requestCloseAllTerminals,
 } from '@renderer/features/terminal/close-all-terminals-model'
-import {
-  askRemoveWorktree,
-  canRemoveWorktree,
-  hasLiveWorktree,
-  offerWorktreeRemoval,
-} from '@renderer/features/worktrees/remove-worktree-model'
 import { terminalsOf, useTerminalsStore } from '@renderer/stores/terminals'
 
 /** An accelerator as the menu shows it: macOS's symbols, or the key names elsewhere. */
@@ -188,9 +175,6 @@ function useListedSubSessions(ids: readonly string[]): number {
 }
 
 function archiveNow(ids: readonly string[], title: string, subSessions: boolean): void {
-  // Read before archiving: the question names the sessions as they were.
-  const { byId } = useSessionsStore.getState()
-  const before = ids.flatMap((id) => (byId[id] ? [byId[id]] : []))
   void settle(ids, (id) => archiveSession(id, subSessions)).then(({ done, errors }) => {
     const failure = errors.length > 0 ? errorMessage(errors[0]) : null
     if (done.length === 0) {
@@ -212,10 +196,6 @@ function archiveNow(ids: readonly string[], title: string, subSessions: boolean)
         },
       },
       { icon: Archive01Icon },
-    )
-    void offerWorktreeRemoval(
-      before.filter((s) => done.includes(s.id)),
-      'archived',
     )
   })
 }
@@ -407,34 +387,8 @@ export function SessionMenuItems({
             }
           >
             <ForkIcon />
-            {summary.worktree && hasLiveWorktree(summary)
-              ? t('worktree.forkNew')
-              : place === 'more'
-                ? t('row.forkFromHere')
-                : t('row.fork')}
+            {place === 'more' ? t('row.forkFromHere') : t('row.fork')}
             {shortcut}
-          </DropdownMenuItem>
-        )
-      case 'forkSame':
-        return (
-          <DropdownMenuItem
-            key={name}
-            {...props}
-            onClick={() =>
-              void forkSession(id, undefined, 'same').catch((error: unknown) =>
-                toast(errorMessage(error)),
-              )
-            }
-          >
-            <ForkIcon />
-            {t('worktree.forkSame')}
-          </DropdownMenuItem>
-        )
-      case 'removeWorktree':
-        return (
-          <DropdownMenuItem key={name} {...props} onClick={() => void askRemoveWorktree(summary)}>
-            <MenuGlyph icon={FolderRemoveIcon} />
-            {t('worktree.menu')}
           </DropdownMenuItem>
         )
       case 'newSubSession':
@@ -484,44 +438,6 @@ export function SessionMenuItems({
         )
       case 'openInSplit':
         return <OpenInSplit summary={summary} key={name} />
-      case 'pullRequest': {
-        const prs = sessionPullRequests(summary)
-        if (prs.length === 1) {
-          const pr = prs[0]!
-          return (
-            <DropdownMenuItem
-              key={name}
-              {...props}
-              render={<a {...sessionLinkProps(pr.url, id)} />}
-            >
-              <PrIcon state={pr.state} />
-              {t('row.openPullRequest', { number: pr.number })}
-              {shortcut}
-            </DropdownMenuItem>
-          )
-        }
-        return (
-          prs.length > 1 && (
-            <DropdownMenuSub key={name}>
-              <DropdownMenuSubTrigger>
-                <PrIcon state={null} />
-                {t('row.pullRequests')}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-80">
-                {prs.map((pr) => (
-                  <DropdownMenuItem key={pr.url} render={<a {...sessionLinkProps(pr.url, id)} />}>
-                    <PrIcon state={pr.state} />
-                    <span className="shrink-0 text-tertiary tabular-nums">
-                      {pr.repo}#{pr.number}
-                    </span>
-                    <PrTitle url={pr.url} hostId={hostId} />
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          )
-        )
-      }
       case 'openInEditor':
         return <OpenInEditorMenu key={name} path={sessionFolder(summary)} />
       case 'showInFolder':
@@ -683,8 +599,6 @@ export function SessionMenuItems({
     hasTerminals: terminalCount > 0,
     resume: resume !== null,
     rename: onRename !== undefined,
-    worktree: hasLiveWorktree(summary),
-    removeWorktree: canRemoveWorktree(summary),
     subagents: listed.length > 0,
     leave: canLeave,
   }
@@ -1047,45 +961,6 @@ export function SessionTitleField({
   )
 }
 
-/** Uncommitted work in a session's folder, and whether that folder is a linked git worktree. */
-interface AtStake {
-  /** Null when the host could not read the folder. */
-  files: number | null
-  worktree: boolean
-}
-
-/**
- * Reads what deleting would leave behind: the folder's uncommitted files, from a one-off look that
- * starts no watch. A folder outside git has none.
- */
-async function readAtStake(projectPath: string): Promise<AtStake> {
-  const files = await host('git.changes', { projectPath }).then(
-    (changes) => changes.length,
-    () => null,
-  )
-  const gitDir = useGitStore.getState().status[projectPath]?.repo?.gitDir ?? ''
-  return { files, worktree: /[\\/]worktrees[\\/][^\\/]+$/.test(gitDir) }
-}
-
-function useAtStake(paths: readonly string[], open: boolean): Map<string, AtStake> | null {
-  const key = paths.join('\n')
-  // Kept with the paths it was read for, so a dialog for other sessions never shows it.
-  const [read, setRead] = useState<{ key: string; stake: Map<string, AtStake> } | null>(null)
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    const unique = [...new Set(key.split('\n'))]
-    void Promise.all(unique.map(async (path) => [path, await readAtStake(path)] as const)).then(
-      (entries) => !cancelled && setRead({ key, stake: new Map(entries) }),
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [key, open])
-  return open && read?.key === key ? read.stake : null
-}
-
-/** What deleting the sessions would stop, read each time the dialog opens. */
 function useWorkAtStake(ids: readonly string[], open: boolean): WorkItem[] | null {
   const key = ids.join('\n')
   const [read, setRead] = useState<{ key: string; items: WorkItem[] } | null>(null)
@@ -1116,18 +991,7 @@ function rootDeleteIds(ids: readonly string[], byId: Record<string, SessionSumma
   })
 }
 
-/**
- * Deletes the picked sessions together: their rows in sight turn to dust and leave the list at
- * once so the surrounding rows collapse without waiting on the host RPC, and any session whose
- * delete fails comes back. First asks about worktrees no other session uses, since the host keeps
- * them on delete and no session would be left to ask from.
- */
 async function deleteAll(ids: readonly string[]): Promise<void> {
-  const { byId } = useSessionsStore.getState()
-  await offerWorktreeRemoval(
-    ids.flatMap((id) => (byId[id] ? [byId[id]] : [])),
-    'deleting',
-  )
   const dust = await dissolveRows(ids)
   const roots = rootDeleteIds(ids, useSessionsStore.getState().byId)
   const { errors } = await settle(roots, (id) => {
@@ -1142,28 +1006,14 @@ async function deleteAll(ids: readonly string[]): Promise<void> {
   if (errors.length > 0) throw errors[0]
 }
 
-/**
- * The folder whose uncommitted files a delete puts at stake: its worktree's while Kettu has not
- * removed it, else its project's. A removed worktree leaves nothing on disk to lose.
- */
-function stakeFolder(summary: SessionSummary): string | null {
-  if (!summary.worktree) return summary.projectPath
-  return hasLiveWorktree(summary) ? summary.worktree.path : null
-}
-
 /** The Delete item's second key or a Mod-click: deletes at once when nothing is at stake. */
 async function deleteUnlessAtStake(
   summaries: readonly SessionSummary[],
   confirm: () => void,
 ): Promise<void> {
-  const paths = [...new Set(summaries.flatMap((s) => stakeFolder(s) ?? []))]
-  const [stakes, work] = await Promise.all([
-    Promise.all(paths.map(readAtStake)),
-    workAtStake(summaries.map((s) => s.id)),
-  ])
-  const files = stakes.map((stake) => stake.files)
+  const work = await workAtStake(summaries.map((s) => s.id))
   const withChildren = summaries.some((s) => descendantCount(s.id) > 0)
-  if (work.length > 0 || !canDeleteAtOnce(files, withChildren)) return confirm()
+  if (work.length > 0 || withChildren) return confirm()
   clearSelection()
   try {
     await deleteAll(summaries.map((summary) => summary.id))
@@ -1172,11 +1022,6 @@ async function deleteUnlessAtStake(
   }
 }
 
-/**
- * Deletes one session or several after one confirmation, which calls out the uncommitted files in
- * their folders and offers to archive instead, which keeps them.
- * Mounted lazily on first open so hundreds of sidebar rows pay zero store subscriptions while closed.
- */
 export function DeleteSessionDialog(props: {
   sessionId: string
   title: string
@@ -1216,19 +1061,9 @@ function DeleteSessionDialogInner({
   )
   const several = targets.length > 1
   const count = open ? targets.reduce((sum, s) => sum + descendantCount(s.id), 0) : 0
-  const stake = useAtStake(
-    targets.flatMap((s) => stakeFolder(s) ?? []),
-    open,
-  )
   const work = useWorkAtStake(
     targets.map((s) => s.id),
     open,
-  )
-  // The branch of each worktree Kettu made for them, which the note names with it.
-  const branches = new Map(
-    targets.flatMap((s) =>
-      s.worktree && hasLiveWorktree(s) ? [[s.worktree.path, s.worktree.branch] as const] : [],
-    ),
   )
   // An agent that shares its history with its vendor's app keeps its own copy there.
   const sharedWith = useAgentsStore(
@@ -1260,44 +1095,6 @@ function DeleteSessionDialogInner({
               : t('row.deleteTitle', { title })}
           </AlertDialogTitle>
         </AlertDialogHeader>
-        {stake &&
-          [...stake.entries()]
-            .filter(([path, { files }]) => files !== 0 || branches.has(path))
-            .map(([path, { files, worktree }]) => (
-              <div
-                key={path}
-                className="flex gap-2.5 rounded-[10px] bg-(--shell-chip) px-3 py-2.5 text-control leading-normal text-secondary"
-              >
-                <Glyph
-                  icon={GitBranchIcon}
-                  size={15}
-                  className="mt-0.5 size-3.75 shrink-0 text-icon"
-                />
-                <span>
-                  {/* A folder the host could not read says so, as the reason this asks. */}
-                  <Trans
-                    t={t}
-                    i18nKey={
-                      files === null
-                        ? 'row.atStakeUnknown'
-                        : branches.has(path)
-                          ? files === 0
-                            ? 'row.inWorktree'
-                            : 'row.atStakeWorktreeBranch'
-                          : worktree
-                            ? 'row.atStakeWorktree'
-                            : 'row.atStakeFolder'
-                    }
-                    count={files ?? undefined}
-                    values={{ name: basename(hostPath(path)), branch: branches.get(path) ?? '' }}
-                    components={{
-                      name: <span className="font-mono text-xs text-primary" />,
-                      files: <b className="font-semibold text-primary" />,
-                    }}
-                  />
-                </span>
-              </div>
-            ))}
         {work && work.length > 0 && (
           <div className="text-control leading-normal text-secondary">
             {t('row.deleteStops')}
@@ -1339,10 +1136,4 @@ function DeleteSessionDialogInner({
       </AlertDialogContent>
     </AlertDialog>
   )
-}
-
-/** A pull request's title in the menu, once its details have loaded somewhere. */
-function PrTitle({ url, hostId }: { url: string; hostId: string | null }) {
-  const title = useGitStore((s) => pullRequestOf(s, hostId, url)?.title ?? '')
-  return <span className="min-w-0 flex-1 truncate">{title}</span>
 }

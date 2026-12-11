@@ -183,16 +183,6 @@
     "terminal_input": "Type in terminal",
     "terminal_stop": "Stop terminal",
     "terminal_rename": "Rename terminal",
-    "computer_list_apps": "List apps",
-    "computer_list_windows": "List windows",
-    "computer_get_window_state": "Read window",
-    "computer_click": "Click in app",
-    "computer_type_text": "Type in app",
-    "computer_press_key": "Press key in app",
-    "computer_hotkey": "Press shortcut",
-    "computer_scroll": "Scroll in app",
-    "computer_drag": "Drag in app",
-    "computer_invoke_menu": "Choose menu item",
     "list_memories": "List memories",
     "read_memory": "Read memory",
     "remember": "Remember",
@@ -221,13 +211,6 @@
     "check_mcp_server": "Check MCP server",
     "add_mcp_server": "Add MCP server",
     "switch_mcp_servers": "Turn MCP servers on or off",
-    "ssh_list_servers": "List managed SSH servers",
-    "ssh_request_access": "Request SSH access",
-    "ssh_read_file": "Read remote SSH file",
-    "ssh_exec": "Run SSH command",
-    "ssh_list_ports": "List remote SSH ports",
-    "ssh_forward_port": "Forward remote SSH port",
-    "ssh_stop_forward": "Manage SSH port forwards",
     "register_project": "Register folder as project"
   },
   "agyTool": {
@@ -377,20 +360,6 @@
       "deny": "Kept the name"
     }
   },
-  "computerApp": {
-    "decision": {
-      "session": "Allow for this session",
-      "always": "Always allow {{app}}",
-      "deny": "Don’t allow"
-    },
-    "answer": {
-      "session": "Allowed for this session",
-      "always": "Always allowed",
-      "deny": "Denied",
-      "timeout": "Not answered in time"
-    },
-    "where": "Reads its windows and clicks and types in them, in the background"
-  },
   "projectMcp": {
     "where": "Declared in the project’s .mcp.json. Once used, they run on this computer as you.",
     "whereFiles": "From the project’s {{files}}. Once used, they run on this computer as you; until then this session works without them.",
@@ -520,70 +489,8 @@
       }
     }
   },
-  "computerBar": {
-    "waiting": "Waiting for you to allow <app>{{app}}</app>",
-    "stopping": "Taking back the computer…",
-    "stopLabel": "Stop using the computer for this turn; the turn goes on"
-  },
-  "computerPane": {
-    "title": "Computer",
-    "live": "Live",
-    "paused": "Paused",
-    "show": "Show {{app}}",
-    "showApp": "Show the app",
-    "note": "Only the window {{agent}} uses shows here. Your other windows stay out of it.",
-    "idle": "{{agent}} is not using the computer",
-    "idleHint": "The window an agent uses shows here, live, while its turn uses the computer.",
-    "noWindow": "{{agent}} has not opened a window yet",
-    "noWindowHint": "Its window shows here as soon as it reads or uses one.",
-    "starting": "Showing the window…",
-    "hiddenHint": "It is minimized, hidden or on another desktop. Show it to see it here.",
-    "failed": "Kettu could not show this window",
-    "noPermission": "Kettu needs Screen Recording to show the window",
-    "noPermissionHint": "Allow it in System Settings, then quit and reopen Kettu.",
-    "allow": "Open System Settings",
-    "retry": "Try again",
-    "elsewhere": "The window shows only on the computer whose apps the agent uses."
-  },
-  "computerSetup": {
-    "label": "Computer use setup",
-    "ask": "{{agent}} wants to use your computer and waits while you set computer use up.",
-    "wants": "wants to use your computer",
-    "waiting": "Waiting for you",
-    "granting": "Waiting for the grant",
-    "step": "Step {{n}} of {{count}}",
-    "enable": {
-      "title": "Turn on computer use",
-      "body": "{{agent}} reads your apps’ windows and clicks and types in them, in the background, only for messages you send from this computer.",
-      "action": "Turn on",
-      "switch": "Computer use"
-    },
-    "accessibility": {
-      "title": "Allow Accessibility",
-      "body": "Kettu reads windows and clicks and types through it. System Settings opens Accessibility: turn on the switch next to Kettu, then come back here.",
-      "pane": "Accessibility"
-    },
-    "screen-recording": {
-      "title": "Allow Screen Recording",
-      "body": "Kettu sees what is in a window through its screenshots. System Settings opens Screen Recording: turn on the switch next to Kettu, then come back here.",
-      "pane": "Screen Recording"
-    },
-    "open": "Open System Settings",
-    "openAgain": "Open System Settings again",
-    "inSettings": "Waiting in System Settings",
-    "goesOn": "Goes on by itself once it is done.",
-    "notNow": "Not now",
-    "elsewhere": "Finish setting up on {{host}}",
-    "elsewhereBody": "The switch and the permissions can only be set in Kettu on that computer. {{agent}} goes on by itself once they are.",
-    "thatComputer": "the computer it runs on",
-    "outcome": {
-      "ready": "Computer use set up",
-      "declined": "Computer use not set up",
-      "timeout": "Computer use not set up in time"
-    },
-    "declinedNote": "Not now"
-  },
   "fileAccess": {
+    "step": "Step {{n}} of {{count}}",
     "waitingTag": "Waiting for you",
     "thisMac": "this Mac",
     "away": "Finish this on {{host}}: macOS asks there.",
@@ -1988,7 +1895,6 @@
       "terminal": "use your terminal",
       "tab": "use your tab",
       "terminalRename": "rename your terminal",
-      "app": "use an app",
       "projectMcp": "start MCP servers",
       "projectSettings": "use this project’s own settings",
       "projectHooks": "run commands this project sets to run automatically",
@@ -2302,161 +2208,8 @@
       "openTask": "Open task",
       "written": "{{agent}} wrote this workflow for this task, and it worked:",
       "save": "Save as my workflow",
-      "saved": "In my workflows",
-      "publish": "Publish to the Marketplace",
-      "publishAsked": "{{agent}} is making it general first; publishing waits for you in its card."
+      "saved": "In my workflows"
     }
-  },
-  "marketPublish": {
-    "kind": {
-      "skill": "Skill",
-      "plugin": "Plugin",
-      "mcp-server": "MCP server",
-      "agent-plugin": "Plugin",
-      "workflow": "Workflow"
-    },
-    "visibility": {
-      "public": "Everyone",
-      "private": "Only me",
-      "unlisted": "Unlisted"
-    },
-    "visibilityHint": {
-      "public": "Listed in the Marketplace for anyone signed in to Kettu.",
-      "private": "Not listed. Installs on the computers signed in to your account."
-    },
-    "harness": {
-      "claude-code": "Claude Code",
-      "codex": "Codex"
-    },
-    "everyAgent": "Every agent",
-    "stepAgents": "Every agent",
-    "visibleTo": "Visible to",
-    "asBefore": "as before",
-    "adds": "Adds",
-    "addsGroup": {
-      "skills": "Skill",
-      "commands": "Commands",
-      "agents": "Agents",
-      "hooks": "Hooks",
-      "servers": "MCP server",
-      "roles": "Roles",
-      "workflows": "Workflows",
-      "themes": "Themes",
-      "templates": "Templates"
-    },
-    "workflowGroup": {
-      "steps": "Steps",
-      "waits": "Waits for you at",
-      "servers": "Names MCP servers",
-      "skills": "Names Skills"
-    },
-    "stepsBy": "Steps run by",
-    "worksWith": "Works with",
-    "runs": "Runs",
-    "changes": "Changes",
-    "change": {
-      "added": "new",
-      "removed": "removed"
-    },
-    "uploads": "Uploads",
-    "filesSize_one": "{{count}} file, {{size}}",
-    "filesSize_other": "{{count}} files, {{size}}",
-    "from": "from {{folder}}",
-    "viewFiles": "View files",
-    "hideFiles": "Hide files",
-    "checks": "Checks",
-    "noSecrets": "No secrets",
-    "runsNothing": "Runs nothing on install",
-    "withinLimits": "Within the limits",
-    "title": {
-      "new": "Publish to the Kettu Marketplace?",
-      "version": "Publish version {{version}} of {{name}}?",
-      "unlist": "Unlist {{name}} from the Kettu Marketplace?"
-    },
-    "description": {
-      "new": "Nothing is uploaded until you publish. Later versions ask you again.",
-      "version_one": "{{count}} person has it. They get {{version}} at their next update.",
-      "version_other": "{{count}} people have it. They get {{version}} at their next update.",
-      "unlist": "It leaves the Marketplace. People who have it keep it and its updates."
-    },
-    "notes": "What’s new · Written by {{agent}}, editable",
-    "notesYours": "What’s new",
-    "notesPlaceholder": "What changed in this version",
-    "publisherName": "Publisher name",
-    "publisherHint": "Your first publish: this name goes on everything you publish. Change it later in Published.",
-    "handleInvalid": "A publisher name is 1 to 32 lowercase letters, digits and hyphens, starting and ending with a letter or digit.",
-    "publish": "Publish",
-    "publishVersion": "Publish {{version}}",
-    "unlist": "Unlist",
-    "notNow": "Not now",
-    "keptDraft": "Kept as a draft",
-    "heldMeta": "Not listed until it’s been reviewed",
-    "heldStays": "{{previous}} stays listed",
-    "showProblems_one": "Show {{count}} problem",
-    "showProblems_other": "Show {{count}} problems",
-    "hideProblems": "Hide problems",
-    "outcome": {
-      "publishing": "Publishing {{name}}…",
-      "unlisting": "Unlisting {{name}}…",
-      "published": "Published {{name}} {{version}}",
-      "held": "{{name}} {{version}} is waiting for review",
-      "unlisted": "Unlisted {{name}}",
-      "failed": "Couldn’t publish {{name}}",
-      "unlistFailed": "Couldn’t unlist {{name}}",
-      "later": "Not published",
-      "expired": "No answer in time",
-      "ended": "The turn ended first",
-      "interrupted": "Kettu stopped before the Marketplace answered"
-    },
-    "fromTask": {
-      "label": "What changed",
-      "same": "Steps and arrows as the task ran them",
-      "changed": "Steps or arrows differ from what the task ran",
-      "compare": "Compare with the version “{{title}}” used",
-      "hide": "Hide the comparison"
-    },
-    "showAll": "Show all",
-    "pluginLeftOut": "Left out",
-    "script": {
-      "label": "Script",
-      "noPermissions": "Asks for no permissions.",
-      "onlyKettu": "Only Kettu’s own publisher may publish a plugin with a script for now."
-    },
-    "converted": {
-      "label": "Converted",
-      "from": "Made from a {{harness}} plugin. The folder it came from is unchanged.",
-      "carried": "Came over",
-      "count": {
-        "skills_one": "{{count}} skill",
-        "skills_other": "{{count}} skills",
-        "servers_one": "{{count}} MCP server",
-        "servers_other": "{{count}} MCP servers",
-        "commands_one": "{{count}} command",
-        "commands_other": "{{count}} commands",
-        "roles_one": "{{count}} role",
-        "roles_other": "{{count}} roles",
-        "workflows_one": "{{count}} Workflow",
-        "workflows_other": "{{count}} Workflows",
-        "themes_one": "{{count}} theme",
-        "themes_other": "{{count}} themes",
-        "templates_one": "{{count}} template",
-        "templates_other": "{{count}} templates"
-      },
-      "nothingLeftOut": "Nothing was left out.",
-      "leftOut_one": "{{count}} part was left out:",
-      "leftOut_other": "{{count}} parts were left out:",
-      "changed": "Changed on the way:",
-      "kind": {
-        "hook": "Hook",
-        "command": "Command",
-        "agent": "Agent",
-        "server": "MCP server",
-        "skill": "Skill",
-        "file": "File"
-      }
-    },
-    "reviewNoticePublic": "Public listings go through automated safety checks and background review before appearing in Discover.",
-    "reviewNoticePrivate": "Only me listings stay private to your Kettu account and sync across your paired computers."
   },
   "sideChat": {
     "title": "Side chat",

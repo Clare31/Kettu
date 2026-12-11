@@ -8,16 +8,7 @@ import { SplitView } from '@renderer/features/split/split-view'
 import { focusedPane } from '@renderer/features/split/layout'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
-import { loadProjectRepositories, showProjects, useGitStore } from '@renderer/stores/git'
 import { allowsTerminal, useHostsStore } from '@renderer/stores/hosts'
-import {
-  findProjectForRepoPath,
-  isPathWithinRepo,
-  isSingleRootRepoProject,
-  needsRepositorySummaries,
-  resolveActiveRepository,
-  sameRepoPath,
-} from '@renderer/stores/project-repos'
 import { activeProjects, useProjectsStore } from '@renderer/stores/projects'
 import { openBotChat } from '@renderer/features/bots/open-bot-chat'
 import {
@@ -26,8 +17,6 @@ import {
   panelOf,
   resolveSplitSidePanel,
   sessionsShown,
-  shownLayoutSessions,
-  shownProjects,
   taskPanel,
   useViewStore,
   type MainView,
@@ -99,30 +88,6 @@ function MainAreaContent() {
   const selected = useViewStore((s) => s.projectPath)
   const main = useViewStore((s) => s.main)
   const layout = useViewStore((s) => s.layout)
-  const paths = useViewStore((s) => shownProjects(s, projects))
-  const shownSessions = useViewStore((s) => shownLayoutSessions(s).join('\n'))
-  const selectedRepos = useGitStore((s) => s.selectedRepo)
-  // The worktrees the sessions in view work in, which their panels follow.
-  const worktrees = useSessionsStore((s) =>
-    shownSessions
-      .split('\n')
-      .flatMap((id) => {
-        const wt = s.byId[id]?.worktree
-        if (!wt?.path) return []
-        if (wt.repositories && wt.repositories.length > 0) {
-          const picked = selectedRepos[wt.path]
-          const matched = picked
-            ? wt.repositories.find((entry) => sameRepoPath(entry.path, picked))
-            : undefined
-          if (matched) return [matched.path]
-          const cwd = wt.cwd ?? wt.path
-          const cwdRepo = wt.repositories.find((entry) => isPathWithinRepo(cwd, entry.path))
-          return [cwdRepo?.path ?? wt.repositories[0]!.path]
-        }
-        return [wt.path]
-      })
-      .join('\n'),
-  )
   const focused = focusedPane(layout).view
   const focusedFolder = useSessionFolder(focused.kind === 'session' ? focused.sessionId : null)
   const narrow = useNarrowWindow()
@@ -174,7 +139,6 @@ function MainAreaContent() {
   ])
   const panelView = resolvedPanel.pane.view
   const panelFolder = useSessionFolder(panelView.kind === 'session' ? panelView.sessionId : null)
-  const repositories = useGitStore((s) => s.repositories)
   // Bot 的未归档主对话常驻于 Bot 独立页面：无论从何处打开都同步切换到对应对话。
   const shownSessionId = main.kind === 'session' ? main.sessionId : null
   const botOfShown = useSessionsStore((s) => {
@@ -194,53 +158,6 @@ function MainAreaContent() {
     const task = s.summaries[main.taskId]
     return task ? (task.worktreePath ?? task.projectPath) : null
   })
-
-  // Stable key of sidebar-visible multi-repo projects so summaries load once on discovery/change.
-  const multiRepoSignature = useMemo(
-    () =>
-      activeProjects(projects)
-        .filter((project) => needsRepositorySummaries(project))
-        .map((project) => {
-          const repos = (project.repositories ?? [])
-            .filter((r) => r.git && !r.missing)
-            .map((r) => r.path)
-            .join(',')
-          return `${project.path}\0${repos}`
-        })
-        .join('\n'),
-    [projects],
-  )
-
-  useEffect(() => {
-    if (!multiRepoSignature) return
-    for (const line of multiRepoSignature.split('\n')) {
-      const projectPath = line.slice(0, line.indexOf('\0'))
-      if (projectPath) void loadProjectRepositories(projectPath).catch(() => {})
-    }
-  }, [multiRepoSignature])
-
-  // Every shown project's active repository (and any worktree) keeps its git status live.
-  // Non-selected sub-repositories are not watched to keep resource usage bounded.
-  useEffect(() => {
-    const rawPaths = [paths, worktrees].filter(Boolean).join('\n')
-    const rawList = rawPaths ? [...new Set(rawPaths.split('\n'))] : []
-    const resolved: string[] = []
-    for (const folder of rawList) {
-      const project = findProjectForRepoPath(projects, folder)
-      if (!project || isSingleRootRepoProject(project)) {
-        resolved.push(folder)
-        continue
-      }
-      const active = resolveActiveRepository({
-        project,
-        summaries: repositories[project.path],
-        sessionFolder: sameRepoPath(folder, project.path) ? focusedFolder : folder,
-        selectedRepo: selectedRepos[project.path],
-      })
-      if (active) resolved.push(active)
-    }
-    showProjects([...new Set(resolved)])
-  }, [paths, worktrees, projects, repositories, selectedRepos, focusedFolder])
 
   if (main.kind === 'overview') {
     return (
@@ -390,7 +307,6 @@ function MainAreaContent() {
   const panel = resolvedPanel.panel
   const focusedPanel = panelOf(focused, selected, projects)
   const fallbackPath = selected || activeProjects(projects)[0]?.path || null
-  // A session's panel is its working folder's: its worktree's when it has one.
   const panelPath = panelFolder || paneProjectPath(panelView, selected, projects) || fallbackPath
   const focusedPanelPath =
     focusedFolder || paneProjectPath(focused, selected, projects) || fallbackPath

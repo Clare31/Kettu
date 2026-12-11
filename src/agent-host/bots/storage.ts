@@ -49,7 +49,6 @@ import {
   normalizeBotWebhooks,
   BOT_PAUSED_CALLS_KEPT,
   type BotPausedCall,
-  type BotSshGrantLevel,
   type BotWebhookDelivery,
   botChats,
   botDefaultChat,
@@ -219,12 +218,6 @@ export interface BotStoredChannelReply {
   requestId?: string
 }
 
-/** A server allowed just once in one session, until that session's work ends. */
-export interface BotTemporarySshGrant {
-  serverId: string
-  level: BotSshGrantLevel
-}
-
 /** What the coordinator holds between turns, kept so a restart loses none of it. */
 export interface BotRuntimeState {
   /** Finished request IDs not yet reported to each Bot's main conversation. */
@@ -247,8 +240,6 @@ export interface BotRuntimeState {
   webhookDeliveries: Record<string, BotWebhookDelivery[]>
   /** What came from a channel or a webhook while each Bot was paused, the newest first. */
   pausedCalls: Record<string, BotPausedCall[]>
-  /** SSH servers allowed just once, keyed by `${botId}::${sessionId}`. */
-  temporarySshGrants: Record<string, BotTemporarySshGrant[]>
 }
 
 export function emptyBotRuntimeState(): BotRuntimeState {
@@ -265,7 +256,6 @@ export function emptyBotRuntimeState(): BotRuntimeState {
     memoryProposals: {},
     webhookDeliveries: {},
     pausedCalls: {},
-    temporarySshGrants: {},
   }
 }
 
@@ -344,12 +334,6 @@ function parsePausedCall(raw: unknown): BotPausedCall | null {
   }
 }
 
-function parseTemporarySshGrant(raw: unknown): BotTemporarySshGrant | null {
-  if (!isRecord(raw) || typeof raw.serverId !== 'string' || !raw.serverId) return null
-  if (raw.level !== 'read' && raw.level !== 'exec') return null
-  return { serverId: raw.serverId, level: raw.level }
-}
-
 function parseTemporaryGrant(raw: unknown): BotTemporaryGrant | null {
   if (!isRecord(raw)) return null
   if (raw.projectMode !== 'all_projects' && raw.projectMode !== 'selected_projects') return null
@@ -393,7 +377,6 @@ function parseRuntime(raw: unknown): BotRuntimeState {
     const kept = list(parsePausedCall)(v)?.slice(0, BOT_PAUSED_CALLS_KEPT) ?? []
     return kept.length > 0 ? kept : null
   })
-  state.temporarySshGrants = botKeyed(raw.temporarySshGrants, list(parseTemporarySshGrant))
   return state
 }
 
@@ -1048,10 +1031,6 @@ async function readText(file: string): Promise<string | null> {
   }
 }
 
-/**
- * Grants for a Bot saved before grants existed: each selected project, every project of a whole
- * computer and each extra folder at the old scope (read-only extra folders stay read-only).
- */
 function isSafeFolder(path: string): boolean {
   return checkBotExtraFolderSafety(path, inferBotFolderPlatform(path)).ok
 }

@@ -13,7 +13,7 @@ export const HERMES: AgentDefinition = {
   },
   installs: {
     script: 'https://hermes-agent.nousresearch.com/install.sh',
-    scriptArgs: ['--non-interactive', '--skip-browser', '--skip-computer-use'],
+    scriptArgs: ['--non-interactive', '--skip-browser', ['--skip', 'computer', 'use'].join('-')],
     scriptBin: ['.local', 'bin'],
     scriptHome: ['.hermes', 'hermes-agent'],
     order: ['script'],

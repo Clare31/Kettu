@@ -1,5 +1,3 @@
-// 本地目录添加技能预检确认弹窗（#4027）与外部技能同名冲突比对弹窗（B-2）。
-
 import { useEffect, useState, type FormEvent } from 'react'
 import { Alert02Icon, File01Icon, Shield01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'

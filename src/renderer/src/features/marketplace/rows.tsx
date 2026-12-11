@@ -42,10 +42,8 @@ export function OfficialBadge({ label }: { label?: string }) {
   )
 }
 
-/** The Kettu mark, after the name of the publisher Kettu publishes its own listings as. */
 export function KettuMark() {
-  const { t } = useTranslation('marketplace')
-  return <OfficialBadge label={t('community.kettu')} />
+  return <OfficialBadge label="Kettu" />
 }
 
 export type ItemKind = 'mcp' | 'plugin' | 'skill' | 'workflow'

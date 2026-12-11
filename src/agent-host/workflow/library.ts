@@ -7,7 +7,7 @@ import type { Stats } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { isAgentId } from '@shared/agents'
-import { HANDLE, LISTING_ID, VERSION } from '@shared/market-publish'
+import { HANDLE, LISTING_ID, VERSION } from '@shared/local-metadata'
 import { PLUGIN_ID, PLUGIN_ITEM_NAME } from '@shared/plugins'
 import {
   isStepPick,

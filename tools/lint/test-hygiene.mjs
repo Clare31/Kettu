@@ -29,7 +29,6 @@ const FORBIDDEN_TEST_PREFIXES = [
 // Audited security, isolation, privacy, or sign-in boundary tests explicitly permitted inside
 // otherwise UI/non-core directories. Keep this list tight; new entries require a real boundary.
 const ALLOWED_CORE_EXCEPTIONS = new Set([
-  'src/renderer/src/lib/host.test.ts',
   'src/renderer/src/lib/markdown-reader-safe-html.test.ts',
   'src/renderer/src/stores/artifacts-isolation.test.ts',
   'src/renderer/src/stores/media-grants.test.ts',

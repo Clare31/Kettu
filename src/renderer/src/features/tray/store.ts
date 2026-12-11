@@ -7,13 +7,11 @@ import type { AgentStatus, HostEvent } from '@shared/agent-host'
 import type { IslandState } from '@shared/island'
 import type { Locale } from '@shared/locale'
 import type { PortConnectionState } from '@shared/port-rpc'
-import type { RemoteStatus } from '@shared/remote/status'
 import type { RoutineView } from '@shared/routines'
 import type { SettingsFile } from '@shared/settings'
 import type { ThemesState } from '@shared/themes'
 import {
   cloneTrayWidgets,
-  type TrayHostAgents,
   type TrayPanelApi,
   type TraySwitch,
   type TraySwitchAction,
@@ -28,17 +26,13 @@ export interface TrayState {
   connection: PortConnectionState | null
   settings: SettingsFile | null
   themes: ThemesState | null
-  remote: RemoteStatus | null
   island: IslandState | null
   agents: AgentStatus[]
-  hostAgents: TrayHostAgents[]
   routines: Record<string, RoutineView>
   usageWeek: UsageSummary | null
   usageTodayHours: UsageSummary | null
   usageStatus: UsageStatus | null
   usageLoading: boolean
-  /** Remote access is starting again after a failure, until it next reports. */
-  remoteRetrying: boolean
   /** The language the panel shows, once its strings are read. */
   language: Locale | null
 }
@@ -48,16 +42,13 @@ const INITIAL: TrayState = {
   connection: null,
   settings: null,
   themes: null,
-  remote: null,
   island: null,
   agents: [],
-  hostAgents: [],
   routines: {},
   usageWeek: null,
   usageTodayHours: null,
   usageStatus: null,
   usageLoading: false,
-  remoteRetrying: false,
   language: null,
 }
 
@@ -69,10 +60,7 @@ export function createTrayStore() {
 
 export const useTrayStore = createTrayStore()
 
-/** How long a retry of remote access shows as starting when no report follows it. */
-const RETRY_SHOWN_MS = 10_000
-
-type Read = 'settings' | 'themes' | 'remote' | 'island' | 'hostAgents'
+type Read = 'settings' | 'themes' | 'island'
 
 export interface TrayController {
   open(): void
@@ -98,7 +86,6 @@ export function trayController(
   let changed = new Set<Read>()
   // Events that came while the host's lists were being read, applied over them once they arrive.
   let held: HostEvent[] | null = null
-  let retryTimer: ReturnType<typeof setTimeout> | null = null
   let usageReadSeq = 0
 
   const set = (read: Read, patch: Partial<TrayState>): void => {
@@ -220,8 +207,8 @@ export function trayController(
 
   /** Reads again the accounts whose limits are old, as far as main lets this opening. */
   async function readLimits(live: () => boolean): Promise<void> {
-    const { agents, hostAgents } = store.getState()
-    const due = dueReads(agents, hostAgents, now())
+    const { agents } = store.getState()
+    const due = dueReads(agents, now())
     if (due.size === 0) return
     const allowed = await api.tray.limitsDue([...due.keys()])
     if (!live()) return
@@ -251,19 +238,11 @@ export function trayController(
       keep('themes', (themes) => ({ themes })),
       warn('the themes'),
     )
-    void api.remote.status().then(
-      keep('remote', (remote) => ({ remote })),
-      warn('remote access'),
-    )
     void api.island.status().then(
       keep('island', (island) => ({ island })),
       warn('the island'),
     )
-    const others = api.tray.hostAgents().then(
-      keep('hostAgents', (hostAgents) => ({ hostAgents })),
-      warn('other hosts'),
-    )
-    const [read] = await Promise.all([readHost(live), others, settingsRead])
+    const [read] = await Promise.all([readHost(live), settingsRead])
     if (!read || !live()) return
     const followups: Promise<void>[] = [readLimits(live)]
     if (hasUsageWidget(store.getState().settings)) followups.push(readUsage(live))
@@ -286,13 +265,7 @@ export function trayController(
         }
       }),
       api.themes.onChanged((themes) => set('themes', { themes })),
-      api.remote.onChanged((remote) => {
-        if (retryTimer) clearTimeout(retryTimer)
-        retryTimer = null
-        set('remote', { remote, remoteRetrying: false })
-      }),
       api.island.onChanged((island) => set('island', { island })),
-      api.tray.onHostAgentsChanged((hostAgents) => set('hostAgents', { hostAgents })),
       api.agents.onEvent(receive),
       api.agents.onConnection((connection) => {
         const before = store.getState().connection
@@ -313,27 +286,19 @@ export function trayController(
     held = null
     for (const stop of stops) stop()
     stops = []
-    if (retryTimer) clearTimeout(retryTimer)
-    retryTimer = null
-    store.setState({ shown: false, connection: null, remoteRetrying: false, usageLoading: false })
+    store.setState({ shown: false, connection: null, usageLoading: false })
   }
 
   function toggle(which: TraySwitch, action: TraySwitchAction): void {
-    if (which === 'remote' && action === 'retry') {
-      store.setState({ remoteRetrying: true })
-      if (retryTimer) clearTimeout(retryTimer)
-      retryTimer = setTimeout(() => {
-        retryTimer = null
-        store.setState({ remoteRetrying: false })
-      }, RETRY_SHOWN_MS)
-    }
     api.tray
       .toggle(which, action)
       .catch((error: unknown) => console.warn(`Could not switch ${which}`, error))
   }
 
   function saveWidgets(widgets: TrayWidgetItem[]): void {
-    const nextWidgets = cloneTrayWidgets(widgets)
+    const nextWidgets = cloneTrayWidgets(
+      widgets.filter((item) => item.kind !== 'remote' && item.kind !== 'prevent-sleep'),
+    )
     const current = store.getState().settings
     const hadUsage = hasUsageWidget(current)
     if (current) {

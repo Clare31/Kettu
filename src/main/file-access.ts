@@ -19,7 +19,6 @@ import {
   copyProtectedFileToDir,
 } from '../agent-host/file-access/copy'
 import { probeFullDiskAccess } from '../agent-host/file-access/probe'
-import { normalizeMacAppPath } from './computer-use'
 import { t } from './i18n'
 
 export const FULL_DISK_ACCESS_PANE =
@@ -39,8 +38,7 @@ export function fullDiskAccessStatus(): Promise<FileAccessStatus> {
 /** Resolves the outermost `.app` bundle path for this running Kettu process on macOS. */
 export function kettuAppBundlePath(): string | null {
   if (process.platform !== 'darwin') return null
-  const normalized = normalizeMacAppPath(process.execPath)
-  return normalized.toLowerCase().endsWith('.app') ? normalized : null
+  return /^((?:.*?\/)?[^/]+\.app)(?:\/|$)/i.exec(process.execPath)?.[1] ?? null
 }
 
 function loadDragIcon(): Electron.NativeImage {

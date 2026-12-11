@@ -1,7 +1,3 @@
-// A Bot's code change, delivered in the chat that handed out the job: what was done, where, the
-// self-check, and the steps its ROLE.md asks for as they happen; or, with no rule for the project,
-// the change kept in its worktree until the user picks what to do with it.
-
 import { memo, useState, type ReactNode } from 'react'
 import {
   AlertCircleIcon,
@@ -11,8 +7,6 @@ import {
   Delete02Icon,
   File02Icon,
   GitBranchIcon,
-  GitMergeIcon,
-  GitPullRequestIcon,
   InformationCircleIcon,
   PauseIcon,
   PlayIcon,
@@ -25,7 +19,6 @@ import type { BotDelivery, BotDeliveryAction, BotDeliveryStep } from '@shared/bo
 import { botDeliveryMerged, botDeliveryStuck, botDeliveryWaits } from '@shared/bot-delivery'
 import type { BotDeliveryEntry as Delivery } from '@shared/thread'
 import { Button } from '@renderer/components/ui/button'
-import { openGitPane } from '@renderer/features/git/pane/open-pane'
 import { toast } from '@renderer/components/ui/toast'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { shortDuration } from '@renderer/lib/format'
@@ -71,11 +64,9 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
       .catch((error: unknown) => toast(errorMessage(error), undefined, { tone: 'warning' }))
       .finally(() => setBusy(false))
   }
-  const openWork = (pane?: 'git'): void => {
+  const openWork = (): void => {
     if (!entry.sessionId) return
     openSession(entry.sessionId, projectPath)
-    // A delivered change is committed, so it shows on Commits rather than Changes.
-    if (pane) openGitPane(projectPath, { tab: 'commits', panel: entry.sessionId })
   }
 
   return (
@@ -222,7 +213,6 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
           </>
         ) : waits ? (
           <>
-            <ViewChanges onClick={() => openWork('git')} disabled={!entry.sessionId} />
             {stuck && entry.sessionId && (
               <Button variant="ghost" size="dialog" onClick={() => openWork()}>
                 <Glyph icon={ViewIcon} size={14} />
@@ -239,20 +229,9 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
               <Glyph icon={Delete02Icon} size={14} />
               {t('delivery.discard')}
             </Button>
-            <Button variant="outline" size="dialog" disabled={busy} onClick={() => run('push_pr')}>
-              <Glyph icon={GitPullRequestIcon} size={14} />
-              {t('delivery.pushPr')}
-            </Button>
-            <Button size="dialog" disabled={busy} onClick={() => run('merge')}>
-              <Glyph icon={GitMergeIcon} size={14} />
-              {delivery.base
-                ? t('delivery.merge', { base: delivery.base })
-                : t('delivery.mergeAny')}
-            </Button>
           </>
         ) : (
           <>
-            <ViewChanges onClick={() => openWork('git')} disabled={!entry.sessionId} />
             {entry.sessionId && (
               <Button variant="ghost" size="dialog" onClick={() => openWork()}>
                 <Glyph icon={ViewIcon} size={14} />
@@ -281,16 +260,6 @@ function DeliveryCard({ entry, className }: { entry: Delivery; className?: strin
         <div className="ks-botdl__hint">{t('delivery.hint', { name: botName })}</div>
       )}
     </div>
-  )
-}
-
-function ViewChanges({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
-  const { t } = useTranslation('bots')
-  return (
-    <Button variant="outline" size="dialog" disabled={disabled} onClick={onClick}>
-      <Glyph icon={GitPullRequestIcon} size={14} />
-      {t('delivery.viewChanges')}
-    </Button>
   )
 }
 

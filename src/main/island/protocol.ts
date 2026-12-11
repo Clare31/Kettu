@@ -66,8 +66,7 @@ export interface IslandRow {
   cache: { expiresAt: number; endingMs: number; estimate: boolean } | null
 }
 
-export type IslandRequestKind =
-  'permission' | 'question' | 'plan' | 'origin' | 'app' | 'decision' | 'kettu'
+export type IslandRequestKind = 'permission' | 'question' | 'plan' | 'origin' | 'decision' | 'kettu'
 
 export type IslandOptionStyle = 'deny' | 'allow_once' | 'allow_always' | 'normal' | 'recommended'
 

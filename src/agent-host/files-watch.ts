@@ -6,7 +6,11 @@ import { watch as fsWatch, type FSWatcher } from 'node:fs'
 import path from 'node:path'
 import type { FileList } from '@shared/files'
 import type { Platform } from '@shared/platform'
-import type { WatchFn } from './git/watch'
+type WatchFn = (
+  path: string,
+  options: { recursive?: boolean; persistent: boolean },
+  listener: (event: string, filename: string | Buffer | null) => void,
+) => FSWatcher
 import { pathKey } from './paths'
 
 export interface FilesWatchesOptions {

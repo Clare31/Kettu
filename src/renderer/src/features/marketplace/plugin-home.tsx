@@ -487,7 +487,6 @@ function PluginBody({
   )
 }
 
-/** Commands & Roles provided by this plugin (D4: displayed inline on the plugin's page). */
 function PluginCommandsAndRolesSection({
   pluginId,
   fallbackRows,

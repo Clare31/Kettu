@@ -15,12 +15,6 @@ import {
   type SessionSortMode,
   type VersionMoveReason,
 } from '@shared/agent-host'
-import {
-  GITHUB_PULL_REQUEST_URL,
-  githubReferenceOf,
-  type ProjectWorktreeSettings,
-  type WorktreeRepositoryRecord,
-} from '@shared/git'
 import { parseBotDelivery, type BotDelivery } from '@shared/bot-delivery'
 import { isBotRequestSourceKind, type BotSessionRef } from '@shared/bots'
 import type { RemoteStarterRef } from '@shared/host-dispatch'
@@ -418,13 +412,6 @@ export interface ProjectRecord {
   icon?: ProjectIcon
   /** Additional local source folders associated with this project (excluding `path`). */
   folders?: string[]
-  /** Found repositories to leave out, relative to `path` with `/` separators. */
-  ignoreRepositories?: string[]
-  /**
-   * Deep-discovered or manually selected Git repositories persisted for this project:
-   * `/`-separated relative paths inside `path`, or canonical absolute paths inside `folders`.
-   */
-  rememberedRepositories?: string[]
   addedAt: number
   lastOpenedAt: number
   pinnedAt?: number
@@ -432,9 +419,15 @@ export interface ProjectRecord {
   order?: number // its place once the user moved a project on this host; earlier ones come first
   sessionSort?: SessionSortMode
   sessionOrder?: string[]
-  worktree?: Partial<ProjectWorktreeSettings> // only what differs from the defaults
   /** 项目级自定义一键脚本列表（未配置时省略）。 */
   scripts?: ProjectScript[]
+}
+
+interface WorktreeRepositoryRecord {
+  repo: string
+  path: string
+  base: string
+  baseOid: string
 }
 
 /**
@@ -466,8 +459,6 @@ export interface ProjectsFile {
 }
 
 /** How many opened pull requests a session keeps; the oldest go first. */
-export const MAX_SESSION_PULL_REQUESTS = 20
-export const MAX_DISMISSED_REFERENCES = 200
 
 /** A role a session started as; `name` is the role's own name, `title` what the user sees. */
 export interface SessionRole {
@@ -537,8 +528,6 @@ export interface SessionRecord {
   /** 跨主机派生来源标识；存在时表示该会话是远端主机派生的叶子节点，禁止再跨机套娃。 */
   remoteStartedBy?: RemoteStarterRef
   configDir?: string // the configuration folder picked for its agent when it was created
-  pullRequests?: string[] // the pull requests it opened, oldest first, by their github.com URL
-  dismissedReferences?: string[] // GitHub PR/issue/stack URLs the user detached from this session
   /** The agents that had the session before its current one took over, oldest first. */
   earlier?: EarlierAgent[]
   /** A takeover whose first turn has not gone to its agent yet. */
@@ -1065,24 +1054,6 @@ export function parseProjectsFile(data: Record<string, unknown>): ProjectsFile |
           ),
         ]
       : []
-    const ignoreRepositories = Array.isArray(item.ignoreRepositories)
-      ? [
-          ...new Set(
-            item.ignoreRepositories.filter(
-              (entry): entry is string => isString(entry) && entry !== '',
-            ),
-          ),
-        ]
-      : []
-    const rememberedRepositories = Array.isArray(item.rememberedRepositories)
-      ? [
-          ...new Set(
-            item.rememberedRepositories.filter(
-              (entry): entry is string => isString(entry) && entry !== '',
-            ),
-          ),
-        ]
-      : []
     const icon = parseProjectIcon(item.icon)
     const scripts = parseProjectScripts(item.scripts)
     const sessionOrder = parseSessionOrder(item.sessionOrder)
@@ -1093,8 +1064,6 @@ export function parseProjectsFile(data: Record<string, unknown>): ProjectsFile |
       ...(icon ? { icon } : {}),
       ...(scripts.length > 0 ? { scripts } : {}),
       ...(folders.length > 0 ? { folders } : {}),
-      ...(ignoreRepositories.length > 0 ? { ignoreRepositories } : {}),
-      ...(rememberedRepositories.length > 0 ? { rememberedRepositories } : {}),
       addedAt: item.addedAt,
       lastOpenedAt: item.lastOpenedAt,
       ...(isTime(item.pinnedAt) ? { pinnedAt: item.pinnedAt } : {}),
@@ -1106,7 +1075,6 @@ export function parseProjectsFile(data: Record<string, unknown>): ProjectsFile |
         ? { sessionSort: item.sessionSort }
         : {}),
       ...(sessionOrder.length > 0 ? { sessionOrder } : {}),
-      ...projectWorktreeOf(item.worktree),
     })
   }
   const noProjectSessionOrder = parseSessionOrder(data.noProjectSessionOrder)
@@ -1517,44 +1485,8 @@ function carryOf(value: unknown): { carry?: PendingCarry } {
   }
 }
 
-export const MAX_WORKTREE_COPY_PATHS = 100
-export const MAX_WORKTREE_REPOSITORIES = 128
-const MAX_BRANCH_TEMPLATE = 200
-const MAX_SETUP_COMMAND = 8192
 const MAX_WORKTREE_REPO_PATH_CHARS = 32_767
 const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
-
-/** A project's worktree settings, key by key; one that does not read is dropped alone. */
-function projectWorktreeOf(value: unknown): { worktree?: Partial<ProjectWorktreeSettings> } {
-  if (!isRecord(value)) return {}
-  const worktree: Partial<ProjectWorktreeSettings> = {}
-  const { branchTemplate, copy, setup, waitForSetup, repositories } = value
-  if (isString(branchTemplate) && branchTemplate.length <= MAX_BRANCH_TEMPLATE) {
-    worktree.branchTemplate = branchTemplate
-  }
-  if (Array.isArray(copy)) {
-    worktree.copy = copy
-      .filter((item): item is string => isString(item) && item !== '' && item.length <= 1024)
-      .slice(0, MAX_WORKTREE_COPY_PATHS)
-  }
-  if (setup === null || (isString(setup) && setup.length <= MAX_SETUP_COMMAND)) {
-    worktree.setup = setup
-  }
-  if (typeof waitForSetup === 'boolean') worktree.waitForSetup = waitForSetup
-  if (repositories === 'all') {
-    worktree.repositories = 'all'
-  } else if (Array.isArray(repositories)) {
-    worktree.repositories = [
-      ...new Set(
-        repositories.filter(
-          (item): item is string =>
-            isString(item) && item !== '' && item.length <= MAX_WORKTREE_REPO_PATH_CHARS,
-        ),
-      ),
-    ].slice(0, MAX_WORKTREE_REPOSITORIES)
-  }
-  return Object.keys(worktree).length > 0 ? { worktree } : {}
-}
 
 // A worktree that does not read must never let the session fall back to its project's folder.
 const UNREADABLE_WORKTREE: WorktreeRecord = {
@@ -1737,8 +1669,6 @@ export function parseSessionsFile(data: Record<string, unknown>): SessionsFile |
         ? { remoteStartedBy: parseRemoteStarter(item.remoteStartedBy)! }
         : {}),
       ...(isString(item.configDir) && item.configDir !== '' ? { configDir: item.configDir } : {}),
-      ...pullRequestsOf(item.pullRequests),
-      ...dismissedReferencesOf(item.dismissedReferences),
       ...earlierOf(item.earlier),
       ...carryOf(item.carry),
       ...worktreeOf(item.worktree),
@@ -2105,36 +2035,6 @@ export function projectsFile(userDataPath: string, log: LogFn): JsonFile<Project
     empty: () => ({ version: 1, projects: [] }),
     log,
   })
-}
-
-/** A session's opened pull requests; an address that is not one is dropped, as are repeats. */
-function pullRequestsOf(value: unknown): { pullRequests?: string[] } {
-  if (!Array.isArray(value)) return {}
-  const urls = [
-    ...new Set(
-      value.filter((url): url is string => isString(url) && GITHUB_PULL_REQUEST_URL.test(url)),
-    ),
-  ].slice(-MAX_SESSION_PULL_REQUESTS)
-  return urls.length > 0 ? { pullRequests: urls } : {}
-}
-
-/** GitHub references detached from a session; invalid URLs and repeats are dropped. */
-function dismissedReferencesOf(value: unknown): { dismissedReferences?: string[] } {
-  if (!Array.isArray(value)) return {}
-  const seen = new Set<string>()
-  const urls: string[] = []
-  for (const raw of value) {
-    if (!isString(raw)) continue
-    const ref = githubReferenceOf(raw)
-    if (!ref) continue
-    const key =
-      `${ref.kind === 'stack' ? 'stack:' : ''}${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    urls.push(ref.url)
-  }
-  const kept = urls.slice(-MAX_DISMISSED_REFERENCES)
-  return kept.length > 0 ? { dismissedReferences: kept } : {}
 }
 
 function leftSubSessionsOf(value: unknown): { leftSubSessions?: string[] } {

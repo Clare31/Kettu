@@ -1,7 +1,7 @@
 // Skills Kettu keeps on the host and hands to the agents it is given to: their rows, the install
 // form and their listing.
 
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   Alert02Icon,
   Delete02Icon,
@@ -11,7 +11,6 @@ import {
   RefreshIcon,
   Shield01Icon,
   Tick02Icon,
-  Upload04Icon,
   UserMultiple02Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +31,6 @@ import { TurnDots } from '@renderer/features/session/turn-dots'
 import { SettingSwitch } from '@renderer/features/settings/controls'
 import { bytes } from '@renderer/lib/format'
 import { currentLocale } from '@renderer/lib/i18n'
-import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { busyKey } from '@renderer/stores/marketplace'
 import { openMarketplace, type MarketplaceTab } from '@renderer/stores/view'
@@ -61,11 +59,7 @@ import { SkillDiscoverCard } from './market-card'
 import { requestQuickAgents } from './quick-agents'
 import { BUILTIN_SKILL_PREFIX, catalogSkill, itemKey } from './model'
 import { ListingFrame, ListingSkeleton, Missing } from './parts'
-import type { FolderChoice } from './published-hooks'
 
-const PublishFolderDialog = lazy(() =>
-  import('./publish-dialogs').then((module) => ({ default: module.PublishFolderDialog })),
-)
 import { AddControl, ItemRow, KindTag, OfficialBadge, Publisher } from './rows'
 import { skillSubject } from './tile-art'
 import { ItemTile } from './tiles'
@@ -676,10 +670,8 @@ export function KeptSkillControls({
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()
   const [dialog, setDialog] = useState<'agents' | 'remove' | null>(null)
-  const [publishChoice, setPublishChoice] = useState<FolderChoice | null>(null)
   const fromPlugin = isPluginItem(skill.id)
   const pluginOff = usePluginItemOff(skill.id)
-  const canPublish = !isWeb && !fromPlugin && skill.source === 'local' && Boolean(skill.origin)
   return (
     <>
       {!compact && (
@@ -703,15 +695,6 @@ export function KeptSkillControls({
             icon: UserMultiple02Icon,
             onSelect: () => setDialog('agents'),
           },
-          ...(canPublish
-            ? [
-                {
-                  label: t('v2.publishHere'),
-                  icon: Upload04Icon,
-                  onSelect: () => setPublishChoice({ path: skill.origin, draftId: null }),
-                },
-              ]
-            : []),
           // What came with a plugin leaves with it, so there is nothing to remove alone.
           ...(fromPlugin
             ? []
@@ -743,11 +726,6 @@ export function KeptSkillControls({
         open={dialog === 'agents'}
         onOpenChange={(open) => !open && setDialog(null)}
       />
-      {publishChoice !== null && (
-        <Suspense fallback={null}>
-          <PublishFolderDialog choice={publishChoice} onClose={() => setPublishChoice(null)} />
-        </Suspense>
-      )}
       <ConfirmDialog
         open={dialog === 'remove'}
         onOpenChange={(open) => !open && setDialog(null)}

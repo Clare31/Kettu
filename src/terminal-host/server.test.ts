@@ -26,7 +26,7 @@ function fakePort() {
 }
 
 describe('terminal-host PortServer', () => {
-  it('allows paired devices to use terminals and receive broadcasts by default', async () => {
+  it('allows local windows to use terminals and receive broadcasts', async () => {
     const list = vi.fn(() => [])
     const handlers: Handlers = {
       'terminals.create': vi.fn(),
@@ -45,7 +45,7 @@ describe('terminal-host PortServer', () => {
     }
     const server = new PortServer(handlers, vi.fn(), vi.fn())
     const devicePort = fakePort()
-    server.attach(devicePort.port, 1, { id: 'dev-phone', name: 'Phone' })
+    server.attach(devicePort.port, 1)
 
     devicePort.receive({
       type: 'request',

@@ -140,10 +140,6 @@ jobs:
       # the committed ones and warns.
       - name: Update the harness versions
         run: node tools/harnesses/update-versions.mjs
-      # Computer use's driver for the runner's own platform and architecture, before the build
-      # lists its license in the notices.
-      - name: Fetch Cua Driver
-        run: node tools/install/cua-driver.mjs
       - run: pnpm build
         env:
           MAIN_VITE_UPDATE_MODE: ${{ matrix.update_mode }}
@@ -168,15 +164,9 @@ jobs:
             sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           fi
           xcodebuild -version
-      # scrcpy's server for Android, checked by its SHA-256, the MCP bridge on every runner with the
-      # runner's Rust, and on macOS the iOS helpers and the notch island's, built from native/ with
-      # its Xcode; the package ships them as the helpers resource.
-      - name: Show the Rust toolchain
-        shell: bash
-        run: cargo --version || echo "::warning::No Rust on this runner; it ships without the MCP bridge"
-      - name: Fetch and build the device helpers
-        run: node tools/install/device-helpers.mjs
-      # After the helpers, which the daemon's package carries beside it.
+      - name: Build the Dynamic Island helper
+        if: runner.os == 'macOS'
+        run: node native/island/build.mjs out/helpers --universal
       # It has no Intel macOS package; the Intel build ships the desktop app only.
       - name: Package the daemon
         if: runner.os != 'Windows' && matrix.target != '--mac --x64'

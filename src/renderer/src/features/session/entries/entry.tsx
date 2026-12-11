@@ -14,15 +14,12 @@ import { ArtifactEntry } from './artifact-entry'
 import { BrowserOriginEntry } from './browser-origin-entry'
 import { ControlAskEntry } from './control-ask-entry'
 import { ControlNoteEntry } from './control-note-entry'
-import { DeviceAccessEntry } from './device-access-entry'
 import { SurfaceAccessEntry } from './surface-access-entry'
-import { MarketPublishEntry } from './market-publish-entry'
 import { PluginDenialEntry } from './plugin-denial-entry'
 import { RoutineChangeEntry } from './routine-change-entry'
 import { McpChangeEntry } from './mcp-change-entry'
 import { BotChangeEntry } from './bot-change-entry'
 import { BotTargetAccessEntry } from './bot-target-access-entry'
-import { BotSshAccessEntry } from './bot-ssh-access-entry'
 import { BotEventEntry } from './bot-event-entry'
 import { BotDispatchEntry } from './bot-dispatch-entry'
 import { BotReceiptEntry } from './bot-receipt-entry'
@@ -33,17 +30,11 @@ import { BotWorkRequestEntry } from './bot-work-request-entry'
 import { BotChannelReplyEntry } from './bot-channel-reply-entry'
 import { SettingsChangeEntry } from './settings-change-entry'
 import { MemoryEntry } from './memory-entry'
-import { ComputerAppEntry } from './computer-app-entry'
 import { ProblemReportEntry } from './problem-report-entry'
 import { ProjectHooksEntry } from './project-hooks-entry'
 import { ProjectMcpEntry } from './project-mcp-entry'
-import { ComputerSetupEntry } from './computer-setup-entry'
 import { FileAccessEntry } from './file-access-entry'
 import { SessionStartedEntry } from './session-started-entry'
-import { RemoteDelegationEntry } from './remote-delegation-entry'
-import { SshAccessEntry } from './ssh-access-entry'
-import { SshAlertEntry } from './ssh-alert-entry'
-import { SshExecEntry } from './ssh-exec-entry'
 import { SubagentCard } from './subagent-card'
 import { TakeoverEntry } from './takeover-entry'
 import { TaskDeliveryEntry } from './task-delivery-entry'
@@ -99,14 +90,8 @@ export const Entry = memo(function Entry({
       return <ArtifactEntry {...props} />
     case 'browser_origin':
       return <BrowserOriginEntry {...props} agentName={agentName} />
-    case 'device_access':
-      return <DeviceAccessEntry {...props} agentName={agentName} />
     case 'surface_access':
       return <SurfaceAccessEntry {...props} agentName={agentName} />
-    case 'computer_app':
-      return <ComputerAppEntry {...props} agentName={agentName} />
-    case 'computer_setup':
-      return <ComputerSetupEntry {...props} agentName={agentName} />
     case 'file_access':
       return <FileAccessEntry {...props} agentName={agentName} />
     case 'project_mcp':
@@ -117,8 +102,6 @@ export const Entry = memo(function Entry({
       return <ProblemReportEntry {...props} agentName={agentName} />
     case 'memory':
       return <MemoryEntry {...props} agentName={agentName} />
-    case 'market_publish':
-      return <MarketPublishEntry {...props} agentName={agentName} />
     case 'settings_change':
       return <SettingsChangeEntry {...props} agentName={agentName} />
     case 'routine_change':
@@ -129,8 +112,6 @@ export const Entry = memo(function Entry({
       return <BotChangeEntry {...props} agentName={agentName} />
     case 'bot_target_access':
       return <BotTargetAccessEntry {...props} />
-    case 'bot_ssh_access':
-      return <BotSshAccessEntry {...props} />
     case 'bot_event':
       return <BotEventEntry {...props} />
     case 'bot_dispatch':
@@ -155,14 +136,6 @@ export const Entry = memo(function Entry({
       return <TaskDeliveryEntry {...props} />
     case 'plugin_denial':
       return <PluginDenialEntry {...props} />
-    case 'remote_delegation':
-      return <RemoteDelegationEntry {...props} />
-    case 'ssh_access':
-      return <SshAccessEntry {...props} agentName={agentName} />
-    case 'ssh_exec':
-      return <SshExecEntry {...props} agentName={agentName} />
-    case 'ssh_alert':
-      return <SshAlertEntry {...props} />
     case 'genui':
       return <GenUiEntry {...props} />
     case 'decision':

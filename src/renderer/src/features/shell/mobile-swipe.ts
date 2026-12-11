@@ -308,7 +308,6 @@ function collectTargetElements(
     if (current.parentElement) {
       current = current.parentElement
     } else if (current.parentNode?.nodeType === 11 && isElementLike(current.parentNode.host)) {
-      // Cross an open ShadowRoot boundary (for example, `@pierre/diffs` custom elements).
       current = current.parentNode.host
     } else {
       break

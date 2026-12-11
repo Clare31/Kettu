@@ -3,14 +3,11 @@ import {
   ArrowRight01Icon,
   AtIcon,
   ComputerTerminal01Icon,
-  Download01Icon,
-  FileUploadIcon,
   Folder01Icon,
   FolderOpenIcon,
   Link01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { ChangeStatus } from '@shared/git'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -32,15 +29,7 @@ import {
   type ProjectFiles,
 } from '@renderer/stores/files'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
-import { sameRepoPath } from '@renderer/stores/project-repos'
-import {
-  canDownloadFromProject,
-  canUploadToRemoteProject,
-  downloadProjectArchive,
-  downloadProjectFile,
-  uploadProjectFiles,
-} from '@renderer/stores/transfers'
-import { ChangeBadge } from './change-badge'
+import { samePath } from '@renderer/lib/host-paths'
 import { columnOf, NO_PATHS, saveColumn } from './column'
 import { useAnchoredFileHover } from './file-hover-anchor'
 import { AnchoredFileHoverPopover } from './file-hover-popover'
@@ -155,7 +144,6 @@ export function MultiRootFileTree({
   panel,
   columnKey,
   openPath,
-  changes,
   local,
   collapsed,
   onOpenFile,
@@ -165,7 +153,6 @@ export function MultiRootFileTree({
   panel: string
   columnKey: string
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   local: boolean
   collapsed: number
   onOpenFile?: () => void
@@ -181,7 +168,7 @@ export function MultiRootFileTree({
     const saved = columnOf(columnKey).expanded
     if (saved.size > 0) return saved
     // Expand the current cwd root (or primary root) by default on first open.
-    const current = roots.find((r) => sameRepoPath(r.path, projectPath)) ?? roots[0]
+    const current = roots.find((r) => samePath(r.path, projectPath)) ?? roots[0]
     return current ? new Set([rootKey(current.path)]) : NO_PATHS
   })
   const [selected, setSelected] = useState<string | null>(
@@ -209,7 +196,7 @@ export function MultiRootFileTree({
   const revealRequest = useFilesStore((s) => s.revealedFolder[panel])
   const [treeRevealSeq, setTreeRevealSeq] = useState(() => columnOf(columnKey).treeRevealSeq)
   const revealTargetRoot = revealRequest
-    ? roots.find((r) => sameRepoPath(r.path, revealRequest.root))
+    ? roots.find((r) => samePath(r.path, revealRequest.root))
     : undefined
   if (revealRequest && revealTargetRoot && revealRequest.seq > treeRevealSeq) {
     const targetKey = entryKey(revealTargetRoot.path, revealRequest.path)
@@ -416,7 +403,7 @@ export function MultiRootFileTree({
 
   const mentionRow = (row: Extract<MultiRow, { kind: 'entry' }>) => {
     if (!composerTarget) return
-    const isExternal = !sameRepoPath(row.root.path, projectPath)
+    const isExternal = !samePath(row.root.path, projectPath)
     const label = isExternal ? `${row.root.label}/${row.path}` : undefined
     const missed = mentionPaths(composerTarget, row.root.path, [
       { path: row.path, folder: row.folder, ...(label ? { displayPath: label } : {}) },
@@ -502,8 +489,6 @@ export function MultiRootFileTree({
             }
             const open = row.folder && expanded.has(row.key)
             const current = row.key === openKey
-            const isPrimaryRoot = sameRepoPath(row.root.path, projectPath)
-            const change = !row.folder && isPrimaryRoot ? changes.get(row.path) : undefined
             return (
               <button
                 key={row.key}
@@ -568,7 +553,6 @@ export function MultiRootFileTree({
                   <span>{nameOf(row.path)}</span>
                 </span>
                 {row.loading && <PaneSpinner />}
-                {change && <ChangeBadge status={change} />}
               </button>
             )
           }}
@@ -587,24 +571,7 @@ export function MultiRootFileTree({
             {t('preview.showIn', { name: fileManagerName() })}
           </ContextMenuItem>
         )}
-        {canUploadToRemoteProject(menuRoot.path) && (
-          <ContextMenuItem onClick={() => void uploadProjectFiles(menuRoot.path, menuFolder)}>
-            <PaneIcon icon={FileUploadIcon} size={16} />
-            {t('upload.choose')}
-          </ContextMenuItem>
-        )}
-        {canDownloadFromProject(menuRoot.path) && menuRow?.kind === 'entry' && (
-          <ContextMenuItem
-            onClick={() =>
-              menuRow.folder
-                ? void downloadProjectArchive(menuRoot.path, [menuRow.path])
-                : void downloadProjectFile(menuRoot.path, menuRow.path)
-            }
-          >
-            <PaneIcon icon={Download01Icon} size={16} />
-            {menuRow.folder ? t('transfer.downloadZip') : t('transfer.download')}
-          </ContextMenuItem>
-        )}
+
         {terminal && (
           <ContextMenuItem onClick={() => openTerminalIn(panel, menuFolder, menuRoot.path)}>
             <PaneIcon icon={ComputerTerminal01Icon} size={16} />

@@ -50,7 +50,9 @@ function TrayPanel({ api, controller }: { api: TrayPanelApi; controller: TrayCon
   const shown = useTrayStore((s) => s.shown)
   const connection = useTrayStore((s) => s.connection)
   const storedWidgets = useTrayStore((s) => s.settings!.appearance.trayWidgets)
-  const items: readonly TrayWidgetItem[] = storedWidgets ?? DEFAULT_TRAY_WIDGETS
+  const items: readonly TrayWidgetItem[] = (storedWidgets ?? DEFAULT_TRAY_WIDGETS).filter(
+    (item) => item.kind !== 'remote' && item.kind !== 'prevent-sleep',
+  )
 
   const [prevShown, setPrevShown] = useState(shown)
   const [editing, setEditing] = useState(false)

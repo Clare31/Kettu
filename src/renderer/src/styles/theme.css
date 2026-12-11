@@ -520,12 +520,6 @@
   --weight-normal: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  /* Diffs: code at the code step, separators in Inter. @pierre/diffs reads these in its shadow
-     root, where its own fallbacks are the platform's faces. */
-  --diffs-font-family: var(--font-mono);
-  --diffs-font-size: var(--code-size);
-  --diffs-line-height: var(--code-line-height);
-  --diffs-header-font-family: var(--font-sans);
 }
 
 /* macOS 桌面端：为红绿灯右侧保留 14px 清晰呼吸间距，并在前进按钮后增加 2px 间距与 24px 窗口置顶按钮。 */

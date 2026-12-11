@@ -3,7 +3,6 @@ import { DYNAMIC_ISLAND_PLUGIN_ID, type NativePluginId } from '@shared/native-pl
 import { Icon } from '@renderer/components/affect/app-shell'
 import './native-plugin-icon.css'
 
-/** 原生插件实体图标磁贴（Dynamic Island 使用 1:1 刘海胶囊 SVG，其余插件使用原生设备图标）。 */
 export function NativePluginIcon({
   id,
   size = 'big',

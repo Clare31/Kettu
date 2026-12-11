@@ -41,7 +41,6 @@ export default function SentMarkdown({
             chip,
             raw: text.slice(chip.from, chip.to),
           })),
-          githubRepo: context.githubRepo ?? null,
         } satisfies ChipLinkOptions,
       ],
     ],

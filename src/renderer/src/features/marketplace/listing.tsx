@@ -33,7 +33,6 @@ import {
   type SessionView,
 } from '@renderer/stores/view'
 import { installServer, setServerOn } from './actions'
-import { CommunityListingPage, CommunityPreviewPage } from './community'
 import { AgentsDialog, KeysDialog, UninstallDialog } from './dialogs'
 import { useConnectFlow, useConnectionText, useInstalling, useMatchedServer } from './hooks'
 import { McpInstallDialog } from './install-dialogs'
@@ -62,13 +61,10 @@ import { NativePluginHome } from './native-plugin-home'
 import { parseNativePluginItemKey } from './native-plugin-hooks'
 import { FromPlugin } from './plugin-ui'
 import { PluginHome } from './plugin-home'
-import { usePluginItemOff, usePluginOfListing } from './plugin-hooks'
+import { usePluginItemOff } from './plugin-hooks'
 import { isPluginItem } from './plugin-model'
-import { PublishedListingPage } from './published-listing'
-import { PublisherPage } from './publisher-page'
-import { KETTU_ITEM, previewIdOf, publishedIdOf, publisherHandleOf } from './published-keys'
+import { KETTU_ITEM } from './model'
 import { SkillListing } from './skills'
-import { useListingWorkflow } from './workflow-actions'
 import { WorkflowListing } from './workflow-listing'
 import { serverSubject } from './tile-art'
 import { ItemTile } from './tiles'
@@ -128,12 +124,6 @@ export function ListingPage({
   const ref = parseItem(item)
   const back = () => leave(tab, hostId, subtab)
   if (item === KETTU_ITEM) return <BuiltinServerPage tab={tab} back={back} />
-  const publishedId = publishedIdOf(item)
-  if (publishedId) return <PublishedListingPage id={publishedId} back={back} />
-  const previewId = previewIdOf(item)
-  if (previewId) return <CommunityPreviewPage id={previewId} tab={tab} />
-  const pubHandle = publisherHandleOf(item)
-  if (pubHandle) return <PublisherPage handle={pubHandle} tab={tab} back={back} />
   const nativeId = parseNativePluginItemKey(item)
   if (nativeId) return <NativePluginHome id={nativeId} back={back} />
   if (ref?.kind === 'plugin') {
@@ -150,25 +140,12 @@ export function ListingPage({
   }
   if (ref?.kind === 'skill') return <SkillListing id={ref.id} tab={tab} back={back} />
   if (ref?.kind === 'workflow') return <WorkflowListing id={ref.id} tab={tab} back={back} />
-  if (ref?.kind === 'community') return <CommunityPage id={ref.id} tab={tab} back={back} />
   if (ref?.kind === 'mcp') return <McpListing id={ref.id} tab={tab} back={back} />
   return (
     <ListingFrame back={back}>
       <Missing back={back} />
     </ListingFrame>
   )
-}
-
-/**
- * A listing of the Kettu Marketplace; once its workflow is in the library, that workflow's page,
- * and once its plugin is installed, the plugin's page in its place.
- */
-function CommunityPage({ id, tab, back }: { id: string; tab: MarketplaceTab; back: () => void }) {
-  const workflow = useListingWorkflow(id)
-  const plugin = usePluginOfListing(id)
-  if (workflow) return <WorkflowListing id={workflow.id} tab={tab} back={back} />
-  if (plugin) return <PluginHome id={plugin.id} tab={tab} back={back} />
-  return <CommunityListingPage id={id} tab={tab} back={back} />
 }
 
 function McpListing({ id, tab, back }: { id: string; tab: MarketplaceTab; back: () => void }) {

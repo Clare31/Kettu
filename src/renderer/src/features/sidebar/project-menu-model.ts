@@ -1,4 +1,3 @@
-import { compareVersions, VERSION } from '@shared/market-publish'
 import { newSession } from '@renderer/app/actions'
 import { focusedPane } from '@renderer/features/split/layout'
 import { useProjectsStore } from '@renderer/stores/projects'
@@ -17,21 +16,6 @@ import {
   useViewStore,
 } from '@renderer/stores/view'
 
-/** First host version that implements `projects.worktreeSettings` and `projects.setWorktreeSettings`. */
-export const WORKTREE_SETTINGS_SINCE = '0.0.38'
-
-/**
- * Whether a host reporting `version` implements worktree settings RPCs. Local desktop hosts (null),
- * dev/test builds (`0.0.0` / non-semver), and hosts at or above `WORKTREE_SETTINGS_SINCE` do; older
- * remote hosts hide the item instead of sending an unsupported RPC.
- */
-export function hostSupportsWorktreeSettings(version: string | null | undefined): boolean {
-  if (!version) return true
-  if (version === '0.0.0' || version.startsWith('0.0.0-')) return true
-  if (!VERSION.test(version)) return true
-  return compareVersions(version, WORKTREE_SETTINGS_SINCE) >= 0
-}
-
 export type ProjectMenuItem =
   | 'newSession'
   | 'edit'
@@ -40,7 +24,6 @@ export type ProjectMenuItem =
   | 'importSessions'
   | 'openInTerminal'
   | 'showInFileManager'
-  | 'worktreeSettings'
   | 'showArchived'
   | 'archive'
   | 'remove'
@@ -50,10 +33,6 @@ export interface ProjectMenuContext {
   revealable: boolean
   /** Whether opening a terminal in this project's folder is allowed. */
   terminal: boolean
-  /** Whether the project is not known to be outside a Git repository. */
-  git: boolean
-  /** Whether the project's host supports worktree settings RPCs. */
-  worktreeSettings: boolean
   /** Whether the project's host supports pinning projects. */
   canPin: boolean
   /** Whether the project's host supports per-project session sorting. */
@@ -79,7 +58,6 @@ export function projectMenuGroups(ctx: ProjectMenuContext): ProjectMenuItem[][] 
       ...(ctx.terminal ? (['openInTerminal'] as const) : []),
       ...(ctx.revealable ? (['showInFileManager'] as const) : []),
     ],
-    ctx.git && ctx.worktreeSettings ? ['worktreeSettings'] : [],
     ['showArchived'],
     [...(ctx.canArchive ? (['archive'] as const) : []), 'remove'],
   ]
@@ -100,7 +78,6 @@ export function isProjectMenuItemDisabled(
     case 'importSessions':
     case 'openInTerminal':
     case 'showInFileManager':
-    case 'worktreeSettings':
       return ctx.gone || ctx.away
     case 'edit':
     case 'pin':

@@ -1,12 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowDown01Icon, Copy01Icon, GitBranchIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Copy01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { SessionSummary } from '@shared/agent-host'
 import { Button } from '@renderer/components/ui/button'
-import { openGitPane } from '@renderer/features/git/pane/open-pane'
 import { contextSummary, shownUsage } from '@renderer/features/session/composer/context-bar'
 import { useHostInfo } from '@renderer/features/session/composer/host-info'
-import { WORKTREE_ICON } from '@renderer/features/session/worktree/worktree-icon'
 import { NO_PROJECT_ICON } from '@renderer/features/shell/no-project-icon'
 import { PaneIcon } from '@renderer/features/shell/panel-button'
 import { ProjectMark } from '@renderer/features/shell/project-icon'
@@ -15,10 +13,8 @@ import { basename, exactCount, tokens } from '@renderer/lib/format'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { useBotsStore } from '@renderer/stores/bots'
-import { useGitStore } from '@renderer/stores/git'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { findProjectForSession, projectFolders, useProjectsStore } from '@renderer/stores/projects'
-import { isProjectRepository } from '@renderer/stores/project-repos'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { toggleTerminal } from '@renderer/stores/view'
 import { Fold } from './row-parts'
@@ -74,7 +70,6 @@ export function ProjectCard({
   const hostId = hostOfPath(workFolder)
   const hostInfo = useHostInfo(hostId)
   const terminalAllowed = useTerminalAllowed(workFolder)
-  const gitStatus = useGitStore((s) => s.status[workFolder] ?? s.status[summary.projectPath])
   const usage = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.usage ?? null)
   const context = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.context ?? null)
 
@@ -99,24 +94,9 @@ export function ProjectCard({
         : folderName || rawPath
 
   const hostScope = hostId === null ? t('project.local') : hostInfo.name || hostId
-  const workspaceKind = isBotMain
-    ? t('project.botSpace')
-    : summary.worktree
-      ? t('project.worktree')
-      : t('project.mainWorkspace')
-  // Bot 主对话不是 Git 仓库，收起态仅展示主机标签，避免误标为「主工作区」。
+  const workspaceKind = isBotMain ? t('project.botSpace') : t('project.mainWorkspace')
   const scopeText = isBotMain ? hostScope : `${hostScope} · ${workspaceKind}`
   const workspaceDetail = `${hostScope} · ${workspaceKind}`
-
-  const branch = gitStatus?.head.branch ?? summary.worktree?.branch ?? summary.branch
-  const ahead = gitStatus?.upstream?.ahead ?? gitStatus?.base?.ahead ?? 0
-  const behind = gitStatus?.upstream?.behind ?? gitStatus?.base?.behind ?? 0
-  const changes = gitStatus
-    ? gitStatus.changes.staged +
-      gitStatus.changes.unstaged +
-      gitStatus.changes.untracked +
-      gitStatus.changes.conflicted
-    : 0
 
   const effectiveUsage = shownUsage(usage, context?.breakdown ?? null)
   const ctxPending = Boolean(effectiveUsage?.pending && effectiveUsage.size > 0)
@@ -125,18 +105,6 @@ export function ProjectCard({
       ? contextSummary(effectiveUsage, null)
       : null
   const clampedPercent = ctx ? Math.min(100, Math.max(0, ctx.percent)) : null
-
-  const gitDetailParts: string[] = []
-  if (branch) gitDetailParts.push(branch)
-  if (ahead > 0) gitDetailParts.push(t('project.ahead', { count: ahead }))
-  if (behind > 0) gitDetailParts.push(t('project.behind', { count: behind }))
-  if (changes > 0) gitDetailParts.push(t('project.gitChanges', { count: changes }))
-  const gitDetail =
-    gitDetailParts.length > 0
-      ? gitDetailParts.join(' · ')
-      : gitStatus?.repo
-        ? t('project.clean')
-        : null
 
   useLayoutEffect(() => {
     const row1 = row1Ref.current
@@ -176,7 +144,7 @@ export function ProjectCard({
     observer.observe(tags)
     observer.observe(end)
     return () => observer.disconnect()
-  }, [projectName, scopeText, branch, ctx?.percent, ctxPending])
+  }, [projectName, scopeText, ctx?.percent, ctxPending])
 
   const nameStyle =
     rowLayout.overflowPx > 0
@@ -201,18 +169,10 @@ export function ProjectCard({
       >
         <div ref={row1Ref} className="kb-proj-row1">
           <span ref={markRef} className="kb-proj__mark">
-            {summary.worktree ? (
-              <PaneIcon icon={WORKTREE_ICON} size={13} />
-            ) : summary.scratch ? (
+            {summary.scratch ? (
               <PaneIcon icon={NO_PROJECT_ICON} size={13} />
             ) : (
-              <ProjectMark
-                icon={project?.icon}
-                open
-                repo={isProjectRepository(project)}
-                size={15}
-                folderSize={16}
-              />
+              <ProjectMark icon={project?.icon} open size={15} folderSize={16} />
             )}
           </span>
           <span
@@ -228,12 +188,6 @@ export function ProjectCard({
           </span>
           <span ref={tagsRef} className="kb-proj__tags">
             <span className="kb-proj__scope">{scopeText}</span>
-            {branch && (
-              <span className="kb-proj__branch" title={branch}>
-                <PaneIcon icon={GitBranchIcon} size={11} />
-                <span className="kb-proj__branch-text">{branch}</span>
-              </span>
-            )}
           </span>
           <span ref={endRef} className="kb-proj__end">
             {(ctx || ctxPending) && (
@@ -274,12 +228,6 @@ export function ProjectCard({
             </dd>
             <dt>{t('project.workspace')}</dt>
             <dd>{workspaceDetail}</dd>
-            {gitDetail && (
-              <>
-                <dt>{t('project.gitStatus')}</dt>
-                <dd>{gitDetail}</dd>
-              </>
-            )}
             {(ctx || ctxPending) && effectiveUsage && (
               <>
                 <dt>{t('project.context')}</dt>
@@ -304,15 +252,6 @@ export function ProjectCard({
             )}
           </dl>
           <div className="kb-detail__acts">
-            {gitStatus?.repo && (
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => openGitPane(workFolder, { tab: 'changes', panel: sessionId })}
-              >
-                {t('project.openGit')}
-              </Button>
-            )}
             {terminalAllowed && (
               <Button variant="outline" size="xs" onClick={() => toggleTerminal(sessionId, true)}>
                 {t('project.openTerminal')}

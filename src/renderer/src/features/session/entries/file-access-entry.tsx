@@ -758,7 +758,7 @@ export const FileAccessEntry = memo(function FileAccessEntry({
       <div className="ks-setup__body">
         <FdaListPicture waiting={openedSettings} />
         <div className="ks-setup__steps fa-steps">
-          <span className="ks-plan__label">{t('computerSetup.step', { n: 1, count: 2 })}</span>
+          <span className="ks-plan__label">{t('fileAccess.step', { n: 1, count: 2 })}</span>
           <h4 className="fa-step-title">{t('fileAccess.step1.title')}</h4>
           <p className="fa-step-text">
             <Trans t={t} i18nKey="fileAccess.step1.body" components={{ b: <b /> }} />
@@ -775,7 +775,7 @@ export const FileAccessEntry = memo(function FileAccessEntry({
       <div className="ks-setup__body">
         <ReopenPicture />
         <div className="ks-setup__steps fa-steps">
-          <span className="ks-plan__label">{t('computerSetup.step', { n: 2, count: 2 })}</span>
+          <span className="ks-plan__label">{t('fileAccess.step', { n: 2, count: 2 })}</span>
           <h4 className="fa-step-title">{t('fileAccess.step2.title')}</h4>
           <p className="fa-step-text">
             {otherRunning > 0

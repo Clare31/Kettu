@@ -50,13 +50,7 @@ import { AgentModelPicker, type AgentChoice } from './agent-model-picker'
 import { AvatarPicker, type PendingAvatarUpload } from './avatar-picker'
 import { BotAvatar } from './bot-avatar'
 import { BotSettingsStyles } from './bot-settings-styles'
-import {
-  mergeGrants,
-  summaryOf,
-  useBotAgentChoices,
-  useBotTargets,
-  useSshServers,
-} from './bot-page-model'
+import { mergeGrants, summaryOf, useBotAgentChoices, useBotTargets } from './bot-page-model'
 import { AddGrantRow, GrantRow, GrantsCard } from './grant-rows'
 import './bot-pages.css'
 
@@ -83,7 +77,6 @@ export default function NewBotPage({
   const createBot = useBotsStore((s) => s.create)
   const uploadAvatar = useBotsStore((s) => s.uploadAvatar)
   const targets = useBotTargets(home)
-  const servers = useSshServers(home)
   const agents = useBotAgentChoices(home)
   const selfName = useHostsStore((s) => s.status?.self.name?.trim() || null)
   const others = useHostsStore(
@@ -133,9 +126,6 @@ export default function NewBotPage({
   const places = grants.flatMap((grant, index) =>
     isBotPlaceGrant(grant) ? [{ grant, index }] : [],
   )
-  const sshGrants = grants.flatMap((grant, index) =>
-    grant.kind === 'ssh' ? [{ grant, index }] : [],
-  )
   const problem = !name.trim()
     ? t('create.missingName')
     : !handleOk
@@ -178,7 +168,6 @@ export default function NewBotPage({
       key={index}
       grant={grant}
       targets={targets}
-      servers={servers}
       onChange={(next) => setGrants((all) => all.map((g, j) => (j === index ? next : g)))}
       onRemove={() => setGrants((all) => all.filter((_, j) => j !== index))}
     />
@@ -442,26 +431,8 @@ export default function NewBotPage({
                 home={home}
                 grants={grants}
                 targets={targets}
-                servers={servers}
-                tabs={['projects']}
                 level={newLevel}
                 label={t('grants.addProjects')}
-                onAdd={(added) => setGrants((all) => mergeGrants(all, added))}
-              />
-            </ResourceGroup>
-            <ResourceGroup
-              label={t('create.ssh')}
-              count={sshGrants.length}
-              note={sshGrants.length === 0 ? t('create.sshNote') : undefined}
-            >
-              {sshGrants.map(grantRow)}
-              <AddGrantRow
-                home={home}
-                grants={grants}
-                targets={targets}
-                servers={servers}
-                tabs={['ssh']}
-                label={t('grants.addSsh')}
                 onAdd={(added) => setGrants((all) => mergeGrants(all, added))}
               />
             </ResourceGroup>

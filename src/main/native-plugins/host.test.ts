@@ -146,7 +146,7 @@ describe('按操作系统过滤与最小净化环境变量', () => {
         baseDir,
         appVersion: '0.1.51',
         platform,
-        route: () => ({ downloadSource: 'github', cloudEnabled: true }),
+        route: () => ({ downloadSource: 'github' }),
       })
 
     const macHost = makeHost('darwin')
@@ -240,7 +240,7 @@ describe('通用子进程守卫：1 分钟内连续崩溃 3 次自动停用', ()
       baseDir,
       appVersion: '0.1.51',
       platform: 'darwin',
-      route: () => ({ downloadSource: 'github', cloudEnabled: true }),
+      route: () => ({ downloadSource: 'github' }),
       initialCatalog: [customEntry],
       fetcher: async () => makeBinaryResponse(bytes),
       spawnProcess: () => {
@@ -335,7 +335,7 @@ describe('Dynamic Island 首个试点：迁移、卸载删二进制与自动恢�
       baseDir,
       appVersion: '0.1.51',
       platform: 'darwin',
-      route: () => ({ downloadSource: 'github', cloudEnabled: true }),
+      route: () => ({ downloadSource: 'github' }),
       bundledSource: (id) => (id === DYNAMIC_ISLAND_PLUGIN_ID ? bundledBinary : null),
       legacyDynamicIslandEnabled: () => settingsIslandEnabled,
       // 模拟离线环境：不联网，依赖本地受信任随包二进制迁移与重装
@@ -364,8 +364,6 @@ describe('Dynamic Island 首个试点：迁移、卸载删二进制与自动恢�
         request: async () => [] as never,
         close: () => {},
       }),
-      callRemote: async () => [],
-      openRemotes: () => [],
       open: () => {},
       updateStatus: () => null,
       noticeAction: () => {},
@@ -437,7 +435,7 @@ describe('Dynamic Island 首个试点：迁移、卸载删二进制与自动恢�
       baseDir,
       appVersion: '0.1.51',
       platform: 'darwin',
-      route: () => ({ downloadSource: 'github', cloudEnabled: true }),
+      route: () => ({ downloadSource: 'github' }),
       bundledSource: (id) => (id === DYNAMIC_ISLAND_PLUGIN_ID ? bundledBinary : null),
       legacyDynamicIslandEnabled: () => true,
     })

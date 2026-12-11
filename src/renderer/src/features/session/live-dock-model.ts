@@ -1,11 +1,11 @@
 import type { TFunction } from 'i18next'
 import type { ActiveControl, ControlAsk, SurfaceControl } from '@shared/control'
-import type { BackgroundTaskView, ComputerUseView } from '@shared/thread'
+import type { BackgroundTaskView } from '@shared/thread'
 import { timeLeft } from '@renderer/lib/format'
 
-export type DockPriority = 1 | 2 | 3 | 4 | 5
-export type DockTone = 'amber' | 'computer' | 'neutral'
-export type DockGroupKind = 'terminals' | 'devices'
+export type DockPriority = 1 | 3 | 4 | 5
+export type DockTone = 'amber' | 'neutral'
+export type DockGroupKind = 'terminals'
 export type DockPopoverMode = null | 'rest' | 'primary-group'
 
 export interface BackgroundWork {
@@ -28,7 +28,7 @@ export interface DockGroupItem {
   id: string
   name: string
   acting: boolean
-  surface: 'terminal' | 'device'
+  surface: 'terminal'
 }
 
 export interface DockTerminalInput {
@@ -36,12 +36,6 @@ export interface DockTerminalInput {
   name: string
   control: SurfaceControl
   waiting: 'password' | null
-}
-
-export interface DockDeviceInput {
-  id: string
-  name: string
-  control: ActiveControl
 }
 
 /** Live Dock 展示的 Swarm 精简状态输入。 */
@@ -55,11 +49,7 @@ export interface DockSwarmInput {
 }
 
 export interface DockInput {
-  computer: ComputerUseView | null
-  computerWaitingApp: string | null
-  computerStopping: boolean
   browser: ActiveControl | null
-  devices: readonly DockDeviceInput[]
   terminals: readonly DockTerminalInput[]
   background: BackgroundWork | null
   hasAgent: boolean
@@ -68,13 +58,6 @@ export interface DockInput {
 }
 
 export type DockEntry =
-  | {
-      key: string
-      kind: 'computer-waiting'
-      priority: 1
-      tone: 'amber'
-      app: string
-    }
   | {
       key: string
       kind: 'terminal-password'
@@ -92,15 +75,6 @@ export type DockEntry =
     }
   | {
       key: string
-      kind: 'device-asks'
-      priority: 1
-      tone: 'amber'
-      id: string
-      name: string
-      ask: ControlAsk
-    }
-  | {
-      key: string
       kind: 'terminal-asks'
       priority: 1
       tone: 'amber'
@@ -110,39 +84,9 @@ export type DockEntry =
     }
   | {
       key: string
-      kind: 'computer-stopping'
-      priority: 2
-      tone: 'computer'
-    }
-  | {
-      key: string
-      kind: 'computer-agent'
-      priority: 2
-      tone: 'computer'
-      app: string | null
-      appPath: string | null
-      looking: boolean
-    }
-  | {
-      key: string
-      kind: 'computer-you'
-      priority: 3
-      tone: 'neutral'
-      app: string | null
-    }
-  | {
-      key: string
       kind: 'browser-you'
       priority: 3
       tone: 'neutral'
-    }
-  | {
-      key: string
-      kind: 'device-you'
-      priority: 3
-      tone: 'neutral'
-      id: string
-      name: string
     }
   | {
       key: string
@@ -158,23 +102,6 @@ export type DockEntry =
       priority: 4
       tone: 'neutral'
       acting: boolean
-    }
-  | {
-      key: string
-      kind: 'device-agent'
-      priority: 4
-      tone: 'neutral'
-      id: string
-      name: string
-      acting: boolean
-    }
-  | {
-      key: string
-      kind: 'device-group'
-      groupKind: 'devices'
-      priority: 4
-      tone: 'neutral'
-      items: DockGroupItem[]
     }
   | {
       key: string
@@ -208,10 +135,10 @@ export type DockEntry =
       work: BackgroundWork
     }
 
-export type DockGroupEntry = Extract<DockEntry, { kind: 'terminal-group' | 'device-group' }>
+export type DockGroupEntry = Extract<DockEntry, { kind: 'terminal-group' }>
 
 export function isDockGroupEntry(entry: DockEntry | null | undefined): entry is DockGroupEntry {
-  return entry?.kind === 'terminal-group' || entry?.kind === 'device-group'
+  return entry?.kind === 'terminal-group'
 }
 
 /**
@@ -341,62 +268,11 @@ export function formatGroupPreview(
  */
 export function buildDockEntries(input: DockInput): DockEntry[] {
   const p1: DockEntry[] = []
-  const p2: DockEntry[] = []
   const p3: DockEntry[] = []
   const p4: DockEntry[] = []
   const p5: DockEntry[] = []
 
-  const {
-    computer,
-    computerWaitingApp,
-    computerStopping,
-    browser,
-    devices,
-    terminals,
-    background,
-    hasAgent,
-    swarm,
-  } = input
-
-  // Computer use: stopping takes precedence over waiting app, matching ComputerLabel behavior.
-  if (computer) {
-    if (computerStopping) {
-      p2.push({
-        key: 'computer:stopping',
-        kind: 'computer-stopping',
-        priority: 2,
-        tone: 'computer',
-      })
-    } else if (computerWaitingApp) {
-      p1.push({
-        key: 'computer:waiting',
-        kind: 'computer-waiting',
-        priority: 1,
-        tone: 'amber',
-        app: computerWaitingApp,
-      })
-    } else if (hasAgent) {
-      if (computer.control === 'you') {
-        p3.push({
-          key: 'computer:you',
-          kind: 'computer-you',
-          priority: 3,
-          tone: 'neutral',
-          app: computer.app,
-        })
-      } else {
-        p2.push({
-          key: 'computer:agent',
-          kind: 'computer-agent',
-          priority: 2,
-          tone: 'computer',
-          app: computer.app,
-          appPath: computer.appPath ?? null,
-          looking: !!computer.app && computer.action === 'read',
-        })
-      }
-    }
-  }
+  const { browser, terminals, background, hasAgent, swarm } = input
 
   if (hasAgent) {
     // Browser
@@ -420,59 +296,6 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
           acting: browser.acting,
         })
       }
-    }
-
-    // Devices
-    const agentDevices: DockGroupItem[] = []
-    for (const device of devices) {
-      if (device.control.kind === 'asks') {
-        p1.push({
-          key: `device:asks:${device.id}`,
-          kind: 'device-asks',
-          priority: 1,
-          tone: 'amber',
-          id: device.id,
-          name: device.name,
-          ask: device.control.ask,
-        })
-      } else if (device.control.kind === 'you') {
-        p3.push({
-          key: `device:you:${device.id}`,
-          kind: 'device-you',
-          priority: 3,
-          tone: 'neutral',
-          id: device.id,
-          name: device.name,
-        })
-      } else {
-        agentDevices.push({
-          id: device.id,
-          name: device.name,
-          acting: device.control.acting,
-          surface: 'device',
-        })
-      }
-    }
-    if (agentDevices.length === 1) {
-      const only = agentDevices[0]!
-      p4.push({
-        key: `device:agent:${only.id}`,
-        kind: 'device-agent',
-        priority: 4,
-        tone: 'neutral',
-        id: only.id,
-        name: only.name,
-        acting: only.acting,
-      })
-    } else if (agentDevices.length >= 2) {
-      p4.push({
-        key: 'group:devices',
-        kind: 'device-group',
-        groupKind: 'devices',
-        priority: 4,
-        tone: 'neutral',
-        items: agentDevices,
-      })
     }
 
     // Terminals: password requests and asks always stay ungrouped in P1.
@@ -563,7 +386,7 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
     })
   }
 
-  return [...p1, ...p2, ...p3, ...p4, ...p5]
+  return [...p1, ...p3, ...p4, ...p5]
 }
 
 /**

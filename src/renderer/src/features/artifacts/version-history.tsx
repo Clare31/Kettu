@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown01Icon, Clock01Icon, Globe02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { ArtifactChanges } from '@shared/artifact-changes'
 import type { VersionSummary } from '@shared/artifacts'
@@ -12,7 +12,7 @@ import { host } from '@renderer/lib/host'
 import { useNow } from '@renderer/lib/use-now'
 import { setViewerState } from '@renderer/stores/artifact-viewer'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
-import { artifactSharing, useArtifactRecord } from './artifact-host'
+import { useArtifactRecord } from './artifact-host'
 import { changeLine } from './change-words'
 import { CardHead } from './tool-parts'
 import { useAuthor, versionNote } from './use-versions'
@@ -69,7 +69,6 @@ export function VersionHistory({
   versions,
   error,
   shown,
-  published,
   changes,
   onPick,
 }: {
@@ -78,8 +77,6 @@ export function VersionHistory({
   error: string | null
   /** The version on screen, or null for the latest. */
   shown: number | null
-  /** The version the published page shows. */
-  published: number | null
   /** Whether the host compares versions. */
   changes: boolean
   onPick: (version: number) => void
@@ -109,12 +106,7 @@ export function VersionHistory({
     )
   }
 
-  const sub = versions
-    ? [
-        t('history.count', { count: versions.length }),
-        ...(published !== null ? [t('history.published')] : []),
-      ].join(' · ')
-    : undefined
+  const sub = versions ? [t('history.count', { count: versions.length })].join(' · ') : undefined
 
   return (
     <aside aria-label={t('history.title')} className="k-av-side k-vt-card">
@@ -136,7 +128,6 @@ export function VersionHistory({
                 id={id}
                 version={row.version}
                 current={row.version.version === head}
-                published={row.version.version === published}
                 on={row.version.version === on}
                 changes={changes && i < READ_ROWS}
                 onPick={onPick}
@@ -153,7 +144,6 @@ export function VersionHistory({
                 version={first}
                 title={t('history.yourEdits')}
                 current={first.version === head}
-                published={row.versions.some((v) => v.version === published)}
                 on={first.version === on || (!expanded && inside)}
                 changes={false}
                 range={`v${row.versions.at(-1)!.version}–v${first.version}`}
@@ -185,7 +175,6 @@ export function VersionHistory({
                     version={v}
                     nested
                     current={v.version === head}
-                    published={v.version === published}
                     on={v.version === on}
                     changes={changes}
                     onPick={onPick}
@@ -205,7 +194,6 @@ function VersionRow({
   version,
   title,
   current,
-  published,
   on,
   changes,
   nested = false,
@@ -216,7 +204,6 @@ function VersionRow({
   version: VersionSummary
   title?: string
   current: boolean
-  published: boolean
   on: boolean
   changes: boolean
   nested?: boolean
@@ -270,11 +257,6 @@ function VersionRow({
               {t('history.current')}
             </span>
           )}
-          {published && (
-            <span className="k-vt-pub" title={t('history.publishedHere')}>
-              <Icon icon={Globe02Icon} size={14} />
-            </span>
-          )}
         </span>
         <span className="k-vt-ver__line">
           {range ?? t('viewer.version', { version: version.version })} ·{' '}
@@ -301,16 +283,12 @@ export function HistoryCard({
   head: number | null
 }) {
   const changes = useArtifactRecord(id, 'changes')
-  const published = artifactSharing(id).useSharingStore(
-    (s) => s.status?.published.find((page) => page.id === id)?.version ?? null,
-  )
   return (
     <VersionHistory
       id={id}
       versions={versions}
       error={error}
       shown={shown}
-      published={published}
       changes={changes}
       onPick={(version) => setViewerState(id, { version: version === head ? null : version })}
     />

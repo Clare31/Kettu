@@ -684,8 +684,6 @@
     "levelLabel": "Level for {{name}}",
     "remove": "Remove",
     "folderKind": "Folder",
-    "wholeComputer": "Whole computer",
-    "wholeComputerHint": "Including projects added later",
     "sshKind": "SSH server",
     "production": "Production",
     "highRisk": "risky commands ask you every time",

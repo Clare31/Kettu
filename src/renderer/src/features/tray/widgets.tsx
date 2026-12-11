@@ -6,10 +6,8 @@ import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon'
 import AlignBoxTopCenterIcon from '@hugeicons/core-free-icons/AlignBoxTopCenterIcon'
 import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon'
 import ArrowUpRight01Icon from '@hugeicons/core-free-icons/ArrowUpRight01Icon'
-import Coffee01Icon from '@hugeicons/core-free-icons/Coffee01Icon'
 import Coins01Icon from '@hugeicons/core-free-icons/Coins01Icon'
 import ComputerIcon from '@hugeicons/core-free-icons/ComputerIcon'
-import ComputerPhoneSyncIcon from '@hugeicons/core-free-icons/ComputerPhoneSyncIcon'
 import DarkModeIcon from '@hugeicons/core-free-icons/DarkModeIcon'
 import Moon02Icon from '@hugeicons/core-free-icons/Moon02Icon'
 import PencilEdit02Icon from '@hugeicons/core-free-icons/PencilEdit02Icon'
@@ -56,8 +54,6 @@ import {
   islandTile,
   LIMITS_FADE_MS,
   limitsView,
-  remoteAction,
-  remoteTile,
   routineMark,
   routinesSummary,
   trayPages,
@@ -78,14 +74,12 @@ const PAGE_ICON: Record<TrayPage, IconSvgElement> = {
   marketplace: Store01Icon,
 }
 
-const WIDGET_ICON: Record<TrayWidgetKind, IconSvgElement> = {
+const WIDGET_ICON = {
   'new-session': PencilEdit02Icon,
   'open-kettu': ComputerIcon,
   pages: Store01Icon,
-  remote: ComputerPhoneSyncIcon,
   island: AlignBoxTopCenterIcon,
   sound: VolumeHighIcon,
-  'prevent-sleep': Coffee01Icon,
   theme: DarkModeIcon,
   usage: Coins01Icon,
   limits: PieChartIcon,
@@ -330,84 +324,6 @@ function SwitchTile({
   )
 }
 
-function RemoteWidget({ size, editing }: { size: TrayWidgetSize; editing: boolean }) {
-  const controller = useContext(ControllerContext)!
-  const remote = useTrayStore((s) => s.remote)
-  const enabled = useTrayStore((s) => s.settings!.remote.enabled)
-  const cloudOff = useTrayStore((s) => !s.settings!.cloud.enabled)
-  const retrying = useTrayStore((s) => s.remoteRetrying)
-  const tile = retrying ? ({ kind: 'starting' } as const) : remoteTile(remote, enabled, cloudOff)
-  const action = remoteAction(tile)
-
-  let tone: SwitchTileView['tone'] = 'off'
-  let note = t('remote.off')
-  let short = t('widgets.remoteShort')
-  let tip = t('remote.hint.off')
-
-  switch (tile.kind) {
-    case 'starting':
-      tone = 'busy'
-      note = t('remote.starting')
-      tip = t('remote.hint.starting')
-      break
-    case 'connecting':
-      tone = 'busy'
-      note = t('remote.connecting')
-      tip = t('remote.hint.connecting')
-      break
-    case 'on':
-      tone = 'on'
-      note =
-        tile.online > 0
-          ? t('remote.online', { count: tile.online })
-          : tile.devices > 0
-            ? t('remote.devices', { count: tile.devices })
-            : t('remote.noDevices')
-      tip =
-        tile.online > 0
-          ? t('remote.hint.online', { count: tile.online })
-          : tile.devices > 0
-            ? t('remote.hint.noneOnline')
-            : t('remote.hint.noDevices')
-      break
-    case 'relay-failed':
-      tone = 'warn'
-      note = t('remote.relayFailed')
-      tip = t('remote.hint.relayFailed')
-      break
-    case 'conflict':
-      tone = 'warn'
-      note = t('remote.conflict')
-      tip = t('remote.hint.conflict')
-      break
-    case 'failed':
-      tone = 'danger'
-      note = t('remote.failed')
-      short = t('widgets.retryShort')
-      tip = t('remote.hint.failed')
-      break
-  }
-
-  return (
-    <SwitchTile
-      size={size}
-      editing={editing}
-      view={{
-        tone,
-        icon: ComputerPhoneSyncIcon,
-        title: t('remote.title'),
-        short,
-        note,
-        tip,
-        settingRow: 'remote',
-        onActivate: () => {
-          if (action) controller.toggle('remote', action)
-        },
-      }}
-    />
-  )
-}
-
 function IslandWidget({ size, editing }: { size: TrayWidgetSize; editing: boolean }) {
   const controller = useContext(ControllerContext)!
   const island = useTrayStore((s) => s.island)
@@ -459,27 +375,6 @@ function SoundWidget({ size, editing }: { size: TrayWidgetSize; editing: boolean
         note: enabled ? t('sound.on') : t('sound.muted'),
         settingRow: 'sound',
         onActivate: () => controller.toggle('sound', enabled ? 'off' : 'on'),
-      }}
-    />
-  )
-}
-
-function PreventSleepWidget({ size, editing }: { size: TrayWidgetSize; editing: boolean }) {
-  const controller = useContext(ControllerContext)!
-  const mode = useTrayStore((s) => s.settings!.remote.preventSleep)
-
-  return (
-    <SwitchTile
-      size={size}
-      editing={editing}
-      view={{
-        tone: mode === 'off' ? 'off' : 'on',
-        icon: Coffee01Icon,
-        title: t('awake.title'),
-        short: t(`awake.short.${mode}`),
-        note: t(`awake.mode.${mode}`),
-        settingRow: 'prevent-sleep',
-        onActivate: () => controller.toggle('prevent-sleep', 'cycle'),
       }}
     />
   )
@@ -1154,9 +1049,8 @@ function PlanLimitsWidget({
 }) {
   const api = useContext(PanelApiContext)!
   const agents = useTrayStore((s) => s.agents)
-  const others = useTrayStore((s) => s.hostAgents)
   const limitView = useTrayStore((s) => s.settings!.usage.limits)
-  const limits = limitsView(agents, others, now)
+  const limits = limitsView(agents, now)
   const stale = limits.readAt !== null && now - limits.readAt >= LIMITS_FADE_MS
 
   const openUsage = () => {
@@ -1410,14 +1304,10 @@ export function TrayWidgetView({
       return <OpenKettuWidget size={item.size} editing={editing} />
     case 'pages':
       return <QuickPagesWidget editing={editing} />
-    case 'remote':
-      return <RemoteWidget size={item.size} editing={editing} />
     case 'island':
       return <IslandWidget size={item.size} editing={editing} />
     case 'sound':
       return <SoundWidget size={item.size} editing={editing} />
-    case 'prevent-sleep':
-      return <PreventSleepWidget size={item.size} editing={editing} />
     case 'theme':
       return <ThemeWidget size={item.size} editing={editing} />
     case 'usage':
@@ -1469,7 +1359,9 @@ export function AddWidgetDrawer({
   onPreset(preset: TrayPresetId): void
 }) {
   const placed = new Set(items.map((x) => x.kind))
-  const available = TRAY_WIDGET_CATALOG.filter((meta) => !placed.has(meta.kind))
+  const available = TRAY_WIDGET_CATALOG.filter(
+    (meta) => meta.kind in WIDGET_ICON && !placed.has(meta.kind),
+  )
   const activePreset = matchingTrayPreset(items)
 
   return (
@@ -1498,7 +1390,7 @@ export function AddWidgetDrawer({
             <div key={meta.kind} className="tray-drawer-row">
               <div className="tray-drawer-left">
                 <span className="tray-sw-icon">
-                  <Glyph icon={WIDGET_ICON[meta.kind]} size={15} />
+                  <Glyph icon={WIDGET_ICON[meta.kind as keyof typeof WIDGET_ICON]} size={15} />
                 </span>
                 <div style={{ minWidth: 0 }}>
                   <div className="tray-drawer-name">{t(`catalog.${meta.kind}.name`)}</div>

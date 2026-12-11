@@ -4,8 +4,6 @@ import {
   ArrowUp02Icon,
   CheckmarkCircle02Icon,
   FlowIcon,
-  GitBranchIcon,
-  GitMergeIcon,
   MinusSignCircleIcon,
   MoreHorizontalIcon,
   SidebarRightIcon,
@@ -13,7 +11,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { useShallow } from 'zustand/react/shallow'
-import { githubReferenceOf, type GitHubReference } from '@shared/git'
 import type { TaskSummary, TaskView } from '@shared/workflow'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { ChatComposer } from '@renderer/components/affect/chat-composer'
@@ -37,7 +34,6 @@ import {
   ResizablePanelGroup,
 } from '@renderer/components/ui/resizable'
 import { Skeleton } from '@renderer/components/ui/skeleton'
-import { useReferenceData } from '@renderer/features/git/gh-reference-data'
 import { TrayStyles } from '@renderer/features/session/composer/affect-styles'
 import { ThreadSkeleton } from '@renderer/features/session/session-states'
 import { Glyph } from '@renderer/features/shell/glyph'
@@ -49,7 +45,6 @@ import { errorMessage, host } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { layoutStorage } from '@renderer/lib/storage'
 import { cn } from '@renderer/lib/utils'
-import { loadReference } from '@renderer/stores/git'
 import { isAway, useOtherHost } from '@renderer/stores/hosts'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
@@ -239,7 +234,7 @@ export default function TaskPage({ taskId, flow }: { taskId: string; flow: boole
           {task.status === 'running' ? (
             <NotesComposer task={task} view={view} disabled={away} />
           ) : (
-            <EndedLine task={task} view={view} />
+            <EndedLine task={task} />
           )}
         </div>
       </div>
@@ -497,35 +492,16 @@ function TaskState({ task }: { task: TaskSummary }) {
   )
 }
 
-/** In the composer's place once the task ended: how it ended, and its branch merged when it was. */
-function EndedLine({ task, view }: { task: TaskSummary; view: TaskView | undefined }) {
-  const pr = view?.deliverables?.find((d) => d.kind === 'pull_request')
-  const reference = pr ? githubReferenceOf(pr.url) : null
-  if (reference && task.status === 'done' && task.branch) {
-    return <PullLine task={task} reference={reference} />
-  }
-  return <EndedText task={task} merged={false} />
-}
-
-function PullLine({ task, reference }: { task: TaskSummary; reference: GitHubReference }) {
-  const hostId = hostOfPath(task.projectPath)
-  const { data } = useReferenceData(reference, hostId)
-  useEffect(() => loadReference(reference, false, hostId), [reference, hostId])
-  return <EndedText task={task} merged={data?.kind === 'pull' && data.pr.state === 'merged'} />
-}
-
-function EndedText({ task, merged }: { task: TaskSummary; merged: boolean }) {
+function EndedLine({ task }: { task: TaskSummary }) {
   const { t } = useTranslation('tasks')
   const done = task.status === 'done'
   const text = done
-    ? task.branch
-      ? t(merged ? 'composer.doneMerged' : 'composer.doneOn', { branch: task.branch })
-      : t('composer.doneLine')
+    ? t('composer.doneLine')
     : t(task.status === 'dropped' ? 'composer.droppedLine' : 'composer.cancelledLine')
   return (
     <p className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-(--thread-line) px-4 py-2.5 text-small text-(--thread-muted)">
       <Glyph
-        icon={done ? (merged ? GitMergeIcon : CheckmarkCircle02Icon) : MinusSignCircleIcon}
+        icon={done ? CheckmarkCircle02Icon : MinusSignCircleIcon}
         size={15}
         className={cn('shrink-0', done ? 'text-success' : 'text-tertiary')}
       />
@@ -626,14 +602,6 @@ function NotesComposer({
           foot={
             <div className="ui-as-composer__tray kettu-tray">
               <TrayStyles />
-              <span className="kettu-tray__group">
-                {task.branch && (
-                  <span className="ui-as-tray-link pointer-events-none">
-                    <Glyph icon={GitBranchIcon} size={13} />
-                    <span className="truncate font-mono">{task.branch}</span>
-                  </span>
-                )}
-              </span>
               <span className="kettu-tray__group ml-auto">
                 <span className="truncate px-1.5 text-hint text-(--shell-faint)">
                   {t('composer.noAdvance')}

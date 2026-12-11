@@ -25,7 +25,6 @@ export interface NeedItem {
 /** Back link label reflecting the space the user came from. */
 export function backLabelForTab(tab: MarketplaceTab, t: TFunction<'marketplace'>): string {
   if (tab === 'installed') return t('v2.spaces.installed')
-  if (tab === 'published') return t('redesign.account.you')
   return t('v2.spaces.discover')
 }
 

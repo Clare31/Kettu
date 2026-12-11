@@ -14,7 +14,6 @@ import type {
 import type { HostToMain } from '@shared/host-control'
 import type { PortChannel } from '@shared/port-channel'
 import { PortRequestError, type FromPort } from '@shared/port-rpc'
-import type { PortDevice } from '@shared/remote/device'
 import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import type { TerminalCall, TerminalCallAnswer } from '@shared/terminal-agent'
 import {
@@ -31,7 +30,6 @@ import type { ExitInfo } from '../agent-process'
 import type { AgentLauncher, AgentTimings } from '../agents'
 import { detectAgent, fakeAgent } from '../catalog'
 import type { Env } from '../find-command'
-import type { GitServiceApi } from '../git/api'
 import { electronNodeRuntime } from '@shared/node-runtime'
 import { AgentHost, type HostOptions } from '../host'
 import type { ProcessControl } from '../process-tree'
@@ -282,7 +280,6 @@ export interface TestHostOptions {
   userDataPath?: string
   agentEnv?: Env
   settings?: HostSettings
-  git?: GitServiceApi | null
   agentTimings?: Partial<AgentTimings>
   sessionTimings?: Partial<SessionTimings>
   routineTimings?: Partial<RoutineTimings>
@@ -325,7 +322,6 @@ export interface TestHostOptions {
   /** The limits on the sessions agents start, the defaults unless given. */
   startedSessions?: HostSettings['startedSessions']
   /** 可选跨主机桥接回调，用于双主机端到端集成测试。 */
-  hostBridge?: HostOptions['hostBridge']
   /** 可选终端控制通道回调，用于验证 `host:terminal-call`（如项目脚本或回复代码块运行）。 */
   onTerminalCall?: (call: TerminalCall) => TerminalCallAnswer | Promise<TerminalCallAnswer>
 }
@@ -338,8 +334,7 @@ export interface TestHost {
   pluginLogs: string[]
   dir: string
   project: string
-  /** A window's port, or a paired device's when `device` names it. */
-  connect(device?: PortDevice): TestPort
+  connect(): TestPort
   stop(): Promise<void>
 }
 
@@ -389,7 +384,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
       addedAgents: DEFAULT_SETTINGS.addedAgents,
       disabledAgents: DEFAULT_SETTINGS.disabledAgents,
       proxy: DEFAULT_SETTINGS.proxy,
-      git: DEFAULT_SETTINGS.git,
       mcp: DEFAULT_SETTINGS.mcp,
       marketplace: DEFAULT_SETTINGS.marketplace,
       startModes: DEFAULT_SETTINGS.startModes,
@@ -407,7 +401,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
       thinkingTranslationModel: { mode: 'follow' },
       initialSetupDone: true,
       defaultAgent: null,
-      computerUse: DEFAULT_SETTINGS.computerUse,
       // Tests never reach Kettu's download service.
       downloadService: false,
     },
@@ -436,15 +429,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
           }),
         )
       }
-      // Single-host tests have no paired remote computers unless a test injects a bridge.
-      if (message.type === 'host:bot-remote-call' && message.call.kind === 'list_targets') {
-        const { callId } = message
-        queueMicrotask(() => started?.botRemoteResult(callId, { ok: true, data: [] }))
-      }
-      if (message.type === 'host:bridge-call' && message.call.kind === 'list_targets') {
-        const { callId } = message
-        queueMicrotask(() => started?.hostBridgeResult(callId, { ok: true, data: [] }))
-      }
       if (message.type === 'host:terminal-call' && options.onTerminalCall) {
         const { callId, call } = message
         void Promise.resolve(options.onTerminalCall(call)).then((answer) => {
@@ -452,7 +436,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
         })
       }
     },
-    git: options.git ?? null,
     launcher,
     resolveEnv:
       options.resolveEnv ??
@@ -525,7 +508,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
     usageWorker: (file) => inUsageWorker(file, options.usageReaders),
     ...(options.usageReaders ? { usageReaders: options.usageReaders } : {}),
     ...(options.cacheTtl ? { cacheTtl: options.cacheTtl } : {}),
-    ...(options.hostBridge ? { hostBridge: options.hostBridge } : {}),
     homeDir: dir,
   })
   started = host
@@ -537,9 +519,9 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
     pluginLogs: plugins?.logs ?? [],
     dir,
     project: await realpath(project),
-    connect: (device) => {
+    connect: () => {
       const port = new TestPort()
-      host.connect(port, device ?? null)
+      host.connect(port)
       return port
     },
     stop: async () => {

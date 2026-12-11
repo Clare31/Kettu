@@ -17,7 +17,6 @@ import {
   ArrowShrink01Icon,
   Cancel01Icon,
   CancelCircleIcon,
-  GitCompareIcon,
   Layout2ColumnIcon,
   LayoutBottomIcon,
   MessageAdd01Icon,
@@ -34,7 +33,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { isBotWorkSession } from '@shared/bots'
 import type { SurfaceControl } from '@shared/control'
 import type { AgentId } from '@shared/thread'
-import { SESSION_DEVICE_LIMIT, type DeviceInfo } from '@shared/device-host'
 import { emitAppEvent, onAppEvent } from '@renderer/app/events'
 import { newSessionDraftId } from '@renderer/features/session/composer/drafts'
 import { surfaceMention } from '@renderer/features/session/composer/chips'
@@ -56,9 +54,6 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@renderer/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
@@ -68,16 +63,12 @@ import { mayLeave } from '@renderer/features/artifacts/unsaved'
 import { PluginTile } from '@renderer/features/plugin-views/plugin-tile'
 import { languageText, surfaceTitle } from '@renderer/features/plugin-views/plugin-text'
 import { useGonePluginPanes } from '@renderer/features/plugin-views/use-gone-panes'
-import { folderOf, nameOf } from '@renderer/features/files/paths'
 import { UnsavedPrompt } from '@renderer/features/files/unsaved-prompt'
 import { useBoardActivity, useBoardNews } from '@renderer/features/board/use-board-activity'
 import { addressText } from '@renderer/features/browser/address'
 import { BrowserMark } from '@renderer/features/browser/sign-in-parts'
 import { browserMarkId, shortBrowserName } from '@renderer/features/browser/sign-in-text'
 import { SiteMark } from '@renderer/features/browser/site-mark'
-import { markOf, rowOf, statusOf, useAddable } from '@renderer/features/devices/device-marks'
-import { DeviceRow } from '@renderer/features/devices/device-row'
-import { useSessionView } from '@renderer/features/session/use-thread'
 import { markSwarmAutoOpenDismissed } from '@renderer/features/swarm/swarm-store'
 import { useSwarmContext } from '@renderer/features/swarm/use-swarm'
 import { runSessionMenuAccelerator } from '@renderer/features/sidebar/session-menu-model'
@@ -99,13 +90,6 @@ import {
   restorePages,
   useBrowserStore,
 } from '@renderer/stores/browser'
-import {
-  closeDevice,
-  devicesOf,
-  selectDevice,
-  useDevicePolling,
-  useDevicesStore,
-} from '@renderer/stores/devices'
 import {
   asksBeforeClose,
   autoSaveFile,
@@ -245,41 +229,24 @@ function askedTabs(sessionId: string | null): string {
   return ids.join('\n')
 }
 
-const MENTION_OF = { terminal: 'terminal', browser: 'page', devices: 'device' } as const
+const MENTION_OF = { terminal: 'terminal', browser: 'page' } as const
 
 /** Which kinds the session can open in the row. */
 interface SurfaceKinds {
   terminal: boolean
   browser: boolean
-  devices: boolean
 }
 
 function useSurfaceKinds(panel: string, projectPath: string): SurfaceKinds {
   const sessionId = panelSession(panel)
   const terminal = useTerminalAllowed(projectPath)
-  const remote = hostOfPath(projectPath) !== null
-  const devices = useDevicesStore(
-    (s) =>
-      !!sessionId &&
-      (!s.environment ||
-        s.environment.ios ||
-        s.environment.android ||
-        s.devices.some((device) => device.sessionId === sessionId)),
-  )
   // The browser runs in the desktop app, for another host's agents too; a web page has none.
-  return { terminal, browser: !isWeb && !!sessionId, devices: devices && !remote }
+  return { terminal, browser: !isWeb && !!sessionId }
 }
 
 function controlOf(control: SurfaceControl | undefined): SurfaceItem['control'] {
   return control && control.kind !== 'idle' ? control.kind : null
 }
-
-const TONE_OF = {
-  neutral: 'neutral',
-  info: 'info',
-  warning: 'warning',
-  error: 'danger',
-} as const
 
 const NOT_A_DOC = { note: '', preview: false, doc: null } as const
 const NO_DOCS: DocTab[] = []
@@ -298,13 +265,6 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
     const agent = sessionAgent ? agentName(sessionAgent, hostId) : ''
     // File tabs live inside the unified Files workspace rather than on the top surface strip.
     const surfaceDocs = docs.filter((tab) => tab.kind !== 'file')
-    // Two tabs of one kind and one name tell themselves apart by their folder.
-    const names = new Map<string, number>()
-    for (const tab of surfaceDocs) {
-      if (tab.kind !== 'diff') continue
-      const name = `diff:${nameOf(tab.path)}`
-      names.set(name, (names.get(name) ?? 0) + 1)
-    }
     return surfaceDocs.map((tab): SurfaceItem => {
       const key = docKey(tab)
       const item = {
@@ -335,7 +295,7 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
           dot: null,
         }
       }
-      if (tab.kind === 'plugin') {
+      {
         // A plugin that is gone has no name to give, so the tab goes by its view's id.
         const surface = surfaces.plugins.find((plugin) => plugin.pluginId === tab.pluginId)
         const pane = surface?.panes.find((view) => view.id === tab.viewId)
@@ -355,20 +315,6 @@ function useDocItems(panel: string, hostId: string | null): SurfaceItem[] {
           dot: null,
         }
       }
-      const path = tab.path
-      const name = nameOf(path)
-      const note = names.get(`diff:${name}`)! > 1 ? nameOf(folderOf(path)) : ''
-      return {
-        ...item,
-        name,
-        note,
-        title: [
-          tab.oldPath ? `${tab.oldPath} \u2192 ${path}` : path,
-          tab.ref ? tab.ref.slice(0, 7) : t('shell:surfaces.uncommitted'),
-        ].join(' \u00b7 '),
-        icon: <PaneIcon icon={GitCompareIcon} size={14} />,
-        dot: null,
-      }
     })
   }, [t, i18n.language, docs, shown, artifacts, surfaces.plugins, sessionAgent, hostId])
 }
@@ -380,7 +326,6 @@ function useSingleItems(
   includeBoard: boolean,
 ): SurfaceItem[] {
   const { t } = useTranslation(['shell', 'board', 'browser'])
-  const { t: tb } = useTranslation('browser')
   const sessionId = panelSession(panel)
   const shown = useViewStore((s) => s.sidePane[panel])
   const tabs = useViewStore((s) => s.sideTabs[panel])
@@ -392,7 +337,6 @@ function useSingleItems(
     ? swarm.snapshot.members.filter((member) => member.state === 'working').length
     : (swarm.badge?.activeCount ?? 0)
   const swarmNeeds = swarm.badge?.waitingApprovalCount ?? 0
-  const computer = useSessionView(sessionId ?? '')?.computer?.control
   const summary = useSessionsStore((s) => (sessionId ? s.byId[sessionId] : undefined))
   const sessionAgent = summary?.agentId ?? null
 
@@ -414,8 +358,6 @@ function useSingleItems(
                     label: t('shell:surfaces.swarmLive', { count: swarmActiveCount }),
                   }
                 : null
-        const control: SurfaceItem['control'] =
-          kind === 'computer' && computer ? (computer === 'you' ? 'you' : 'agent') : null
         const needs =
           kind === 'board' && !selected
             ? activity.needs
@@ -428,15 +370,11 @@ function useSingleItems(
           id: '',
           name,
           ...NOT_A_DOC,
-          title: [
-            name,
-            control ? tb(CONTROL_NOTE[control], { agent }) : dot?.label,
-            needs > 0 ? t('board:summary.needs', { count: needs }) : null,
-          ]
+          title: [name, dot?.label, needs > 0 ? t('board:summary.needs', { count: needs }) : null]
             .filter(Boolean)
             .join(' \u00b7 '),
           selected,
-          control,
+          control: null,
           icon: <PaneIcon icon={SURFACE_ICON[kind]} size={14} />,
           dot,
           code: null,
@@ -449,7 +387,6 @@ function useSingleItems(
       })
   }, [
     t,
-    tb,
     tabs,
     includeBoard,
     swarm.hasSwarm,
@@ -459,7 +396,6 @@ function useSingleItems(
     activity.needs,
     boardNews,
     chatNews,
-    computer,
     sessionAgent,
     hostId,
   ])
@@ -473,8 +409,7 @@ function useSurfaceItems(
   includeTerminals: boolean,
   includeBoard: boolean,
 ): SurfaceItem[] {
-  const { t } = useTranslation(['terminal', 'browser', 'devices', 'shell'])
-  const { t: td } = useTranslation('devices')
+  const { t } = useTranslation(['terminal', 'browser', 'shell'])
   const { t: tb } = useTranslation('browser')
   const sessionId = panelSession(panel)
   const hostId = hostOfPath(projectPath)
@@ -493,11 +428,6 @@ function useSurfaceItems(
   const externalBrowser = useBrowserStore((s) =>
     kinds.browser && sessionId ? s.externalBySession[sessionId] : undefined,
   )
-  const devices = useDevicesStore((s) => s.devices)
-  const deviceId = useDevicesStore((s) => (sessionId ? s.selected[sessionId] : undefined))
-  const opening = useDevicesStore((s) => (sessionId ? s.opening[sessionId] : undefined))
-  const streams = useDevicesStore((s) => s.streams)
-  const recording = useDevicesStore((s) => s.recording?.deviceId ?? null)
   const sessionAgent = useSessionsStore((s) => (sessionId ? s.byId[sessionId]?.agentId : null))
   // Read on each thread change from the end only, where a card that waits sits.
   const askingTabs = useThreadsStore(() => askedTabs(sessionId))
@@ -634,46 +564,6 @@ function useSurfaceItems(
         })
       }
     }
-    if (kinds.devices) {
-      const held = devicesOf(devices, sessionId)
-      const chosen = held.find((device) => device.id === deviceId) ?? held[0] ?? null
-      for (const device of held) {
-        const selected = shown === 'devices' && device.id === chosen?.id
-        const status = statusOf(
-          td,
-          device,
-          device.id === chosen?.id ? streams[device.id] : undefined,
-          device.id === opening,
-        )
-        const control = controlOf(device.operator?.control)
-        const dot: SurfaceItem['dot'] =
-          recording === device.id
-            ? { tone: 'danger', label: t('shell:surfaces.recording') }
-            : status
-              ? { tone: TONE_OF[status.variant], label: status.label }
-              : null
-        list.push({
-          key: surfaceKey('devices', device.id),
-          kind: 'devices',
-          id: device.id,
-          name: device.name,
-          ...NOT_A_DOC,
-          title: [device.name, control ? note(control, agent(sessionAgent)) : dot?.label]
-            .filter(Boolean)
-            .join(' · '),
-          selected,
-          control,
-          icon: <PaneIcon icon={markOf(device)} size={14} />,
-          dot,
-          code: null,
-          needs: 0,
-          dim: false,
-          terminal: null,
-          agent: agent(sessionAgent),
-          shared: false,
-        })
-      }
-    }
     list.push(...singles, ...docs)
     const byKey = new Map(list.map((item) => [item.key, item]))
     return arrangeSurfaceKeys(
@@ -682,10 +572,8 @@ function useSurfaceItems(
     ).map((key) => byKey.get(key)!)
   }, [
     t,
-    td,
     tb,
     hostId,
-    sessionId,
     sessionAgent,
     shown,
     terminals,
@@ -694,12 +582,6 @@ function useSurfaceItems(
     controls,
     browser,
     externalBrowser,
-    kinds.devices,
-    devices,
-    deviceId,
-    opening,
-    streams,
-    recording,
     order,
     askingTabs,
     singles,
@@ -738,7 +620,7 @@ function selectSurface(panel: string, item: Pick<SurfaceItem, 'kind' | 'id' | 'k
     if (sessionId && item.id !== EXTERNAL_BROWSER_TAB_ID) {
       void window.kettu.browser.selectTab(sessionId, item.id)
     }
-  } else if (sessionId) selectDevice(sessionId, item.id)
+  }
 }
 
 /** Whether closing the tab ends something that runs, which asks first. */
@@ -761,7 +643,7 @@ export function SurfaceTabs({
   projectPath: string
   maximized: boolean
 }) {
-  const { t } = useTranslation(['shell', 'terminal', 'browser', 'devices', 'common'])
+  const { t } = useTranslation(['shell', 'terminal', 'browser', 'common'])
   const sessionId = panelSession(panel)
   const readOnly = useSessionsStore((s) =>
     isBotWorkSession(sessionId ? s.byId[sessionId] : undefined),
@@ -795,8 +677,7 @@ export function SurfaceTabs({
   const pages = items.filter(
     (item) => item.kind === 'browser' && item.id !== EXTERNAL_BROWSER_TAB_ID,
   ).length
-  const devices = items.filter((item) => item.kind === 'devices').length
-  const before = useRef({ pages, devices })
+  const before = useRef(pages)
   // On macOS, maximized with the sidebar collapsed or in a narrow drawer shell, the head sits in
   // the window's top left corner and leaves room for the traffic lights and corner controls.
   const cornered = corneredArea && maximized
@@ -811,15 +692,11 @@ export function SurfaceTabs({
     if (sessionId && kinds.browser) void restorePages(sessionId)
   }, [sessionId, kinds.browser])
 
-  // A page or device kind that loses its last tab some other way, such as the agent closing the
-  // page or the device leaving, gives way to the row's other tabs. The terminals' store does this
-  // for its own; a kind still opening its first tab has had none, so it stays.
   useEffect(() => {
     const was = before.current
-    before.current = { pages, devices }
-    if (shown === 'browser' && was.pages > 0 && pages === 0) foldSurface(panel, 'browser')
-    if (shown === 'devices' && was.devices > 0 && devices === 0) foldSurface(panel, 'devices')
-  }, [shown, pages, devices, panel])
+    before.current = pages
+    if (shown === 'browser' && was > 0 && pages === 0) foldSurface(panel, 'browser')
+  }, [shown, pages, panel])
 
   // Ends what the tab holds, or for a kind of one only takes its tab off the row.
   const drop = useCallback(
@@ -842,8 +719,6 @@ export function SurfaceTabs({
         // The last tab closes the page with it.
         if (pagesLeft > 1) void window.kettu.browser.closeTab(sessionId, item.id)
         else void window.kettu.browser.close(sessionId)
-      } else if (item.kind === 'devices') {
-        if (sessionId) void closeDevice(sessionId, item.id)
       } else if (item.doc?.kind === 'artifact' || item.doc?.kind === 'plugin') {
         closeDoc(panel, item.key)
       } else if (item.doc) closeFileDoc(panel, projectPath, item.doc)
@@ -1150,7 +1025,7 @@ function SurfaceTab({
   /** Present on terminal tabs on non-phone viewports to move terminals to the bottom dock. */
   onMoveTerminalToBottom: (() => void) | null
 }) {
-  const { t } = useTranslation(['terminal', 'browser', 'devices', 'common', 'shell'])
+  const { t } = useTranslation(['terminal', 'browser', 'common', 'shell'])
   const [editing, setEditing] = useState(false)
   const button = useRef<HTMLButtonElement | null>(null)
   const refocus = useRef(false)
@@ -1184,10 +1059,7 @@ function SurfaceTab({
     setEditing(false)
   }
 
-  const closeLabel =
-    item.kind === 'devices'
-      ? t('devices:actions.disconnect', { name: item.name })
-      : t('browser:actions.closeTab', { name: item.name })
+  const closeLabel = t('browser:actions.closeTab', { name: item.name })
   const surfaceLocked = readOnly && isSurfaceKind(item.kind)
   const mention = !readOnly && isSurfaceKind(item.kind) ? MENTION_OF[item.kind] : null
   const hasTopMenuActions =
@@ -1361,7 +1233,7 @@ function SurfaceTab({
         {!surfaceLocked && (
           <ContextMenuItem onClick={onClose}>
             <PaneIcon icon={Cancel01Icon} size={16} />
-            {item.kind === 'devices' ? closeLabel : t('common:actions.close')}
+            {t('common:actions.close')}
           </ContextMenuItem>
         )}
         {(onCloseOthers || !surfaceLocked) && (
@@ -1442,15 +1314,9 @@ function SurfaceMenu({
   onTerminal?: () => void
   onTerminalFolder?: (option: TerminalFolderOption) => void
 }) {
-  const sessionId = panelSession(panel)
   const rows = useSurfaceRows(panel, projectPath)
   const artifacts = useArtifactChoices(panel)
   const panes = usePluginPaneChoices(panel, projectPath)
-  const open = useDevicesStore((s) => devicesOf(s.devices, sessionId).length)
-  const full = open >= SESSION_DEVICE_LIMIT
-  const devicesOn = rows.some((row) => row.id === 'devices' && !row.off)
-  // 菜单打开并展示移动设备入口时按需开启设备轮询，菜单关闭即停止。
-  useDevicePolling(devicesOn)
   return (
     <SurfaceMenuItems
       rows={rows}
@@ -1470,19 +1336,6 @@ function SurfaceMenu({
               : void openTerminalForFolder(option, projectPath, panel)
           }
         />
-      }
-      devices={(row) =>
-        sessionId && (
-          <DropdownMenuSub key={row.id}>
-            <DropdownMenuSubTrigger data-accelerator={row.key ?? undefined}>
-              <PaneIcon icon={row.icon} size={16} />
-              {row.label}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="min-w-64">
-              <DeviceItems sessionId={sessionId} open={open} full={full} panel={panel} />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )
       }
     />
   )
@@ -1536,48 +1389,7 @@ function AddMenu({
   )
 }
 
-function DeviceItems({
-  panel,
-  sessionId,
-  open,
-  full,
-}: {
-  panel: string
-  sessionId: string
-  open: number
-  full: boolean
-}) {
-  const { t } = useTranslation('devices')
-  const groups = useAddable(sessionId)
-  const pick = (device: DeviceInfo) => {
-    toggleSidePane(panel, 'devices', true)
-    void rowOf(device).act(sessionId)
-  }
-  return (
-    <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>
-          {t('add.title', { open, limit: SESSION_DEVICE_LIMIT })}
-        </DropdownMenuLabel>
-      </DropdownMenuGroup>
-      {groups.length === 0 && (
-        <div className="px-2 py-1.5 text-hint text-secondary">{t('picker.none')}</div>
-      )}
-      {groups.map((group) => (
-        <DropdownMenuGroup key={group.title}>
-          <DropdownMenuLabel>{group.title}</DropdownMenuLabel>
-          {group.devices.map((device) => (
-            <DropdownMenuItem key={device.id} disabled={full} onClick={() => pick(device)}>
-              <DeviceRow device={device} />
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      ))}
-    </>
-  )
-}
-
-const KIND_ORDER = ['terminal', 'browser', 'devices', 'panes'] as const
+const KIND_ORDER = ['terminal', 'browser', 'panes'] as const
 
 /** The count at the row's end while only icons fit: every tab by kind, the shown one checked. */
 function CountMenu({

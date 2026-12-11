@@ -1,11 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import {
-  GithubIcon,
-  NewTwitterIcon,
-  RefreshIcon,
-  Tick02Icon,
-  WechatIcon,
-} from '@hugeicons/core-free-icons'
+import { GithubIcon, NewTwitterIcon, Tick02Icon, WechatIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { AppInfo } from '@shared/ipc'
 import type { SettingsFile } from '@shared/settings'
@@ -16,7 +10,6 @@ import { useRefresh } from '@renderer/components/refresh'
 import { mediumAgo } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { useHostContext } from '@renderer/lib/host-features'
-import { isWeb, webMode, webVersion } from '@renderer/lib/platform'
 import { useNow } from '@renderer/lib/use-now'
 import { useSettingsStore } from '@renderer/stores/settings'
 import {
@@ -26,10 +19,6 @@ import {
   useUpdatesStore,
   type ReleaseNotesContext,
 } from '@renderer/stores/updates'
-import { useWebHostStore } from '@renderer/stores/web-host'
-import { AboutStarButton } from '@renderer/features/github-star/star-prompts'
-import { AboutCrossHostBanner } from '@renderer/features/updates/fleet-update-card'
-import { refreshWebCache } from '@renderer/web/cache-refresh'
 import {
   ControlError,
   CopyAction,
@@ -41,8 +30,7 @@ import {
 } from './controls'
 import { FlashMark, PageHeader, RowText } from './rows'
 import { useApply } from './use-apply'
-import { useCloudOffHere } from './use-cloud-off-here'
-import { useGitHubOnly } from './use-github-only'
+import { useHostScope } from '@renderer/stores/host-scope'
 
 const SOURCE_URL = 'https://github.com/KettuAI/Kettu'
 const NEW_ISSUE_URL = `${SOURCE_URL}/issues/new/choose`
@@ -58,7 +46,6 @@ const WECHAT_URL_ZH = 'https://www.kettu.sh/zh-CN/community/'
  */
 export function AboutHero({ info }: { info: AppInfo | null }) {
   const { t } = useTranslation('settings')
-  const hostName = useWebHostStore((s) => s.host?.name ?? '')
   return (
     <>
       <PageHeader id="settings-about" title={t('sections.about')}>
@@ -69,28 +56,9 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
         <span className="ui-sg-label">
           <b>Kettu</b>
           <small>{t('about.version.description')}</small>
-          {isWeb && webVersion && webMode && (
-            <small data-selectable="" className="k-num">
-              {t('about.version.webLine', {
-                version: webVersion,
-                mode: t(`about.version.modes.${webMode}`),
-              })}
-            </small>
-          )}
           {info ? (
             <small data-selectable="" className="k-num">
-              {isWeb
-                ? hostName
-                  ? t('about.version.hostLineNamed', {
-                      host: hostName,
-                      version: info.version,
-                      system: info.system,
-                    })
-                  : t('about.version.hostLine', {
-                      version: info.version,
-                      system: info.system,
-                    })
-                : t('about.version.line', { version: info.version, system: info.system })}
+              {t('about.version.line', { version: info.version, system: info.system })}
             </small>
           ) : (
             <Skel width={176} className="mt-1" />
@@ -101,29 +69,9 @@ export function AboutHero({ info }: { info: AppInfo | null }) {
           <LinkButton href={SOURCE_URL} icon={<Icon icon={GithubIcon} size={14} />}>
             {t('about.github.name')}
           </LinkButton>
-          <AboutStarButton />
         </span>
       </div>
     </>
-  )
-}
-
-/**
- * Web-only button in Settings > About that clears static web caches and reloads with a one-time
- * cache-bust query parameter while keeping pairing keys, sign-in, settings, and push intact.
- */
-export function RefreshWebCache() {
-  const { t } = useTranslation('settings')
-  const [busy, setBusy] = useState(false)
-  const run = (): void => {
-    if (busy) return
-    setBusy(true)
-    void refreshWebCache().catch(() => setBusy(false))
-  }
-  return (
-    <SetButton icon={<Icon icon={RefreshIcon} size={14} />} loading={busy} onClick={run}>
-      {t(busy ? 'about.webCache.refreshing' : 'about.webCache.button')}
-    </SetButton>
   )
 }
 
@@ -132,8 +80,8 @@ export function UpdateRow({ status }: { status: UpdateStatus | null }) {
   const justChecked = useUpdatesStore((s) => s.justChecked)
   const now = useNow()
   const refresh = useRefresh({ busy: status?.state.kind === 'checking' })
-  const cloudOff = useCloudOffHere()
-  const githubOnly = useGitHubOnly()
+  const { useSettingsStore } = useHostScope()
+  const githubOnly = useSettingsStore((s) => s.settings.updates.source === 'github')
   const [error, setError] = useState<string | null>(null)
   const run = (action: () => Promise<unknown>) => {
     setError(null)
@@ -298,11 +246,7 @@ export function UpdateRow({ status }: { status: UpdateStatus | null }) {
           : t('about.updates.failed')
       // Local mode leaves no other source to suggest.
       detail = github ? (
-        cloudOff ? (
-          t('about.updates.githubUnreachableLocal')
-        ) : (
-          t('about.updates.githubUnreachableDetail')
-        )
+        t('about.updates.githubUnreachableLocal')
       ) : (
         <span data-selectable="">{state.message}</span>
       )
@@ -328,7 +272,6 @@ export function UpdateRow({ status }: { status: UpdateStatus | null }) {
         <ControlError error={error} />
         {action && <span className="ui-sg-control">{action}</span>}
       </div>
-      {!isWeb && <AboutCrossHostBanner />}
     </>
   )
 }
@@ -385,14 +328,10 @@ export function AutomaticUpdates() {
 
 type SourceChoice = SettingsFile['updates']['source']
 
-/**
- * Where updates come from. A list rather than a switch, so more sources can join it; Local mode
- * holds it on GitHub only, since Kettu's services are off.
- */
 export function DownloadSource() {
   const { t } = useTranslation('settings')
-  const githubOnly = useGitHubOnly()
-  const cloudOff = useCloudOffHere()
+  const { useSettingsStore } = useHostScope()
+  const source = useSettingsStore((s) => s.settings.updates.source)
   const [apply, error] = useApply()
   const options: { value: SourceChoice; label: string }[] = [
     { value: 'auto', label: t('about.source.auto') },
@@ -403,9 +342,8 @@ export function DownloadSource() {
       <ControlError error={error} />
       <SettingSelect
         label={t('about.source.name')}
-        value={githubOnly ? 'github' : 'auto'}
+        value={source}
         options={options}
-        disabled={cloudOff}
         onChange={(v) => apply({ updates: { source: v } })}
         className="k-select--wide"
       />

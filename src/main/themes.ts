@@ -7,7 +7,6 @@ import { open, readdir, rm } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { PLUGIN_THEMES_VERSION, type PluginThemeEntry } from '@shared/plugin-themes'
 import { PLUGIN_ID } from '@shared/plugins'
-import type { HostThemes } from '@shared/remote/host-admin'
 import {
   BUILTIN_THEME_ID,
   parseColor,
@@ -314,15 +313,6 @@ export class ThemeStore {
       (a, b) => a.theme.name.localeCompare(b.theme.name) || a.id.localeCompare(b.id),
     )
     return { installed, chosen, failed: failure && { id: chosen, failure } }
-  }
-
-  /** What a device lists: every theme the host holds, whichever one this host shows. */
-  hostThemes(): HostThemes {
-    const failed = [...this.folder.failed, ...this.plugin.failed].map(([id, failure]) => ({
-      id,
-      failure,
-    }))
-    return { installed: this.state().installed, failed }
   }
 
   /** The chosen theme, or null while the built-in one shows. */

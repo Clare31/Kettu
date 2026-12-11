@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/ale
 import { Badge } from '@renderer/components/ui/badge'
 import { Button, buttonVariants } from '@renderer/components/ui/button'
 import { openFileInDefaultApp } from '@renderer/features/files/operations'
-import { CopyButton } from '@renderer/features/git/copy-button'
+import { CopyButton } from '@renderer/components/ui/copy-button'
 import { isMod, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { openFile } from '@renderer/stores/files'

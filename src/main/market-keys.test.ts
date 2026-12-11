@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { MarketServer } from '@shared/marketplace'
 import type { Logger } from './log'
 import { MarketKeys, MarketKeysError, marketKeysFile, type MarketKeysPush } from './market-keys'
-import type { IdentityCipher } from './remote-identity'
+import type { IdentityCipher } from './market-keys'
 
 const TOKEN = 'ghp_0123456789abcdefSECRET'
 

@@ -4,14 +4,6 @@
 // direct requests without a session id.
 
 import {
-  DEVICE_AUTO_MODE_TOOLS,
-  DEVICE_READ_TOOLS,
-  DEVICE_TOOLS,
-  DeviceTools,
-  isDeviceToolName,
-  type DeviceToolDeps,
-} from '../devices/tools'
-import {
   callGuide,
   GUIDE_TOOL,
   guidePrompt,
@@ -47,7 +39,6 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { BrowserCallAnswer, BrowserCallRequest } from '@shared/browser'
-import { isComputerToolName } from '@shared/computer-use'
 import type { McpServer } from '../connection'
 import {
   BRIDGE_AGENT_HEADER,
@@ -68,14 +59,6 @@ import {
   type KettuBuiltinGroup,
 } from '@shared/kettu-builtin'
 import type { MarketServer } from '@shared/marketplace'
-import {
-  isMarketToolName,
-  MARKET_AUTO_ALLOW,
-  MARKET_PUBLISH,
-  MARKET_TOOLS,
-  MARKET_UNLIST,
-  type MarketTools,
-} from '../marketplace/publish-tools'
 import { SERVICE_NAME } from '../service-name'
 import {
   CORE_TOOLS,
@@ -137,17 +120,6 @@ import {
   type FileAccessTools,
 } from '../file-access/service'
 import { isFileAccessToolName } from '@shared/file-access'
-import {
-  isSshToolName,
-  SSH_EXEC,
-  SSH_FORWARD_PORT,
-  SSH_LIST_PORTS,
-  SSH_REQUEST_ACCESS,
-  SSH_STOP_FORWARD,
-  SSH_TOOL_NAMES,
-  SSH_TOOLS,
-  type SshTools,
-} from '../ssh/tools'
 import type { LogFn } from '../storage'
 import {
   SessionTools,
@@ -201,7 +173,6 @@ import {
   ReportTools,
   type ReportToolsDeps,
 } from '../report-tool'
-import { COMPUTER_AUTO_MODE_TOOLS, COMPUTER_READ_TOOLS, COMPUTER_TOOLS } from '../computer/tools'
 import {
   ENTRY_MEMORY_TOOLS,
   isMemoryToolName,
@@ -252,7 +223,6 @@ const SERVICE_TOOLS: Tool[] = [
   ...PLAN_TOOLS,
   ...REPORT_TOOLS,
   ...BROWSER_TOOLS,
-  ...DEVICE_TOOLS,
   ...TERMINAL_TOOLS,
 ]
 
@@ -268,7 +238,6 @@ const INFRA_TOOLS: ReadonlySet<string> = new Set([
 const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
   (
     [
-      [MARKET_TOOLS, 'marketplace'],
       [SESSION_TOOLS, 'sessions'],
       [PLAN_TOOLS, 'plan'],
       [SUGGEST_TOOLS, 'sessions'],
@@ -278,8 +247,6 @@ const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
       [DECISION_TOOLS, 'sessions'],
       [FILE_ACCESS_TOOLS, 'sessions'],
       [BROWSER_TOOLS, 'browser'],
-      [COMPUTER_TOOLS, 'computer'],
-      [DEVICE_TOOLS, 'devices'],
       [TERMINAL_TOOLS, 'terminal'],
       [MEMORY_TOOLS, 'memory'],
       [REPORT_TOOLS, 'reports'],
@@ -288,7 +255,6 @@ const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
       [ROUTINE_TOOLS, 'routines'],
       [MCP_TOOLS, 'mcp'],
       [BOT_TOOLS, 'bots'],
-      [SSH_TOOLS, 'ssh'],
     ] as const
   )
     .flatMap(([tools, group]) => tools.map((tool) => [tool.name, group] as const))
@@ -300,7 +266,6 @@ const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
  * own ask, since each that changes something waits for Kettu's card, so the gateway does too.
  */
 const TIERED_TOOLS: ReadonlySet<string> = new Set([
-  ...MARKET_AUTO_ALLOW,
   ...SETTINGS_TOOL_NAMES,
   ...ROUTINE_TOOL_NAMES,
   ...MCP_TOOL_NAMES,
@@ -312,27 +277,20 @@ const TOPIC_GROUPS: Partial<Record<GuideTopic, McpToolGroup>> = {
   sessions: 'sessions',
   workflows: 'workflows',
   browser: 'browser',
-  devices: 'devices',
   terminals: 'terminal',
-  computer: 'computer',
   marketplace: 'marketplace',
   settings: 'settings',
   routines: 'routines',
   mcp: 'mcp',
   bots: 'bots',
   genui: 'genui',
-  ssh: 'ssh',
 }
 /** The tools that wait for the user's answer in the session before they act. */
 const ASKING_TOOLS: ReadonlySet<string> = new Set([
-  MARKET_PUBLISH,
-  MARKET_UNLIST,
   CHANGE_SETTINGS,
   ...ROUTINE_ASKING_TOOLS,
   ...MCP_ASKING_TOOLS,
   ...BOT_ASKING_TOOLS,
-  SSH_REQUEST_ACCESS,
-  SSH_EXEC,
   FILE_ACCESS_TOOL,
 ])
 
@@ -357,11 +315,6 @@ const EXTERNAL_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   'escalate_work_request',
   'report_delivery',
   'handoff_to_bot',
-  'ssh_read_file',
-  SSH_LIST_PORTS,
-  SSH_FORWARD_PORT,
-  SSH_STOP_FORWARD,
-  ...COMPUTER_TOOLS.map((tool) => tool.name),
 ])
 
 /** 单个外部 HTTP MCP 端点允许同时保留的有状态会话数上限。 */
@@ -371,7 +324,7 @@ const EXTERNAL_HTTP_SESSIONS_LIMIT = 32
 function externalInstructions(flags: GuideFlags): string {
   const notes = [
     'You are connected to Kettu over its local external MCP server.',
-    'You can orchestrate coding agents on this computer and paired hosts (list_targets, list_agents, start_session, send_message, get_session, read_session_history, list_sessions, stop_session, rename_session, archive_session, unarchive_session), read/write artifacts and project memory, and drive Kettu browser/devices/terminals when available.',
+    'You can orchestrate coding agents on this computer and paired hosts (list_targets, list_agents, start_session, send_message, get_session, read_session_history, list_sessions, stop_session, rename_session, archive_session, unarchive_session), read/write artifacts and project memory, and use the built-in browser and terminals when available.',
     'Ownership boundary: send_message, stop_session, rename_session, archive_session, and unarchive_session apply only to sessions started through external MCP — never to existing user sessions.',
     'External MCP callers do not receive push completion callbacks; poll progress with get_session or read_session_history.',
     'Call read_kettu_guide with a topic name before using specialized tools.',
@@ -380,11 +333,6 @@ function externalInstructions(flags: GuideFlags): string {
     notes.push('Memory is currently turned off in Kettu settings.')
   }
   return notes.join(' ')
-}
-
-/** Serves the computer use tools, on a host that carries the driver. */
-export interface ComputerCalls {
-  call(sessionId: string, name: string, input: unknown): Promise<CallToolResult>
 }
 
 // The SDK loads with the first request rather than with the host, which starts faster without it.
@@ -443,12 +391,8 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   memory?: MemoryToolsDeps
   /** Whether the agent's session `id` is a subagent that runs under a session of its own. */
   subagentCall?(process: AgentProcess, id: string): boolean
-  /** The mobile devices behind the `device_*` tools; without them every call fails. */
-  devices?: Omit<DeviceToolDeps, 'sessionOf' | 'projectOf'>
   /** The terminal host behind the `terminal_*` tools; without it every call fails. */
   terminals?: Omit<TerminalToolDeps, 'sessionOf' | 'folderOf'>
-  /** The computer use tools; without it the service lists none. */
-  computer?: ComputerCalls
   /** The workflow tools; without them the service lists none. */
   workflow?: WorkflowToolsDeps
   /** 工作流卡片工具在服务端完成执行后的通知，供宿主在 ACP 省略输出时补齐卡片元数据。 */
@@ -459,7 +403,6 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
    * The Marketplace tools, listed only while the host is signed in to a Kettu account with Kettu's
    * services on; without them none.
    */
-  market?: MarketTools
   /** Kettu's settings tools; without them the service lists none. */
   settings?: SettingsTools
   /** The Routine tools of the host's Routines; without them the service lists none. */
@@ -474,8 +417,6 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   decision?: DecisionTools
   /** macOS file access permission request (`request_file_access`) tool. */
   fileAccess?: FileAccessTools
-  /** Managed SSH Servers tool group; exposed only while enabled with at least one server. */
-  ssh?: SshTools
   /** The tools the plugins that are on give agents; without it the service lists none. */
   plugins?: PluginTools
   /** The skills behind the skill tools, which only an agent that loads no skill folders gets. */
@@ -649,8 +590,6 @@ function entry(
         ...DATA_READ_TOOLS,
         ...TERMINAL_READ_TOOLS,
         ...BROWSER_READ_TOOLS,
-        ...DEVICE_READ_TOOLS,
-        ...COMPUTER_READ_TOOLS,
         REPORT_TOOL,
         GUIDE_TOOL,
         FIND_TOOL,
@@ -658,7 +597,6 @@ function entry(
         ...MEMORY_TOOL_NAMES,
         ...SESSION_TOOLS.map((tool) => tool.name),
         ...WORKFLOW_TOOL_NAMES,
-        ...MARKET_AUTO_ALLOW,
         ...SETTINGS_TOOL_NAMES,
         ...ROUTINE_TOOL_NAMES,
         ...MCP_TOOL_NAMES,
@@ -666,7 +604,6 @@ function entry(
         ...GENUI_TOOL_NAMES,
         ...DECISION_TOOL_NAMES,
         ...FILE_ACCESS_TOOL_NAMES,
-        ...SSH_TOOL_NAMES,
         // A tiered list's gateway runs only TIERED_TOOLS, every one of which is listed above.
         ...(tiered ? [GATEWAY_TOOL] : []),
       ].filter(keep),
@@ -674,9 +611,7 @@ function entry(
       autoModeAllow: [
         ...ARTIFACT_AUTO_MODE_TOOLS,
         ...BROWSER_AUTO_MODE_TOOLS,
-        ...DEVICE_AUTO_MODE_TOOLS,
         ...TERMINAL_AUTO_MODE_TOOLS,
-        ...COMPUTER_AUTO_MODE_TOOLS,
       ].filter(keep),
       prompt,
       secret: true,
@@ -740,7 +675,6 @@ export class ArtifactService {
   private readonly suggestTools: SuggestTools | null
   private readonly memoryTools: MemoryTools | null
   private readonly browserTools: BrowserTools
-  private readonly deviceTools: DeviceTools | null
   private readonly terminalTools: TerminalTools | null
   private readonly dataTools: DataTools | null
   private readonly workflowTools: WorkflowTools | null
@@ -762,7 +696,7 @@ export class ArtifactService {
     this.memoryTools = deps.memory ? new MemoryTools(deps.memory) : null
     this.workflowTools = deps.workflow ? new WorkflowTools(deps.workflow) : null
     this.skillTools = deps.skills ? new SkillTools(deps.skills) : null
-    this.serviceTools = deps.computer ? [...SERVICE_TOOLS, ...COMPUTER_TOOLS] : SERVICE_TOOLS
+    this.serviceTools = SERVICE_TOOLS
     const browserCall = deps.browserCall
     this.browserTools = new BrowserTools({
       call: (request, caller) =>
@@ -779,19 +713,6 @@ export class ArtifactService {
         this.externalContexts.get(sessionId)?.project ?? deps.sessionProject?.(sessionId) ?? '',
       ...(deps.browserAccess ? { access: deps.browserAccess } : {}),
     })
-    const devices = deps.devices
-    this.deviceTools = devices
-      ? new DeviceTools({
-          ...devices,
-          sessionOf: (sessionId) => deps.browserSession?.(sessionId) ?? sessionId,
-          projectOf: (sessionId) =>
-            this.externalContexts.get(sessionId)?.folder ||
-            this.externalContexts.get(sessionId)?.project ||
-            deps.sessionFolder?.(sessionId) ||
-            deps.sessionProject?.(sessionId) ||
-            null,
-        })
-      : null
     const terminals = deps.terminals
     this.terminalTools = terminals
       ? new TerminalTools({
@@ -805,11 +726,6 @@ export class ArtifactService {
             null,
         })
       : null
-  }
-
-  /** Takes back a session's allow for a device; its agent's next use of it asks again. */
-  revokeDevice(sessionId: string, deviceId: string): void {
-    this.deviceTools?.revoke(sessionId, deviceId)
   }
 
   /** `host:browser-waiting`: the call waits on a new origin, so its own limit grows to that wait. */
@@ -998,13 +914,11 @@ export class ArtifactService {
       ...(this.skillTools ? SKILL_TOOLS : []),
       ...this.serviceTools,
       ...(this.memoryOn ? MEMORY_TOOLS : []),
-      ...(this.marketOn ? MARKET_TOOLS : []),
       ...(this.workflowTools?.enabled !== false ? WORKFLOW_TOOLS : []),
       ...(this.deps.settings ? SETTINGS_TOOLS : []),
       ...(this.deps.routines ? ROUTINE_TOOLS : []),
       ...(this.deps.mcp ? MCP_TOOLS : []),
       ...(this.deps.bots ? BOT_TOOLS : []),
-      ...(this.deps.ssh?.listed() ?? []),
     ]
     const base = this.terminalTools?.listed(raw) ?? raw
     return base.filter((tool) => !EXTERNAL_EXCLUDED_TOOLS.has(tool.name))
@@ -1105,9 +1019,6 @@ export class ArtifactService {
   }
 
   /** Whether the host's Kettu account is signed in with Kettu's services on, for the Marketplace. */
-  private get marketOn(): boolean {
-    return this.deps.market?.on === true
-  }
 
   /**
    * 运行时安全兜底：
@@ -1167,23 +1078,15 @@ export class ArtifactService {
     const disabledSkills = this.deps.disabledBuiltinSkills?.()
     const browserNavigateOff = this.isToolDisabledForSession('browser_navigate', null)
     return {
-      computer: this.deps.computer !== undefined,
-      market: this.marketOn,
+      market: false,
       suggest: this.workflowTools?.suggests ?? false,
       workflows: this.workflowTools?.enabled ?? true,
       memory: this.memoryOn,
       passwords: this.deps.terminals?.passwords?.() === true,
-      ssh: (this.deps.ssh?.listed().length ?? 0) > 0,
-      devices: this.devicesOn,
       ...(disabledGroups.length > 0 ? { disabledGroups } : {}),
       ...(disabledSkills && disabledSkills.length > 0 ? { disabledSkills } : {}),
       ...(browserNavigateOff ? { browserNavigateOff: true } : {}),
     }
-  }
-
-  /** 主机上找到了设备工具，或还不知道；否则不列 device_* 工具和设备的说明。 */
-  private get devicesOn(): boolean {
-    return this.deps.devices?.found?.() !== false
   }
 
   /**
@@ -1324,9 +1227,7 @@ export class ArtifactService {
           [...folderSessions].some((id) => this.skillTools?.listed(id) === true)
       : this.skillTools
     const base = this.terminalTools?.listed(this.serviceTools) ?? this.serviceTools
-    const devicesOn = this.devicesOn
     const filteredBase = base.flatMap((tool) => {
-      if (!devicesOn && isDeviceToolName(tool.name)) return []
       if (!isSessionToolName(tool.name)) return [tool]
       const own = roleSessionTools.get(tool.name)
       return own ? [own] : []
@@ -1348,7 +1249,6 @@ export class ArtifactService {
       // Without a session, as for the Marketplace's page, while some agent may get it.
       ...(this.suggestTools && (grant ? grant.suggests : true) ? SUGGEST_TOOLS : []),
       ...(this.memoryOn ? MEMORY_TOOLS : []),
-      ...(this.marketOn ? MARKET_TOOLS : []),
       ...workflowTools,
       ...(this.deps.settings ? SETTINGS_TOOLS : []),
       ...(this.deps.routines ? ROUTINE_TOOLS : []),
@@ -1357,7 +1257,6 @@ export class ArtifactService {
       ...(this.deps.genui ? GENUI_TOOLS : []),
       ...(this.deps.decision ? DECISION_TOOLS : []),
       ...(this.deps.fileAccess ? FILE_ACCESS_TOOLS : []),
-      ...(this.deps.ssh?.listed() ?? []),
       ...(this.deps.plugins?.listed(sessionId) ?? []),
     ]
   }
@@ -2005,7 +1904,6 @@ export class ArtifactService {
       this.externalContexts.delete(connId)
       this.tools.forget(connId)
       this.dataTools?.forget(connId)
-      this.deviceTools?.forget(connId)
       void transport.close().catch(() => {})
       void server.close().catch(() => {})
     }
@@ -2130,7 +2028,6 @@ export class ArtifactService {
     const existed = this.externalContexts.delete(connId)
     this.tools.forget(connId)
     this.dataTools?.forget(connId)
-    this.deviceTools?.forget(connId)
     if (existed) {
       void Promise.resolve(this.deps.external?.onDisconnect?.(connId)).catch((error: unknown) => {
         this.deps.log(
@@ -2673,29 +2570,10 @@ export class ArtifactService {
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
       }
     }
-    const market = this.deps.market
-    if (market && isMarketToolName(name)) {
-      // While signed out they are not listed, and a call answers why.
-      try {
-        return await market.call(caller, name, input)
-      } catch (error) {
-        this.deps.log('error', `${name} failed: ${(error as Error).message}`)
-        throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
-      }
-    }
     const settings = this.deps.settings
     if (settings && isSettingsToolName(name)) {
       try {
         return await settings.call(caller, name, input)
-      } catch (error) {
-        this.deps.log('error', `${name} failed: ${(error as Error).message}`)
-        throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
-      }
-    }
-    const ssh = this.deps.ssh
-    if (ssh && isSshToolName(name)) {
-      try {
-        return await ssh.call(name, input, caller)
       } catch (error) {
         this.deps.log('error', `${name} failed: ${(error as Error).message}`)
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
@@ -2786,17 +2664,6 @@ export class ArtifactService {
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
       }
     }
-    if (isDeviceToolName(name)) {
-      if (!this.deviceTools) {
-        throw new McpError(ErrorCode.InternalError, `${name} is not available on this host`)
-      }
-      try {
-        return await this.deviceTools.call(caller, name, input)
-      } catch (error) {
-        this.deps.log('error', `${name} failed: ${(error as Error).message}`)
-        throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
-      }
-    }
     if (isTerminalToolName(name)) {
       if (!this.terminalTools) {
         throw new McpError(ErrorCode.InternalError, `${name} is not available on this host`)
@@ -2807,12 +2674,6 @@ export class ArtifactService {
         this.deps.log('error', `${name} failed: ${(error as Error).message}`)
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
       }
-    }
-    const computer = this.deps.computer
-    if (computer && isComputerToolName(name)) {
-      // A subagent uses the computer as the session it runs under.
-      const sessionId = this.deps.browserSession?.(caller.sessionId) ?? caller.sessionId
-      return computer.call(sessionId, name, input)
     }
     if (isDataToolName(name)) {
       if (!this.dataTools) {

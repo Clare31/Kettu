@@ -23,7 +23,6 @@ import { runSessionMenuAccelerator } from '@renderer/features/sidebar/session-me
 import { isMac } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { cn } from '@renderer/lib/utils'
-import { useDevicesStore } from '@renderer/stores/devices'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
@@ -56,7 +55,6 @@ import { createShellResizeDeferrer } from './shell-resize'
  * 面板收起时最右为侧边面板开关（展开后该开关移至面板标签行最右以保持同坐标）。
  */
 export function HeaderTools({
-  projectPath,
   panel,
   summary,
   session,
@@ -64,7 +62,6 @@ export function HeaderTools({
   onNewSubSession,
   menu,
 }: {
-  projectPath: string
   /** 当前会话对应的侧边面板标识，或新建会话时的面板标识。 */
   panel: string
   /** 所属会话摘要；传入 `onRename` 时额外渲染会话更多菜单。 */
@@ -108,7 +105,7 @@ export function HeaderTools({
         </BarButton>
       ))}
       <ClosePaneButton />
-      <SidePanelButton panel={panel} projectPath={projectPath} hiddenTools={hidden} />
+      <SidePanelButton panel={panel} hiddenTools={hidden} />
     </NoDrag>
   )
 }
@@ -316,11 +313,9 @@ function BarButton({
  */
 export function SidePanelButton({
   panel,
-  projectPath,
   hiddenTools = [],
 }: {
   panel: string
-  projectPath: string
   hiddenTools?: readonly Tool[]
 }) {
   const { t } = useTranslation(['common', 'shell'])
@@ -329,7 +324,6 @@ export function SidePanelButton({
   const projects = useProjectsStore((s) => s.projects)
   const shown = useViewStore((s) => shownPanel(s, projects) === panel && !!s.sidePane[panel])
   const pageNews = useBrowserStore((s) => (sessionId ? !!s.unseen[sessionId] : false))
-  const deviceNews = useDevicesStore((s) => (sessionId ? !!s.unseen[sessionId] : false))
   const chatNews = useSideChatNews(sessionId)
   if (shown) return null
   const hiddenDot = hiddenTools.some((tool) => tool.dot === 'needs')
@@ -338,11 +332,7 @@ export function SidePanelButton({
       ? 'news'
       : undefined
   const mark: 'news' | 'needs' | undefined =
-    hiddenDot === 'needs'
-      ? 'needs'
-      : hiddenDot || chatNews || pageNews || deviceNews
-        ? 'news'
-        : undefined
+    hiddenDot === 'needs' ? 'needs' : hiddenDot || chatNews || pageNews ? 'news' : undefined
   const notices: string[] = []
   for (const tool of hiddenTools) {
     if (tool.dot) notices.push(tool.label)
@@ -352,14 +342,14 @@ export function SidePanelButton({
       `${t('shell:surfaces.list.sideChat')} \u00b7 ${t('shell:headerTools.sideChatNews')}`,
     )
   }
-  if (pageNews || deviceNews) notices.push(t('shell:surfaces.news'))
+  if (pageNews) notices.push(t('shell:surfaces.news'))
   return (
     <BarButton
       label={t('common:pane.open')}
       notices={notices}
       onClick={() => {
         if (context && !context.focused) focusPane(context.paneId)
-        if (reopenSidePanel(panel, projectPath)) requestSurfaceListFocus(panel)
+        if (reopenSidePanel(panel)) requestSurfaceListFocus(panel)
       }}
     >
       <PaneIcon icon={SidebarRightIcon} size={16} />

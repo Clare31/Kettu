@@ -85,7 +85,6 @@ const TERMINAL_RUN_NAME = `${OWN_PREFIX}terminal_run`
 const TERMINAL_INPUT_NAME = `${OWN_PREFIX}terminal_input`
 const DELETE_ARTIFACT_NAME = `${OWN_PREFIX}delete_artifact`
 const WRITE_ARTIFACT_DATA_NAME = `${OWN_PREFIX}write_artifact_data`
-const COMPUTER_PREFIX = `${OWN_PREFIX}computer_`
 
 const READ_TOOLS = new Set(['read_file', 'view_file', 'list_dir', 'find_by_name', 'grep_search'])
 const WRITE_TOOLS = new Set([
@@ -3059,14 +3058,6 @@ export function evaluateAgyPermission(
         action: 'ask',
         risk: 'risky',
         reason: t('antigravity.auto.reason.terminalInput'),
-        sessionGrant: null,
-      }
-    }
-    if (name.startsWith(COMPUTER_PREFIX)) {
-      return {
-        action: 'ask',
-        risk: 'risky',
-        reason: t('antigravity.auto.reason.computerControl'),
         sessionGrant: null,
       }
     }

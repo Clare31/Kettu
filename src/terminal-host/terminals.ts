@@ -22,7 +22,7 @@ import type { TerminalCommand, TerminalInfo, TerminalParams } from '@shared/term
 import { MAX_TERMINAL_NAME, TERMINAL_FLOW, terminalName } from '@shared/terminal-host'
 import { commandTitle, typedTitle } from './command-title'
 import { TerminalDsrResponder } from './dsr'
-import { DeviceFlow, FlowControl } from './flow'
+import { FlowControl } from './flow'
 import { OutputScanner } from './output-scanner'
 import { looksLikePasswordPrompt, readsPassword, type TtyModes } from './password'
 import { plainTail } from '@shared/terminal-text'
@@ -117,8 +117,6 @@ export interface TerminalManagerOptions {
   windowsBusyStartTimeoutMs?: number
   /** Terminates a Windows shell and its descendant processes before closing its ConPTY handle. */
   killWindowsTree?: (pid: number) => Promise<void>
-  /** Whether a port serves a paired device, which never pauses the pty; none do when absent. */
-  isDevicePort?: (port: string) => boolean
   /** The user handed back a terminal an agent's turn uses, after holding it for `durationMs`. */
   handedBack?: (sessionId: string, durationMs: number) => void
   /** Reads the arguments of the program in a pty's foreground; titles keep its name when absent. */
@@ -162,7 +160,6 @@ interface Terminal {
   generation: number
   replay: ReplayBuffer
   flow: FlowControl // windows' ports
-  devices: DeviceFlow // devices' ports
   scanner: OutputScanner
   dsr: TerminalDsrResponder
   ports: Set<string>
@@ -361,7 +358,6 @@ export class TerminalManager {
       generation: 0,
       replay: new ReplayBuffer(),
       flow: new FlowControl(),
-      devices: new DeviceFlow(),
       scanner: new OutputScanner(),
       dsr: new TerminalDsrResponder(),
       ports: new Set(port === null ? [] : [port]),
@@ -432,7 +428,6 @@ export class TerminalManager {
     terminal.lastUsedAt = this.now()
     this.flush(terminal)
     terminal.ports.add(port)
-    if (this.isDevice(port)) terminal.devices.reset(port)
     return { replay: terminal.replay.snapshot() }
   }
 
@@ -440,7 +435,6 @@ export class TerminalManager {
   detachTerminal(port: string, id: string): void {
     const terminal = this.terminals.get(id)
     if (!terminal || !terminal.ports.delete(port)) return
-    terminal.devices.removePort(port)
     this.applyFlow(terminal, terminal.flow.removePort(port))
   }
 
@@ -1160,14 +1154,7 @@ export class TerminalManager {
 
   ack(port: string, id: string, chars: number): void {
     const terminal = this.get(id)
-    if (!this.isDevice(port)) {
-      this.applyFlow(terminal, terminal.flow.ack(port, chars))
-      return
-    }
-    // Output still batched is not in the replay; it reaches the port as data once flushed.
-    if (terminal.devices.ack(port, chars) && terminal.ports.has(port)) {
-      this.options.sink.replay(id, port, terminal.replay.snapshot())
-    }
+    this.applyFlow(terminal, terminal.flow.ack(port, chars))
   }
 
   kill(id: string): void {
@@ -1211,7 +1198,6 @@ export class TerminalManager {
     terminal.scanner.reset()
     terminal.dsr.reset()
     terminal.flow = new FlowControl()
-    terminal.devices = new DeviceFlow()
     await this.spawn(terminal)
     this.options.sink.info(this.view(terminal))
     return this.view(terminal)
@@ -1221,7 +1207,6 @@ export class TerminalManager {
   detach(port: string): void {
     for (const terminal of this.terminals.values()) {
       if (!terminal.ports.delete(port)) continue
-      terminal.devices.removePort(port)
       this.applyFlow(terminal, terminal.flow.removePort(port))
     }
   }
@@ -1270,10 +1255,6 @@ export class TerminalManager {
       this.stopPty(terminal, true)
     }
     this.terminals.clear()
-  }
-
-  private isDevice(port: string): boolean {
-    return this.options.isDevicePort?.(port) ?? false
   }
 
   private get(id: string): Terminal {
@@ -1386,11 +1367,8 @@ export class TerminalManager {
     }
     this.outputArrived(terminal, data)
     if (terminal.ports.size > 0) {
-      const windows: string[] = []
-      const devices: string[] = []
-      for (const port of terminal.ports) (this.isDevice(port) ? devices : windows).push(port)
-      const receiving = [...windows, ...terminal.devices.sent(devices, data.length)]
-      if (receiving.length > 0) this.options.sink.data(terminal.info.id, data, receiving)
+      const windows = [...terminal.ports]
+      this.options.sink.data(terminal.info.id, data, windows)
       this.applyFlow(terminal, terminal.flow.sent(windows, data.length))
     }
     terminal.titleTimer ??= setTimeout(() => {

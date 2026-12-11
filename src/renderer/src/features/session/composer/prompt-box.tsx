@@ -29,13 +29,6 @@ import { PLUGIN_REF_LIMITS } from '@shared/plugin-refs'
 import type { BotView } from '@shared/bots'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
 import { sortedBots, useBotsStore } from '@renderer/stores/bots'
-import { rememberReferenceSummary, useGitStore } from '@renderer/stores/git'
-import {
-  collectProjectGitHubRepos,
-  findProjectForRepoPath,
-  resolveActiveRepository,
-} from '@renderer/stores/project-repos'
-import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { loadKettuCommands } from '@renderer/stores/kettu-commands'
 import { useOverlayPresence } from '@renderer/stores/overlays'
@@ -54,14 +47,6 @@ import {
 } from './delegation'
 import { BOT_DRAFT_PREFIX } from './drafts'
 import { ComposerEditor } from './editor'
-import {
-  formatGitHubRefInsertion,
-  hashPickerShown,
-  hashRefAt,
-  replaceHashRef,
-  type GitHubRefRow,
-} from './github-picker'
-import { GitHubRefFooter, GitHubRefHeading, GitHubRefItem } from './github-ref-popover'
 import {
   BrowseFilesMentionItem,
   BrowserTabMentionItem,
@@ -112,7 +97,6 @@ import {
   useBotGrantedSessions,
   useMentionDelegateAgents,
 } from './session-mentions'
-import { useGitHubRefPicker, type GitHubRefPickerState } from './use-github-ref-picker'
 import { useMentionList, type MentionList } from './use-mention-list'
 import {
   usePluginMentions,
@@ -141,7 +125,6 @@ type PopoverItem =
   | MentionRow
   | BrowserTabMentionRow
   | PluginRow
-  | GitHubRefRow
 
 /** What the `@` mention popover shows across delegation/Bot/session targets and workspace resources. */
 interface MentionView extends MentionList {
@@ -157,8 +140,7 @@ interface MentionView extends MentionList {
   plugins: PluginMentions
 }
 
-type PopoverView =
-  'slash' | { kind: 'mention'; view: MentionView } | { kind: 'hash'; view: GitHubRefPickerState }
+type PopoverView = 'slash' | { kind: 'mention'; view: MentionView }
 
 /** Why there are no commands to list yet: none reported so far, or no project chosen. */
 export type SlashNote = 'loading' | 'chooseProject'
@@ -173,7 +155,6 @@ const isBrowseFilesRow = (item: PopoverItem): item is BrowseFilesMentionRow =>
 const isMentionRow = (item: PopoverItem): item is MentionRow => 'positions' in item
 const isBrowserTabRow = (item: PopoverItem): item is BrowserTabMentionRow => 'browserTab' in item
 const isPluginRow = (item: PopoverItem): item is PluginRow => 'plugin' in item
-const isGitHubRefRow = (item: PopoverItem): item is GitHubRefRow => 'githubRef' in item
 
 const isPopoverItemSelectable = (item: PopoverItem): boolean =>
   !isDelegateAgentRow(item) || isSelectableDelegateAgent(item.agent)
@@ -268,8 +249,6 @@ export function PromptBox({
   const [completedSlash, setCompletedSlash] = useState<CompletedSlash | null>(null)
   // The `@` whose popover Esc or a click elsewhere closed.
   const [mentionDismissed, setMentionDismissed] = useState<number | null>(null)
-  // The `#` whose GitHub reference picker Esc or a click elsewhere closed.
-  const [hashDismissed, setHashDismissed] = useState<number | null>(null)
   // While an input method composes: whether a mention or `#` picker was open when it started.
   const [composition, setComposition] = useState<{ open: boolean } | null>(null)
   const [popover, setPopover] = useState<PopoverView | null>(null)
@@ -280,61 +259,6 @@ export function PromptBox({
   useArtifactDrop(group, draft, hostId, disabled)
   const popup = useRef<HTMLDivElement>(null)
   const listId = useId()
-  const projects = useProjectsStore((s) => s.projects)
-  const ownerProject = useMemo(
-    () =>
-      !box.noProject && projectPath ? findProjectForRepoPath(projects, projectPath) : undefined,
-    [box.noProject, projectPath, projects],
-  )
-  const ownerPath = ownerProject?.path ?? null
-  const summaries = useGitStore((s) => (ownerPath ? s.repositories[ownerPath] : undefined))
-  const selectedRepo = useGitStore((s) => (ownerPath ? s.selectedRepo[ownerPath] : undefined))
-  const statusMap = useGitStore((s) => s.status)
-  const activeRepoRoot = useMemo(
-    () =>
-      !box.noProject && projectPath
-        ? resolveActiveRepository({
-            project: ownerProject,
-            summaries,
-            sessionFolder: projectPath,
-            selectedRepo,
-          })
-        : null,
-    [box.noProject, projectPath, ownerProject, summaries, selectedRepo],
-  )
-  const githubReposKey = useMemo(() => {
-    if (box.noProject || !projectPath) return ''
-    const { repos, currentRepo } = collectProjectGitHubRepos({
-      project: ownerProject,
-      sessionFolder: projectPath,
-      activeRepoRoot,
-      statusMap,
-      summaries,
-    })
-    const cur = currentRepo ? `${currentRepo.owner}/${currentRepo.repo}` : ''
-    return `${cur}\0${repos.map((r) => `${r.owner}/${r.repo}`).join(',')}`
-  }, [box.noProject, projectPath, ownerProject, activeRepoRoot, statusMap, summaries])
-  const { githubRepos, currentGitHubRepo } = useMemo(() => {
-    if (!githubReposKey) return { githubRepos: [], currentGitHubRepo: null }
-    const sep = githubReposKey.indexOf('\0')
-    const curStr = githubReposKey.slice(0, sep)
-    const listStr = githubReposKey.slice(sep + 1)
-    const parse = (raw: string) => {
-      const slash = raw.indexOf('/')
-      return slash > 0 ? { owner: raw.slice(0, slash), repo: raw.slice(slash + 1) } : null
-    }
-    return {
-      currentGitHubRepo: curStr ? parse(curStr) : null,
-      githubRepos: listStr
-        ? listStr
-            .split(',')
-            .map(parse)
-            .filter((item): item is { owner: string; repo: string } => item !== null)
-        : [],
-    }
-  }, [githubReposKey])
-  const hasGitHubRepos = githubRepos.length > 0
-
   // Read from the text as values, so a key or a caret move renders the box only when one changes.
   const completedAlive = useBoxText(box, (text, caret) =>
     keepsCompletedSlash(text, completedSlash, slashAt(text, caret)),
@@ -510,53 +434,23 @@ export function PromptBox({
       plugins.visible ||
       (mention!.query !== '' && canBrowseFiles && !filesReady))
 
-  const hashKey = useBoxText(box, (text, caret) => {
-    if (!hasGitHubRepos) return null
-    const found = hashRefAt(text, caret)
-    return found ? `${found.start}:${found.query}` : null
-  })
-  const hash = useMemo(() => {
-    if (hashKey === null) return null
-    const colon = hashKey.indexOf(':')
-    return { start: Number(hashKey.slice(0, colon)), query: hashKey.slice(colon + 1) }
-  }, [hashKey])
-  if (hashDismissed !== null && hash?.start !== hashDismissed) setHashDismissed(null)
-  const hashShown = hasGitHubRepos && hashPickerShown(hash, hashDismissed, composition)
-  const githubRefs = useGitHubRefPicker(
-    hostId,
-    githubRepos,
-    hashShown ? hash!.query : null,
-    currentGitHubRepo,
-  )
-  const hashOpen = hashShown
-
   const mentionPopover = useMemo<PopoverView>(
     () => ({ kind: 'mention', view: mentions }),
     [mentions],
   )
-  const hashPopover = useMemo<PopoverView>(() => ({ kind: 'hash', view: githubRefs }), [githubRefs])
 
   // What the popup shows, kept after it closes so it fades out as it was.
   const showing: PopoverView | null =
-    slashOpen || slashNote
-      ? 'slash'
-      : mentionOpen
-        ? mentionPopover
-        : hashOpen
-          ? hashPopover
-          : popover
+    slashOpen || slashNote ? 'slash' : mentionOpen ? mentionPopover : popover
   if (showing !== popover) setPopover(showing)
   // Keep the trigger index (`@`, `#`, or `/`) so the popup stays put while it fades out.
   const [atStart, setAtStart] = useState(0)
   if (mentionOpen && mention!.start !== atStart) setAtStart(mention!.start)
-  const [hashStart, setHashStart] = useState(0)
-  if (hashOpen && hash!.start !== hashStart) setHashStart(hash!.start)
   const [slashStart, setSlashStart] = useState(0)
   if (slashOpen && slash!.start !== slashStart) setSlashStart(slash!.start)
   else if (slashNote !== null && slash && slash.start !== slashStart) setSlashStart(slash.start)
   const listing = showing !== 'slash' && showing?.kind === 'mention' ? showing.view : null
-  const hashListing = showing !== 'slash' && showing?.kind === 'hash' ? showing.view : null
-  const open = slashOpen || slashNote !== null || mentionOpen || hashOpen
+  const open = slashOpen || slashNote !== null || mentionOpen
   const mentionLayout = listing
     ? resolveMentionMenuLayout({
         inBotChat: listing.inBotChat,
@@ -586,16 +480,10 @@ export function PromptBox({
               ...listing.browserTabs,
               ...listing.plugins.rows,
             ]
-        : hashListing
-          ? hashListing.rows
-          : []
-  const popoverKind: PopoverKind =
-    showing === 'slash' ? 'slash' : showing?.kind === 'hash' ? 'hash' : 'mention'
-  const triggerStart =
-    popoverKind === 'slash' ? slashStart : popoverKind === 'hash' ? hashStart : atStart
-  const popoverCompact =
-    (popoverKind === 'slash' && rows.length === 0 && noteShown !== null) ||
-    (popoverKind === 'hash' && rows.length === 0)
+        : []
+  const popoverKind: PopoverKind = showing === 'slash' ? 'slash' : 'mention'
+  const triggerStart = popoverKind === 'slash' ? slashStart : atStart
+  const popoverCompact = popoverKind === 'slash' && rows.length === 0 && noteShown !== null
   const [popoverSide, setPopoverSide] = useState<PopoverSide>('top')
   // Bumped when the editor's inner scroller moves while open so Floating UI re-reads the line.
   const [scrollTick, setScrollTick] = useState(0)
@@ -657,9 +545,7 @@ export function PromptBox({
     ? `/${slash.start}:${slash.query}`
     : mentionOpen
       ? `@${mention!.start}:${mention!.query}${fileBrowseMode ? ':browse' : ''}`
-      : hashOpen
-        ? `#${hash!.start}:${hash!.query}`
-        : ''
+      : ''
   const defaultIndex = firstSelectablePopoverIndex(rows)
   if (highlight.list !== listKey) setHighlight({ list: listKey, index: Math.max(0, defaultIndex) })
   const active =
@@ -725,14 +611,6 @@ export function PromptBox({
     const next = replaceMention(source.text, mention, word)
     update(next.text, next.caret)
   }
-  const chooseGitHubRef = (row: GitHubRefRow) => {
-    if (!hash) return
-    rememberReferenceSummary(row.item, hostId)
-    const current = editor.current?.text() ?? source.text
-    const insertion = formatGitHubRefInsertion(row.item, currentGitHubRepo)
-    const next = replaceHashRef(current, hash, insertion)
-    update(next.text, next.caret)
-  }
   const chooseBot = (row: BotMentionRow) => {
     if (!mention) return
     if (mention.start === 0) setDraftDelegateTarget(draft, null)
@@ -778,8 +656,7 @@ export function PromptBox({
   }
   const chooseItem = (item: PopoverItem | undefined) => {
     if (!item) return
-    if (isGitHubRefRow(item)) chooseGitHubRef(item)
-    else if (isBotRow(item)) chooseBot(item)
+    if (isBotRow(item)) chooseBot(item)
     else if (isDelegateAgentRow(item)) chooseDelegateAgent(item)
     else if (isProjectSessionRow(item)) chooseProjectSession(item)
     else if (isBrowseFilesRow(item)) chooseBrowseFiles()
@@ -801,7 +678,6 @@ export function PromptBox({
   const dismiss = () => {
     if (slash && (slashOpen || slashNote)) setSlashDismissed(slash.start)
     if (mentionOpen && mention) setMentionDismissed(mention.start)
-    if (hashOpen && hash) setHashDismissed(hash.start)
   }
   const [focused, setFocused] = useState(false)
   const chips = usePromptChips({
@@ -840,8 +716,6 @@ export function PromptBox({
       slashOpen,
       mentionOpen,
       mentionRows: mentionOpen && rows.some(isPopoverItemSelectable),
-      hashOpen,
-      hashRows: githubRefs.rows.length > 0,
     })
     // IME composition: no key reaches a popover, and Enter confirms the candidate, never sends.
     if (handling === 'block') return false
@@ -970,7 +844,7 @@ export function PromptBox({
               box.onActivity?.()
             }}
             onBlur={blur}
-            onCompositionStart={() => setComposition({ open: mentionOpen || hashOpen })}
+            onCompositionStart={() => setComposition({ open: mentionOpen })}
             onCompositionEnd={() => setComposition(null)}
           />
         </div>
@@ -1000,16 +874,10 @@ export function PromptBox({
                 'rounded-xl p-1.25',
                 showing === 'slash'
                   ? 'w-[min(var(--anchor-width),540px)]'
-                  : hashListing
-                    ? (hashListing.repos?.length ?? 0) > 1
-                      ? 'w-[440px] max-w-(--available-width)'
-                      : 'w-96 max-w-(--available-width)'
-                    : 'w-[540px] max-w-(--available-width)',
+                  : 'w-[540px] max-w-(--available-width)',
               )}
             >
-              {hashListing ? (
-                <GitHubRefHeading id={`${listId}-label`} picker={hashListing} />
-              ) : listing && listing.fileBrowseMode ? (
+              {listing?.fileBrowseMode ? (
                 <MentionHeading
                   id={`${listId}-label`}
                   list={listing}
@@ -1032,15 +900,11 @@ export function PromptBox({
                 role="listbox"
                 id={listId}
                 aria-labelledby={
-                  showing === 'slash' || hashListing || Boolean(listing?.fileBrowseMode)
+                  showing === 'slash' || Boolean(listing?.fileBrowseMode)
                     ? `${listId}-label`
                     : undefined
                 }
-                aria-label={
-                  showing !== 'slash' && !hashListing && !listing?.fileBrowseMode
-                    ? label
-                    : undefined
-                }
+                aria-label={showing !== 'slash' && !listing?.fileBrowseMode ? label : undefined}
                 className={cn(
                   'min-h-0 flex-1 scroll-fade-y overflow-y-auto overscroll-contain',
                   // The names share a column, so every description starts on one line.
@@ -1282,24 +1146,13 @@ export function PromptBox({
                 )}
                 {!listing &&
                   rows.map((item, index) =>
-                    isGitHubRefRow(item) ? (
-                      <GitHubRefItem
-                        key={`${item.item.owner}/${item.item.repo}:${item.item.kind}:${item.item.number}`}
-                        id={optionId(index)}
-                        row={item}
-                        highlighted={index === active}
-                        repos={hashListing?.repos}
-                        currentRepo={hashListing?.currentRepo}
-                        onHighlight={() => highlightRow(index)}
-                        onChoose={chooseGitHubRef}
-                      />
-                    ) : !isBotRow(item) &&
-                      !isDelegateAgentRow(item) &&
-                      !isProjectSessionRow(item) &&
-                      !isBrowseFilesRow(item) &&
-                      !isMentionRow(item) &&
-                      !isBrowserTabRow(item) &&
-                      !isPluginRow(item) ? (
+                    !isBotRow(item) &&
+                    !isDelegateAgentRow(item) &&
+                    !isProjectSessionRow(item) &&
+                    !isBrowseFilesRow(item) &&
+                    !isMentionRow(item) &&
+                    !isBrowserTabRow(item) &&
+                    !isPluginRow(item) ? (
                       <Fragment key={commandKeys.get(item)!}>
                         {multiAgentCount > 0 && index === multiAgentCount && (
                           <div
@@ -1338,7 +1191,6 @@ export function PromptBox({
                   suppressNoProject={listing.inBotChat}
                 />
               )}
-              {hashListing && <GitHubRefFooter picker={hashListing} />}
               {showing === 'slash' && rows.length === 0 && noteShown && (
                 <p className="shrink-0 px-3 pt-1 pb-1.5 text-small text-tertiary">
                   {noteShown === 'loading' ? (

@@ -9,8 +9,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { isAgentId } from '@shared/agents'
-import { HANDLE, LISTING_ID, VERSION } from '@shared/market-publish'
-import { listingIdOf } from '@shared/market-community'
+import { HANDLE, LISTING_ID, VERSION } from '@shared/local-metadata'
 import type { MarketServer, MarketSkill } from '@shared/marketplace'
 import type { WorkflowPermissionMode } from '@shared/permission-modes'
 import {
@@ -36,7 +35,6 @@ import {
 import type { AgentId } from '@shared/thread'
 import { HostError, invalidParams, notFound } from '../errors'
 import { t } from '../i18n'
-import type { WorkflowCatalog } from '../marketplace/community'
 import { JsonFile, writeFileAtomic, type LogFn, type Migration } from '../storage'
 import { parseWorkflow, problemText, toolProblems, workflowHash } from './format'
 import { mergeWorkflowOptions } from './host-agents'
@@ -334,17 +332,6 @@ export interface SuggestionsDeps {
   /** Where the texts the cards drew are kept, one file per hash. */
   dir: string
   library: Pick<WorkflowLibrary, 'list' | 'read' | 'approve' | 'create'>
-  market: {
-    /** The public workflow catalog, as list_workflows reads it. */
-    workflows(): Promise<WorkflowCatalog>
-    /** One version's `workflow.yaml`, checked against what the version lists. */
-    text(listingId: string, version: string): Promise<string | null>
-    /** Adds that version to the library, unapproved, and counts the install. */
-    add(
-      listing: { id: string; version: string; handle: string; slug: string; official: boolean },
-      text: string,
-    ): Promise<WorkflowEntry>
-  }
   tools: {
     kept(): { mcp: readonly MarketServer[]; skills: readonly MarketSkill[] }
     /** Whether a server Kettu keeps is signed in. */
@@ -378,7 +365,6 @@ export interface SuggestionsDeps {
     /** Tells the session's agent what the user answered on a card, which is no message of theirs. */
     tell(sessionId: string, text: string): Promise<void>
   }
-  isRepo(projectPath: string): Promise<boolean>
   changed(view: WorkflowSuggestion): void
   log: LogFn
   now?: () => number
@@ -549,9 +535,7 @@ export class WorkflowSuggestions {
         `"${name}" cannot be used:\n${problemLines(checked.problems)}`,
       )
     }
-    const project = this.deps.sessions.projectOf(sessionId)
     const past = libraryId ? this.deps.tasks.pastRuns(libraryId) : { runs: 0, medianMs: null }
-    const worktree = project ? await this.deps.isRepo(project).catch(() => false) : false
     await this.keepText(checked.hash, text)
     return this.add({
       sessionId,
@@ -564,7 +548,7 @@ export class WorkflowSuggestions {
       paceReason: input.paceReason,
       agentId,
       tools: checked.tools,
-      facts: { pastMs: past.medianMs, runs: past.runs, worktree },
+      facts: { pastMs: past.medianMs, runs: past.runs, worktree: null },
       answer: { kind: 'waiting' },
       added: null,
       createdAt: this.now(),
@@ -602,53 +586,10 @@ export class WorkflowSuggestions {
         libraryId: own.id,
       }
     }
-    const listingId = listingIdOf(workflowId) ?? (LISTING_ID.test(workflowId) ? workflowId : null)
-    const catalog: WorkflowCatalog = listingId
-      ? await this.deps.market.workflows()
-      : { status: 'available', items: [] }
-    const item = catalog.items.find((each) => each.id === listingId)
-    if (!listingId || !item || !item.version) {
-      const why =
-        catalog.status === 'signed_out'
-          ? ' This host is not signed in to the Kettu Marketplace.'
-          : catalog.status === 'unavailable'
-            ? ' The Kettu Marketplace is unavailable.'
-            : ''
-      throw new SuggestionRefused(
-        'not_found',
-        `No workflow ${workflowId} can be suggested; use an id list_workflows gave.${why}`,
-      )
-    }
-    const text = await this.deps.market.text(item.id, item.version)
-    if (text === null) {
-      throw new SuggestionRefused('invalid', `"${item.name}" has no workflow file to read.`)
-    }
-    const installed = library.find(
-      (entry) => entry.origin?.kind === 'community' && entry.origin.listingId === item.id,
+    throw new SuggestionRefused(
+      'not_found',
+      `No workflow ${workflowId} can be suggested; use an id list_workflows gave.`,
     )
-    // The library has this very version: it is the user's to start, with nothing to add.
-    if (installed && installed.hash === workflowHash(text)) {
-      return {
-        source: { kind: 'library', workflowId: installed.id },
-        text,
-        name: installed.name,
-        libraryId: installed.id,
-      }
-    }
-    return {
-      source: {
-        kind: 'marketplace',
-        listingId: item.id,
-        version: item.version,
-        handle: item.handle,
-        slug: item.slug,
-        official: item.official,
-        installs: item.installs,
-      },
-      text,
-      name: item.name,
-      libraryId: installed?.id ?? null,
-    }
   }
 
   /** Reads the workflow and finds each tool it names, kept here or in the Marketplace. */
@@ -1022,27 +963,7 @@ export class WorkflowSuggestions {
         return null
       }
       case 'add': {
-        const source = record.source
-        if (source.kind !== 'marketplace') return null
-        const text = await this.deps.market.text(source.listingId, source.version)
-        if (text === null) throw notFound(t('workflow.noWorkflowFile'))
-        // What goes into the library is what the card drew, or nothing.
-        if (workflowHash(text) !== record.hash) {
-          throw new HostError('conflict', t('workflow.listingChanged'))
-        }
-        const entry = await this.deps.market.add(
-          {
-            id: source.listingId,
-            version: source.version,
-            handle: source.handle,
-            slug: source.slug,
-            official: source.official,
-          },
-          text,
-        )
-        record.added = entry.id
-        this.persist()
-        return null
+        throw notFound(t('workflow.notFound'))
       }
       case 'install': {
         const tool = record.tools.find((each) => each.ref === item.ref && each.kind === item.tool)

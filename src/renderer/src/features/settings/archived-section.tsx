@@ -37,7 +37,6 @@ import { useNearView } from '@renderer/features/session/media/near-view'
 import { ProjectMark } from '@renderer/features/shell/project-icon'
 import { RemoveProjectDialog } from '@renderer/features/sidebar/remove-project'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
-import { offerWorktreeRemoval } from '@renderer/features/worktrees/remove-worktree-model'
 import { fullTime, mediumAgo } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { hostPath } from '@renderer/lib/host-paths'
@@ -1305,10 +1304,6 @@ function DeleteArchivedDialog({
     const list = shown
     onOpenChange(false)
     if (list.length === 0) return
-    await offerWorktreeRemoval(
-      list.map((e) => e.summary),
-      'deleting',
-    )
     const removed: string[] = []
     let firstError: string | null = null
     for (const entry of list) {

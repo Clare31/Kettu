@@ -30,7 +30,7 @@ import {
 } from './run-group-model'
 import { StepCard, StepStub } from './tool-call'
 import { useToolCallLabels, type StepFacts } from './tool-call-model'
-import { cachedStats, useDiffStats } from './use-diff-stats'
+import { cachedStats } from './use-diff-stats'
 import {
   expandPrefsKey,
   shouldAutoExpandRun,
@@ -202,8 +202,6 @@ export const RunGroup = memo(function RunGroup({
   const labels = useToolCallLabels()
   const animation = useEntryAnimation(sessionId, entryIds[0]!)
   const snapshot = useRunSnapshot(sessionId, projectPath, entryIds, latest)
-  // Loads the counts of every edit's diffs, which the line then reads from the cache.
-  useDiffStats(snapshot.diffs)
   const prefs = useThreadExpandPrefs()
   const revealNonce = useFindRevealGroupNonce(sessionId, entryIds)
   const hasRows = (fold?.rows.length ?? 0) > 0

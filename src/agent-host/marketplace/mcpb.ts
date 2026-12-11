@@ -7,12 +7,28 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { crc32 } from 'node:zlib'
 import JSZip from 'jszip'
-import type { BundleInput, BundleType } from '@shared/market-community'
+import type { BundleInput, BundleType } from '@shared/local-metadata'
 import type { McpValue } from '@shared/marketplace'
 import type { Platform } from '@shared/platform'
 import { HostError } from '../errors'
 import { t } from '../i18n'
-import { safeFilePath } from './community'
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i
+
+export function safeFilePath(file: string): boolean {
+  if (file.length === 0 || file.length > 512) return false
+  if (/[\\:*?"<>|#]/.test(file) || /\p{Cc}/u.test(file)) return false
+  return file
+    .split('/')
+    .every(
+      (part) =>
+        part !== '' &&
+        part !== '.' &&
+        part !== '..' &&
+        part !== '.git' &&
+        !/[. ]$/.test(part) &&
+        !WINDOWS_RESERVED.test(part),
+    )
+}
 
 export const BUNDLE_LIMITS = {
   /** A bundle from an https URL; an uploaded one is held to the version's own limit. */

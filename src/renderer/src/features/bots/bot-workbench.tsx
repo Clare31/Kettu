@@ -198,7 +198,6 @@ import {
 import { AgentModelPicker } from './agent-model-picker'
 import { BotAvatar } from './bot-avatar'
 import { BotBrowserDrawer } from './bot-browser-drawer'
-import { BotDiffDialog } from './bot-diff-dialog'
 import { buildBotFirstPromptContent } from './bot-first-prompt'
 import { BotMemoryDocPage } from './bot-memory-doc'
 import { useBotChannels } from './bot-page-model'
@@ -850,7 +849,6 @@ export default function BotWorkbench({ botId }: { botId: string }) {
           </>
         )}
       </div>
-      <BotDiffDialog botId={bot.id} />
     </div>
   )
 }

@@ -4,7 +4,6 @@
 
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { ArtifactAction, ArtifactEntry, Patch, ThreadEntry, ThreadState } from '@shared/thread'
-import type { GitEventDraft } from '../git/api'
 
 type OwnKindEntry = Extract<
   ThreadEntry,
@@ -18,22 +17,17 @@ type OwnKindEntry = Extract<
       | 'browser_origin'
       | 'control_ask'
       | 'control_note'
-      | 'device_access'
       | 'surface_access'
-      | 'computer_app'
-      | 'computer_setup'
       | 'file_access'
       | 'project_mcp'
       | 'project_hooks'
       | 'problem_report'
       | 'memory'
-      | 'market_publish'
       | 'settings_change'
       | 'routine_change'
       | 'mcp_change'
       | 'bot_change'
       | 'bot_target_access'
-      | 'bot_ssh_access'
       | 'bot_dispatch'
       | 'bot_handoff'
       | 'bot_work_request'
@@ -48,9 +42,6 @@ type OwnKindEntry = Extract<
       | 'takeover'
       | 'genui'
       | 'decision'
-      | 'ssh_access'
-      | 'ssh_exec'
-      | 'ssh_alert'
   }
 >
 
@@ -97,11 +88,6 @@ export function startedPatch(thread: ThreadState, sessionId: string, newId: () =
       after: agentEntryBefore(thread),
     },
   }
-}
-
-/** The entry a git event adds to a session's thread. */
-export function gitPatch(thread: ThreadState, draft: GitEventDraft, newId: () => string): Patch {
-  return { op: 'entry.add', entry: { ...draft, id: newId(), after: agentEntryBefore(thread) } }
 }
 
 /**
@@ -180,22 +166,17 @@ function isOwn(entry: ThreadEntry): entry is OwnEntry {
     case 'browser_origin':
     case 'control_ask':
     case 'control_note':
-    case 'device_access':
     case 'surface_access':
-    case 'computer_app':
-    case 'computer_setup':
     case 'file_access':
     case 'project_mcp':
     case 'project_hooks':
     case 'problem_report':
     case 'memory':
-    case 'market_publish':
     case 'settings_change':
     case 'routine_change':
     case 'mcp_change':
     case 'bot_change':
     case 'bot_target_access':
-    case 'bot_ssh_access':
     case 'bot_dispatch':
     case 'bot_handoff':
     case 'bot_work_request':
@@ -213,9 +194,6 @@ function isOwn(entry: ThreadEntry): entry is OwnEntry {
     case 'takeover':
     case 'genui':
     case 'decision':
-    case 'ssh_access':
-    case 'ssh_exec':
-    case 'ssh_alert':
       return true
     case 'notice':
       return entry.after !== undefined

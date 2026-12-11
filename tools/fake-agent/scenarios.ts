@@ -42,8 +42,7 @@ import {
   tokenChunks,
 } from './content.ts'
 import { artifacts } from './artifacts.ts'
-import { browser, deviceTool, openSite } from './browser.ts'
-import { computer } from './computer.ts'
+import { browser, openSite } from './browser.ts'
 import type { ScenarioName } from './options.ts'
 import type { Scenario, Turn } from './turn.ts'
 
@@ -1749,8 +1748,6 @@ export const SCENARIO_RUNNERS: Record<ScenarioName, Scenario> = {
   tables,
   'open-site': openSite,
   browser,
-  device: deviceTool,
-  computer,
   approvals,
   content,
   media,

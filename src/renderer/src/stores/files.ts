@@ -3,7 +3,6 @@ import type { EditorState, Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { AgentId } from '@shared/agents'
 import { isDirectoryReadError, type FileContent, type FolderList } from '@shared/files'
-import type { FileDiff } from '@shared/git'
 import { mediaUrlVersion, sameMediaGrant } from '@shared/media'
 import { errorCode, errorMessage, host } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
@@ -18,12 +17,9 @@ import {
 } from '@renderer/features/session/media/grants'
 import {
   activeBotPageId,
-  openDiffOnBotPage,
   openFileOnBotPage,
   revealFolderOnBotPage,
 } from '@renderer/features/bots/bot-open-targets'
-import { useGitStore } from './git'
-import { isPathWithinRepo } from './project-repos'
 import { useProjectsStore } from './projects'
 import { useSessionsStore } from './sessions'
 import {
@@ -32,7 +28,6 @@ import {
   closeFileTabInView,
   docKey,
   keepDoc,
-  openDoc,
   openFileTab,
   openSingleTab,
   paneProjectPath,
@@ -117,25 +112,6 @@ export interface OpenFile {
   resets: number
 }
 
-/** A file's change, in the working tree or at a commit, which a diff tab shows. */
-export interface DiffTarget {
-  /** Relative to the repository root, as git names it. */
-  path: string
-  oldPath: string | null
-  /** The commit, or null for the working tree against HEAD. */
-  ref: string | null
-  /** The same file as the Files pane names it, or null when it lies outside the project. */
-  projectFile: string | null
-  /** Repository root when viewing a diff from a sub-repository or added repository folder. */
-  repoPath?: string
-}
-
-/** What a diff tab has read of its change. */
-export interface DiffView {
-  result: FileDiff | null
-  error: string | null
-}
-
 /** The file tab that asks "Save changes?" before it closes, in the panel it closes in. */
 export interface PendingClose {
   projectPath: string
@@ -153,8 +129,6 @@ interface FilesStore {
   svgSource: boolean
   /** The tab that asks first because it has unsaved edits. */
   pending: PendingClose | null
-  /** By `diffKey`, what the diff tabs of a project's sessions have read. */
-  diffs: Record<string, DiffView>
   /** By `agentFolderKey`, the folder a session's agent keeps its own files in, null for none. */
   agentFolders: Record<string, string | null>
   clipboard: FileClipboard | null
@@ -174,7 +148,6 @@ export const useFilesStore = create<FilesStore>()(() => ({
   markdownSource: false,
   svgSource: false,
   pending: null,
-  diffs: {},
   agentFolders: {},
   clipboard: null,
   folderReads: {},
@@ -623,31 +596,15 @@ function setFiles(projectPath: string, files: OpenFile[]): void {
   })
 }
 
-export const diffKey = (projectPath: string, id: string): string => `${projectPath}\0${id}`
-
-/** A diff tab's id within its panel: optional repo root, the commit, then the file. */
-export const diffId = (target: Pick<DiffTarget, 'path' | 'ref' | 'repoPath'>): string =>
-  target.repoPath
-    ? `${target.repoPath}\0${target.ref ?? ''}:${target.path}`
-    : `${target.ref ?? ''}:${target.path}`
-
 /** Forgets what a closed tab read, unless another panel of the project still has the tab. */
 function release(panel: string, projectPath: string, tab: DocTab): void {
   if (tab.kind === 'artifact' || tab.kind === 'plugin') return
   if (heldElsewhere(projectPath, docKey(tab), panel)) return
-  if (tab.kind === 'file') {
-    dropBuffer(projectPath, tab.id)
-    setFiles(
-      projectPath,
-      filesOf(projectPath).filter((file) => file.path !== tab.id),
-    )
-  } else {
-    useFilesStore.setState((s) => {
-      const diffs = { ...s.diffs }
-      delete diffs[diffKey(projectPath, tab.id)]
-      return { diffs }
-    })
-  }
+  dropBuffer(projectPath, tab.id)
+  setFiles(
+    projectPath,
+    filesOf(projectPath).filter((file) => file.path !== tab.id),
+  )
 }
 
 /** Takes a file or diff tab off the panel's row, with what it read. */
@@ -1087,14 +1044,11 @@ export function refreshFiles(projectPath: string): void {
     if (fileTab)
       shown.set(`${projectPath}\0${docKey(fileTab)}`, { owner: projectPath, tab: fileTab })
   }
-  // Also refresh file and diff tabs opened from this root inside another panel of a multi-folder project.
+  // Refresh tabs opened from this root in another panel.
   for (const [panel, owner] of panelProjects) {
     if (owner === projectPath) continue
     const tab = shownDoc(view, panel)
-    if (
-      (tab?.kind === 'file' && tab.root === projectPath) ||
-      (tab?.kind === 'diff' && tab.repoPath === projectPath)
-    ) {
+    if (tab?.kind === 'file' && tab.root === projectPath) {
       shown.set(`${owner}\0${docKey(tab)}`, { owner, tab })
     }
     const fileTab = shownFileTab(view, panel)
@@ -1103,83 +1057,15 @@ export function refreshFiles(projectPath: string): void {
     }
   }
   for (const { owner, tab } of shown.values()) {
-    // The working tree's side of a diff changes with the files.
-    if (tab.kind === 'diff' && tab.ref === null) void readDiff(owner, tab)
-    else if (tab.kind === 'file') void readOpenFile(owner, tab.id)
+    if (tab.kind === 'file') void readOpenFile(owner, tab.id)
   }
   if (useFilesStore.getState().byProject[projectPath] || inFlight.has(projectPath)) {
     void loadFiles(projectPath, { queue: true })
   }
 }
 
-async function readDiff(projectPath: string, target: DiffTarget): Promise<void> {
-  const key = diffKey(projectPath, diffId(target))
-  const settle = (change: Partial<DiffView>): void =>
-    useFilesStore.setState((s) =>
-      s.diffs[key] ? { diffs: { ...s.diffs, [key]: { ...s.diffs[key], ...change } } } : {},
-    )
-  try {
-    const { path, oldPath, ref, repoPath } = target
-    settle({
-      result: await host('git.fileDiff', {
-        projectPath: repoPath ?? projectPath,
-        path,
-        oldPath,
-        ref,
-      }),
-      error: null,
-    })
-  } catch (error) {
-    settle({ error: errorMessage(error) })
-  }
-}
-
-/** Reads the change a diff tab shows, keeping what it read before until the new one arrives. */
-export function showOpenDiff(projectPath: string, target: DiffTarget): void {
-  const key = diffKey(projectPath, diffId(target))
-  if (!useFilesStore.getState().diffs[key]) {
-    useFilesStore.setState((s) => ({ diffs: { ...s.diffs, [key]: { result: null, error: null } } }))
-  }
-  void readDiff(projectPath, target)
-}
-
-/**
- * Shows a file's change in a diff tab of the side panel in view: the tab it has, or for a
- * `preview` open the preview tab's place, else a new tab.
- */
-export function openDiff(projectPath: string, target: DiffTarget, options?: OpenDocOptions): void {
-  const { path, oldPath, ref, projectFile, repoPath } = target
-  const tab: Extract<DocTab, { kind: 'diff' }> = {
-    kind: 'diff',
-    id: diffId(target),
-    path,
-    oldPath,
-    ref,
-    projectFile,
-    ...(repoPath && { repoPath }),
-    preview: options?.preview ?? false,
-  }
-  const botId = activeBotPageId(useViewStore.getState().main)
-  if (botId) {
-    const routed = openDiffOnBotPage(botId, projectPath, tab)
-    if (routed.kind !== 'work-session') return
-    notePanel(routed.sessionId, routed.projectPath)
-    const replaced = openDoc(routed.sessionId, tab, options)
-    if (replaced) release(routed.sessionId, routed.projectPath, replaced)
-    showOpenDiff(routed.projectPath, target)
-    return
-  }
-  const panel = panelIn(projectPath, options?.fromPanel === true)
-  if (!panel) return
-  notePanel(panel, projectPath)
-  const replaced = openDoc(panel, tab, options)
-  if (replaced) release(panel, projectPath, replaced)
-  showOpenDiff(projectPath, target)
-}
-
 // A burst of changes refreshes once. Only a list a view shows is read again; the others wait
 // until one shows them.
-const REFRESH_DELAY_MS = 300
 // The host already waits for a burst on disk to settle.
 const CHANGED_DELAY_MS = 50
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -1204,33 +1090,6 @@ export function filesChanged(projectPath: string): void {
   invalidateFilePreviewCache({ projectPath })
   refreshSoon(projectPath, CHANGED_DELAY_MS)
 }
-
-/** Refreshes `repoPath` and any cached or watched ancestor folder containing that nested repository. */
-function notifyGitPathChanged(repoPath: string): void {
-  const targets = new Set<string>([repoPath])
-  for (const watched of watchers.keys()) {
-    if (isPathWithinRepo(repoPath, watched)) targets.add(watched)
-  }
-  for (const cached of Object.keys(useFilesStore.getState().byProject)) {
-    if (isPathWithinRepo(repoPath, cached)) targets.add(cached)
-  }
-  for (const loading of inFlight.keys()) {
-    if (isPathWithinRepo(repoPath, loading)) targets.add(loading)
-  }
-  for (const target of targets) {
-    invalidateMediaForProject(target)
-    invalidateFilePreviewCache({ projectPath: target })
-    refreshSoon(target, REFRESH_DELAY_MS)
-  }
-}
-
-// A new git status means the working tree changed, after an agent's edit as after one of yours,
-// or the window came back into focus.
-useGitStore.subscribe((state, previous) => {
-  for (const [projectPath, status] of Object.entries(state.status)) {
-    if (status !== previous.status[projectPath]) notifyGitPathChanged(projectPath)
-  }
-})
 
 // Main asks before quitting with unsaved files, so it hears of every change to them.
 let reported = ''

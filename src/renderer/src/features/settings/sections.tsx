@@ -19,7 +19,6 @@ import { Trans, useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { NotificationToggleKey } from '@shared/attention'
 import { originLabel } from '@shared/browser'
-import { AUTOFIX_FAILURES_MAX, AUTOFIX_FAILURES_MIN } from '@shared/autofix'
 import { LOCALES, LOCALE_NAMES, type LanguageSetting } from '@shared/locale'
 import {
   appliesCustomProxyToBrowser,
@@ -92,27 +91,18 @@ import { useHostScope } from '@renderer/stores/host-scope'
 import { openSettingsRow } from '@renderer/stores/view'
 import { advancedProxyBrowserLinkage } from '@renderer/stores/browser-proxy-state'
 import { useSettingsStore } from '@renderer/stores/settings'
-import { useOtherHost } from '@renderer/stores/hosts'
 import { moveBoardPlacement } from '@renderer/features/shell/open-surfaces'
 import { setNewSessionBoardMode, useViewStore } from '@renderer/stores/view'
-import { homeStart } from '@renderer/web/host-path'
-import { askHostPath } from '@renderer/web/host-path-request'
 import { findProjectForPath, useProjectsStore } from '@renderer/stores/projects'
 import { openReport } from '@renderer/stores/report'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { loadSiteIcons, useDefaultBrowser } from '@renderer/stores/site-icons'
 import { loadBrought } from '@renderer/stores/sign-ins'
-import { browserDevice } from '@renderer/web/device-name'
-import { browserNotifications, notificationsProblem } from '@renderer/web/notifications'
-import { pushProblem } from '@renderer/web/push'
 import {
   CONFIRM,
   ControlError,
   CopyAction,
   DangerButton,
-  LoadingDots,
-  Masked,
-  Pill,
   RevealButton,
   Segmented,
   SetButton,
@@ -125,16 +115,7 @@ import {
 import type { AllowedSite } from './allowed-sites'
 import { LanguageFlag } from './language-flag'
 import { modelGroups, modelName, pinnedValue } from './model-picker-options'
-import {
-  BlockLine,
-  FlashMark,
-  GroupNote,
-  ItemLine,
-  Notice,
-  PendingItemRow,
-  RowLine,
-  Thing,
-} from './rows'
+import { BlockLine, FlashMark, ItemLine, Notice, PendingItemRow, RowLine, Thing } from './rows'
 import { useApply } from './use-apply'
 
 /** The settings of the host the section shows, this computer's own keys among them. */
@@ -1326,211 +1307,6 @@ export function TerminalCtrlCopyPaste({ label }: { label: string }) {
   )
 }
 
-// ---- Git
-
-function ToolsPending() {
-  const { t } = useTranslation()
-  const { useGitStore, loadGitTools } = useHostScope()
-  const error = useGitStore((s) => s.toolsError)
-  if (!error) return <LoadingDots className="size-3" />
-  return (
-    <>
-      <ControlError error={error} />
-      <SetButton onClick={() => void loadGitTools()}>{t('actions.retry')}</SetButton>
-    </>
-  )
-}
-
-export function GitTool() {
-  const { t } = useTranslation('settings')
-  const { useGitStore } = useHostScope()
-  const tools = useGitStore((s) => s.tools)
-  if (!tools) return <ToolsPending />
-  const { found, version } = tools.git
-  if (!found) return <Pill>{t('git.git.notFound')}</Pill>
-  return (
-    <>
-      {version && (
-        <span className="k-mono k-muted" data-selectable="">
-          {version}
-        </span>
-      )}
-      <Pill tone="success">{t('git.git.found')}</Pill>
-    </>
-  )
-}
-
-// i18next fills a value with this, so the sentence can be split where the value goes, to mark it up.
-const SLOT = '\uE001'
-
-export function GhTool() {
-  const { t } = useTranslation('settings')
-  const { useGitStore } = useHostScope()
-  const tools = useGitStore((s) => s.tools)
-  if (!tools) return <ToolsPending />
-  const { gh } = tools
-  if (gh.state === 'not-installed') {
-    return (
-      <a href="https://cli.github.com" target="_blank" rel="noreferrer" className="k-link">
-        {t('git.gh.install')}
-      </a>
-    )
-  }
-  if (gh.state === 'signed-out') {
-    return (
-      <>
-        <code className="k-code">gh auth login</code>
-        <CopyAction text="gh auth login" label={t('git.gh.copyCommand')} />
-        <Pill tone="warning">{t('git.gh.signedOut')}</Pill>
-      </>
-    )
-  }
-  const [before = '', after = ''] = gh.account
-    ? t('git.gh.signedInAs', { account: SLOT }).split(SLOT)
-    : [t('git.gh.signedIn')]
-  return (
-    <>
-      <span className="k-value" title={gh.version ? `gh ${gh.version}` : undefined}>
-        {before}
-        {gh.account && <Masked>{gh.account}</Masked>}
-        {after}
-      </span>
-      <Pill tone="success">{t('git.gh.ready')}</Pill>
-    </>
-  )
-}
-
-export function BackgroundFetch() {
-  const { t } = useTranslation('settings')
-  const checked = useSettings().git.backgroundFetch
-  const [apply, error] = useApply()
-  return (
-    <>
-      <ControlError error={error} />
-      <SettingSwitch
-        label={t('git.fetch.name')}
-        checked={checked}
-        onChange={(v) => apply({ git: { backgroundFetch: v } })}
-      />
-    </>
-  )
-}
-
-/**
- * Where the host puts new worktrees: next to each project, or a folder chosen on that host, with
- * this computer's folder dialog or, for another host or the web client, the host's path picker.
- */
-export function WorktreeLocation() {
-  const { t } = useTranslation('settings')
-  const { hostId } = useHostScope()
-  const other = useOtherHost(hostId)
-  const targetPlatform = useHostPlatform()
-  const root = useSettings().git.worktreeRoot
-  const [apply, error] = useApply()
-  const [pickError, setPickError] = useState<string | null>(null)
-  const choose = async () => {
-    setPickError(null)
-    try {
-      let path: string | null
-      if (hostId === null && !isWeb) path = await window.kettu.dialogs.openProject()
-      else {
-        path = await askHostPath({
-          purpose: 'worktreeRoot',
-          initial: root ?? homeStart(targetPlatform),
-          ...(hostId === null
-            ? {}
-            : { on: { hostId, name: other?.name ?? '', platform: targetPlatform } }),
-        })
-      }
-      if (path) apply({ git: { worktreeRoot: path } })
-    } catch (e) {
-      setPickError(errorMessage(e))
-    }
-  }
-  return (
-    <>
-      <ControlError error={error ?? pickError} />
-      <span title={root ?? undefined} className={root ? 'k-value k-mono' : 'k-value'}>
-        {root ?? t('git.worktreeRoot.nextToProject')}
-      </span>
-      <SetButton onClick={() => void choose()}>{t('git.worktreeRoot.choose')}</SetButton>
-      {root && (
-        <SetButton variant="ghost" onClick={() => apply({ git: { worktreeRoot: null } })}>
-          {t('git.worktreeRoot.reset')}
-        </SetButton>
-      )}
-    </>
-  )
-}
-
-function parseAutoFixMaxFailures(text: string): number | null {
-  const trimmed = text.trim()
-  if (!/^\d+$/.test(trimmed)) return null
-  const value = Number(trimmed)
-  return Number.isInteger(value) && value >= AUTOFIX_FAILURES_MIN && value <= AUTOFIX_FAILURES_MAX
-    ? value
-    : null
-}
-
-/** Default consecutive PR AutoFix failure threshold before halting. */
-export function AutoFixMaxFailures() {
-  const { t } = useTranslation('settings')
-  const value = useSettings().git.autoFixMaxFailures
-  const [draft, setDraft] = useState<string | null>(null)
-  const [apply, error] = useApply()
-  const shown = String(value)
-  const invalid = draft !== null && draft.trim() !== '' && parseAutoFixMaxFailures(draft) === null
-
-  const commit = (): void => {
-    if (draft === null) return
-    const next = parseAutoFixMaxFailures(draft)
-    if (draft.trim() !== '' && next === null) return
-    setDraft(null)
-    if (next !== null && next !== value) {
-      apply({ git: { autoFixMaxFailures: next } })
-    }
-  }
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (event.key === 'Enter') event.currentTarget.blur()
-    else if (event.key === 'Escape') {
-      event.stopPropagation()
-      setDraft(null)
-      event.currentTarget.blur()
-    }
-  }
-
-  return (
-    <>
-      <ControlError
-        error={
-          invalid
-            ? t('git.autoFixMaxFailures.invalid', {
-                min: AUTOFIX_FAILURES_MIN,
-                max: AUTOFIX_FAILURES_MAX,
-              })
-            : error
-        }
-      />
-      <SetInput
-        aria-label={t('git.autoFixMaxFailures.name')}
-        aria-invalid={invalid || undefined}
-        value={draft ?? shown}
-        inputMode="numeric"
-        maxLength={2}
-        spellCheck={false}
-        autoComplete="off"
-        className="k-input--short"
-        onFocus={() => setDraft((current) => current ?? shown)}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={onKeyDown}
-      />
-    </>
-  )
-}
-
 // ---- Notifications
 
 export function NotificationSwitch({
@@ -1586,24 +1362,6 @@ export function NotificationPreview() {
 // How long the test button shows that the notification went out.
 const SENT_MS = 2000
 
-/** In a browser: why it shows no notifications, if so, and whether a closed page gets them. */
-export function WebNotificationsNote() {
-  const { t } = useTranslation('web')
-  const push = pushProblem()
-  // Safari on iPhone and iPad has no notifications in a tab at all, which is no matter of https.
-  const problem = push === 'home-screen' ? null : notificationsProblem(browserNotifications())
-  const chrome = browserDevice(navigator.userAgent).browser === 'Chrome'
-  return (
-    <>
-      {problem && <GroupNote>{t(`notifications.${problem}`)}</GroupNote>}
-      {push === 'home-screen' && <GroupNote>{t('notifications.homeScreen')}</GroupNote>}
-      {push === 'unsupported' && <GroupNote>{t('notifications.openOnly')}</GroupNote>}
-      {push === null && <GroupNote>{t('notifications.closed')}</GroupNote>}
-      {push === null && chrome && <GroupNote>{t('notifications.chinaChrome')}</GroupNote>}
-    </>
-  )
-}
-
 export function TestNotification() {
   const { t } = useTranslation(['settings', 'web'])
   const [busy, setBusy] = useState(false)
@@ -1612,11 +1370,7 @@ export function TestNotification() {
   const [error, setError] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
-  // A browser says why: the page is on plain http, or its notifications are blocked.
-  const unsupportedText = (): string => {
-    const problem = isWeb ? notificationsProblem(browserNotifications()) : null
-    return problem ? t(`web:notifications.${problem}`) : t('notifications.testUnsupported')
-  }
+  const unsupportedText = (): string => t('notifications.testUnsupported')
   const run = async () => {
     setBusy(true)
     setSent(false)
@@ -1934,19 +1688,7 @@ export function RecordSteps() {
     if (recording) {
       scope.api.diagnostics
         .stopRecording()
-        .then(
-          (result) => {
-            if (scope.hostId !== null && result.span) {
-              void openReport({
-                hostId: scope.hostId,
-                origin: 'recording',
-                range: { kind: 'span', ...result.span },
-                extras: ['verbose'],
-              })
-            }
-          },
-          (e: unknown) => setError(errorMessage(e)),
-        )
+        .catch((e: unknown) => setError(errorMessage(e)))
         .finally(() => setBusy(false))
       return
     }
@@ -2057,8 +1799,6 @@ export function DetailedRecords({ label }: { label: string }) {
  */
 export function ScratchRootLocation({ text }: { text: ReactNode }) {
   const { t } = useTranslation('settings')
-  const { hostId, useSettingsStore: useScopedSettings } = useHostScope()
-  const other = useOtherHost(hostId)
   const targetPlatform = useHostPlatform()
   const root = useSettings().general.scratchRoot
   const userDataPath = useAppInfo()?.userDataPath
@@ -2071,21 +1811,8 @@ export function ScratchRootLocation({ text }: { text: ReactNode }) {
   const choose = async () => {
     setPickError(null)
     try {
-      if (hostId === null && !isWeb) {
-        const chosen = await window.kettu.dialogs.chooseScratchRoot(root ?? null)
-        if (chosen) apply({ general: { scratchRoot: chosen } })
-      } else {
-        await askHostPath({
-          purpose: 'scratchRoot',
-          initial: root ?? homeStart(targetPlatform),
-          ...(hostId === null
-            ? {}
-            : { on: { hostId, name: other?.name ?? '', platform: targetPlatform } }),
-          commit: async (chosen) => {
-            await useScopedSettings.getState().update({ general: { scratchRoot: chosen } })
-          },
-        })
-      }
+      const chosen = await window.kettu.dialogs.chooseScratchRoot(root ?? null)
+      if (chosen) apply({ general: { scratchRoot: chosen } })
     } catch (e) {
       setPickError(errorMessage(e))
     }

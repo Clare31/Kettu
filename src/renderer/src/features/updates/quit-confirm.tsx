@@ -18,7 +18,6 @@ import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { folderOf, nameOf } from '@renderer/features/files/paths'
 import { cn } from '@renderer/lib/utils'
 import { saveAll } from '@renderer/stores/files'
-import { useSettingsStore } from '@renderer/stores/settings'
 import { RunningWorkList } from './running-work'
 
 export interface QuitConfirmViewProps {
@@ -225,7 +224,7 @@ export function QuitConfirm() {
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-  const remote = useSettingsStore((s) => s.settings.remote.enabled)
+  const remote = false
   const keep = useRef<HTMLButtonElement>(null)
   const wait = useRef<HTMLButtonElement>(null)
   useEffect(() => {

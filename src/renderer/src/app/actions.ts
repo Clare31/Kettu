@@ -63,14 +63,7 @@ import {
 } from '@renderer/features/session/composer/attachments'
 import { loadMarkdown, preloadRenderers } from '@renderer/features/session/markdown/preload'
 import { toast } from '@renderer/components/ui/toast'
-import {
-  errorCode,
-  errorMessage,
-  forgetSessionHost,
-  host,
-  hostAt,
-  sessionHost,
-} from '@renderer/lib/host'
+import { errorCode, errorMessage, host, hostAt, sessionHost } from '@renderer/lib/host'
 import { i18n } from '@renderer/lib/i18n'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { readHostDefaultAgent } from '@renderer/features/session/new-session/default-agent'
@@ -104,7 +97,7 @@ import {
   sessionArchived,
   useSessionsStore,
 } from '@renderer/stores/sessions'
-import { allowsTerminal, useHostsStore } from '@renderer/stores/hosts'
+import { allowsTerminal } from '@renderer/stores/hosts'
 import {
   assignTerminals,
   busyTerminalsOf,
@@ -133,7 +126,6 @@ import { focusSession, forgetSession } from '@renderer/stores/threads'
 import {
   chooseNewSessionHost,
   closeLayoutSession,
-  closeSplitPane,
   newSessionAt,
   openNewSession,
   openSession,
@@ -142,8 +134,6 @@ import {
   useViewStore,
 } from '@renderer/stores/view'
 import { emitAppEvent } from './events'
-import { goneHosts, hostListed } from './host-sessions'
-import { useWorktreeChoice, writeSlug } from '@renderer/stores/worktree-choice'
 
 export { usePendingSession, type PendingSession, type SubmittedNewSessionDraft }
 
@@ -320,7 +310,6 @@ export async function createSession(
   options: OptionValues | null = null,
   preparedId: string | null = null,
   paneId: string = newSessionAt() ?? '',
-  worktree: { base: string; branch?: string; repositories?: string[] } | null = null,
   role: string | null = null,
   targetHostId: string | null = null,
   submittedDraft: SubmittedNewSessionDraft | null = null,
@@ -352,13 +341,11 @@ export async function createSession(
     startedAt,
     error: null,
   })
-  // 记录本次发起时的临时选项与 worktree slug 快照，防止并发新建下一个会话后被误清。
   const submittedPicks = picksOf(useAgentOptionsStore.getState(), hostId, agentId)
   const picksSnapshot = submittedPicks ? { ...submittedPicks } : null
-  const submittedSlug = worktree ? useWorktreeChoice.getState().slug : null
   // 若本次显式指定了服务商或切回官方，跳过默认预热句柄，由后端按实际参数新建。
   const effectivePreparedId = provider !== undefined ? null : preparedId
-  if (!worktree && !role && effectivePreparedId) {
+  if (!role && effectivePreparedId) {
     claimPreparedForCreate(hostId, agentId, effectivePreparedId)
   }
   useViewStore.setState((s) => ({
@@ -403,7 +390,6 @@ export async function createSession(
       ...(provider !== undefined ? { provider } : {}),
       ...(prompt !== null ? { prompt, ...(language ? { language } : {}) } : {}),
       ...(effectivePreparedId ? { preparedId: effectivePreparedId } : {}),
-      ...(worktree ? { worktree } : {}),
       ...(role ? { role } : {}),
     }
     const summary = await (projectPath === null && !parentId && hostId !== null
@@ -412,9 +398,6 @@ export async function createSession(
     // 仅清理仍属于本次启动请求的预热会话与临时草稿选项，避免误伤并发新建会话的配置。
     sessionStarted(hostId, agentId, summary.id, effectivePreparedId)
     if (role && useRoleChoice.getState().ref === role) roleStarted()
-    if (worktree && submittedSlug !== null && useWorktreeChoice.getState().slug === submittedSlug) {
-      writeSlug(null)
-    }
     if (picksSnapshot) {
       for (const [optionId, value] of Object.entries(picksSnapshot)) {
         settlePick(hostId, agentId, optionId, value)
@@ -609,7 +592,6 @@ export function startNewSession(
   prompt: UserContent[],
   options: OptionValues | null,
   preparedId: string | null = null,
-  worktree: { base: string; branch?: string; repositories?: string[] } | null = null,
   role: string | null = null,
   hostId: string | null = null,
   paneId?: string | null,
@@ -634,7 +616,6 @@ export function startNewSession(
         options,
         preparedId,
         paneId ?? undefined,
-        null,
         role,
         null,
         submittedDraft,
@@ -648,7 +629,6 @@ export function startNewSession(
         options,
         preparedId,
         paneId ?? undefined,
-        worktree,
         role,
         hostId,
         submittedDraft,
@@ -660,17 +640,12 @@ export function startNewSession(
  * Forks the session into a new one in the same project and shows it; from `entryId`, a reply's
  * agent message, up to the end of that reply's turn.
  */
-export async function forkSession(
-  sessionId: string,
-  entryId?: string,
-  worktree?: 'new' | 'same',
-): Promise<void> {
+export async function forkSession(sessionId: string, entryId?: string): Promise<void> {
   let summary: SessionSummary
   try {
     summary = await host('sessions.fork', {
       sessionId,
       ...(entryId ? { entryId } : {}),
-      ...(worktree ? { worktree } : {}),
     })
   } catch (error) {
     // Deleted, or its project removed, while it started: nothing is left to show.
@@ -705,7 +680,6 @@ export function retryPendingSession(id?: string): void {
       pending.options,
       null,
       pending.paneId ?? undefined,
-      null,
       pending.role ?? null,
       pending.hostId ?? null,
       pending.submittedDraft ?? null,
@@ -876,29 +850,6 @@ export function sessionRemoved(sessionId: string): void {
 function closeSessionInSplit(sessionId: string): void {
   const { layout } = useViewStore.getState()
   if (isSplit(layout) && paneWithSession(layout, sessionId)) closeLayoutSession(sessionId)
-}
-
-/**
- * Closes the panes a launch kept for these sessions of hosts not listed yet, once a host's lists
- * came without its session or the host is no longer known here; a session settled leaves the set.
- */
-export function closeUnlistedPanes(waiting: Set<string>): void {
-  const hosts = useHostsStore.getState().status?.hosts ?? null
-  for (const pane of allPanes(useViewStore.getState().layout)) {
-    const view = pane.view
-    if (view.kind !== 'session' || !waiting.has(view.sessionId)) continue
-    const hostId = hostOfPath(view.projectPath)
-    if (hostId === null || useSessionsStore.getState().byId[view.sessionId]) {
-      waiting.delete(view.sessionId)
-      continue
-    }
-    if (!hostListed(hostId) && goneHosts([hostId], hosts).length === 0) continue
-    waiting.delete(view.sessionId)
-    forgetSessionHost(view.sessionId)
-    const { layout, main } = useViewStore.getState()
-    if (isSplit(layout)) closeSplitPane(pane.id)
-    else if (main.kind === 'session' && main.sessionId === view.sessionId) newSessionInPlace()
-  }
 }
 
 /**

@@ -171,7 +171,6 @@ export interface WorkspaceChipDescriptorInput {
   isMultiFolder: boolean
   cwdName: string
   otherCount: number
-  worktreeBranch: string | null
   limitedToCwd: boolean
 }
 
@@ -190,14 +189,6 @@ export function workspaceChipMetrics(input: WorkspaceChipDescriptorInput): Works
       useGenericLabel: false,
       fullWidth: Math.min(184, 96 + input.cwdName.length * 7),
       compactWidth: 48,
-    }
-  }
-  if (input.worktreeBranch) {
-    return {
-      useGenericLabel: true,
-      fullWidth: 96,
-      compactWidth: 28,
-      iconWidth: 28,
     }
   }
   return {

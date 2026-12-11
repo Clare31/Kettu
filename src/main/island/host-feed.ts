@@ -31,7 +31,6 @@ export const ISLAND_HOST_METHODS = [
   'bots.list',
   'permissions.respond',
   'browser.answerOrigin',
-  'computer.answerApp',
 ] as const satisfies readonly HostMethod[]
 
 export type IslandHostMethod = (typeof ISLAND_HOST_METHODS)[number]

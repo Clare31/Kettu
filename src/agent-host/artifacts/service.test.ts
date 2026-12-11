@@ -6,7 +6,6 @@ import {
   type CallToolResult,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
-import type { MarketTools } from '../marketplace/publish-tools'
 import type { PluginTools } from '../plugin-runtime/tools'
 import { SUGGEST_MARKER_PROMPT, SUGGEST_PROMPT, SUGGEST_TOOL } from '../next-message'
 import { PLAN_PROMPT, PLAN_TOOL } from '../plan-tool'
@@ -77,11 +76,6 @@ describe('the servers a session attaches with', () => {
       'browser_wait_for',
       'browser_console_messages',
       'browser_network_requests',
-      'device_list',
-      'device_snapshot',
-      'device_screenshot',
-      'device_logs',
-      'computer_list_apps',
       'report_problem',
       'list_memories',
       'read_memory',
@@ -105,11 +99,6 @@ describe('the servers a session attaches with', () => {
       'create_workflow',
       'report_step',
       'pick_step_agents',
-      'marketplace_check',
-      'marketplace_mine',
-      // Publishing and unlisting ask the user in Kettu's own card before anything leaves.
-      'marketplace_publish',
-      'marketplace_unlist',
       'find_settings',
       'open_settings',
       'change_settings',
@@ -143,14 +132,6 @@ describe('the servers a session attaches with', () => {
       'request_decision',
       // File access requests wait for the user's explicit choice in Kettu.
       'request_file_access',
-      // Managed SSH tools gate access and commands through Kettu's own approval cards.
-      'ssh_list_servers',
-      'ssh_request_access',
-      'ssh_read_file',
-      'ssh_exec',
-      'ssh_list_ports',
-      'ssh_forward_port',
-      'ssh_stop_forward',
       'read_kettu_guide',
       // It only searches the descriptions of the tools behind the gateway.
       'find_tools',
@@ -177,39 +158,9 @@ describe('the servers a session attaches with', () => {
       'browser_ask_user',
       'browser_tabs',
       'browser_resize',
-      'device_open',
-      'device_close',
-      'device_tap',
-      'device_fill',
-      'device_type',
-      'device_scroll',
-      'device_swipe',
-      'device_press_button',
-      'device_rotate',
-      'device_install_app',
-      'device_launch_app',
-      'device_terminate_app',
-      'device_open_url',
-      'device_set_appearance',
-      'device_set_location',
-      'device_set_permission',
       'terminal_stop',
-      'computer_list_windows',
-      'computer_get_window_state',
     ]
-    const guarded = [
-      'delete_artifact',
-      'write_artifact_data',
-      'terminal_run',
-      'terminal_input',
-      'computer_click',
-      'computer_type_text',
-      'computer_press_key',
-      'computer_hotkey',
-      'computer_scroll',
-      'computer_drag',
-      'computer_invoke_menu',
-    ]
+    const guarded = ['delete_artifact', 'write_artifact_data', 'terminal_run', 'terminal_input']
     for (const server of [
       ...service.servers('s1', '/repo'),
       ...service.folderServers(process, '/repo', 's2'),
@@ -280,7 +231,7 @@ const INITIALIZE = {
 }
 
 /**
- * A service with memory, the Marketplace, computer use, workflow suggestions and next-message
+ * A service with memory, the Marketplace, workflow suggestions and next-message
  * suggestions on.
  */
 async function everythingOn(sessions: object = {}): Promise<ArtifactService> {
@@ -291,7 +242,6 @@ async function everythingOn(sessions: object = {}): Promise<ArtifactService> {
     sessions,
     memory: { service: { enabled: true } },
     market: { on: true },
-    computer: { call: () => Promise.reject(new Error('not in this test')) },
     workflow: { library: { suggest: true }, isStep: () => false },
     genui: {},
     fileAccess: {},
@@ -305,7 +255,7 @@ async function everythingOn(sessions: object = {}): Promise<ArtifactService> {
 
 describe("the service's instructions", () => {
   // Claude Code keeps only the first 4096 characters of a server's instructions.
-  it('stay within 4096 characters with memory, the Marketplace and computer use on', async () => {
+  it('stay within 4096 characters with memory and the Marketplace on', async () => {
     const service = await everythingOn()
     const { instructions } = await rpc<{ instructions?: string }>(service, 'initialize', INITIALIZE)
     expect(instructions).toBeTypeOf('string')
@@ -367,40 +317,6 @@ describe('what an agent reads before it searches its tools', () => {
       .filter((tool) => tool._meta?.['anthropic/alwaysLoad'] === true)
       .reduce((sum, tool) => sum + JSON.stringify(declared(tool)).length, 0)
     expect(chars).toBeLessThanOrEqual(6_300)
-  })
-})
-
-// 主机上没有设备工具时，device_* 工具与设备的说明都不列出；还不知道时照常列出。
-describe('the device tools of a host', () => {
-  async function withDevices(found?: () => boolean): Promise<ArtifactService> {
-    const deps = {
-      log: () => {},
-      plan: {},
-      sessions: {},
-      devices: {
-        call: () => Promise.reject(new Error('not in this test')),
-        ...(found ? { found } : {}),
-      },
-    } as unknown as ArtifactServiceDeps
-    const service = new ArtifactService(deps)
-    services.push(service)
-    await service.start()
-    return service
-  }
-
-  it('are listed while device tools are found or not yet known, and left out otherwise', async () => {
-    const cases: [(() => boolean) | undefined, boolean][] = [
-      [undefined, true],
-      [() => true, true],
-      [() => false, false],
-    ]
-    for (const [found, listed] of cases) {
-      const service = await withDevices(found)
-      const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
-      expect(tools.some((tool) => tool.name.startsWith('device_'))).toBe(listed)
-      expect(service.guideFlags.devices).toBe(listed)
-      expect(service.guidePrompt(true).includes('kettu-devices')).toBe(listed)
-    }
   })
 })
 
@@ -520,34 +436,6 @@ describe('the next-message tool', () => {
   })
 })
 
-describe('the Marketplace tools', () => {
-  // Publishing needs the host's Kettu account, so agents see the tools only while it is in use.
-  it('are listed only while the host is signed in with Kettu’s services on', () => {
-    const signedIn = { current: false }
-    const market = {
-      get on() {
-        return signedIn.current
-      },
-    } as unknown as MarketTools
-    const deps = { log: () => {}, plan: {}, sessions: {}, market } as unknown as ArtifactServiceDeps
-    const service = new ArtifactService(deps)
-    const listed = () =>
-      service
-        .toolSummaries()
-        .map((tool) => tool.name)
-        .filter((name) => name.startsWith('marketplace_'))
-    expect(listed()).toEqual([])
-    signedIn.current = true
-    expect(listed()).toEqual([
-      'marketplace_check',
-      'marketplace_convert',
-      'marketplace_publish',
-      'marketplace_mine',
-      'marketplace_unlist',
-    ])
-  })
-})
-
 // An agent that declares every MCP tool it is given gets the tools that act only when the user
 // asks behind the gateway, which runs nothing else.
 describe('an agent given the tiered list', () => {
@@ -561,7 +449,6 @@ describe('an agent given the tiered list', () => {
     'add_mcp_server',
     'list_bots',
     'create_bot',
-    'marketplace_publish',
   ]
 
   async function tieredOn(origin = 'user'): Promise<ArtifactService> {
@@ -574,7 +461,6 @@ describe('an agent given the tiered list', () => {
         info: (id: string) => ({ id, origin, startedBy: null, agentId: 'opencode' }),
       },
       memory: { service: { enabled: true } },
-      market: { on: true },
       workflow: { library: { suggest: true }, isStep: () => false },
       genui: {},
       skills: { of: () => [] },
@@ -608,8 +494,6 @@ describe('an agent given the tiered list', () => {
     const tools = await listed(service)
     const names = tools.map((tool) => tool.name)
     for (const name of HELD) expect(names).not.toContain(name)
-    // Not run unasked elsewhere, so not held back.
-    expect(names).toContain('marketplace_convert')
     expect(names).toContain('create_artifact')
     expect(names).toContain('terminal_run')
     const gateway = tools.find((tool) => tool.name === GATEWAY_TOOL)!
@@ -624,7 +508,7 @@ describe('an agent given the tiered list', () => {
     expect(texts(ran)).toBe('ran create_routine')
     const described = await viaTiered(service, { tool: 'change_settings' })
     expect(texts(described)).toContain('Arguments of change_settings (JSON Schema): {')
-    for (const tool of ['terminal_run', 'marketplace_convert', 'create_artifact']) {
+    for (const tool of ['terminal_run', 'create_artifact']) {
       const refused = await viaTiered(service, { tool, arguments: {} })
       expect(refused.isError).toBe(true)
       expect(texts(refused)).toContain(`${tool} is in your function list: call it directly.`)
@@ -706,7 +590,6 @@ describe('an agent that drops tools past a budget of its own', () => {
       },
       memory: { service: { enabled: true } },
       market: { on: true },
-      computer: { call: () => Promise.reject(new Error('not in this test')) },
       workflow: { library: { suggest: true }, isStep: () => true },
       genui: {},
       fileAccess: {},
@@ -762,11 +645,11 @@ describe('an agent that drops tools past a budget of its own', () => {
     const service = await everythingOn()
     const result = await viaGateway(service, {
       tool: 'read_kettu_guide',
-      arguments: { topic: 'devices' },
+      arguments: { topic: 'terminals' },
     })
     expect(result.isError).toBeUndefined()
-    expect(texts(result)).toContain('### device_tap')
-    expect(texts(result)).toContain('Arguments of device_tap (JSON Schema): {')
+    expect(texts(result)).toContain('### terminal_run')
+    expect(texts(result)).toContain('Arguments of terminal_run (JSON Schema): {')
     // The harness may drop a core tool too, so the topic gives its arguments as well.
     const artifacts = await viaGateway(service, {
       tool: 'read_kettu_guide',
@@ -777,7 +660,7 @@ describe('an agent that drops tools past a budget of its own', () => {
 
     const direct = await rpc<CallToolResult>(service, 'tools/call', {
       name: 'read_kettu_guide',
-      arguments: { topic: 'devices' },
+      arguments: { topic: 'terminals' },
     })
     expect(texts(direct)).not.toContain(GATEWAY_TOOL)
   })
@@ -1977,8 +1860,8 @@ describe('workflow step report_step exposure across FolderGrant, gateway/tiered,
 
 describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () => {
   it('按能力组与单工具裁剪 tools/list、autoAllow、网关与系统提示词，并在 tools/call 硬拦截', async () => {
-    let filter: { disabledGroups?: ('devices' | 'plan' | 'genui')[]; disabledTools?: string[] } = {
-      disabledGroups: ['devices', 'plan', 'genui'],
+    let filter: { disabledGroups?: ('terminal' | 'plan' | 'genui')[]; disabledTools?: string[] } = {
+      disabledGroups: ['terminal', 'plan', 'genui'],
       disabledTools: ['browser_navigate'],
     }
     const deps = {
@@ -1988,7 +1871,6 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
       sessions: {},
       memory: { service: { enabled: true } },
       market: { on: true },
-      computer: { call: () => Promise.reject(new Error('not in this test')) },
       workflow: { library: { suggest: true }, isStep: () => false },
       genui: {},
       skills: { of: () => [] },
@@ -2001,7 +1883,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     // 1. tools/list 剔除被禁用的整组工具与单工具
     const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
     const names = tools.map((tool) => tool.name)
-    expect(names).not.toContain('device_list')
+    expect(names).not.toContain('terminal_list')
     expect(names).not.toContain('set_plan')
     expect(names).not.toContain('render_ui')
     expect(names).not.toContain('browser_navigate')
@@ -2009,10 +1891,9 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
 
     // 2. toolSummaries 仍返回全量主机工具并附带 bytes/off/alwaysLoad/core/locked 元数据
     const summaries = service.toolSummaries()
-    expect(summaries.find((t) => t.name === 'device_list')).toMatchObject({
-      group: 'devices',
+    expect(summaries.find((t) => t.name === 'terminal_list')).toMatchObject({
+      group: 'terminal',
       off: true,
-      core: true,
     })
     expect(summaries.find((t) => t.name === 'browser_navigate')).toMatchObject({
       group: 'browser',
@@ -2036,16 +1917,16 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     if (server?.type === 'http') {
       expect(server.prompt).not.toContain(PLAN_PROMPT)
       expect(server.prompt).not.toContain('browser_navigate')
-      expect(server.prompt).not.toContain('kettu-devices')
+      expect(server.prompt).not.toContain('kettu-terminals')
       expect(server.prompt).not.toContain('kettu-genui')
-      expect(server.autoAllow).not.toContain('device_list')
+      expect(server.autoAllow).not.toContain('terminal_list')
       expect(server.autoAllow).not.toContain('set_plan')
       expect(server.autoAllow).not.toContain('render_ui')
     }
 
     // 4. 硬拦截对已关闭工具的直接调用
     const blocked = await rpc<CallToolResult>(service, 'tools/call', {
-      name: 'device_list',
+      name: 'terminal_list',
       arguments: {},
     })
     expect(blocked.isError).toBe(true)
@@ -2054,7 +1935,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     // 5. 动态恢复配置后立即放行
     filter = {}
     const { tools: restored } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
-    expect(restored.map((t) => t.name)).toContain('device_list')
+    expect(restored.map((t) => t.name)).toContain('terminal_list')
     expect(restored.map((t) => t.name)).toContain('render_ui')
   })
 

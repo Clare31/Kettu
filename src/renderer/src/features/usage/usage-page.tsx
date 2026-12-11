@@ -41,7 +41,6 @@ import { AgentMarkHost } from '@renderer/components/agents/agent-mark-host'
 import { useRefresh } from '@renderer/components/refresh'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { chosenHost } from '@renderer/features/account/model'
 import { Notice } from '@renderer/features/routines/kit'
 import { useCornered } from '@renderer/features/shell/corner'
 import { useToolbarStore } from '@renderer/features/shell/toolbar-model'
@@ -527,10 +526,8 @@ function ComputerPicker() {
   // The web client is one host's, which it never switches.
   if (!names || isWeb) return null
   const value =
-    chosenHost(
-      filter,
-      hosts.map((host) => host.id),
-    ) ?? ALL_HOSTS
+    (filter === THIS_COMPUTER || hosts.some((host) => host.id === filter) ? filter : null) ??
+    ALL_HOSTS
   return (
     <Picker<string>
       icon={ComputerIcon}
@@ -717,10 +714,10 @@ function ExportMenu({ page, waiting }: { page: PageData | null; waiting: boolean
 
   const hostLabel = useMemo(() => {
     if (isWeb || hosts.length === 0) return hostName(null)
-    const chosen = chosenHost(
-      hostFilter,
-      hosts.map((host) => host.id),
-    )
+    const chosen =
+      hostFilter === THIS_COMPUTER || hosts.some((host) => host.id === hostFilter)
+        ? hostFilter
+        : null
     if (chosen === null) return t('page.allHosts')
     return hostName(chosen === THIS_COMPUTER ? null : chosen)
   }, [hosts, hostFilter, hostName, t])

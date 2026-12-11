@@ -1,9 +1,7 @@
 import type { HostEvent } from '@shared/agent-host'
 import type { AgentId } from '@shared/agents'
 import { botChats } from '@shared/bots'
-import { hostDisplayName, type HostStatus } from '@shared/remote/hosts'
 import {
-  closeUnlistedPanes,
   followShownSession,
   removeEmptySessions,
   sessionRemoved,
@@ -26,22 +24,12 @@ import {
 } from '@renderer/lib/host'
 import { whenHostHas } from '@renderer/lib/host-features'
 import { hostOfPath } from '@renderer/lib/host-paths'
-import { isHosted, isWeb, platform } from '@renderer/lib/platform'
+import { isWeb, platform } from '@renderer/lib/platform'
 import { followPageVisibility, setWindowBlurred } from '@renderer/lib/page-visibility'
 import { setWindowFullScreen } from '@renderer/lib/window-fullscreen'
-import { initAccount, useAccountStore } from '@renderer/stores/account'
-import { initConfigSync } from '@renderer/stores/config-sync'
 import { loadAgentOptions, receiveAgentOptions } from '@renderer/stores/agent-options'
-import { initDevices } from '@renderer/stores/devices'
 import { initBrowser } from '@renderer/stores/browser'
-import { clearPlaceOutlineCache } from '@renderer/features/artifacts/place-outline'
 import { saveBackSyncStopped } from '@renderer/features/artifacts/save-back'
-import { clearArtifactThumbnailsCache } from '@renderer/features/artifacts/thumbnails'
-import { clearWaitingRepliesCache } from '@renderer/features/artifacts/waiting-replies'
-import {
-  clearArtifactChangesCache,
-  clearArtifactVersionReadsCache,
-} from '@renderer/features/session/entries/artifact-changes'
 import { invalidateFilePreviewCache } from '@renderer/features/files/file-hover-cache'
 import {
   forgetSessionMedia,
@@ -53,7 +41,6 @@ import {
   preparedRemoved,
   receivePrepared,
 } from '@renderer/features/session/new-session/prepared'
-import { clearSessionOutputsCache } from '@renderer/features/sidebar/use-outputs'
 import {
   hostAgentChanged,
   hostAgentRemoved,
@@ -62,10 +49,7 @@ import {
 } from '@renderer/stores/agents'
 import { clearArtifactViewerState } from '@renderer/stores/artifact-viewer'
 import {
-  artifactsAccountChanged,
   artifactsChanged,
-  artifactsHostClosed,
-  artifactsHostOpened,
   onHiddenArtifacts,
   receiveArtifactEvent,
   refreshLocalArtifacts,
@@ -73,49 +57,21 @@ import {
 import { useConnectionStore } from '@renderer/stores/connection'
 import { filesChanged, refreshWatchedFiles, rewatchFiles } from '@renderer/stores/files'
 import {
-  gitHostClosed,
-  loadGitTools,
-  receiveCurrentPr,
-  receiveGitStatus,
-  receiveGitTools,
-  receiveProjectDeepScanProgress,
-  receiveReference,
-  refreshShownProject,
-  rewatchGit,
-  scheduleProjectRepositoriesRefresh,
-  syncReferences,
-} from '@renderer/stores/git'
-import { needsRepositorySummaries } from '@renderer/stores/project-repos'
-import { loadGitHubStar, receiveGitHubStar } from '@renderer/stores/github-star'
-import {
   marketConnectionChanged,
   marketKeysChanged,
   useMarketplaceStore,
   marketPluginsChanged,
 } from '@renderer/stores/marketplace'
-import { marketPublishedChanged } from '@renderer/stores/market-published'
 import { loadKettuCommands } from '@renderer/stores/kettu-commands'
 import { loadPluginSurfaces, pluginSurfacesChanged } from '@renderer/stores/plugin-surfaces'
-import {
-  loadHostSshForwards,
-  receiveSshForwards,
-  receiveSshLeases,
-  receiveSshVault,
-} from '@renderer/stores/ssh-vault'
 import { loadKettuRoles } from '@renderer/stores/kettu-roles'
 import { loadPluginRefs } from '@renderer/stores/plugin-refs'
 import { memoryChanged } from '@renderer/stores/memory'
 import { findProjectForSession, projectFolders, useProjectsStore } from '@renderer/stores/projects'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import { botsHostClosed, botsHostOpened, followBotHosts, useBotsStore } from '@renderer/stores/bots'
-import { routinesHostClosed, routinesHostOpened, useRoutinesStore } from '@renderer/stores/routines'
+import { useBotsStore } from '@renderer/stores/bots'
+import { useRoutinesStore } from '@renderer/stores/routines'
 import { useIdleReleaseStore } from '@renderer/stores/idle-release'
-import {
-  autoFixHostClosed,
-  loadAutoFixSnapshot,
-  receiveAutoFixWatch,
-} from '@renderer/stores/autofix'
-import { hostLoadClosed, hostLoadOpened, receiveLoad } from '@renderer/stores/host-load'
 import { useWorkflowsStore } from '@renderer/stores/workflows'
 import {
   forgetInboxSession,
@@ -124,7 +80,7 @@ import {
   receiveInboxSuggestion,
 } from '@renderer/features/overview/use-inbox-requests'
 import { suggestionsHostOpened, useSuggestionsStore } from '@renderer/stores/workflow-suggestions'
-import { tasksHostClosed, tasksHostOpened, useTasksStore } from '@renderer/stores/tasks'
+import { useTasksStore } from '@renderer/stores/tasks'
 import { cancelPendingSummary, enqueueSessionSummary } from '@renderer/stores/frame-batch'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { initSettings, useSettingsStore } from '@renderer/stores/settings'
@@ -132,18 +88,7 @@ import {
   loadHostModelProviders,
   receiveAgentProviderHostEvent,
 } from '@renderer/stores/agent-providers'
-import { hostScopeEvent, hostScopeOpened } from '@renderer/stores/host-scope'
-import {
-  fleetHostClosed,
-  fleetHostEvent,
-  fleetHostOpened,
-  initFleetUpdates,
-} from '@renderer/stores/fleet-updates'
-import { initHosts, loadHosts, otherHosts, useHostsStore } from '@renderer/stores/hosts'
 import { receiveProvidersChanged } from '@renderer/stores/providers'
-import { initRemote } from '@renderer/stores/remote'
-import { initRemoteDataServices } from '@renderer/stores/remote-data-services'
-import { initSharing } from '@renderer/stores/sharing'
 import { initTerminals } from '@renderer/stores/terminals'
 import {
   followUninstalledPluginThemes,
@@ -180,12 +125,6 @@ import {
   shownLayoutSessions,
   useViewStore,
 } from '@renderer/stores/view'
-import {
-  hostRequestEvent,
-  hostRequestsClosed,
-  hostRequestsOpened,
-} from '@renderer/features/settings/host-requests'
-import { goneHosts, hostListed, initHostSessions } from './host-sessions'
 import { followWindowTitle } from './window-title'
 
 /** Refreshes a host's plugin-backed commands, roles, surfaces and link/mention refs. */
@@ -205,7 +144,6 @@ export function refreshHostPlugins(
 /** An event of this computer's agent host, or with `hostId` of another host's. */
 export function onHostEvent(event: HostEvent, hostId: string | null = null): void {
   // Another host's requests of devices of the account, which this computer may answer too.
-  if (hostId !== null && hostRequestEvent(hostId, event)) return
   switch (event.type) {
     case 'session.patches':
       receiveBatch(event.batch)
@@ -220,17 +158,9 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       enqueueSessionSummary(
         event.summary,
         (summary) => {
-          // 回合结束时刷新非实时仓库摘要、项目文件树以及媒体缓存。
           const owner = findProjectForSession(useProjectsStore.getState().projects, summary)
-          if (owner && needsRepositorySummaries(owner)) {
-            scheduleProjectRepositoriesRefresh(owner.path)
-          }
           const roots = new Set<string>([sessionFolder(summary), summary.projectPath])
           for (const folder of summary.folders ?? []) roots.add(folder)
-          if (summary.worktree?.path) roots.add(summary.worktree.path)
-          for (const repo of summary.worktree?.repositories ?? []) {
-            if (repo.path) roots.add(repo.path)
-          }
           if (owner) {
             for (const folder of projectFolders(owner)) roots.add(folder)
           }
@@ -267,39 +197,19 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       useProjectsStore.getState().setAll(event.projects, hostId)
       if (event.noProject) useProjectsStore.getState().setNoProject(hostId, event.noProject)
       return
-    case 'projects.deepScanProgress':
-      receiveProjectDeepScanProgress(event.progress)
-      return
-    case 'git.changed':
-      receiveGitStatus(event.status)
-      return
     case 'files.changed':
       filesChanged(event.projectPath)
-      return
-    case 'git.pr':
-      receiveCurrentPr(event.projectPath, event.pr)
-      return
-    case 'git.reference':
-      receiveReference(event.url, event.found, hostId)
-      return
-    case 'git.tools':
-      receiveGitTools(hostId, event.tools)
-      return
-    case 'autofix.changed':
-      receiveAutoFixWatch(hostId, event.watch)
       return
     case 'agent.status':
       if (hostId === null) useAgentsStore.getState().setOne(event.status)
       else {
         hostAgentChanged(hostId, event.status)
-        hostScopeEvent(hostId, event)
       }
       return
     case 'agent.removed':
       if (hostId === null) useAgentsStore.getState().remove(event.agentId)
       else {
         hostAgentRemoved(hostId, event.agentId)
-        hostScopeEvent(hostId, event)
       }
       return
     case 'agent.options':
@@ -355,15 +265,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
     case 'idleRelease.changed':
       useIdleReleaseStore.getState().receive(hostId, event.state)
       return
-    case 'host.load':
-      receiveLoad(hostId, event.load)
-      return
-    case 'ssh.leases':
-      receiveSshLeases(hostId, event.leases)
-      return
-    case 'ssh.forwards':
-      receiveSshForwards(hostId, event.forwards)
-      return
   }
   receiveArtifactEvent(event, hostId)
   receiveAgentProviderHostEvent(hostId, event)
@@ -373,19 +274,10 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
   if (event.type === 'plugins.changed') refreshHostPlugins(hostId)
   // The rest is each host's own: another host's goes to its Settings, if they have shown it.
   if (hostId !== null && event.type === 'usage.changed') usageChanged(hostId)
-  // Only this window's own host is asked to star, as the prompts show its record.
-  if (event.type === 'star.changed') {
-    if (hostId === null) receiveGitHubStar(event.state)
-    return
-  }
   if (event.type === 'settings.open') {
     // A row of the desktop app's own comes only from this computer's host.
     openCatalogRow(event.section, event.item, event.row, hostId)
     return
-  }
-  if (hostId !== null) {
-    fleetHostEvent(hostId, event)
-    return hostScopeEvent(hostId, event)
   }
   switch (event.type) {
     case 'environment.changed':
@@ -424,9 +316,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
     case 'plugins.changed':
       marketPluginsChanged()
       break
-    case 'market.publishedChanged':
-      marketPublishedChanged(null)
-      break
     case 'providers.changed':
       receiveProvidersChanged(null)
       break
@@ -459,18 +348,13 @@ function loadAgents(): Promise<void> {
 /** Loads everything the shell shows; also runs after the agent host comes back. */
 export async function loadHostState(): Promise<void> {
   useIdleReleaseStore.getState().reload(null)
-  hostLoadOpened(null)
   refreshLocalArtifacts()
   await Promise.allSettled([
     loadSessionState(),
     loadAgents(),
-    loadGitTools(),
-    loadAutoFixSnapshot(null),
-    loadGitHubStar(),
     loadUsageStatus(),
     loadToday(),
     loadHostModelProviders(null),
-    loadHostSshForwards(null),
   ])
 }
 
@@ -515,15 +399,7 @@ function finishLaunch(): void {
     main: over ? over.back : main,
     byId,
     // A pane of another host not read since launch waits for it, until its lists say otherwise.
-    waiting: ({ projectPath }) => {
-      const hostId = hostOfPath(projectPath)
-      return (
-        !isWeb &&
-        hostId !== null &&
-        !hostListed(hostId) &&
-        goneHosts([hostId], useHostsStore.getState().status?.hosts ?? null).length === 0
-      )
-    },
+    waiting: () => false,
   })
   if (target?.kind === 'layout') {
     for (const pane of allPanes(target.layout)) {
@@ -647,15 +523,6 @@ function showFront(again = false): void {
   }
 }
 
-function remoteHostNamesKey(hosts: readonly HostStatus[] | null): string {
-  if (!hosts || hosts.length === 0) return ''
-  return hosts
-    .filter((host) => !host.removed)
-    .map((host) => `${host.id}\0${hostDisplayName(host)}`)
-    .sort()
-    .join('\n')
-}
-
 let wasDisconnected = false
 
 /**
@@ -668,7 +535,6 @@ export function bootstrap(): Promise<unknown> {
   document.documentElement.dataset.client = window.kettu.client
   const agents = window.kettu.agents
   agents.onEvent((event) => onHostEvent(event))
-  window.kettu.sshVault?.onChanged((snapshot) => receiveSshVault(null, snapshot))
   agents.onConnection((state) => {
     useConnectionStore.setState({ agentHost: state })
     // The host keeps the session through the drop: nothing is read again.
@@ -692,7 +558,6 @@ export function bootstrap(): Promise<unknown> {
     hostRestarted(null)
     rewatchAll((sessionId) => sessionHost(sessionId) === null)
     showFront(true)
-    rewatchGit(null)
     rewatchFiles(null)
   })
   useViewStore.subscribe(() => showFront())
@@ -715,24 +580,6 @@ export function bootstrap(): Promise<unknown> {
     closeHiddenArtifacts(hidden)
     clearArtifactViewerState(hidden)
   })
-  let seenAccountId: string | null | undefined = undefined
-  useAccountStore.subscribe((state) => {
-    if (state.status === null) return
-    const next = state.status.state === 'signed-in' ? state.status.account.id : null
-    if (seenAccountId === undefined) {
-      seenAccountId = next
-      return
-    }
-    if (next === seenAccountId) return
-    seenAccountId = next
-    clearArtifactChangesCache()
-    clearArtifactThumbnailsCache()
-    clearPlaceOutlineCache()
-    clearWaitingRepliesCache()
-    clearArtifactVersionReadsCache()
-    clearSessionOutputsCache()
-    artifactsAccountChanged()
-  })
   followShownSession()
   followUsageHosts()
   // A project list that fills after launch, as after a failed first read, leaves the launch view.
@@ -743,9 +590,7 @@ export function bootstrap(): Promise<unknown> {
   const settingsReady = initSettings()
   const themesReady = initThemes()
   followUninstalledPluginThemes()
-  void initRemote()
   // A host without them, as the daemon, is never asked.
-  whenHostHas('sharing', () => void initSharing())
   whenHostHas('updates', () => {
     initUpdates().catch((error: unknown) => console.error('Could not read the updates', error))
   })
@@ -754,84 +599,9 @@ export function bootstrap(): Promise<unknown> {
     window.kettu.app.onFullScreen?.(setWindowFullScreen)
     window.kettu.app.onWindowFocus?.((focused) => setWindowBlurred(!focused))
     initDebug().catch((error: unknown) => console.error('Could not read debug mode', error))
-    initHosts()
-    followBotHosts((id) => otherHosts(useHostsStore.getState()).some((h) => h.id === id))
-    initFleetUpdates()
-    void loadHosts()
-    initHostSessions({
-      event: (hostId, event) => onHostEvent(event, hostId),
-      opened: (hostId) => {
-        hostBrowserTabsOpened(hostId)
-        artifactsHostOpened(hostId)
-        routinesHostOpened(hostId)
-        botsHostOpened(hostId)
-        tasksHostOpened(hostId)
-        suggestionsHostOpened(hostId)
-        inboxHostOpened(hostId)
-        hostScopeOpened(hostId)
-        fleetHostOpened(hostId)
-        hostRequestsOpened(hostId)
-        hostRestarted(hostId)
-        hostLoadOpened(hostId)
-        refreshHostPlugins(hostId, { loadSurfaces: true })
-        rewatchAll((sessionId) => sessionHost(sessionId) === hostId)
-        showFront(true)
-        rewatchGit(hostId)
-        void loadGitTools(hostId)
-        void loadAutoFixSnapshot(hostId)
-        void loadHostSshForwards(hostId)
-        rewatchFiles(hostId)
-        if (waitingSessions.size > 0) closeUnlistedPanes(waitingSessions)
-      },
-      closed: (hostId) => {
-        clearHostSessionBrowserTabs(hostId)
-        hostRequestsClosed(hostId)
-        artifactsHostClosed(hostId)
-        routinesHostClosed(hostId)
-        botsHostClosed(hostId)
-        tasksHostClosed(hostId)
-        hostLoadClosed(hostId)
-        fleetHostClosed(hostId)
-        gitHostClosed(hostId)
-        receiveSshForwards(hostId, [])
-        autoFixHostClosed(hostId)
-      },
-      resync: (hostId) => {
-        rewatchAll((sessionId) => sessionHost(sessionId) === hostId)
-        rewatchGit(hostId)
-      },
-    })
-    useHostsStore.subscribe((state, previous) => {
-      if (waitingSessions.size > 0 && state.status !== previous.status) {
-        closeUnlistedPanes(waitingSessions)
-      }
-      if (state.status !== null && previous.status !== null) {
-        const selfNameChanged = state.status.self.name !== previous.status.self.name
-        const remoteNamesChanged =
-          remoteHostNamesKey(state.status.hosts) !== remoteHostNamesKey(previous.status.hosts)
-        if (selfNameChanged || remoteNamesChanged) {
-          const bots = useBotsStore.getState()
-          if (bots.targets.length > 0 && bots.targetsHome === null) {
-            const names = new Map<string | null, string>()
-            const selfName = state.status.self.name.trim()
-            if (selfName) names.set(null, selfName)
-            for (const known of state.status.hosts ?? []) {
-              names.set(known.id, hostDisplayName(known))
-            }
-            bots.syncTargetNames(null, names)
-            if (remoteNamesChanged) void bots.refreshTargets(null)
-          }
-        }
-      }
-    })
     initBrowser()
-    initDevices()
-    void initAccount()
-    void initRemoteDataServices()
-    void initConfigSync()
     followWindowTitle()
   }
-  if (isHosted) void initAccount()
   initTerminals()
   // The terminal command exiting is the only signal a sign-in finished. Read the account again,
   // including when the last attempt had marked it required.
@@ -853,11 +623,6 @@ export function bootstrap(): Promise<unknown> {
   refreshLocalArtifacts()
   const sessionState = loadSessionState()
   void loadAgents()
-  void loadGitTools()
-  void loadAutoFixSnapshot(null)
-  void loadGitHubStar()
-  // Leaving the launch view waits for the session list, not for the agents or git tools, whose
-  // detection and `gh auth status` can take seconds.
   void Promise.allSettled([settingsReady, sessionState]).then(finishLaunch)
 
   // 同步页面遮挡/隐藏态到 DOM 属性及主进程，驱动按窗口独立的流式补丁节流。
@@ -865,26 +630,7 @@ export function bootstrap(): Promise<unknown> {
     window.kettu.app?.setPageVisibility?.(hidden)
   })
   window.addEventListener('focus', () => {
-    refreshShownProject()
     refreshWatchedFiles()
-  })
-  // 窗口短时隐藏时延迟 15s 再向宿主发送空引用列表，避免快速切窗造成 <1 items>/<0 items> 震荡。
-  let hideReferencesTimer: ReturnType<typeof setTimeout> | null = null
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      if (hideReferencesTimer === null) {
-        hideReferencesTimer = setTimeout(() => {
-          hideReferencesTimer = null
-          if (document.visibilityState === 'hidden') syncReferences(true)
-        }, 15_000)
-      }
-      return
-    }
-    if (hideReferencesTimer !== null) {
-      clearTimeout(hideReferencesTimer)
-      hideReferencesTimer = null
-    }
-    syncReferences(true)
   })
   return Promise.allSettled([settingsReady, themesReady])
 }

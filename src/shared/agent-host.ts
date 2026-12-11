@@ -14,20 +14,7 @@ import type { SkillTerminalRow } from './skill-terminal'
 
 import type { CodebuddyShellOverride, CodebuddySite, PromptCacheTtl } from './agents'
 import type { CompactUnit } from './auto-compact'
-import type {
-  AutoFixRetryParams,
-  AutoFixSnapshotParams,
-  AutoFixToggleParams,
-  AutoFixWatch,
-} from './autofix'
-import type { DeviceAccessDecision } from './device-agent'
 import type { ExternalMcpStatus } from './external-mcp'
-import type {
-  SshAccessLease,
-  SshLeaseDurationMinutes,
-  SshPortForward,
-  SshTestResult,
-} from './ssh-vault'
 import type {
   AgentDefaultProviderChoice,
   AgentProviderBindingUpdateInput,
@@ -69,7 +56,7 @@ import type { CanvasOp } from './canvas-doc'
 import type { ParamValue } from './artifact-params'
 import type { ArtifactPosition } from './artifact-positions'
 import type { PreviewStyle } from './artifact-runtime/page-messages'
-import type { ArtifactExportFormat, ArtifactTypeInfo } from './artifact-types'
+import type { ArtifactExportFormat } from './artifact-types'
 import type { SheetResults } from './artifact-sheet'
 import type { BotDeliveryAction } from './bot-delivery'
 import type {
@@ -85,11 +72,9 @@ import type {
   BotHostProjectMode,
   BotHostTarget,
   BotList,
-  BotMoveBundle,
   BotPairingCode,
   BotRequest,
   BotSessionRef,
-  BotSshGrantLevel,
   BotTargetAccessDecision,
   BotView,
   BotWebhookInput,
@@ -101,15 +86,8 @@ import type {
   BotWorkspaceFileContent,
   BotWorkspaceList,
 } from './bots'
-import type {
-  BrowserCallAnswer,
-  BrowserDeviceCall,
-  BrowserOriginAnswer,
-  BrowserOriginDecision,
-  SessionBrowserTab,
-} from './browser'
+import type { BrowserDeviceCall, BrowserOriginDecision, SessionBrowserTab } from './browser'
 export type { SessionBrowserTab } from './browser'
-import type { ComputerAppDecision } from './computer-use'
 import type { ControlOutcome, SurfaceAccessDecision } from './control'
 import type { ContextBreakdown, ContextEstimates } from './context'
 import type {
@@ -123,7 +101,7 @@ import type {
   HostFsRootsResult,
   HostFsStatResult,
 } from './files'
-import type { ArtifactContentFile, BackgroundWork } from './host-control'
+import type { BackgroundWork } from './host-control'
 import type {
   RemoteAgentCatalog,
   RemoteDispatchParams,
@@ -165,30 +143,9 @@ import type {
   SkillSource,
   SkillUpdatesResult,
 } from './marketplace'
-import type {
-  ListingChange,
-  MarketAccount,
-  MarketDirectorySort,
-  MarketProblem,
-  MarketPublished,
-  MarketPublisher,
-  MarketRuntimeTier,
-  MarketVersionFiles,
-  MineListing,
-  PublishDraft,
-  PublishKind,
-  PublishResult,
-  PublishVisibility,
-} from './market-publish'
 import type { PluginNoticeKind } from './plugin-channels'
-import type { ConvertFrom, PluginConverted } from './plugin-convert'
-import type {
-  BundlePlan,
-  CommunityDirectory,
-  CommunityInstalled,
-  CommunityListing,
-  CommunityWorkflow,
-} from './market-community'
+import type { PluginConverted } from './plugin-convert'
+import type { BundlePlan } from './local-metadata'
 import type {
   PluginLinkResult,
   PluginMentionResult,
@@ -202,7 +159,7 @@ import type {
   PluginViewResult,
 } from './plugin-views'
 import type { InstalledKettuPlugin, PluginPlan, PluginResource, PluginSource } from './plugins'
-import type { MediaAuthorization, MediaOpenResult } from './media'
+import type { MediaOpenResult } from './media'
 import type {
   McpCallQuery,
   McpCallRecord,
@@ -223,33 +180,13 @@ import type {
   MemoryOverview,
   MemoryScope,
 } from './memory'
-import type {
-  BranchGraphPage,
-  BranchList,
-  ChangedFile,
-  CommitDetails,
-  FileDiff,
-  GitOperation,
-  GitStatus,
-  GitTools,
-  IssueLookup,
-  LogCommit,
-  PullRequest,
-  PullRequestStackLookup,
-  PullRequestState,
-  PushTag,
-  ProjectWorktreeSettings,
-  ReferenceLookup,
-  ProjectRepositorySource,
-  RepositoryReferenceSearchResult,
-  RepositorySummary,
-  RepositoryVisibility,
-  SessionWorktree,
-  WorktreeInspection,
-} from './git'
 import type { PortConnectionState } from './port-rpc'
-import type { PathCompletion } from './remote/host-admin'
 import type { ReportOrigin } from './report'
+export interface PathCompletion {
+  folder: string
+  entries: { name: string; kind: 'folder' | 'file'; executable: boolean; repo?: boolean }[]
+  exact: { kind: 'folder' | 'file'; executable: boolean } | null
+}
 import type {
   PermissionScope,
   RoutineChanges,
@@ -285,7 +222,6 @@ import type {
 import type { ClockRequest, UsageScope, UsageStatus, UsageSummary, UsageTotal } from './usage'
 import type {
   AgentId,
-  BotSshAccessDecision,
   HarnessId,
   Attachment,
   ConfigOption,
@@ -304,7 +240,6 @@ import type {
   RemoteDelegationPhase,
   FormValues,
   FromSession,
-  MarketPublishAsk,
   SessionInterrupted,
   SessionProviderView,
   SessionSnapshot,
@@ -1023,12 +958,6 @@ export interface McpToolSummary {
  * session's card does, and what keeps it from being published. `ask` is null when the folder is
  * nothing Kettu can publish.
  */
-export interface PublishPlan {
-  ask: MarketPublishAsk | null
-  problems: MarketProblem[]
-  /** The folder is a plugin of this harness, which converts into a Kettu plugin. */
-  convertible?: ConvertFrom
-}
 
 /** For Marketplace › Installed: Kettu's own server, and where each agent keeps its own servers. */
 export interface McpStatus {
@@ -1054,17 +983,6 @@ export interface McpStatus {
 }
 
 /** Where the agent environment came from, for Settings › Agents. */
-/** The GitHub star prompt as this host keeps it. */
-export interface GitHubStarState {
-  /** Whether gh can star here; null until it has been asked, when a click tries it anyway. */
-  gh: boolean | null
-  starred: boolean
-  /** The one-time card over the account row shows. */
-  card: boolean
-  /** New session's line shows. */
-  line: boolean
-}
-
 export interface EnvironmentInfo {
   source: 'pending' | 'login-shell' | 'inherited' | 'fallback'
   shell: string | null
@@ -1128,14 +1046,6 @@ export interface Project {
   /** Ordered row IDs (sessions and tasks) kept for `custom` sort (absent until custom-ordered). */
   sessionOrder?: string[]
   /**
-   * The project folder, the repositories found inside it and the added folders, each once; the
-   * project's repositories are the ones with `git`. Absent on older hosts and until the host has
-   * looked, which a client treats as a project of one repository.
-   */
-  repositories?: ProjectRepository[]
-  /** Relative paths of discovered repositories excluded by the user (absent when none). */
-  ignoreRepositories?: string[]
-  /**
    * External folders listed by `.code-workspace` files in the project folder that exist on disk
    * and are not yet added to the project. Suggested only; never auto-authorized.
    */
@@ -1148,50 +1058,6 @@ export interface Project {
 export interface SuggestedFolder {
   path: string // absolute
   name: string // workspace entry label or folder basename
-}
-
-/** One folder of a project's repository list. */
-export interface ProjectRepository {
-  path: string // absolute
-  name: string // the folder's name
-  source: ProjectRepositorySource
-  git: boolean // false for a project folder or an added folder that is no repository
-  missing?: true
-}
-
-/** Progress snapshot emitted while an on-demand deep repository scan runs for a project. */
-export interface ProjectDeepScanProgress {
-  path: string
-  scanId: string
-  scannedDirs: number
-  maxDirs: number
-  foundCount: number
-  currentDepth: number
-  maxDepth: number
-  done?: boolean
-}
-
-/** Summary returned when an on-demand deep repository scan finishes or is cancelled. */
-export interface ProjectDeepScanResult {
-  project: Project
-  scannedDirs: number
-  maxDirs: number
-  maxDepth: number
-  /** Absolute paths of newly remembered repositories added by this scan. */
-  added: string[]
-  /** Total valid repositories discovered within the scan bounds. */
-  foundCount: number
-  truncated: boolean
-  cancelled: boolean
-}
-
-/** Summary returned when a user manually chooses a Git repository folder inside a project. */
-export interface ProjectAddRepositoryResult {
-  project: Project
-  /** Canonical absolute path of the selected repository root. */
-  repositoryPath: string
-  /** True when the repository was already known in the project's repository list. */
-  alreadyPresent: boolean
 }
 
 /** The sidebar's No project group, which holds the sessions started without a project. */
@@ -1221,10 +1087,8 @@ export type SessionAttention = 'none' | 'permission' | 'unread' | 'error'
 export const REMOVED_WHILE_STARTING = 'removed_while_starting'
 
 /**
- * The `reason` in the `data` of the `not_found` that `permissions.respond` and
- * `browser.answerOrigin` and `computer.answerApp` fail with when another window or device answered
- * first; `device` there is
- * the one that did, null for a host's window.
+ * The `reason` in the `data` of the `not_found` returned by `permissions.respond` and
+ * `browser.answerOrigin` when another window or device answered first. `device` is null for a host window.
  */
 export const ALREADY_ANSWERED = 'already_answered'
 
@@ -1234,14 +1098,14 @@ export interface ReturnedMessage {
   content: UserContent[]
 }
 
-/** One of a session's pull requests for its sidebar row; `state` null until gh has answered. */
-export interface SessionPullRequest {
-  url: string
-  owner: string
-  repo: string
-  number: number
-  state: PullRequestState | null
-  failing: boolean // an open one has a failing check
+export interface StoredWorktreeSummary {
+  path: string
+  cwd?: string
+  branch: string
+  base: string
+  baseOid: string
+  repositories?: { repo: string; path: string; base: string; baseOid: string }[]
+  state: 'ready' | 'missing' | 'removed' | 'gone'
 }
 
 export interface SessionSummary {
@@ -1276,9 +1140,6 @@ export interface SessionSummary {
   description: string | null // a subagent's purpose, as its parent described it
   missing: boolean // a subagent the parent's replay did not mention
   branch: string | null // the branch checked out when its last turn ended
-  pr: { number: number; state: PullRequestState; url: string } | null
-  prs?: SessionPullRequest[] // opened in it, then its branch's; absent from older hosts
-  dismissedReferences?: string[] // GitHub PR/issue/stack URLs manually detached from this session
   cache: PromptCache | null // the main thread's prompt cache as its last turn or request left it
   model: string | null // the model option then, for an estimate of the cache's lifetime
   /** 会话选用的第三方模型服务商；为 null 或缺省表示走默认透传或官方登录。 */
@@ -1289,7 +1150,7 @@ export interface SessionSummary {
   /** Set on untouched bot_main sessions that have no conversation content yet. */
   empty?: true
   prepared?: PreparedInfo // a prepared session, outside the index until its first message
-  worktree?: SessionWorktree // the worktree it works in; absent when it works in projectPath
+  worktree?: StoredWorktreeSummary
   agentWorktree?: { path: string; branch: string | null } // one its agent made for this subagent
   // Its latest plan's progress; null without one and for a closed session; absent from older hosts
   plan?: PlanProgress | null
@@ -1881,17 +1742,6 @@ export interface HostContract {
   // Any window's or device's answer to a Marketplace card: Publish (or Unlist) or Not now; the
   // first counts. On a first publish, Publish carries the publisher name, which is set before
   // anything else and refused with the reason when the service does not take it.
-  'market.answerPublish': {
-    params: {
-      sessionId: string
-      entryId: string
-      decision: 'confirm' | 'later'
-      visibility?: PublishVisibility
-      notes?: string
-      handle?: string
-    }
-    result: void
-  }
   // Any window's or device's answer to a card an agent's change_settings shows: Change or Don't
   // change; the first counts.
   'settings.answerChange': {
@@ -1902,40 +1752,16 @@ export interface HostContract {
   // of them changed again since, which takes the undo away.
   'settings.undoChange': { params: { sessionId: string; entryId: string }; result: void }
   // What was put off or refused, newest first, kept on the host to publish later.
-  'market.publishDrafts': { params: void; result: { drafts: PublishDraft[] } }
-  'market.discardPublishDraft': { params: { id: string }; result: void }
   // The Kettu Marketplace's public listings and the account's own Only me ones, matching `q` and
   // of `kind` when given, read again after a few minutes or on `refresh`. Reads no file of any.
-  'market.community': {
-    params: {
-      q?: string
-      kind?: PublishKind
-      category?: string
-      publisher?: string
-      sort?: MarketDirectorySort
-      runtimeTier?: MarketRuntimeTier
-      cursor?: string
-      refresh?: boolean
-    }
-    result: CommunityDirectory
-  }
-  'market.communityListing': { params: { id: string }; result: CommunityListing }
   // A workflow listing's flow for its page, before it is added: only the current version's
   // `workflow.yaml` is read, checked and parsed; nothing is kept on the host or run.
-  'market.communityWorkflow': { params: { id: string }; result: CommunityWorkflow }
   // Where every item installed from the Kettu Marketplace stands with its listing.
-  'market.communityInstalled': { params: { refresh?: boolean }; result: CommunityInstalled }
   // Downloads a workflow listing's current version, checks every file and the workflow, and writes
   // it into the workflow library; approve=true 时直接一步完成批准。
-  'market.addCommunityWorkflow': {
-    params: { id: string; approve?: boolean }
-    result: WireWorkflowEntry
-  }
-  'market.reportCommunity': { params: { id: string; message: string }; result: void }
   // A server listing's MCP bundle, in two steps: prepare downloads, checks and stages it and says
   // what it runs and asks for, running nothing; commit moves it into place with the values its
   // arguments take and gives the server to keep; cancel removes what was staged.
-  'market.bundlePrepare': { params: { id: string }; result: BundlePlan }
   // 校验并暂存本机磁盘上的 .mcpb 包，不启动进程；用户确认后走 market.bundleCommit 安装。
   'market.bundlePrepareLocal': { params: { path: string }; result: BundlePlan }
   'market.bundleCommit': {
@@ -1945,31 +1771,11 @@ export interface HostContract {
   'market.bundleCancel': { params: { token: string }; result: void }
   // Marketplace › Published: the host's Kettu account while it is signed in with Kettu's services
   // on, which alone shows the tab; then what it published, its drafts and where each came from.
-  'market.account': { params: void; result: { account: MarketAccount | null } }
-  'market.published': { params: void; result: MarketPublished }
-  'market.setPublisher': { params: { handle: string }; result: MarketPublisher }
-  'market.updateListing': { params: { id: string; change: ListingChange }; result: MineListing }
-  'market.withdrawVersion': { params: { id: string; version: string }; result: MineListing }
-  'market.deleteListing': { params: { id: string }; result: void }
-  'market.versionFiles': { params: { id: string; version: string }; result: MarketVersionFiles }
   // From a folder: the check and what to confirm, then the publish once the user confirmed it, as
   // a session's card does; a draft's own notes, visibility and session go with it.
-  'market.checkFolder': { params: { path: string; draftId?: string }; result: PublishPlan }
   // A Claude Code or Codex plugin's folder, or one of the account's own listings of such a plugin,
   // written as a Kettu plugin into a new folder; the original is not changed.
   'market.convertFolder': { params: { path: string }; result: PluginConverted }
-  'market.convertListing': { params: { id: string }; result: PluginConverted }
-  'market.publishFolder': {
-    params: {
-      path: string
-      draftId?: string
-      visibility?: PublishVisibility
-      notes?: string
-      handle?: string
-    }
-    // `held` is the version the service holds for review, which it lists only after it.
-    result: PublishResult
-  }
   'projects.list': { params: void; result: Project[] }
   'projects.add': { params: { path: string }; result: Project }
   'projects.update': {
@@ -1978,27 +1784,10 @@ export interface HostContract {
       name?: string | null
       folders?: string[]
       icon?: ProjectIcon | null
-      // Paths relative to the project folder of found repositories to leave out.
-      ignoreRepositories?: string[]
       // 项目级自定义一键脚本列表；传空数组表示清空全部自定义脚本。
       scripts?: ProjectScript[]
     }
     result: Project
-  }
-  // Looks for the project's repositories again now, instead of waiting for a folder to change.
-  'projects.rescan': { params: { path: string }; result: Project }
-  // Runs an on-demand bounded deep scan (up to 6 levels / 500 directories) inside the project
-  // folder and persists newly discovered nested repositories on the project.
-  'projects.deepScan': { params: { path: string; scanId?: string }; result: ProjectDeepScanResult }
-  // Cancels an in-flight on-demand deep repository scan for the project.
-  'projects.cancelDeepScan': {
-    params: { path: string; scanId?: string }
-    result: { cancelled: boolean }
-  }
-  // Persists a manually chosen Git repository located inside the project or its added folders.
-  'projects.addRepository': {
-    params: { path: string; repositoryPath: string }
-    result: ProjectAddRepositoryResult
   }
   'projects.remove': { params: { path: string }; result: void }
   'projects.archive': { params: { path: string }; result: Project }
@@ -2022,13 +1811,6 @@ export interface HostContract {
     result: void
   }
   'projects.noProject': { params: void; result: NoProject }
-  // How the project names and prepares its sessions' worktrees.
-  'projects.worktreeSettings': { params: { path: string }; result: ProjectWorktreeSettings }
-  // A device needs the owner's leave to use the terminal to change these, as they run a command.
-  'projects.setWorktreeSettings': {
-    params: { path: string; settings: ProjectWorktreeSettings }
-    result: void
-  }
   // The entries of a folder on the host that start as `path`'s last part does, for a path being
   // typed: absolute, or `~` for the home folder. It only reads; a folder it cannot read lists none.
   'paths.complete': { params: { path: string }; result: PathCompletion }
@@ -2191,7 +1973,6 @@ export interface HostContract {
   // Moves a Bot whose work has finished to another home computer.
   'bots.moveHome': { params: { botId: string; hostId: string }; result: void }
   // From the computer a Bot moves away from: takes the Bot in here.
-  'bots.moveIn': { params: BotMoveBundle; result: BotView }
   'bots.archiveDone': { params: { botId: string }; result: { archived: number } }
   /** Dismisses finished or approval-timed-out requests from the Tasks panel without deleting history. */
   'bots.archiveRequests': {
@@ -2579,7 +2360,6 @@ export interface HostContract {
   'tasks.saveWorkflow': { params: { taskId: string }; result: WireWorkflowEntry }
   // Publish to the Marketplace: asks the agent of the conversation the task started from to make
   // that workflow general and publish it, which waits for the user in its card.
-  'tasks.publishWorkflow': { params: { taskId: string }; result: void }
   // The window's prepared session for New session; `replace` opens a new one even when it holds one.
   'sessions.prepare': {
     params: {
@@ -2769,32 +2549,6 @@ export interface HostContract {
   'sessions.switchBranch': {
     params: { sessionId: string; branchId: string }
     result: SessionBranchesResult
-  }
-  // What removing the session's worktree would lose, and the other sessions still in it.
-  'worktrees.inspect': {
-    params: { sessionId: string }
-    result: WorktreeInspection & { others: string[] }
-  }
-  // Removes it, and its branch when `delete` and safe; refused with `conflict` when it changed
-  // since `expected` was read.
-  'worktrees.remove': {
-    params: { sessionId: string; branch: 'keep' | 'delete'; expected: WorktreeInspection }
-    result: SessionSummary
-  }
-  'worktrees.retrySetup': { params: { sessionId: string }; result: void }
-  // Goes on without the setup command; what waited for it is sent.
-  'worktrees.skipSetup': { params: { sessionId: string }; result: void }
-  // The output kept of the last setup run, or with `from` what it wrote after that offset:
-  // `log` starts at `start` and ends at `end`, counted in characters from the run's start, and a
-  // `start` other than `from` means the kept output no longer reaches back there.
-  'worktrees.setupLog': {
-    params: { sessionId: string; from?: number }
-    result: { log: string; start?: number; end?: number }
-  }
-  // Adds another project repository into a running task-folder worktree on the same branch.
-  'worktrees.addRepository': {
-    params: { sessionId: string; repositoryPath: string; base?: string }
-    result: SessionWorktree
   }
   // Hands the session to another agent between turns and sends `content` as its first turn;
   // `options` are the values chosen for that agent, `summarize` asks it to summarize first.
@@ -2996,7 +2750,6 @@ export interface HostContract {
   // unread false: seen, as showing it would mark it.
   'sessions.markUnread': { params: { sessionId: string; unread: boolean }; result: void }
   // Detaches a GitHub PR, issue or stack URL from the session's board and sidebar references.
-  'sessions.dismissReference': { params: { sessionId: string; url: string }; result: void }
   'sessions.delete': { params: { sessionId: string }; result: void }
   // Once per index: the sessions left with no message go, except `keep`, those with a draft.
   'sessions.removeEmpty': { params: { keep: string[] }; result: void }
@@ -3017,106 +2770,6 @@ export interface HostContract {
     }
     result: void
   }
-  // Reading the status also keeps the project live on the connection, until `git.unwatch`. A
-  // client that watches a project from several screens gives each a `watcher` of its own, which
-  // `git.unwatch` names, so one screen leaving leaves the others watching.
-  'git.status': { params: { projectPath: string; watcher?: string }; result: GitStatus }
-  // One summary per git repository of the project, read once and cached briefly; it keeps none
-  // of them live, which `git.status` on its `root` does.
-  'git.repositories': { params: { projectPath: string }; result: RepositorySummary[] }
-  'git.unwatch': { params: { projectPath: string; watcher?: string }; result: void }
-  'git.fetch': { params: { projectPath: string }; result: GitOperation }
-  'git.pull': { params: { projectPath: string }; result: GitOperation }
-  // Publishes the branch when it has no upstream; optional tags push atomically with the branch.
-  'git.push': {
-    params: { projectPath: string; remote: string; branch: string; tags?: string[] }
-    result: GitOperation
-  }
-  // On-demand detection of local tags on unpushed commits missing from the target remote.
-  'git.pushTags': {
-    params: { projectPath: string; remote: string; branch?: string }
-    result: PushTag[]
-  }
-  'git.publish': {
-    params: { projectPath: string; name: string; visibility: RepositoryVisibility }
-    result: GitOperation
-  }
-  'git.createPullRequest': {
-    params: { projectPath: string; title: string; body: string; base: string; draft: boolean }
-    result: PullRequest
-  }
-  'git.commit': { params: { projectPath: string; oid: string }; result: CommitDetails }
-  'git.changes': { params: { projectPath: string }; result: ChangedFile[] }
-  // A commit message for the files' working tree changes, paths as `git.commitChanges` takes them,
-  // written by the project's preferred agent from the diffs and the repository's recent commits.
-  'git.commitMessage': { params: { projectPath: string; paths: string[] }; result: string }
-  // A pull request's title and description for the branch against `base`, written by the
-  // project's preferred agent from the branch's commits and files.
-  'git.pullRequestDraft': {
-    params: { projectPath: string; base: string }
-    result: { title: string; body: string }
-  }
-  'git.incoming': {
-    params: { projectPath: string; from: 'upstream' | 'base' }
-    result: LogCommit[]
-  }
-  // ref null: the working tree against HEAD; otherwise the commit against its first parent.
-  'git.fileDiff': {
-    params: { projectPath: string; path: string; oldPath: string | null; ref: string | null }
-    result: FileDiff
-  }
-  'git.branches': { params: { projectPath: string }; result: BranchList }
-  // Read-only paginated commit graph across branches, tags, and HEAD, in topological order.
-  'git.graph': {
-    params: { projectPath: string; limit?: number; skip?: number }
-    result: BranchGraphPage
-  }
-  // Switches to a local branch, or creates it from HEAD and switches to it.
-  'git.switchBranch': {
-    params: { projectPath: string; branch: string; create: boolean }
-    result: GitOperation
-  }
-  // Pushes the branch, which has no upstream yet, to one of the repository's remotes and tracks it.
-  'git.publishBranch': {
-    params: { projectPath: string; remote: string; tags?: string[] }
-    result: GitOperation
-  }
-  // Commits the files' working tree changes, paths relative to the repository root, and nothing else.
-  'git.commitChanges': {
-    params: { projectPath: string; message: string; paths: string[] }
-    result: GitOperation
-  }
-  // Puts the files back as HEAD has them; an untracked or added file is removed.
-  'git.discardChanges': { params: { projectPath: string; paths: string[] }; result: GitOperation }
-  'git.pullRequest': { params: { url: string; fresh?: boolean }; result: PullRequest }
-  // A github.com issue URL, which may turn out to be a pull request.
-  'git.issue': { params: { url: string; fresh?: boolean }; result: IssueLookup }
-  // A github.com pull request stack URL; degrades cleanly when unsupported or unreadable.
-  'git.stack': { params: { url: string; fresh?: boolean }; result: PullRequestStackLookup }
-  // Lists recent issues/PRs for a GitHub repository, or searches them by number or title.
-  'git.searchReferences': {
-    params: { owner: string; repo: string; query: string }
-    result: RepositoryReferenceSearchResult
-  }
-  'git.watchReferences': {
-    params: { urls: string[]; boardUrls?: string[]; refresh?: boolean }
-    result: void
-  }
-  // A chip's author; null when GitHub's avatar host has no picture for the login.
-  'git.avatarUrl': { params: { login: string }; result: string | null }
-  'git.currentPullRequest': { params: { projectPath: string }; result: PullRequest | null }
-  'git.tools': { params: void; result: GitTools }
-  'autofix.toggle': { params: AutoFixToggleParams; result: AutoFixWatch }
-  'autofix.retry': { params: AutoFixRetryParams; result: AutoFixWatch }
-  'autofix.snapshot': { params: AutoFixSnapshotParams | void; result: AutoFixWatch[] }
-  // Kettu's own repository through this host's gh; the repository is fixed, never a parameter.
-  'star.state': { params: void; result: GitHubStarState }
-  // Stars it on the user's click; false when gh could not, and the client opens the page instead.
-  'star.add': { params: void; result: boolean }
-  // The card or New session's line was closed.
-  'star.dismiss': { params: void; result: void }
-  // The repository page opened in place of a star, so the prompts end.
-  'star.opened': { params: void; result: void }
   // A draft's attachment, kept until it is sent or removed; see attachments in the session model.
   // `grantId`: a file or folder main granted for a pick or a drop. `projectPath` and `path`: one
   // an `@` mention named, relative to the project and checked as `files.read` checks a path.
@@ -3228,13 +2881,6 @@ export interface HostContract {
     params: { projectPath: string; path: string; sessionId: string }
     result: MediaOpenResult
   }
-  // The same file and check for a paired device's remote host, which streams it from the real
-  // path in the answer; main is granted nothing, and a window is refused. Without `sessionId`,
-  // only a file in the project is let through, as for `files.read`.
-  'media.authorize': {
-    params: { projectPath: string; path: string; sessionId?: string }
-    result: MediaAuthorization
-  }
   // `dayStarts`: the periods to sum, local days or a day's hours, as n + 1 ascending boundaries.
   // `clock`: a range to sum by hour of the day as well.
   // `model` / `project`: optional drill-down filters ('' stands for unknown model / no project).
@@ -3266,19 +2912,6 @@ export interface HostContract {
   'artifacts.file': {
     params: { id: string; version: number; path: string }
     result: { type: string; bytes: ArrayBuffer }
-  }
-  // Where a version's files lie on disk, for a paired device's remote host to serve them to its
-  // frames; a window is refused, and the device never sees the answer.
-  'artifacts.content': {
-    params: { id: string; version?: number }
-    result: {
-      version: number
-      title: string
-      key: string
-      strict: boolean
-      files: ArtifactContentFile[]
-      type?: ArtifactTypeInfo | null
-    }
   }
   // Newest first.
   'artifacts.versions': { params: { id: string }; result: VersionSummary[] }
@@ -3413,13 +3046,6 @@ export interface HostContract {
     }
     result: { version: number }
   }
-  // A page's message to the runtime from a frame a paired device's remote host serves, which names
-  // the artifact by the frame; a window is refused. A stream's events come as `artifacts.runtime`
-  // under `stream`, the port's own name for it, and the answer is its end.
-  'artifacts.runtime': {
-    params: { artifactId: string; message: unknown; stream?: string }
-    result: RuntimeAnswer
-  }
   // The user's answer to an `artifacts.consentAsked`; the first answer counts.
   'artifacts.consent': { params: { requestId: string; allow: boolean }; result: void }
   // What the user allowed which artifacts, for Settings › Artifacts.
@@ -3440,25 +3066,8 @@ export interface HostContract {
     }
     result: { title: string; files: { path: string; bytes: ArrayBuffer }[] }
   }
-  // A desktop app's side of the browser calls the host sent its port, as main's is for the host's
-  // own windows: the answer, the call's wait on a new site, and the site's question and its end,
-  // which the session's thread shows. A window is refused them.
-  'browser.answer': { params: { callId: number; answer: BrowserCallAnswer }; result: void }
-  'browser.waiting': { params: { callId: number; waiting: boolean }; result: void }
-  'browser.origin': {
-    params: { sessionId: string; requestId: number; origin: string }
-    result: void
-  }
-  'browser.originSettled': {
-    params: { requestId: number; decision: BrowserOriginAnswer }
-    result: void
-  }
-  // The desktop app's user handed its page back after taking it over in the session's turn.
-  'browser.handedBack': { params: { sessionId: string; durationMs: number }; result: void }
   // The session's browser tabs reported by a desktop app, for any client to list and reference.
   'browser.tabs': { params: { sessionId: string }; result: { tabs: SessionBrowserTab[] } }
-  // A paired desktop app reports its current browser tabs for one session; empty clears them.
-  'browser.reportTabs': { params: { sessionId: string; tabs: SessionBrowserTab[] }; result: void }
   // Any window's or device's Done or Skip on the card of a step an agent asked the user to do,
   // which goes to the page; the first counts.
   'control.answerAsk': {
@@ -3515,11 +3124,6 @@ export interface HostContract {
     params: { sessionId: string; entryId: string; decision: BrowserOriginDecision }
     result: void
   }
-  // Any window's or device's answer to a mobile device card; the first counts.
-  'devices.answerAccess': {
-    params: { sessionId: string; entryId: string; decision: DeviceAccessDecision }
-    result: void
-  }
   // Any window's or device's answer to a card asking whether the agent may use a terminal or a
   // browser tab the user opened, or rename a terminal of theirs; the first counts.
   'surfaces.answerAccess': {
@@ -3528,17 +3132,6 @@ export interface HostContract {
   }
   // Takes back the use of a terminal the user opened from the session's agent, which asks again.
   'terminals.revokeAccess': { params: { sessionId: string; terminalId: string }; result: void }
-  // Takes back the allow a session's agent has for a device, so its next use asks again.
-  'devices.revokeAccess': { params: { sessionId: string; deviceId: string }; result: void }
-  // The mobile devices agents may always use on this host, and taking one off that list.
-  'devices.allowed': { params: Record<string, never>; result: { deviceIds: string[] } }
-  'devices.forget': { params: { deviceId: string }; result: void }
-  // Any window's or device's answer to a session's first use of an app, `entryId`, which goes to
-  // the call that asked; the first counts, as for `permissions.respond`.
-  'computer.answerApp': {
-    params: { sessionId: string; entryId: string; decision: ComputerAppDecision }
-    result: void
-  }
   // Any window's or device's answer to a card holding the MCP servers a session's folder declares
   // itself; the first counts, as for `permissions.respond`, and settles the folder's other cards.
   'sessions.answerProjectMcp': {
@@ -3577,17 +3170,6 @@ export interface HostContract {
     }
     result: void
   }
-  // The user's answer to a Bot's ask for an SSH server: Deny, Just this once or Add to grants.
-  'sessions.answerBotSshAccess': {
-    params: {
-      sessionId: string
-      entryId: string
-      decision: BotSshAccessDecision
-      /** Read-only instead of the exec the card asked for; the card's level when absent. */
-      level?: BotSshGrantLevel
-    }
-    result: void
-  }
   // Takes an agent's project memory write back, while the entry is as that write left it.
   'sessions.undoMemory': {
     params: { sessionId: string; entryId: string }
@@ -3614,30 +3196,6 @@ export interface HostContract {
   'memory.import': {
     params: { sources: { agentId: AgentId; project: string }[]; global: string[] }
     result: MemoryImportResult
-  }
-  // The label's Stop using: the session stops using the computer for the rest of its turn.
-  'computer.stop': {
-    params: { sessionId: string }
-    result: void
-  }
-  // Take over: the user holds the app the session uses, and its calls wait until Hand back.
-  'computer.takeOver': {
-    params: { sessionId: string }
-    result: void
-  }
-  'computer.handBack': {
-    params: { sessionId: string }
-    result: void
-  }
-  // Show app: brings the window the session uses to the front; from this computer's windows only.
-  'computer.show': {
-    params: { sessionId: string }
-    result: void
-  }
-  // Not now on a setup card, `entryId`, from any window or device: the call that waits on it fails.
-  'computer.declineSetup': {
-    params: { sessionId: string; entryId: string }
-    result: void
   }
   // macOS file access cards: decline, single-file picker copy, live probe, reopen, and fallback actions.
   'fileAccess.decline': {
@@ -3668,54 +3226,6 @@ export interface HostContract {
   'fileAccess.completeFallback': {
     params: { sessionId: string; entryId: string; runningSend?: 'queue' | 'steer' }
     result: { sent: boolean }
-  }
-  // Managed SSH Servers: session approval card answers, active leases, and live connection probes.
-  'sessions.answerSshAccess': {
-    params: {
-      sessionId: string
-      entryId: string
-      decision: 'allow' | 'allow_readonly' | 'deny'
-      durationMinutes?: SshLeaseDurationMinutes
-    }
-    result: void
-  }
-  'sessions.answerSshExec': {
-    params: {
-      sessionId: string
-      entryId: string
-      decision: 'run' | 'deny'
-      canary?: boolean
-      canaryAlias?: string
-    }
-    result: void
-  }
-  'sessions.answerSshRollout': {
-    params: {
-      sessionId: string
-      entryId: string
-      decision: 'continue' | 'stop'
-    }
-    result: void
-  }
-  'ssh.listLeases': {
-    params: { sessionId?: string } | void
-    result: SshAccessLease[]
-  }
-  'ssh.revokeLease': {
-    params: { leaseId?: string; all?: boolean }
-    result: { revoked: number }
-  }
-  'ssh.listForwards': {
-    params: { sessionId?: string } | void
-    result: SshPortForward[]
-  }
-  'ssh.stopForward': {
-    params: { id?: string; sessionId?: string; all?: boolean }
-    result: { stopped: number }
-  }
-  'ssh.probeServers': {
-    params: { serverIds: string[] }
-    result: SshTestResult[]
   }
   // 本机静态模型服务商库（不含自建运行时网关）。
   'providers.list': { params: void; result: ProviderEntry[] }
@@ -3806,7 +3316,6 @@ export const REMOVED_PLUGIN_METHODS = [
   'market.setPluginEnabled',
   'market.addMarketplace',
   'market.removeMarketplace',
-  'market.installCommunityPlugin',
 ] as const
 
 export const HOST_METHODS = [
@@ -3905,39 +3414,15 @@ export const HOST_METHODS = [
   'market.skillTerminal',
   'market.setSkillTerminal',
   'market.commandsAndRoles',
-  'market.answerPublish',
   'settings.answerChange',
   'settings.undoChange',
-  'market.publishDrafts',
-  'market.discardPublishDraft',
-  'market.community',
-  'market.communityListing',
-  'market.communityWorkflow',
-  'market.communityInstalled',
-  'market.addCommunityWorkflow',
-  'market.reportCommunity',
-  'market.bundlePrepare',
   'market.bundlePrepareLocal',
   'market.bundleCommit',
   'market.bundleCancel',
-  'market.account',
-  'market.published',
-  'market.setPublisher',
-  'market.updateListing',
-  'market.withdrawVersion',
-  'market.deleteListing',
-  'market.versionFiles',
-  'market.checkFolder',
   'market.convertFolder',
-  'market.convertListing',
-  'market.publishFolder',
   'projects.list',
   'projects.add',
   'projects.update',
-  'projects.rescan',
-  'projects.deepScan',
-  'projects.cancelDeepScan',
-  'projects.addRepository',
   'projects.remove',
   'projects.archive',
   'projects.unarchive',
@@ -3947,8 +3432,6 @@ export const HOST_METHODS = [
   'projects.setPinnedOrder',
   'projects.setSessionSort',
   'projects.noProject',
-  'projects.worktreeSettings',
-  'projects.setWorktreeSettings',
   'paths.complete',
   'paths.drives',
   'paths.mkdir',
@@ -4000,12 +3483,6 @@ export const HOST_METHODS = [
   'sessions.fork',
   'sessions.branches',
   'sessions.switchBranch',
-  'worktrees.inspect',
-  'worktrees.remove',
-  'worktrees.retrySetup',
-  'worktrees.skipSetup',
-  'worktrees.setupLog',
-  'worktrees.addRepository',
   'sessions.switchAgent',
   'sessions.delegateAgents',
   'sessions.delegate',
@@ -4048,7 +3525,6 @@ export const HOST_METHODS = [
   'sessions.archive',
   'sessions.unarchive',
   'sessions.markUnread',
-  'sessions.dismissReference',
   'sessions.delete',
   'sessions.removeEmpty',
   'sessions.takeReturned',
@@ -4087,7 +3563,6 @@ export const HOST_METHODS = [
   'bots.moveRequest',
   'bots.moveToFront',
   'bots.moveHome',
-  'bots.moveIn',
   'bots.archiveDone',
   'bots.archiveRequests',
   'bots.cleanupRequests',
@@ -4181,44 +3656,7 @@ export const HOST_METHODS = [
   'tasks.pin',
   'tasks.update',
   'tasks.saveWorkflow',
-  'tasks.publishWorkflow',
   'permissions.respond',
-  'git.status',
-  'git.repositories',
-  'git.unwatch',
-  'git.fetch',
-  'git.pull',
-  'git.push',
-  'git.pushTags',
-  'git.publish',
-  'git.createPullRequest',
-  'git.commit',
-  'git.changes',
-  'git.commitMessage',
-  'git.pullRequestDraft',
-  'git.incoming',
-  'git.fileDiff',
-  'git.branches',
-  'git.graph',
-  'git.switchBranch',
-  'git.publishBranch',
-  'git.commitChanges',
-  'git.discardChanges',
-  'git.pullRequest',
-  'git.issue',
-  'git.stack',
-  'git.searchReferences',
-  'git.watchReferences',
-  'git.avatarUrl',
-  'git.currentPullRequest',
-  'git.tools',
-  'autofix.toggle',
-  'autofix.retry',
-  'autofix.snapshot',
-  'star.state',
-  'star.add',
-  'star.dismiss',
-  'star.opened',
   'attachments.add',
   'attachments.read',
   'attachments.update',
@@ -4248,7 +3686,6 @@ export const HOST_METHODS = [
   'fs.rename',
   'fs.delete',
   'media.open',
-  'media.authorize',
   'usage.summary',
   'usage.total',
   'usage.status',
@@ -4259,7 +3696,6 @@ export const HOST_METHODS = [
   'artifacts.hidden',
   'artifacts.read',
   'artifacts.file',
-  'artifacts.content',
   'artifacts.versions',
   'artifacts.changes',
   'artifacts.rename',
@@ -4290,18 +3726,11 @@ export const HOST_METHODS = [
   'artifacts.canvas',
   'artifacts.canvasOps',
   'artifacts.canvasConvert',
-  'artifacts.runtime',
   'artifacts.consent',
   'artifacts.consents',
   'artifacts.revokeConsent',
   'artifacts.export',
-  'browser.answer',
-  'browser.waiting',
-  'browser.origin',
-  'browser.originSettled',
-  'browser.handedBack',
   'browser.tabs',
-  'browser.reportTabs',
   'control.answerAsk',
   'genui.saveState',
   'genui.submit',
@@ -4310,19 +3739,13 @@ export const HOST_METHODS = [
   'decisions.answer',
   'decisions.undo',
   'browser.answerOrigin',
-  'devices.answerAccess',
-  'devices.revokeAccess',
   'surfaces.answerAccess',
   'terminals.revokeAccess',
-  'devices.allowed',
-  'devices.forget',
-  'computer.answerApp',
   'sessions.answerProjectMcp',
   'sessions.answerProjectHooks',
   'sessions.answerReport',
   'sessions.answerMemory',
   'sessions.answerBotTargetAccess',
-  'sessions.answerBotSshAccess',
   'sessions.undoMemory',
   'memory.overview',
   'memory.list',
@@ -4332,25 +3755,12 @@ export const HOST_METHODS = [
   'memory.setEnabled',
   'memory.importScan',
   'memory.import',
-  'computer.stop',
-  'computer.takeOver',
-  'computer.handBack',
-  'computer.show',
-  'computer.declineSetup',
   'fileAccess.decline',
   'fileAccess.pickFile',
   'fileAccess.probe',
   'fileAccess.reopen',
   'fileAccess.dismissFallback',
   'fileAccess.completeFallback',
-  'sessions.answerSshAccess',
-  'sessions.answerSshExec',
-  'sessions.answerSshRollout',
-  'ssh.listLeases',
-  'ssh.revokeLease',
-  'ssh.listForwards',
-  'ssh.stopForward',
-  'ssh.probeServers',
   'providers.list',
   'providers.get',
   'providers.presets',
@@ -4402,30 +3812,19 @@ export type HostEvent =
   | { type: 'agent.status'; status: AgentStatus }
   | { type: 'agent.removed'; agentId: AgentId }
   | { type: 'agent.options'; options: AgentOptions }
-  | { type: 'ssh.leases'; leases: SshAccessLease[] }
-  | { type: 'ssh.forwards'; forwards: SshPortForward[] }
   // To the port whose `agents.authenticate` runs: the agent's sign-in page, for its device to open.
   | { type: 'agents.signInLink'; agentId: AgentId; url: string }
   // `noProject` is absent from hosts that cannot pin No project.
   | { type: 'projects.changed'; projects: Project[]; noProject?: NoProject }
-  | { type: 'projects.deepScanProgress'; progress: ProjectDeepScanProgress }
   | { type: 'environment.changed'; info: EnvironmentInfo }
-  | { type: 'git.changed'; status: GitStatus }
-  | { type: 'git.pr'; projectPath: string; pr: PullRequest | null }
-  | { type: 'git.reference'; url: string; found: ReferenceLookup } // to the ports watching `url`
-  | { type: 'git.tools'; tools: GitTools }
-  | { type: 'autofix.changed'; watch: AutoFixWatch }
   // To the ports watching the project's files, by the path each named it: list and read them again.
   | { type: 'files.changed'; projectPath: string }
-  | { type: 'star.changed'; state: GitHubStarState }
   | { type: 'usage.changed' } // the figures changed; a page showing them reads again
+  | { type: 'market.keysChanged' }
   | { type: 'market.discoveryChanged' }
   | { type: 'market.skillTerminalChanged' }
   | { type: 'market.mcpCheckChanged'; serverId: string; check: McpCheck }
   | { type: 'market.mcpToolsChanged'; serverId: string; changes: McpToolChanges | null }
-  | { type: 'market.keysChanged' } // the Marketplace's keys changed; a page showing them reads again
-  // The account, what it published or the drafts changed; Marketplace › Published reads again.
-  | { type: 'market.publishedChanged' }
   // To the windows showing a session: its agent's open_settings, Settings at a row.
   | { type: 'settings.open'; section: CatalogSection; item: string | null; row: string }
   | { type: 'plugins.changed' } // an installed plugin changed; a page showing them reads again

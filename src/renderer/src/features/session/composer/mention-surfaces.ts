@@ -6,7 +6,6 @@
 import { useEffect, useMemo } from 'react'
 import type { BrowserTab, SessionBrowserTab } from '@shared/browser'
 import { useBrowserStore } from '@renderer/stores/browser'
-import { useDevicesStore } from '@renderer/stores/devices'
 import {
   ensureSessionBrowserTabs,
   loadSessionBrowserTabs,
@@ -70,14 +69,6 @@ function pagesOf(sessionId: string | null): MentionItem[] {
   }))
 }
 
-function devicesOf(sessionId: string | null): MentionItem[] {
-  if (!sessionId) return []
-  return useDevicesStore
-    .getState()
-    .devices.filter((device) => device.sessionId === sessionId)
-    .map((device) => ({ id: device.id, name: device.name }))
-}
-
 /** Filters a session's browser tabs for the composer `@` mention query. */
 export function matchBrowserTabMentions(
   tabs: readonly ListedBrowserTab[],
@@ -110,7 +101,6 @@ export function mentionSurfacesOf(panel: string | null): MentionSurfaces {
   return {
     terminal: mentionTerminalsOf(useTerminalsStore.getState().byId, panel),
     page: pagesOf(sessionId),
-    device: devicesOf(sessionId),
   }
 }
 
@@ -139,22 +129,14 @@ export function useMentionSurfaces(panel: string | null): MentionSurfaces {
   useEffect(() => {
     if (sessionId && !hasLocalPages) ensureSessionBrowserTabs(sessionId)
   }, [sessionId, hasLocalPages])
-  const devices = useDevicesStore((s) =>
-    JSON.stringify(
-      sessionId
-        ? s.devices.filter((d) => d.sessionId === sessionId).map((d) => [d.id, d.name])
-        : [],
-    ),
-  )
   return useMemo(() => {
     const items = (json: string) =>
       (JSON.parse(json) as [string, string][]).map(([id, name]) => ({ id, name }))
     return {
       terminal: JSON.parse(terminals) as MentionItem[],
       page: items(hasLocalPages ? localPages : reportedPages),
-      device: items(devices),
     }
-  }, [terminals, hasLocalPages, localPages, reportedPages, devices])
+  }, [terminals, hasLocalPages, localPages, reportedPages])
 }
 
 const NO_TAB_ROWS: BrowserTabMentionRow[] = []

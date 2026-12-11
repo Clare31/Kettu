@@ -218,8 +218,6 @@ function runPlain(
       return db.routine(request.call)
     case 'task':
       return db.task(request.call)
-    case 'autofix':
-      return db.autofix(request.call)
     case 'artifact':
       return artifact(db, request.call)
     case 'runtime':

@@ -15,7 +15,6 @@ import {
   useFilesStore,
   type FileClipboard,
 } from '@renderer/stores/files'
-import { useWebHostStore } from '@renderer/stores/web-host'
 import { hostFilePath, isLocalProject as isLocalProjectFor } from './file-location'
 import { folderOf, joinPath, nameOf, outermost } from './paths'
 
@@ -131,11 +130,6 @@ function resolveClipboardHost(projectPath: string, explicitHostId?: string | nul
   if (explicitHostId !== undefined) return normalizeHostId(explicitHostId)
   const fromBotWorkspace = botWorkspaceHost(projectPath)
   if (fromBotWorkspace !== null) return { ok: true, hostId: fromBotWorkspace }
-  if (isWeb) {
-    const webHost = useWebHostStore.getState?.().host
-    if (!webHost) return { ok: true, hostId: null }
-    return normalizeHostId(webHost.id)
-  }
   return { ok: true, hostId: null }
 }
 

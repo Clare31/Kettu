@@ -4,7 +4,7 @@ import { topLevelWorkspaceEntries } from '@shared/mention-menu'
 import type { ThreadState } from '@shared/thread'
 import { resolveWorkspaceRoots } from '@renderer/features/files/multi-root'
 import { loadFiles, useFilesStore, watchFiles, type ProjectFiles } from '@renderer/stores/files'
-import { sameRepoPath } from '@renderer/stores/project-repos'
+import { samePath as sameRepoPath } from '@renderer/lib/host-paths'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {

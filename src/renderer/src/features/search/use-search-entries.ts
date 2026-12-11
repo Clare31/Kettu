@@ -10,7 +10,6 @@ import { languageText, surfaceTitle } from '@renderer/features/plugin-views/plug
 import { scheduleWords } from '@renderer/features/routines/model'
 import { projectNameHints } from '@renderer/features/session/project-names'
 import { shortcutList, type ShortcutAction } from '@renderer/features/shell/shortcuts'
-import { useCloudOff } from '@renderer/lib/cloud'
 import { basename, dirname, shortAgo } from '@renderer/lib/format'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
@@ -33,14 +32,12 @@ import {
   projectFolders,
   useProjectsStore,
 } from '@renderer/stores/projects'
-import { isProjectRepository } from '@renderer/stores/project-repos'
 import {
   hostOfSession,
   sessionArchived,
   sessionTitle,
   useSessionsStore,
 } from '@renderer/stores/sessions'
-import { useGitHubStarStore } from '@renderer/stores/github-star'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useTasksStore } from '@renderer/stores/tasks'
 import type { SettingsSection } from '@renderer/stores/view'
@@ -61,21 +58,15 @@ const SECTIONS: readonly SettingsSection[] = [
   'appearance',
   'shortcuts',
   'notifications',
-  'account',
-  'sync',
-  'hosts',
   'browser',
   'agents',
   'harnesses',
   'providers',
   'memory',
   'usage',
-  'git',
   'archived',
   'artifacts',
-  'sharing',
   'terminal',
-  'remote',
   'advanced',
   'about',
 ]
@@ -453,7 +444,6 @@ function useProjectEntries(): SearchEntry[] {
           at: project.lastOpenedAt,
           path: project.path,
           ...(project.icon ? { icon: project.icon } : {}),
-          ...(isProjectRepository(project) ? { repo: true } : {}),
         }
       })
   }, [projects, byId, others, unknown, t, shows])
@@ -467,7 +457,6 @@ function useOnlyHost(): string | null | undefined {
 
 function useActionEntries(): SearchEntry[] {
   const { t } = useTranslation('sidebar')
-  const starred = useGitHubStarStore((s) => s.state?.starred ?? false)
   const overrides = useSettingsStore((s) => s.settings.shortcuts?.overrides)
   return useMemo(() => {
     const english = i18n.getFixedT('en', 'sidebar')
@@ -477,8 +466,7 @@ function useActionEntries(): SearchEntry[] {
         shortcut.keys,
       ]),
     )
-    const listed = (action: SearchAction): boolean =>
-      !(isWeb && action === 'openProject') && !(starred && action === 'starKettu')
+    const listed = (action: SearchAction): boolean => !isWeb || action !== 'openProject'
     return SEARCH_ACTIONS.filter(listed).map((action): SearchEntry => {
       const title = t(`search.action.${action}`)
       const shortcut = ACTION_SHORTCUT[action]
@@ -494,7 +482,7 @@ function useActionEntries(): SearchEntry[] {
         shortcut: (shortcut && keys.get(shortcut)) || null,
       }
     })
-  }, [overrides, t, starred])
+  }, [overrides, t])
 }
 
 /** The hosts Search reads plugins from: the narrowed host, or every reachable shown host. */
@@ -632,13 +620,9 @@ function usePluginSettingEntries(): SearchEntry[] {
 
 function useSectionEntries(): SearchEntry[] {
   const { t } = useTranslation(['settings', 'usage'])
-  const cloudOff = useCloudOff()
   return useMemo(() => {
     const english = i18n.getFixedT('en', ['settings', 'usage'])
-    const noAccount = isWeb || cloudOff
-    return SECTIONS.filter(
-      (id) => !(noAccount && id === 'account') && !(isWeb && id === 'sync'),
-    ).map((id): SearchEntry => {
+    return SECTIONS.map((id): SearchEntry => {
       const usage = id === 'usage'
       const title = usage ? t('usage:settings.title') : t(`settings:sections.${id}`)
       const inEnglish = usage ? english('usage:settings.title') : english(`settings:sections.${id}`)
@@ -654,5 +638,5 @@ function useSectionEntries(): SearchEntry[] {
         section: id,
       }
     })
-  }, [t, cloudOff])
+  }, [t])
 }

@@ -1,7 +1,3 @@
-// The terminal host's process, whatever runs it: main's messages in over the control channel, the
-// host's out, and each client's port as it connects. index.ts runs it in Electron's utility
-// process, node-main.ts under Node.js.
-
 import type { MainToTerminalHost, TerminalHostToMain } from '@shared/host-control'
 import { setLocale, t } from '@shared/hosts-text'
 import { isLocale } from '@shared/locale'
@@ -9,7 +5,6 @@ import { writeLog } from '@shared/log/process-log'
 import type { Platform } from '@shared/platform'
 import type { ControlChannel, PortChannel } from '@shared/port-channel'
 import type { FromPort } from '@shared/port-rpc'
-import type { PortDevice } from '@shared/remote/device'
 import type { TerminalEvent } from '@shared/terminal-host'
 import { readCommandLine } from './command-title'
 import { readTtyModes } from './password'
@@ -21,15 +16,7 @@ import { listWindowsProcesses } from './windows-busy'
 import { disableWindowsConsoleListKill, killWindowsProcessTree } from './windows-kill'
 
 export interface StartedTerminalHost {
-  /**
-   * A client's port, from the window `windowId` names or for the paired device `device` names;
-   * closed if the host has not started.
-   */
-  connect(
-    port: PortChannel<FromPort<TerminalEvent>>,
-    windowId: number,
-    device?: PortDevice | null,
-  ): void
+  connect(port: PortChannel<FromPort<TerminalEvent>>, windowId: number): void
 }
 
 export interface TerminalHostOptions {
@@ -82,7 +69,6 @@ export function startTerminalHost(
           : undefined,
       warn,
       log: logShell,
-      isDevicePort: (port) => server?.isDevice(port) ?? false,
       handedBack: (sessionId, durationMs) =>
         send({ type: 'terminal-host:handed-back', sessionId, durationMs: Math.round(durationMs) }),
       commandLine: (pty) => readCommandLine(message.platform, pty.pid, pty.ptsName),
@@ -183,8 +169,8 @@ export function startTerminalHost(
   })
 
   return {
-    connect: (port, windowId, device = null) => {
-      if (server) server.attach(port, windowId, device)
+    connect: (port, windowId) => {
+      if (server) server.attach(port, windowId)
       else port.close()
     },
   }

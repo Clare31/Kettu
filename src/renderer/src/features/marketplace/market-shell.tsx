@@ -1,124 +1,19 @@
-// 市场页头、右上角账号名称胶囊，以及支持前缘拉伸与拖拽切换的「发现 / 已安装」分段滑块。
-
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
-import { UserCircleIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { reviewVersions } from '@shared/market-publish'
-import { Icon } from '@renderer/components/affect/app-shell'
-import { identityOf } from '@renderer/features/account/model'
-import { useAccountStore } from '@renderer/stores/account'
-import { useHostScope } from '@renderer/stores/host-scope'
-import { useSettingsStore } from '@renderer/stores/settings'
 import { setMarketplaceTab } from '@renderer/stores/view'
 import { useAttentionSummary } from './hooks'
-import { usePublishedStore } from './published-hooks'
 
-export type MarketSpace = 'discover' | 'installed' | 'you'
+export type MarketSpace = 'discover' | 'installed'
 
 type SegmentSpace = 'discover' | 'installed'
 
-/** 右上角账号胶囊：已登录时优先展示账号显示名称（含待处理橙点），未登录时展示登录入口。 */
-export function AccountChip({ active, onPrefetch }: { active: boolean; onPrefetch?: () => void }) {
-  const { t } = useTranslation('marketplace')
-  const { hostId } = useHostScope()
-  const accountStatus = useAccountStore((s) => s.status)
-  const hideAccount = useSettingsStore((s) => s.settings.privacy.hideAccount)
-  const publishedStore = usePublishedStore()
-  const hostAccount = publishedStore((s) => s.account)
-  const published = publishedStore((s) => s.published)
-
-  useEffect(() => {
-    const state = publishedStore.getState()
-    if (state.account === undefined) void state.loadAccount()
-    else if (state.account && !state.published && !state.loading) void state.load()
-  }, [publishedStore, hostAccount])
-
-  const isLocalHost = hostId === null
-  const identity = identityOf(accountStatus)
-  const localAccount =
-    isLocalHost && accountStatus?.state === 'signed-in' ? accountStatus.account : null
-  const signedIn = Boolean(localAccount) || Boolean(hostAccount)
-
-  // 有审核未通过的版本或智能体生成的待发草稿时，在胶囊末尾展示橙点提醒。
-  const needsYou = (() => {
-    if (!published) return false
-    if (published.drafts.length > 0) return true
-    const listings = published.mine?.listings ?? []
-    return listings.some((listing) => reviewVersions(listing).some((v) => v.status === 'refused'))
-  })()
-
-  if (!signedIn) {
-    return (
-      <button
-        type="button"
-        className="mx-me"
-        aria-current={active ? 'page' : undefined}
-        onMouseEnter={onPrefetch}
-        onFocus={onPrefetch}
-        onClick={() => setMarketplaceTab('published')}
-      >
-        <span className="mx-av" data-tone="plain" aria-hidden="true">
-          <Icon icon={UserCircleIcon} size={14} />
-        </span>
-        <span className="mx-me__label">{t('redesign.account.signIn')}</span>
-      </button>
-    )
-  }
-
-  // 优先展示账号显示名称，首帧即可稳定渲染，避免异步拉取发布资料后跳变成 @handle。
-  const displayName =
-    (isLocalHost
-      ? localAccount?.name?.trim() || hostAccount?.name?.trim()
-      : hostAccount?.name?.trim()) || ''
-  const email = (isLocalHost ? localAccount?.email || hostAccount?.email : hostAccount?.email) || ''
-  const emailPrefix = email ? email.split('@')[0]?.trim() || '' : ''
-  const handle = published?.mine?.publisher?.handle?.trim() || ''
-  const label = hideAccount
-    ? t('redesign.account.you')
-    : displayName || emailPrefix || (handle ? `@${handle}` : t('redesign.account.you'))
-  const initialSource =
-    displayName || emailPrefix || handle || (isLocalHost ? identity.initial || '' : '')
-  const initial = (Array.from(initialSource)[0] ?? '?').toUpperCase()
-  const avatar = isLocalHost && !hideAccount ? identity.avatar : null
-
-  return (
-    <button
-      type="button"
-      className="mx-me"
-      aria-current={active ? 'page' : undefined}
-      aria-label={
-        needsYou
-          ? t('redesign.account.openNeedsYou', { label })
-          : t('redesign.account.open', { label })
-      }
-      onMouseEnter={onPrefetch}
-      onFocus={onPrefetch}
-      onClick={() => setMarketplaceTab('published')}
-    >
-      <span className="mx-av" data-tone={hideAccount ? 'plain' : undefined} aria-hidden="true">
-        {hideAccount ? (
-          <Icon icon={UserCircleIcon} size={14} />
-        ) : avatar ? (
-          <img src={avatar} alt="" draggable={false} />
-        ) : (
-          initial
-        )}
-      </span>
-      <span className="mx-me__label">{label}</span>
-      {needsYou && <span className="mx-dot" aria-hidden="true" />}
-    </button>
-  )
-}
-
-/** 发现 / 已安装分段滑块：带前缘领先拉伸、按住横拖切换，以及进出个人页的原地淡隐/弹入。 */
 function MarketSpaceSwitcher({
   space,
   count,
@@ -175,7 +70,6 @@ function MarketSpaceSwitcher({
     const targetLeft = btn.offsetLeft
     const targetRight = Math.max(2, track.clientWidth - targetLeft - btn.offsetWidth)
     const prevLeft = parseFloat(pill.style.left)
-    // 首次就位、尺寸校准或从个人页返回时先无过渡落位，再原地弹入，避免从旧位置横飞。
     const instant =
       !pill.dataset.ready || !animate || !wasVisibleRef.current || Number.isNaN(prevLeft)
 
@@ -412,12 +306,10 @@ export function MarketShellHeader({
   space,
   end,
   onPrefetchInstalled,
-  onPrefetchYou,
 }: {
   space: MarketSpace
   end?: ReactNode
   onPrefetchInstalled?: () => void
-  onPrefetchYou?: () => void
 }) {
   const { t } = useTranslation('marketplace')
   const attention = useAttentionSummary()
@@ -441,7 +333,6 @@ export function MarketShellHeader({
     <>
       <div className="mx-head">
         <h1 className="ui-as-page-title">{t('page.title')}</h1>
-        <AccountChip active={space === 'you'} onPrefetch={onPrefetchYou} />
       </div>
       <div className="mx-bar">
         <MarketSpaceSwitcher

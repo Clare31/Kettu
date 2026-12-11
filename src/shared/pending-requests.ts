@@ -22,8 +22,6 @@ export type PendingRequest =
       workSessionId?: string
     }
   | { kind: 'origin'; entryId: string; origin: string }
-  | { kind: 'app'; entryId: string; app: string }
-  | { kind: 'setup'; entryId: string }
   | { kind: 'file_access'; entryId: string; paths: string[]; access: FileAccessMode }
   /** A step the agent asked the user to do on a surface, where it is when known. */
   | { kind: 'step'; entryId: string; step: ControlStep; target: string | null }
@@ -59,10 +57,6 @@ export function pendingRequest(entry: ThreadEntry): PendingRequest | null {
       return entry.decision === null
         ? { kind: 'origin', entryId: entry.id, origin: entry.origin }
         : null
-    case 'computer_app':
-      return entry.decision === null ? { kind: 'app', entryId: entry.id, app: entry.appName } : null
-    case 'computer_setup':
-      return entry.outcome === null ? { kind: 'setup', entryId: entry.id } : null
     case 'file_access':
       return entry.source === 'tool' && entry.outcome === null
         ? { kind: 'file_access', entryId: entry.id, paths: entry.paths, access: entry.access }

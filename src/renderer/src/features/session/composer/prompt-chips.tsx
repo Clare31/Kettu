@@ -19,13 +19,6 @@ import { cn } from '@renderer/lib/utils'
 import type { DraftAttachment } from '@renderer/stores/attachments'
 import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
 import { useBotsStore } from '@renderer/stores/bots'
-import { useGitStore } from '@renderer/stores/git'
-import {
-  collectProjectGitHubRepos,
-  findProjectForRepoPath,
-  resolveActiveRepository,
-} from '@renderer/stores/project-repos'
-import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useOverlayPresence } from '@renderer/stores/overlays'
 import {
@@ -35,7 +28,7 @@ import {
   useOverlayBoundary,
 } from '@renderer/features/shell/overlay-boundary'
 import { revealSurface } from '@renderer/features/shell/open-surfaces'
-import { hasSessionSidePanel, newSessionPanel, openBot, openSession } from '@renderer/stores/view'
+import { newSessionPanel, openBot, openSession } from '@renderer/stores/view'
 import { openViewer } from '@renderer/stores/viewer'
 import { openAttachmentPath } from '../attachments/open-attachment'
 import { draftKey } from '../media/viewer-items'
@@ -134,41 +127,6 @@ export function usePromptChips({
   const { t } = useTranslation('composer')
   const paneId = usePane()?.paneId ?? null
   const files = useFilesStore((s) => (projectPath ? s.byProject[projectPath] : undefined))
-  const projects = useProjectsStore((s) => s.projects)
-  const ownerProject = useMemo(
-    () => (projectPath ? findProjectForRepoPath(projects, projectPath) : undefined),
-    [projectPath, projects],
-  )
-  const ownerPath = ownerProject?.path ?? null
-  const summaries = useGitStore((s) => (ownerPath ? s.repositories[ownerPath] : undefined))
-  const selectedRepo = useGitStore((s) => (ownerPath ? s.selectedRepo[ownerPath] : undefined))
-  const statusMap = useGitStore((s) => s.status)
-  const activeRepoRoot = useMemo(
-    () =>
-      projectPath
-        ? resolveActiveRepository({
-            project: ownerProject,
-            summaries,
-            sessionFolder: projectPath,
-            selectedRepo,
-          })
-        : null,
-    [projectPath, ownerProject, summaries, selectedRepo],
-  )
-  const { githubRepo, githubRepos } = useMemo(() => {
-    if (!projectPath) return { githubRepo: null, githubRepos: undefined }
-    const { repos, currentRepo } = collectProjectGitHubRepos({
-      project: ownerProject,
-      sessionFolder: projectPath,
-      activeRepoRoot,
-      statusMap,
-      summaries,
-    })
-    return {
-      githubRepo: currentRepo,
-      githubRepos: repos.length > 0 ? repos : undefined,
-    }
-  }, [projectPath, ownerProject, activeRepoRoot, statusMap, summaries])
   const mentions = useBoxText({ source }, (text) => /[@＠]/.test(text))
   useEffect(() => {
     if (projectPath && mentions) ensureFiles(projectPath)
@@ -305,7 +263,6 @@ export function usePromptChips({
       return
     }
     if (isSurfaceMention(chip.kind)) {
-      if (chip.kind === 'device' && !hasSessionSidePanel(panel)) return
       if (chip.surfaceId && panel) revealSurface(panel, chip.kind, chip.surfaceId)
       return
     }
@@ -361,8 +318,6 @@ export function usePromptChips({
       resolve,
       resolveQuote,
       resolveSession,
-      githubRepo,
-      githubRepos,
       onHover: (chip, element) => handlers.current.onHover(chip, element),
       onOpen: (chip) => handlers.current.open(chip),
       onLinkPasted: (from, to) => handlers.current.onLinkPasted(from, to),
@@ -378,8 +333,6 @@ export function usePromptChips({
       resolve,
       resolveQuote,
       resolveSession,
-      githubRepo,
-      githubRepos,
       pasted,
       projectPath,
       hostId,
@@ -494,7 +447,6 @@ export function usePromptChips({
                   agentName={agentName}
                   sessionId={sessionId}
                   projectPath={projectPath}
-                  hostId={hostId}
                   inSession={!!sessionId && !isWeb}
                   onOpen={() => open(hover.chip)}
                 />

@@ -742,31 +742,12 @@ export function builtinReservedShortcuts(
 export type ShortcutConflict =
   | { kind: 'custom'; actionId: CustomizableShortcutId; binding: string }
   | { kind: 'builtin'; builtinId: BuiltinReservedShortcutId; binding: string }
-  | { kind: 'stop-shortcut'; binding: string }
 
 export interface ShortcutConflictOptions {
   desktop?: boolean
-  /** 传入已生效的全局停止 Computer use 快捷键（Electron accelerator 格式）。 */
-  stopShortcut?: string
 }
 
-/** 将 Computer use 的 Electron accelerator 转为规范快捷键串以参与冲突检测。 */
-function stopShortcutToCanonical(accelerator: string | undefined, platform: string): string | null {
-  if (!accelerator) return null
-  const normalized = accelerator
-    .split('+')
-    .map((part) => {
-      if (part === 'Command') return platform === 'darwin' ? 'Mod' : ''
-      if (part === 'Control') return 'Ctrl'
-      if (part === 'Super') return ''
-      return part
-    })
-    .filter(Boolean)
-    .join('+')
-  return normalizeShortcut(normalized)
-}
-
-/** 检测候选按键串是否与其他可自定义操作、内置固定快捷键或全局停止热键冲突。 */
+/** Finds a conflict with another configurable action or a reserved shortcut. */
 export function findShortcutConflict(
   targetId: CustomizableShortcutId,
   candidate: string,
@@ -791,11 +772,6 @@ export function findShortcutConflict(
     if (shortcutsEquivalentOnPlatform(normalized, builtin.keys, platform)) {
       return { kind: 'builtin', builtinId: builtin.id, binding: builtin.keys }
     }
-  }
-
-  const stopCanonical = stopShortcutToCanonical(options.stopShortcut, platform)
-  if (stopCanonical && shortcutsEquivalentOnPlatform(normalized, stopCanonical, platform)) {
-    return { kind: 'stop-shortcut', binding: stopCanonical }
   }
 
   return null

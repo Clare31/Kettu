@@ -1881,7 +1881,7 @@ export class Updater {
     if (!this.updater) return
     void this.updater.then((updater) => {
       if (changed.has('proxy')) void this.applyProxy(updater, settings)
-      if (changed.has('updates') || changed.has('cloud')) this.sourceChanged()
+      if (changed.has('updates')) this.sourceChanged()
       if (!changed.has('updates')) return
       this.applyInstallOnQuit(updater, settings)
       const { state } = this.status
@@ -1894,8 +1894,7 @@ export class Updater {
 
   /** GitHub only, as chosen or because Kettu's services are off on this computer. */
   private sourceChoice(): SourceChoice {
-    const { cloud, updates } = this.deps.settings()
-    return cloud.enabled ? updates.source : 'github'
+    return this.deps.settings().updates.source
   }
 
   /**

@@ -24,7 +24,6 @@ import {
   Link01Icon,
   Notification01Icon,
   PauseIcon,
-  ServerStack02Icon,
   Shield01Icon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -62,7 +61,6 @@ import {
   type BotSettingsSectionId,
 } from '@shared/bot-settings-sections'
 import { TIME_LIMITS, type TimeLimitMinutes } from '@shared/routines'
-import type { BotSshAccessDecision } from '@shared/thread'
 import { Dropdown, Icon, Popover } from '@renderer/components/affect/app-shell'
 import {
   AlertDialog,
@@ -103,13 +101,7 @@ import {
 import { AgentModelPicker } from './agent-model-picker'
 import { AvatarPicker, type PendingAvatarUpload } from './avatar-picker'
 import { BotAvatar } from './bot-avatar'
-import {
-  mergeGrants,
-  summaryOf,
-  useBotChannels,
-  useBotTargets,
-  useSshServers,
-} from './bot-page-model'
+import { mergeGrants, summaryOf, useBotChannels, useBotTargets } from './bot-page-model'
 import { formatBotCreator } from './bot-provenance'
 import { BotSettingsStyles } from './bot-settings-styles'
 import { ChannelEntryPage, ChannelEntryRows, Fact, PlainRow, Section } from './channel-entries'
@@ -927,7 +919,7 @@ function ModelSection({ bot, home }: { bot: BotView; home: string | null }) {
   )
 }
 
-// ---------- 3. Access (Pending Grant Asks + Workspace + Grants + SSH) ----------
+// ---------- 3. Access (Pending Grant Asks + Workspace + Grants) ----------
 
 function PendingGrantAskRow({ bot, ask }: { bot: BotView; ask: BotGrantAsk }) {
   const { t } = useTranslation('bots')
@@ -942,34 +934,16 @@ function PendingGrantAskRow({ bot, ask }: { bot: BotView; ask: BotGrantAsk }) {
   const [busy, setBusy] = useState(false)
 
   const chat = botChats(bot).find((item) => item.sessionId === ask.sessionId)
-  const name = ask.ssh?.alias ?? ask.projectName ?? ask.hostName
+  const name = ask.projectName ?? ask.hostName
   const minutesLeft = Math.max(0, Math.ceil((ask.expiresAt - now) / 60_000))
   const requestedPath = targetEntry?.requestedProjectPath ?? null
-  const canAnswerSsh = Boolean(ask.ssh)
-  const canAnswerTarget = !ask.ssh && Boolean(requestedPath)
+  const canAnswerTarget = Boolean(requestedPath)
 
   const openSource = () => {
     closeBotManage()
     if (chat) showChat(bot.id, chat.id)
     else if (request?.sessionId) {
       openSession(request.sessionId, onHost(request.targetHostId, request.projectPath))
-    }
-  }
-
-  const answerSsh = async (decision: BotSshAccessDecision) => {
-    if (busy || !ask.ssh) return
-    setBusy(true)
-    try {
-      await host('sessions.answerBotSshAccess', {
-        sessionId: ask.sessionId,
-        entryId: ask.entryId,
-        decision,
-        ...(decision === 'decline' ? {} : { level: ask.ssh.level }),
-      })
-    } catch (error) {
-      toast(errorMessage(error), undefined, { tone: 'warning' })
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -1003,11 +977,9 @@ function PendingGrantAskRow({ bot, ask }: { bot: BotView; ask: BotGrantAsk }) {
       : ask.level === 'read'
         ? t('targetAccess.askRead')
         : t('targetAccess.askWrite')
-  const title = ask.ssh
-    ? t(ask.ssh.level === 'exec' ? 'sshAccess.askRowExec' : 'sshAccess.askRowRead', { name })
-    : ask.registerProjectOnly
-      ? t('targetAccess.askRowRegisterProject', { name })
-      : t('targetAccess.askRow', { what, name })
+  const title = ask.registerProjectOnly
+    ? t('targetAccess.askRowRegisterProject', { name })
+    : t('targetAccess.askRow', { what, name })
   const meta = [
     ask.hostName,
     ...(minutesLeft > 0 ? [t('profile.expiresIn', { count: minutesLeft })] : []),
@@ -1016,29 +988,9 @@ function PendingGrantAskRow({ bot, ask }: { bot: BotView; ask: BotGrantAsk }) {
     .join(' · ')
 
   return (
-    <PlainRow
-      lead={<Icon icon={ask.ssh ? ServerStack02Icon : Shield01Icon} size={16} />}
-      name={title}
-      line={meta}
-    >
+    <PlainRow lead={<Icon icon={Shield01Icon} size={16} />} name={title} line={meta}>
       <div className="kbs-ask-acts">
-        {canAnswerSsh ? (
-          <>
-            <SetButton
-              variant="primary"
-              disabled={busy}
-              onClick={() => void answerSsh('allow_once')}
-            >
-              {t('profile.allowOnce')}
-            </SetButton>
-            <SetButton disabled={busy} onClick={() => void answerSsh('allow_permanent')}>
-              {t('profile.alwaysAllow')}
-            </SetButton>
-            <SetButton variant="ghost" disabled={busy} onClick={() => void answerSsh('decline')}>
-              {t('targetAccess.decline')}
-            </SetButton>
-          </>
-        ) : canAnswerTarget && ask.registerProjectOnly ? (
+        {canAnswerTarget && ask.registerProjectOnly ? (
           <>
             <SetButton
               variant="primary"
@@ -1093,7 +1045,6 @@ function AccessSection({
 }) {
   const { t } = useTranslation('bots')
   const save = useSave(bot.id)
-  const servers = useSshServers(home)
   const listWorkspace = useBotsStore((s) => s.listWorkspace)
   const revealWorkspace = useBotsStore((s) => s.revealWorkspace)
   const [bytes, setBytes] = useState<number | null>(null)
@@ -1102,7 +1053,6 @@ function AccessSection({
   const setGrants = (nextGrants: BotGrant[]) => void save({ grants: nextGrants })
   const indexed = grants.map((grant, index) => ({ grant, index }))
   const places = indexed.filter(({ grant }) => isBotPlaceGrant(grant))
-  const ssh = indexed.filter(({ grant }) => grant.kind === 'ssh')
   const mcpTools = indexed.filter(
     (item): item is { grant: BotMcpToolGrant; index: number } => item.grant.kind === 'mcp_tool',
   )
@@ -1124,19 +1074,16 @@ function AccessSection({
       key={index}
       grant={grant}
       targets={targets}
-      servers={servers}
       detail
       onChange={(next) => setGrants(grants.map((g, j) => (j === index ? next : g)))}
       onRemove={() => setGrants(grants.filter((_, j) => j !== index))}
     />
   )
-  const add = (tabs: ('projects' | 'ssh')[], label: string) => (
+  const add = (label: string) => (
     <AddGrantRow
       home={home}
       grants={grants}
       targets={targets}
-      servers={servers}
-      tabs={tabs}
       label={label}
       onAdd={(added) => setGrants(mergeGrants(grants, added))}
     />
@@ -1162,18 +1109,7 @@ function AccessSection({
             </div>
           )}
           {places.map(row)}
-          {add(['projects', 'ssh'], t('grants.addProjects'))}
-        </GrantsCard>
-      </Section>
-      <Section label={t('manage.sshServers')} count={ssh.length || undefined}>
-        <GrantsCard>
-          {ssh.length === 0 && (
-            <div className="k-row">
-              <EmptyRow title={t('manage.noSshGrants')} />
-            </div>
-          )}
-          {ssh.map(row)}
-          {add(['ssh', 'projects'], t('grants.addSsh'))}
+          {add(t('grants.addProjects'))}
         </GrantsCard>
       </Section>
       <Section label={t('manage.mcpTools')} count={mcpTools.length || undefined}>

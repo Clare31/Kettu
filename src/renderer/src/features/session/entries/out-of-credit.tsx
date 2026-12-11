@@ -8,7 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@renderer/components/ui/collapsible'
-import { CopyButton } from '@renderer/features/git/copy-button'
+import { CopyButton } from '@renderer/components/ui/copy-button'
 import { cn } from '@renderer/lib/utils'
 import { ConfirmedLink } from '../link-confirm'
 import { PANEL } from './helpers'

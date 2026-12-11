@@ -1,5 +1,5 @@
-import { HostIcon } from '@renderer/features/settings/remote-parts'
-import { systemLogoOf } from '@renderer/features/settings/remote-text'
+import { HostIcon } from '@renderer/components/host-icon'
+import { systemLogoOf } from '@renderer/lib/host-logo'
 import { cn } from '@renderer/lib/utils'
 import type { RemoteHostPillData } from './host-pill-model'
 

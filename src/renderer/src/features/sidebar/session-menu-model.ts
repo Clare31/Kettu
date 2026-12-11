@@ -12,11 +12,9 @@ export type SessionMenuItem =
   | 'rename'
   | 'regenerateTitle'
   | 'fork'
-  | 'forkSame'
   | 'newSubSession'
   | 'subagents'
   | 'openInSplit'
-  | 'pullRequest'
   | 'openInEditor'
   | 'showInFolder'
   | 'openTerminal'
@@ -25,7 +23,6 @@ export type SessionMenuItem =
   | 'copySessionId'
   | 'exportConversation'
   | 'showInParent'
-  | 'removeWorktree'
   | 'leave'
   | 'archive'
   | 'delete'
@@ -99,10 +96,6 @@ export interface SessionMenuContext {
   resume: boolean
   /** The menu's place has a title field to rename it in; true when left out. */
   rename?: boolean
-  /** It works in a worktree Kettu made that a fork can share. */
-  worktree?: boolean
-  /** Its worktree can be removed now. */
-  removeWorktree?: boolean
   /** Its row's badge lists sub-agents, which the menu lists too. */
   subagents?: boolean
   /** 单窗格会话顶栏菜单支持离开当前会话回到新建会话。 */
@@ -115,7 +108,7 @@ export interface SessionMenuContext {
  * not hold.
  */
 export function sessionMenuGroups(
-  summary: Pick<SessionSummary, 'status' | 'parentId' | 'origin' | 'pr' | 'prs'> & {
+  summary: Pick<SessionSummary, 'status' | 'parentId' | 'origin'> & {
     archivedAt?: number | null
   },
   {
@@ -127,8 +120,6 @@ export function sessionMenuGroups(
     hasTerminals = false,
     resume,
     rename = true,
-    worktree = false,
-    removeWorktree = false,
     subagents = false,
     leave = false,
   }: SessionMenuContext,
@@ -161,9 +152,6 @@ export function sessionMenuGroups(
         : [
             [
               ...(shown ? [] : (['openInSplit'] as const)),
-              ...((summary.prs?.length ?? (summary.pr ? 1 : 0)) > 0
-                ? (['pullRequest'] as const)
-                : []),
               'copySessionId',
               'showInFolder',
               'exportConversation',
@@ -191,12 +179,10 @@ export function sessionMenuGroups(
   }
   const topLevel = summary.parentId === null && summary.origin !== 'task'
   const { status } = summary
-  const forks: SessionMenuItem[] =
-    topLevel && canFork ? (worktree ? ['fork', 'forkSame'] : ['fork']) : []
+  const forks: SessionMenuItem[] = topLevel && canFork ? ['fork'] : []
   const ending: SessionMenuItem[] = [
     ...(place === 'row' ? (['closeTerminals'] as const) : []),
     ...(place === 'more' && leave ? (['leave'] as const) : []),
-    ...(removeWorktree ? (['removeWorktree'] as const) : []),
     ...(running ? (['stop'] as const) : []),
     ...(topLevel ? (['archive'] as const) : []),
     'delete',
@@ -220,9 +206,6 @@ export function sessionMenuGroups(
           [...forks, 'newSubSession', ...(subagents ? (['subagents'] as const) : [])],
           [
             ...(shown ? [] : (['openInSplit'] as const)),
-            ...((summary.prs?.length ?? (summary.pr ? 1 : 0)) > 0
-              ? (['pullRequest'] as const)
-              : []),
             'copyResume',
             'copySessionId',
             'showInFolder',

@@ -685,7 +685,6 @@ describe("agy's permission requests", () => {
       gatewayCall('c-rm', 'terminal_run', { command: 'rm -rf /tmp/demo' }),
       gatewayCall('c-push', 'terminal_run', { command: 'git push origin main' }),
       gatewayCall('c-input', 'terminal_input', { terminalId: 't1', text: 'y', enter: true }),
-      gatewayCall('c-click', 'computer_click', { pid: 1, window_id: 1, x: 10, y: 10 }),
       directCall('c-ext', 'mcp_github_push_files', { owner: 'a', repo: 'b' }),
     ]
 
@@ -738,14 +737,7 @@ describe("agy's permission requests", () => {
     // Default 模式下所有写/执行/外部工具都应询问。
     expect(await runInMode('default')).toEqual(calls.map((call) => call.toolCallId))
     // Auto 模式下可回滚 Kettu 工具和安全 terminal_run 自动放行，不可逆与外部工具继续询问。
-    expect(await runInMode('auto')).toEqual([
-      'c-delete',
-      'c-rm',
-      'c-push',
-      'c-input',
-      'c-click',
-      'c-ext',
-    ])
+    expect(await runInMode('auto')).toEqual(['c-delete', 'c-rm', 'c-push', 'c-input', 'c-ext'])
   })
 })
 

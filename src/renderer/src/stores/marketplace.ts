@@ -22,58 +22,15 @@ import {
   type MarketSkills,
   type SkillUpdateInfo,
 } from '@shared/marketplace'
-import type { CommunityInstalled, CommunityItem, CommunityListing } from '@shared/market-community'
-import type { MarketDirectorySort, MarketRuntimeTier, PublishKind } from '@shared/market-publish'
 import { errorMessage, host, type HostRequest } from '@renderer/lib/host'
 
 /** How long the directory's Community and the installed items' standings are shown before a visit reads them again. */
-const COMMUNITY_MS = 5 * 60_000
 
 /** What a part of the Kettu Marketplace's directory is read for: a kind, a search, or filters. */
-export interface CommunityScope {
-  kind?: PublishKind
-  q?: string
-  category?: string
-  publisher?: string
-  sort?: MarketDirectorySort
-  runtimeTier?: MarketRuntimeTier
-}
-
-export const communityScopeKey = (scope: CommunityScope): string =>
-  [
-    scope.kind ?? 'all',
-    scope.category ?? '',
-    scope.publisher ?? '',
-    scope.sort ?? '',
-    scope.runtimeTier ?? '',
-    scope.q ?? '',
-  ].join('\0')
 
 /** The directory's pages read so far for one scope, appended in order. */
-export interface CommunityPages {
-  /** False while the host is not signed in to a Kettu account with Kettu's services on. */
-  signedIn: boolean
-  /** Public listings, most installed first, each once. */
-  items: CommunityItem[]
-  /** The account's own Only me listings, from the first page. */
-  yours: CommunityItem[]
-  /** The cursor of the next page; null on the last. */
-  next: string | null
-  /** The first page or a further one is on its way. */
-  loading: boolean
-  /** Why the first page, or the account's own listings, could not be read. */
-  error: string | null
-  /** Why the last further page could not be read; the rows already shown stay. */
-  moreError: string | null
-  /** When the first page was read. */
-  at: number
-}
 
 /** A listing's page of the Kettu Marketplace: what the host said of it, or why it could not. */
-export interface CommunityListingState {
-  listing: CommunityListing | null
-  error: string | null
-}
 
 /** The registry's search shortest and longest query, as the host takes it. */
 export const SEARCH_MIN = 3
@@ -164,11 +121,8 @@ export interface MarketplaceStore {
   /** 内置 kettu-* 技能的完整元数据与内容。 */
   builtinSkills: BuiltinSkillInfo[] | null
   /** The Kettu Marketplace's directory, by `communityScopeKey`; a scope is absent until read. */
-  communityPages: Record<string, CommunityPages>
   /** By listing id. */
-  communityListings: Record<string, CommunityListingState>
   /** What was installed from the Kettu Marketplace and where each stands; null until read. */
-  communityInstalled: CommunityInstalled | null
   /** What is being installed or changed, by `busyKey`. */
   busy: string[]
   /** What the directory's search field holds, kept while a listing shows. */
@@ -210,15 +164,9 @@ export interface MarketplaceStore {
   /** Reads one repository of the skills catalog into the skills shown, such as on Retry. */
   loadSkillRepository(id: string, refresh?: boolean): Promise<void>
   /** Reads a scope's first page again, dropping the later ones. */
-  loadCommunity(scope: CommunityScope, refresh?: boolean): Promise<void>
   /** Reads a scope's first page unless a fresh one is shown or on its way. */
-  ensureCommunity(scope: CommunityScope): void
   /** Reads the page after the last one read, if there is one. */
-  loadMoreCommunity(scope: CommunityScope): Promise<void>
   /** Forgets every search's pages. */
-  clearCommunitySearch(): void
-  loadCommunityListing(id: string, refresh?: boolean): Promise<void>
-  loadCommunityInstalled(refresh?: boolean): Promise<void>
   /** 批量检查托管技能上游更新。 */
   checkSkillUpdates(ids?: string[]): Promise<void>
   /** 加载主机上已安装的自定义 Commands & Roles。 */
@@ -266,11 +214,7 @@ export function createMarketplaceStore(
   let pluginsRead = 0
   let skillsRead = 0
   // By scope key; a first page read voids any read of the same scope still on its way.
-  const communityReads = new Map<string, number>()
   // The search asked for last; an answer to an earlier one is dropped, never kept over it.
-  let searchKey: string | null = null
-  let installedRead = 0
-  let installedAt = 0
   // When each list was last known to be within the host's keeping time.
   const readAt = { catalog: 0, skills: 0 }
   /** 市场辅助状态短时缓存窗口（毫秒）：30 秒内切回页面复用结果，显式刷新或推送事件仍可即时更新。 */
@@ -426,9 +370,6 @@ export function createMarketplaceStore(
     commandsAndRoles: null,
     commandsAndRolesLoading: false,
     builtinSkills: null,
-    communityPages: {},
-    communityListings: {},
-    communityInstalled: null,
     busy: [],
     query: '',
     skillPublisher: 'all',
@@ -448,10 +389,6 @@ export function createMarketplaceStore(
         else if (s.skills.error || old('skills')) void s.loadSkills()
       }
       if (s.plugins === null) void s.loadPlugins()
-      s.ensureCommunity({})
-      if (!s.communityInstalled || Date.now() - installedAt >= COMMUNITY_MS) {
-        void s.loadCommunityInstalled()
-      }
     },
     visitAuxiliary({ installed = false, item = false } = {}) {
       const s = get()
@@ -584,148 +521,6 @@ export function createMarketplaceStore(
     removePlugin(pluginId) {
       pluginsRead++
       set((s) => ({ plugins: s.plugins?.filter((item) => item.id !== pluginId) ?? s.plugins }))
-    },
-    async loadCommunity(scope, refresh = false) {
-      const key = communityScopeKey(scope)
-      const id = (communityReads.get(key) ?? 0) + 1
-      communityReads.set(key, id)
-      if (scope.q) searchKey = key
-      const put = (pages: CommunityPages) =>
-        set((s) => {
-          if (scope.q && searchKey !== key) return {}
-          const all = { ...s.communityPages, [key]: pages }
-          // One search is kept at a time, the one typed last.
-          if (scope.q) {
-            for (const other of Object.keys(all)) {
-              if (other !== key && !other.endsWith('\0')) delete all[other]
-            }
-          }
-          return { communityPages: all }
-        })
-      const known = get().communityPages[key]
-      put({
-        signedIn: known?.signedIn ?? true,
-        items: known?.items ?? [],
-        yours: known?.yours ?? [],
-        next: known?.next ?? null,
-        loading: true,
-        error: null,
-        moreError: null,
-        at: known?.at ?? 0,
-      })
-      try {
-        const page = await request('market.community', {
-          ...(scope.kind ? { kind: scope.kind } : {}),
-          ...(scope.q ? { q: scope.q } : {}),
-          ...(scope.category ? { category: scope.category } : {}),
-          ...(scope.publisher ? { publisher: scope.publisher } : {}),
-          ...(scope.sort ? { sort: scope.sort } : {}),
-          ...(scope.runtimeTier !== undefined ? { runtimeTier: scope.runtimeTier } : {}),
-          ...(refresh ? { refresh } : {}),
-        })
-        if (communityReads.get(key) !== id || (scope.q && searchKey !== key)) return
-        put({
-          signedIn: page.signedIn,
-          items: page.items,
-          yours: page.yours,
-          next: page.next,
-          loading: false,
-          error: page.error,
-          moreError: null,
-          at: page.error ? 0 : Date.now(),
-        })
-        // A first page read again starts the section over at its first rows.
-        set((s) => ({
-          more: Object.fromEntries(
-            Object.entries(s.more).filter(([section]) => !section.endsWith('community')),
-          ),
-        }))
-      } catch (e) {
-        if (communityReads.get(key) !== id || (scope.q && searchKey !== key)) return
-        put({ ...get().communityPages[key]!, loading: false, error: errorMessage(e), at: 0 })
-      }
-    },
-    ensureCommunity(scope) {
-      const known = get().communityPages[communityScopeKey(scope)]
-      if (known?.loading) return
-      if (known && !known.error && Date.now() - known.at < COMMUNITY_MS) return
-      void get().loadCommunity(scope)
-    },
-    async loadMoreCommunity(scope) {
-      const key = communityScopeKey(scope)
-      const known = get().communityPages[key]
-      if (!known || known.loading || !known.next) return
-      const id = communityReads.get(key) ?? 0
-      const update = (change: Partial<CommunityPages>) =>
-        set((s) => {
-          const pages = s.communityPages[key]
-          return pages
-            ? { communityPages: { ...s.communityPages, [key]: { ...pages, ...change } } }
-            : {}
-        })
-      update({ loading: true, moreError: null })
-      try {
-        const page = await request('market.community', {
-          ...(scope.kind ? { kind: scope.kind } : {}),
-          ...(scope.q ? { q: scope.q } : {}),
-          ...(scope.category ? { category: scope.category } : {}),
-          ...(scope.publisher ? { publisher: scope.publisher } : {}),
-          ...(scope.sort ? { sort: scope.sort } : {}),
-          ...(scope.runtimeTier !== undefined ? { runtimeTier: scope.runtimeTier } : {}),
-          cursor: known.next,
-        })
-        if (communityReads.get(key) !== id) return
-        const current = get().communityPages[key]
-        if (!current) return
-        // 未登录也允许分页拉取公开目录，仅在真正报错时停止翻页。
-        if (page.error) {
-          update({ loading: false, moreError: page.error })
-          return
-        }
-        const seen = new Set(current.items.map((item) => item.id))
-        update({
-          items: [...current.items, ...page.items.filter((item) => !seen.has(item.id))],
-          next: page.next,
-          loading: false,
-        })
-      } catch (e) {
-        if (communityReads.get(key) === id) update({ loading: false, moreError: errorMessage(e) })
-      }
-    },
-    clearCommunitySearch() {
-      searchKey = null
-      // Counts only go up, so a read still on its way never matches one made after this.
-      for (const [key, id] of communityReads) {
-        if (!key.endsWith('\0')) communityReads.set(key, id + 1)
-      }
-      const pages = get().communityPages
-      const kept = Object.fromEntries(Object.entries(pages).filter(([key]) => key.endsWith('\0')))
-      if (Object.keys(kept).length === Object.keys(pages).length) return
-      set({ communityPages: kept })
-    },
-    async loadCommunityListing(id, refresh = false) {
-      const known = get().communityListings[id]
-      if (known && !refresh && (known.listing || !known.error)) return
-      const put = (state: CommunityListingState) =>
-        set((s) => ({ communityListings: { ...s.communityListings, [id]: state } }))
-      if (!known?.listing) put({ listing: null, error: null })
-      try {
-        put({ listing: await request('market.communityListing', { id }), error: null })
-      } catch (e) {
-        put({ listing: known?.listing ?? null, error: errorMessage(e) })
-      }
-    },
-    async loadCommunityInstalled(refresh = false) {
-      const id = ++installedRead
-      try {
-        const installed = await request('market.communityInstalled', refresh ? { refresh } : {})
-        if (id !== installedRead) return
-        set({ communityInstalled: installed })
-        installedAt = Date.now()
-      } catch (e) {
-        // The rows then show no update; the reason goes to the console.
-        console.warn(`Could not read what came from the Kettu Marketplace: ${errorMessage(e)}`)
-      }
     },
     async loadSkills(refresh = false, cached = false) {
       const id = ++skillsRead

@@ -527,7 +527,6 @@ export default function WorkflowEditorPage({
       null,
       null,
       null,
-      null,
       hostId,
     )
   }

@@ -4,9 +4,7 @@
 
 import { useMemo } from 'react'
 import { EditorView } from '@codemirror/view'
-import type { SelectedLineRange } from '@pierre/diffs'
 import type { Project, SessionSummary } from '@shared/agent-host'
-import { isWorktreeUnreadable } from '@shared/git'
 import type { SessionView } from '@shared/thread'
 import { usePendingSession } from '@renderer/stores/pending-sessions'
 import { attachMention } from '@renderer/features/session/composer/attachments'
@@ -96,7 +94,6 @@ function isSessionComposerEditable(input: {
     const owner = findProjectForSession(projects, summary)
     if (owner && isProjectArchived(owner)) return false
   }
-  if (summary.worktree?.state === 'gone' && isWorktreeUnreadable(summary.worktree)) return false
   return threadStatus !== null && threadStatus !== 'starting'
 }
 
@@ -223,14 +220,6 @@ export function useComposerTarget(panel: string): ComposerTarget | null {
     projects,
     threadStatus,
   ])
-}
-
-/** The new file's lines a selection covers, or null when it holds only removed lines. */
-export function selectedLines(range: SelectedLineRange | null): [number, number] | null {
-  if (!range) return null
-  // Removed lines are numbered in the old file, which the agent no longer sees.
-  if (range.side === 'deletions' || range.endSide === 'deletions') return null
-  return range.start <= range.end ? [range.start, range.end] : [range.end, range.start]
 }
 
 /** `@name#L4-5`, or `@name#L4` for one line: the form agents read as lines of a mentioned file. */

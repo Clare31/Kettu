@@ -272,7 +272,6 @@ describe('SessionManager 纯静态服务商硬不变量（#1 / #2 / #4 / #5）',
       threads: null,
       reportsDir: path.join(dir, 'reports'),
       diagnostics: new Diagnostics(),
-      git: () => null,
       events: new Proxy({}, { get: () => () => {} }) as SessionEvents,
       settings: () => ({ startModes: {} }) as never,
     })

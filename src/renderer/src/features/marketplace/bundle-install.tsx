@@ -4,41 +4,24 @@
 // its arguments to the host, which writes them into the server's command line.
 
 import { useState, type FormEvent, type ReactNode } from 'react'
-import {
-  CommandLineIcon,
-  Delete02Icon,
-  PackageIcon,
-  PlusSignIcon,
-} from '@hugeicons/core-free-icons'
+import { CommandLineIcon, Delete02Icon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import {
-  communityName,
-  kettuId,
-  type BundleInput,
-  type BundlePlan,
-  type BundleRef,
-} from '@shared/market-community'
-import type { MarketListing } from '@shared/market-publish'
-import type { CatalogServer, MarketServer } from '@shared/marketplace'
-import { Icon, Popover } from '@renderer/components/affect/app-shell'
+import { type BundleInput, type BundlePlan } from '@shared/local-metadata'
+import type { CatalogServer } from '@shared/marketplace'
+import { Icon } from '@renderer/components/affect/app-shell'
 import { Button } from '@renderer/components/affect/button'
 import { TextField } from '@renderer/components/affect/text-field'
 import { toast } from '@renderer/components/ui/toast'
 import { IconAction, SetButton, SettingSwitch } from '@renderer/features/settings/controls'
-import { bytes } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { i18n } from '@renderer/lib/i18n'
 import { useTextFieldLabels } from '@renderer/lib/text-field-labels'
 import { useHostScope, type HostScope } from '@renderer/stores/host-scope'
-import { installServer, updateCommunityServer, type AgentChoice } from './actions'
-import { useInstalling } from './hooks'
+import { installServer, type AgentChoice } from './actions'
 import { AgentPicker, InputLabel } from './install'
 import { McpConfirmation } from './mcp-confirmation'
 
 const tm = i18n.getFixedT(null, 'marketplace')
-
-// 避免未保存插件密钥时 selector 每次返回新数组引用，触发 React #185 无限更新循环。
-const EMPTY_BUNDLE_KEYS: string[] = []
 
 function warn(message: string): void {
   toast(message, undefined, { tone: 'warning' })
@@ -73,31 +56,6 @@ async function commit(
 
 function cancel(scope: HostScope, plan: BundlePlan | null): void {
   if (plan?.token) void scope.request('market.bundleCancel', { token: plan.token }).catch(() => {})
-}
-
-/** What the listing page says of a bundle: its kind, its size and when it is downloaded. */
-export function BundleNote({ bundle }: { bundle: BundleRef }) {
-  const { t } = useTranslation('marketplace')
-  const from = bundle.from === 'url' ? (URL.parse(bundle.url)?.host ?? bundle.url) : null
-  return (
-    <section>
-      <h3>{t('listing.runs')}</h3>
-      <div className="k-mkt-list">
-        <div className="k-mkt-item">
-          <Icon icon={PackageIcon} size={15} />
-          <span>
-            <b>
-              {t('bundle.kind')}
-              {bundle.from === 'upload'
-                ? ` · ${bytes(bundle.size)}`
-                : ` · ${t('bundle.from', { host: from })}`}
-            </b>
-            <small>{t('bundle.note')}</small>
-          </span>
-        </div>
-      </div>
-    </section>
-  )
 }
 
 /**
@@ -333,146 +291,6 @@ function Blocked({ plan }: { plan: BundlePlan }) {
   )
 }
 
-/** A bundle listing's Install: staged on the host for review before installing. */
-export function BundleInstallButton({ listing }: { listing: MarketListing }) {
-  const { t, i18n } = useTranslation('marketplace')
-  const name = communityName(listing, i18n.language)
-  const scope = useHostScope()
-  const installing = useInstalling(kettuId(listing.id))
-  const [preparing, setPreparing] = useState(false)
-  const [plan, setPlan] = useState<BundlePlan | null>(null)
-  const finish = async (
-    staged: BundlePlan,
-    agents: AgentChoice,
-    values: Record<string, string>,
-  ) => {
-    const done = await commit(scope, staged, values)
-    if (done) await installServer(scope, done.server, agents, done.env)
-  }
-  const start = async () => {
-    setPreparing(true)
-    try {
-      const staged = await scope.request('market.bundlePrepare', { id: listing.id })
-      setPlan(staged)
-    } catch (e) {
-      warn(t('toast.installFailed', { name, error: errorMessage(e) }))
-    } finally {
-      setPreparing(false)
-    }
-  }
-  const busy = preparing || installing
-  return (
-    <span className="ui-as-anchor">
-      <Button
-        loading={busy}
-        aria-expanded={plan !== null}
-        onClick={() => !busy && plan === null && void start()}
-      >
-        {preparing ? t('bundle.preparing') : busy ? t('install.installing') : t('install.submit')}
-      </Button>
-      <McpConfirmation
-        open={plan !== null}
-        onOpenChange={(open) => {
-          if (open) return
-          cancel(scope, plan)
-          setPlan(null)
-        }}
-        title={t('install.title', { name })}
-      >
-        {plan && (
-          <div className="kettu-sd__body">
-            {plan.blocked ? (
-              <Blocked plan={plan} />
-            ) : (
-              <BundleForm
-                plan={plan}
-                onDone={(agents, values) => {
-                  setPlan(null)
-                  void finish(plan, agents, values)
-                }}
-              />
-            )}
-          </div>
-        )}
-      </McpConfirmation>
-    </span>
-  )
-}
-
-/**
- * A kept bundle server's Update: the new version is staged, and installed at once with the
- * values it took before unless it asks for a new one, which the form then asks for.
- */
-export function BundleUpdateButton({ kept, version }: { kept: MarketServer; version: string }) {
-  const { t } = useTranslation('marketplace')
-  const scope = useHostScope()
-  const keys = scope.useMarketplaceStore((s) => s.keys?.[kept.id] ?? EMPTY_BUNDLE_KEYS)
-  const listingId = kept.id.slice('kettu:'.length)
-  const [busy, setBusy] = useState(false)
-  const [plan, setPlan] = useState<BundlePlan | null>(null)
-  const finish = async (staged: BundlePlan, values: Record<string, string>) => {
-    setBusy(true)
-    try {
-      const done = await commit(scope, staged, values)
-      if (done) await updateCommunityServer(scope, kept, done.server, done.env)
-    } finally {
-      setBusy(false)
-    }
-  }
-  const start = async () => {
-    setBusy(true)
-    let staged: BundlePlan
-    try {
-      staged = await scope.request('market.bundlePrepare', { id: listingId })
-    } catch (e) {
-      warn(t('toast.updateFailed', { name: kept.title, error: errorMessage(e) }))
-      setBusy(false)
-      return
-    }
-    setBusy(false)
-    if (staged.blocked) return setPlan(staged)
-    const values = { ...staged.previous }
-    const asks = staged.inputs.some((input) =>
-      input.env
-        ? input.required && !keys.includes(input.env)
-        : input.required && !values[input.key]?.trim() && !input.default,
-    )
-    if (asks) setPlan(staged)
-    else await finish(staged, values)
-  }
-  return (
-    <span className="ui-as-anchor">
-      <Button loading={busy} onClick={() => !busy && plan === null && void start()}>
-        {busy ? t('community.updating') : t('community.update', { version })}
-      </Button>
-      <Popover
-        open={plan !== null}
-        onClose={() => {
-          cancel(scope, plan)
-          setPlan(null)
-        }}
-        align="end"
-        className="ui-as-menu k-mkt-install-pop"
-      >
-        {plan &&
-          (plan.blocked ? (
-            <Blocked plan={plan} />
-          ) : (
-            <BundleForm
-              plan={plan}
-              update={{ kept: keys }}
-              onDone={(_, values) => {
-                setPlan(null)
-                void finish(plan, values)
-              }}
-            />
-          ))}
-      </Popover>
-    </span>
-  )
-}
-
-/** 从本机 `.mcpb` 文件安装 MCP 服务器时的确认与参数填写弹窗，复用与社区包相同的安全校验与安装闭环。 */
 export function LocalBundleInstallDialog({
   plan,
   onClose,

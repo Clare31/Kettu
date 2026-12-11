@@ -24,7 +24,7 @@ import {
 import { InputGroupAddon } from '@renderer/components/ui/input-group'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { SettingsGlyph } from '@renderer/features/account/avatar'
+import { SettingsGlyph } from '@renderer/features/settings/harness-account'
 import { useHostLabel } from '@renderer/features/sidebar/host-label'
 import { useLimitView } from '@renderer/hooks/use-limit-view'
 import { errorMessage } from '@renderer/lib/host'

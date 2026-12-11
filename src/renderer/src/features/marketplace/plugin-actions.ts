@@ -49,7 +49,6 @@ export async function installPlan(
 ): Promise<InstalledKettuPlugin> {
   const plugin = await scope.request('plugins.install', { token: plan.token })
   scope.useMarketplaceStore.getState().putPlugin(plugin)
-  void scope.useMarketplaceStore.getState().loadCommunityInstalled(true)
   return plugin
 }
 
@@ -225,7 +224,6 @@ export async function uninstallPlugin(
   await scope.request('plugins.uninstall', { pluginId: plugin.id })
   const market = scope.useMarketplaceStore.getState()
   market.removePlugin(plugin.id)
-  void market.loadCommunityInstalled(true)
   toast(
     t('toast.uninstalled', { name: pluginTitle(plugin.contents, currentLocale()) }),
     undefined,

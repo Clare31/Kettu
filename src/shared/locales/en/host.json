@@ -180,13 +180,6 @@
         "gone": "This new site request is no longer waiting for an answer",
         "answered": "This new site request was already answered"
       },
-      "app": {
-        "gone": "This app request is no longer waiting for an answer",
-        "answered": "This app request was already answered"
-      },
-      "setup": {
-        "gone": "This setup card is no longer waiting for an answer"
-      },
       "fileAccess": {
         "gone": "This file access request is no longer waiting for an answer"
       },
@@ -298,10 +291,6 @@
       "next": "You can change them in the composer.",
       "held": "Your message was not sent. It waits in the queue until you resume it."
     },
-    "computerStopped": {
-      "title": "Stopped using the computer",
-      "description": "Agents can use it again after your next message."
-    },
     "fullAccessNotCarried": {
       "title": "Full access was not carried over",
       "description": "This session ran in full access outside Kettu. Kettu does not attach a session in it, so it is in {{mode}} here."
@@ -330,8 +319,6 @@
     "terminalAccess": "Wants to use your terminal {{terminal}}",
     "tabAccess": "Wants to use your tab {{tab}}",
     "terminalRename": "Wants to rename your terminal {{terminal}} to {{name}}",
-    "computerApp": "Wants to use {{app}}",
-    "computerSetup": "Wants to use your computer",
     "fileAccess": "Needs macOS file access",
     "fileAccessFile": "Needs macOS file access for {{file}}",
     "controlAsk": {
@@ -599,7 +586,7 @@
     "antigravityInstallNotice": "The official installer puts agy in ~/.local/bin and adds it to PATH in your shell configuration files.",
     "opencodeInstallNotice": "Kettu runs OpenCode 2. OpenCode 1 uses the same command, so remove a Homebrew or npm copy of it before installing; the install script replaces it.",
     "geminiAudience": "Gemini CLI is for Gemini Code Assist Standard and Enterprise, Code Assist for GitHub, and paid Gemini API or Vertex AI keys. Since June 18, 2026, Google serves personal Google accounts, free or Google AI Pro and Ultra, in Google Antigravity.",
-    "hermesInstallNotice": "The official installer adds ~/.local/bin to PATH in your shell configuration files. ACP is included; browser and computer-use components are skipped.",
+    "hermesInstallNotice": "The official installer adds ~/.local/bin to PATH in your shell configuration files. It installs ACP and skips the browser and desktop automation components.",
     "hint": {
       "node": "Install Node.js from nodejs.org, then reload the environment in Settings.",
       "uv": "Install uv from docs.astral.sh/uv, then reload the environment in Settings.",
@@ -884,7 +871,6 @@
         "mcpUnknown": "External MCP tool: {{tool}}",
         "deleteArtifact": "Deletes an artifact",
         "terminalInput": "Sends input to an interactive terminal",
-        "computerControl": "Controls desktop apps on this computer",
         "writeArtifactData": "Writes persistent artifact data"
       }
     },
@@ -1977,7 +1963,6 @@
     "agentNoRequest": "The agent takes no such request",
     "noFolder": "This session has no folder to run in",
     "noArtifactFile": "This version of the artifact has no file {{path}}",
-    "showHere": "Show app works only on this computer.",
     "fileAccessHere": "macOS file access can only be granted on this Mac.",
     "tooManyRequests": "This device has too many requests waiting",
     "agentStopping": "The agent is stopping"
@@ -2003,9 +1988,6 @@
     "notOpen": "The thread database is not open",
     "searchNotOpen": "The search index is not open",
     "damaged": "The thread database was damaged: {{reason}}"
-  },
-  "computer": {
-    "cannotShow": "The app could not come to the front."
   },
   "memory": {
     "titleEmpty": "title must not be empty.",

@@ -2,21 +2,6 @@
    (composer-tray.css), the pill and the bubble on the surface, the agent's pointer and the light
    along its edge. */
 
-/* The app's own icon, as the system draws it. */
-.ctl-app-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-}
-.ctl-app-icon img {
-  display: block;
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-}
-
 /* ---------- The pill on the surface ---------- */
 .ctl-pill {
   display: inline-flex;

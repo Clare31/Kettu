@@ -19,7 +19,7 @@ import {
   useComboboxFilter,
 } from '@renderer/components/ui/combobox'
 import { InputGroupAddon } from '@renderer/components/ui/input-group'
-import { HostIcon } from '@renderer/features/settings/remote-parts'
+import { HostIcon } from '@renderer/components/host-icon'
 import { errorMessage, hostAt } from '@renderer/lib/host'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
@@ -27,7 +27,6 @@ import { Glyph } from '@renderer/features/shell/glyph'
 import { NO_PROJECT_ICON } from '@renderer/features/shell/no-project-icon'
 import { ProjectMark } from '@renderer/features/shell/project-icon'
 import { isAway, useOtherHost, useOtherHosts } from '@renderer/stores/hosts'
-import { isProjectRepository } from '@renderer/stores/project-repos'
 import {
   activeProjects,
   noProjectKey,
@@ -200,7 +199,6 @@ export function ProjectMenu({
           <ProjectMark
             icon={project?.icon}
             open={chip}
-            repo={isProjectRepository(project)}
             folderSize={17}
             fallback={chip ? 'folder-mark' : 'folder-glyph'}
           />
@@ -274,11 +272,7 @@ export function ProjectMenu({
                             title={hostPath(path)}
                           >
                             <span className="kettu-menu-mark">
-                              <ProjectMark
-                                icon={p.icon}
-                                repo={isProjectRepository(p)}
-                                folderSize={17}
-                              />
+                              <ProjectMark icon={p.icon} folderSize={17} />
                             </span>
                             <ProjectName name={p.name} hint={hints.get(path)} />
                             {p.missing && (
@@ -392,7 +386,7 @@ function HostProjects({
                   title={hostPath(path)}
                 >
                   <span className="kettu-menu-mark">
-                    <ProjectMark icon={p.icon} repo={isProjectRepository(p)} folderSize={17} />
+                    <ProjectMark icon={p.icon} folderSize={17} />
                   </span>
                   <ProjectName name={p.name} hint={hints.get(path)} />
                   {p.missing && (

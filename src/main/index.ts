@@ -1,10 +1,8 @@
-import { mkdir, statfs } from 'node:fs/promises'
-import { homedir, hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import {
   app,
   BrowserWindow,
-  dialog,
   nativeTheme,
   powerMonitor,
   protocol,
@@ -16,78 +14,29 @@ import {
 } from 'electron'
 import { ATTENTION_SETTING } from '@shared/attention'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { ARTIFACT_ID, parseArtifactRef } from '@shared/artifacts'
 import { BROWSER_PARTITION, sessionBrowserTabsOf } from '@shared/browser'
 import { browserHostFile } from '@shared/browser-host'
 import { IDLE_CONTROL } from '@shared/control'
-import { guardKettuFetch } from '@shared/kettu-hosts'
 import { matchLocale, resolveLocale, type Locale } from '@shared/locale'
-import type { MarketAccount } from '@shared/market-publish'
-import {
-  ARTIFACT_RECORDS,
-  type DiagnosticsStatus,
-  type HostAttention,
-} from '@shared/remote/host-admin'
 import { restartWaitsFor, type UpdateStatus } from '@shared/updates'
-import { hostDisplayName, HOSTS_FILE, type HostsStatus } from '@shared/remote/hosts'
-import { PUSH_URL, PUSH_URL_ENV, pushUrlFrom } from '@shared/remote/push'
-import {
-  RELAY_TOKENS_FEATURE,
-  RELAY_URL,
-  RELAY_URL_ENV,
-  relayUrlFrom,
-  SYNC_FEATURE,
-} from '@shared/remote/relay'
-import type { RemoteStatus } from '@shared/remote/status'
-import type { HostInboxStatus, InboxRecentItem } from '@shared/remote/inbox'
-import type { UserForwardsStatus } from '@shared/remote/user-forwards'
-import {
-  OWN_RELAY_SYNC_BACKEND_ID,
-  type ConfigSyncBackendOption,
-  type ConfigSyncOnlinePeer,
-} from '@shared/config-sync'
-import type {
-  PluginRemoteAnswer,
-  PluginRemoteCall,
-  PluginRemoteHostSummary,
-  PluginRemoteInboxStatus,
-} from '@shared/plugin-remote'
-import { parsePluginSyncBackendId } from '@shared/plugin-sync'
-import type { ComputerHold } from '@shared/computer-use'
 import type { SettingFacts } from '@shared/host-control'
 import {
-  DEFAULT_INBOX_DIR_NAME,
   resolveEffectiveBrowserProxy,
   stepZoom,
   type SettingsFile,
   type ZoomStep,
 } from '@shared/settings'
 import { AGENTS_FOLDER, KETTU_HOME_FOLDER } from '@shared/storage'
-import { Account, NotSignedIn } from './account'
-import {
-  ACCOUNT_URL,
-  AccountApi,
-  AccountNetworkError,
-  AccountServiceError,
-  accountBaseUrl,
-  clientInfo,
-  DEVICE_LIMIT,
-} from './account/service'
-import { accountFile, loadAccountDeviceId } from './account/store'
 import { AgentFolders } from './agent-folders'
 import { AgentHost } from './agent-host'
 import { Artifacts, disableDnsPrefetching } from './artifacts'
 import { artifactScheme } from './artifacts/protocol'
-import { RemoteArtifacts } from './artifacts/remote'
 import { GenUiFrames, genUiScheme, guardGenUiFrames, serveGenUiFrames } from './genui/frames'
 import { renderDecisionHtmlPng } from './genui/render-png'
 import { AppStateStore } from './app-state'
 import { APP_USER_MODEL_ID, applyAppIcon, initAppIcon } from './app-icon'
-import { accountAvatarRequestUrl, Avatars } from './avatars'
+import { Avatars } from './avatars'
 import { applyBadgeTo, setBadgeCount, setBadgeEnabled } from './badge'
-import { botRemoteSessionUpdateEvent, handleBotRemoteCall } from './bot-remote-dispatch'
-import { handleHostBridgeCall } from './host-bridge'
-import { RemoteBrowser } from './browser/remote'
 import { BrowserTabsReporter } from './browser/tabs-reporter'
 import { BrowserViews } from './browser/views'
 import { ExternalBrowserManager } from './browser/external'
@@ -95,24 +44,10 @@ import { BrowserTools } from './browser/tools'
 import { BrowserOriginStore } from './browser/origins'
 import { SiteIcons } from './browser/site-icons'
 import { startSignIns } from './browser/signins'
-import {
-  asksForDebug,
-  debugStatus,
-  isDebugRun,
-  lockData,
-  onDebugChanged,
-  prepareRelaunch,
-  startDebugMode,
-} from './debug-mode'
+import { asksForDebug, isDebugRun, lockData, prepareRelaunch, startDebugMode } from './debug-mode'
 import { broadcast, sendCommand } from './events'
-import { HostAdmin } from './host-admin'
-import { HostMedia } from './host-media'
-import { HostSessions } from './host-sessions'
-import type { BotRemoteAnswer, BotRemoteCall } from '@shared/bots'
-import type { HostBridgeAnswer, HostBridgeCall } from '@shared/host-dispatch'
-import type { HostEvent } from '@shared/agent-host'
 import { DYNAMIC_ISLAND_PLUGIN_ID } from '@shared/native-plugins'
-import { locale as currentLocale, islandHelperStrings, islandT, setLocale, t } from './i18n'
+import { locale as currentLocale, islandHelperStrings, islandT, setLocale } from './i18n'
 import { IslandBridge } from './island/bridge'
 import { appUpdate } from './island/notices'
 import { bundledIslandHelperFile, spawnIslandHelper } from './island/helper'
@@ -135,8 +70,6 @@ import { installMenu, syncAlwaysOnTopMenu } from './menu'
 import { isOpenedAtLogin, startMode, syncLoginItem } from './login-item'
 import {
   notifyAttention,
-  notifyDiscovery,
-  notifyJoined,
   notifyNotice,
   playAttentionSound,
   playScenarioSound,
@@ -151,61 +84,21 @@ import {
   detectUnsupportedSocksProxyAuth,
   sessionProxy,
 } from './proxy'
-import { Sharing } from './sharing'
-import { KettuUnauthorized } from './sharing/kettu'
 import { restrictPermissions } from './permissions'
 import { QuitFlow } from './quit'
-import { loadStoredDevices } from './remote-devices'
-import { RemoteHost } from './remote-host'
-import { RemoteOffers } from './remote-offer'
-import {
-  loadDeviceKey,
-  loadIdentity,
-  loadRelayKey,
-  loadAccessKey,
-  saveAccessKey,
-  newIdentity,
-  newRelayKey,
-  type IdentityCipher,
-} from './remote-identity'
-import { watchPresence } from './presence'
 import { watchClockJump, type ClockJumpWatcher } from './clock-jump'
-import { RelayFeatures, RelayToken, readRelayFeatures } from './relay-token'
-import { useOwnRelay } from './own-relay'
-import { OwnRelayCapabilities, resolveBotWebhookRoute } from './webhook-route'
-import { checkRelayHere, createPinnedRelayFetch } from '../remote-host/relay-net'
-import { accessKeyEnd, relayChoiceInit } from '@shared/remote/own-relay'
-import { relayReport } from '@shared/remote/status'
-import { readJsonFile } from './json-file'
-import { MarketKeys, marketKeysFile } from './market-keys'
-import { SshAuditLog, sshAuditFile } from './ssh-audit'
-import { SshSecretsStore, sshSecretsFile } from './ssh-secrets'
-import { SshVault, sshVaultFile } from './ssh-vault'
-import { formatDisplayInboxDir } from '../remote-host/plugin-remote'
-import {
-  ConfigSyncService,
-  DesktopLocalSyncAdapter,
-  KettuCloudSyncBackend,
-  PluginSyncStorageBackend,
-} from './sync'
+import { MarketKeys, marketKeysFile, type IdentityCipher } from './market-keys'
 import { installDiscoveredMcp } from './mcp-install'
-import { MarketUnauthorized, runMarketCall } from './market-api'
-import { computerModelForRun } from './system-model'
-import { ComputerOverlay } from './computer-overlay'
-import { computerAppIcon, computerUseStatus, serveComputerCapture } from './computer-use'
-import { devicePlatformForRun, systemReleaseForRun } from './system-name'
 import { rendererPage } from './renderer'
 import { SettingsStore } from './settings'
 import { answerSettingsCall } from './settings-call'
-import { effectiveDirect, hostSettings, reachesHost, terminalSettings } from './settings-schema'
+import { hostSettings, reachesHost, terminalSettings } from './settings-schema'
 import { hasPendingFrame, isRevoked, watchSubframes } from './subframes'
-import { DeviceHost } from './device-host'
 import { PluginHost } from './plugin-host'
 import { TerminalHost } from './terminal-host'
 import { ThemeCatalog } from './theme-catalog'
 import { readPluginThemes, readThemeFolder, readThemeSources, ThemeStore } from './themes'
 import { KettuTray } from './tray'
-import { TrayHostAgentsFeed } from './tray-host-agents'
 import { openTrayTarget, TrayPanel } from './tray-panel'
 import { TRAY_HOST_EVENTS } from '@shared/tray'
 import { Updater } from './updater'
@@ -214,7 +107,6 @@ import { devUserDataPath } from './user-data'
 import {
   applyVerbose,
   cancelPendingSessionEnd,
-  clearVerboseRecords,
   logsFolder,
   markCleanExit,
   markPendingSessionEnd,
@@ -242,7 +134,6 @@ import {
   isDevToolsWindow,
   isHiddenBrowserHostWindow,
   isHiddenOnClose,
-  isOverlayWindow,
   setBeforeShowWindow,
   showMainWindow,
   watchTheme,
@@ -250,8 +141,6 @@ import {
   WindowStateStore,
 } from './window'
 
-// Outbound patch pace (ms) requested from remote hosts while all desktop windows are hidden/minimized.
-const HIDDEN_REMOTE_PACE_MS = 250
 // 本地桌面窗口隐藏或被完全遮挡时的流式补丁合并节拍（毫秒）；session.summary 不受此限制。
 const HIDDEN_LOCAL_PACE_MS = 2_000
 
@@ -311,14 +200,11 @@ async function start(): Promise<void> {
   const wasOpenedAtLogin =
     process.platform === 'darwin' ? app.getLoginItemSettings().wasOpenedAtLogin : false
   initAppIcon(appWindows, { onWindowTaskbarChanged: applyBadgeTo })
-  // The session holding the computer, which the overlay draws and the Computer pane shows.
-  let computerHold: ComputerHold | null = null
   // The window's page only: the menu bar panel's needs no clipboard.
   restrictPermissions(
     session.defaultSession,
     (url) => rendererPage(url) === 'index',
     (contents) => isRevoked(contents) || hasPendingFrame(contents),
-    () => !!computerHold?.window,
   )
   const [settings, windowState, appState, themeFolder, themeSources, pluginThemes] = await loading
   syncLoginItem(settings.get().general.openAtLogin)
@@ -390,32 +276,9 @@ async function start(): Promise<void> {
   const systemProxySession = session.fromPartition('kettu-system-proxy', { cache: false })
   const systemProxyReady = systemProxySession.setProxy({ mode: 'system' })
   // Off, nothing of this computer reaches Kettu's services: the account, relay, push and sharing.
-  const cloudOn = (): boolean => settings.get().cloud.enabled
-  let accountBase = ACCOUNT_URL
-  try {
-    accountBase = accountBaseUrl(process.env)
-  } catch (error) {
-    log.error(`Signing in to ${ACCOUNT_URL} instead`, error)
-  }
   // The Kettu account's requests and avatars, on a session of their own for the same reasons.
-  const accountSession = session.fromPartition('kettu-account')
-  let accountProxy = accountSession.setProxy(sessionProxy(settings.get().proxy))
-  const accountFetch = guardKettuFetch(
-    async (url, init) => {
-      await accountProxy
-      return accountSession.fetch(url, init) as unknown as Promise<Response>
-    },
-    cloudOn,
-    [accountBase],
-  )
-  const accountAvatars = new Avatars(accountFetch, (url) =>
-    accountAvatarRequestUrl(url, accountBase),
-  )
-  // Made once sharing and the updater are, before remote access starts and a device can ask.
-  let hostAdmin: HostAdmin | null = null
   // The overlays follow the themes as the window does; they are made after them.
   const browserViewsRef: { current: BrowserViews | null } = { current: null }
-  const computerOverlayRef: { current: ComputerOverlay | null } = { current: null }
   const themes = new ThemeStore(
     themeFolder,
     themeSources,
@@ -431,8 +294,6 @@ async function start(): Promise<void> {
         applyWindowTheme(chosen)
         broadcast('themes:changed', state)
         browserViewsRef.current?.lookChanged()
-        computerOverlayRef.current?.settingsChanged()
-        hostAdmin?.themesChanged(themes.hostThemes())
       },
     },
   )
@@ -444,7 +305,6 @@ async function start(): Promise<void> {
   let checkForUpdates = (): void => {}
   // The panel's page reads its settings as it starts, so it opens only once main answers calls.
   let ipcReady = false
-  let trayHostAgents: TrayHostAgentsFeed | null = null
   const trayPanel =
     process.platform === 'darwin'
       ? new TrayPanel({
@@ -457,27 +317,16 @@ async function start(): Promise<void> {
               else settings.update({ notifications: { island: action === 'on' } })
             } else if (which === 'sound') {
               settings.update({ notifications: { sound: action === 'on' } })
-            } else if (which === 'prevent-sleep') {
-              const order = ['off', 'ac', 'always'] as const
-              const current = settings.get().remote.preventSleep
-              const next = order[(order.indexOf(current) + 1) % order.length]!
-              settings.update({ remote: { preventSleep: next } })
             } else if (which === 'theme') {
               const order = ['system', 'light', 'dark'] as const
               const current = settings.get().appearance.theme
               const next = order[(order.indexOf(current) + 1) % order.length]!
               settings.update({ appearance: { theme: next } })
-            } else if (action === 'retry') {
-              // Applying the setting again reads the key anew, which is what failed.
-              void remoteHost.setEnabled(settings.get().remote.enabled)
-            } else {
-              settings.update({ remote: { enabled: action === 'on' } })
             }
           },
           saveWidgets: (widgets) => {
             settings.update({ appearance: { trayWidgets: widgets } })
           },
-          onHidden: () => trayHostAgents?.deactivate(),
         })
       : null
   const tray = new KettuTray({
@@ -490,7 +339,6 @@ async function start(): Promise<void> {
       checkForUpdates()
     },
     openDebugMode: () => sendCommand({ kind: 'open-settings', section: 'advanced' }),
-    setRemoteEnabled: (enabled) => void settings.update({ remote: { enabled } }),
     ...(trayPanel
       ? {
           togglePanel: (bounds: Electron.Rectangle) => {
@@ -532,17 +380,9 @@ async function start(): Promise<void> {
   let browserTools: BrowserTools | null = null
   // The host shows a new origin in the session's thread; it is made after the pages.
   const hostRef: { current: AgentHost | null } = { current: null }
-  const hostSessionsRef: { current: HostSessions | null } = { current: null }
-  let remoteBrowserRef: RemoteBrowser | null = null
   const browserTabsReporter = new BrowserTabsReporter({
-    hostOf: (sessionId) =>
-      remoteBrowserRef?.hostOf(sessionId) ??
-      hostSessionsRef.current?.hostOfSession(sessionId) ??
-      null,
     reportLocal: (sessionId, tabs) => hostRef.current?.browserTabs(sessionId, tabs),
     syncLocal: (sessions) => hostRef.current?.syncBrowserTabs(sessions),
-    reportRemote: (hostId, sessionId, tabs) =>
-      hostSessionsRef.current?.request(hostId, 'browser.reportTabs', { sessionId, tabs }) ?? false,
   })
   // 延迟绑定退出状态，避免在 quitFlow 初始化前产生 TDZ 引用
   let isAppQuitting = (): boolean => false
@@ -570,7 +410,6 @@ async function start(): Promise<void> {
     closed: (tabId) => browserTools?.forgetTab(tabId),
     ended: (sessionId) => {
       browserTools?.forget(sessionId)
-      remoteBrowser.pageClosed(sessionId)
       browserTabsReporter.clear(sessionId)
     },
     agentTabClosed: (sessionId) => browserTools?.agentTabClosed(sessionId),
@@ -580,13 +419,12 @@ async function start(): Promise<void> {
     failed: (sessionId, kind, message) => browserTools?.pageFailed(sessionId, kind, message),
     origins: browserOrigins,
     originAsked: (request) => {
-      if (!remoteBrowser.originAsked(request)) hostRef.current?.originAsked(request)
+      hostRef.current?.originAsked(request)
     },
     originAnswered: (request) => {
-      if (!remoteBrowser.originAnswered(request)) hostRef.current?.originAnswered(request)
+      hostRef.current?.originAnswered(request)
     },
     removed: (sessionId) => {
-      remoteBrowser.pageRemoved(sessionId)
       browserTabsReporter.clear(sessionId)
     },
     siteOpened: (pageUrl, favicons) => {
@@ -645,70 +483,22 @@ async function start(): Promise<void> {
     controlChanged: (sessionId) => browserViews.controlChanged(sessionId),
     acted: (sessionId, at, click) => browserViews.acted(sessionId, at, click),
     handedBack: (sessionId, ms) => {
-      if (!remoteBrowser.handedBack(sessionId, ms))
-        hostRef.current?.browserHandedBack(sessionId, ms)
+      hostRef.current?.browserHandedBack(sessionId, ms)
     },
     opened: (sessionId) => broadcast('browser:opened', { sessionId }),
     log: (level, message) => log[level](`browser: ${message}`),
     waiting: (callId, waiting) => hostRef.current?.browserWaiting(callId, waiting),
   })
-  // Local artifacts service port (and optional external MCP HTTP port); browser forwards never bind onto them.
-  let localServicePort: number | null = null
-  let externalServicePort: number | null = null
-  // Other hosts' agents drive the pages of the turns this computer sends them.
-  const remoteBrowser = new RemoteBrowser({
-    run: (callId, sessionId, tool, args, projectPath, waiting, allowTab) =>
-      browserTools!.call(callId, sessionId, tool, args, projectPath, waiting, allowTab),
-    forward: (hostId, sessionId, forward) =>
-      remoteHost.forward(
-        hostId,
-        sessionId,
-        forward,
-        (() => {
-          const blocked = [localServicePort, externalServicePort].filter(
-            (port): port is number => port !== null,
-          )
-          return blocked.length > 0 ? blocked : undefined
-        })(),
-      ),
-    closeForwards: (hostId, sessionId) => remoteHost.closeForwards(hostId, sessionId),
-    answerOrigin: (sessionId, requestId, decision) =>
-      browserViews.answerOrigin(sessionId, requestId, decision),
-    request: (hostId, method, params) => hostSessions.request(hostId, method, params),
-    turnEnded: (sessionId) => browserTools!.turnEnded(sessionId),
-    askAnswered: (sessionId, outcome) => browserTools!.answerAsk(sessionId, outcome),
-    log: (level, message) => log[level](`browser: ${message}`),
-  })
-  remoteBrowserRef = remoteBrowser
-  const readOnBattery = (): boolean => {
-    try {
-      return powerMonitor.isOnBatteryPower()
-    } catch {
-      return false
-    }
-  }
-  const initialRemote = settings.get().remote
-  const idleSleepBlocker = new IdleSleepBlocker({
-    onBattery: readOnBattery(),
-    remoteEnabled: initialRemote.enabled,
-    remotePreventSleep: initialRemote.preventSleep,
-  })
+  const idleSleepBlocker = new IdleSleepBlocker()
   const terminalHost = new TerminalHost({
     settings: () => terminalSettings(settings.get()),
     proxy: () => settings.get().proxy,
     onReady: () => broadcast('terminals:ready', null),
     onHandedBack: (sessionId, ms) => hostRef.current?.terminalHandedBack(sessionId, ms),
   })
-  const deviceHost = new DeviceHost({
-    allowDevices: () => true,
-    onHandedBack: (sessionId, ms) => hostRef.current?.deviceHandedBack(sessionId, ms),
-  })
   const pluginHost = new PluginHost({
     handPort: (port) => hostRef.current?.pluginPort(port) ?? false,
   })
-  // Set once the sharing service exists; the host reports ready only after that, at each start.
-  let reconcileSharing: (() => void) | null = null
-  let sharingArtifactsChanged: (() => void) | null = null
   let renderArtifactFrame:
     | ((
         id: string,
@@ -731,37 +521,6 @@ async function start(): Promise<void> {
     changed: (contents) => hostRef.current?.pushMarketKeys(contents),
     log: createLogger('market-keys'),
   })
-  const sshSecrets = await SshSecretsStore.load({
-    file: sshSecretsFile(userDataPath),
-    cipher: identityCipher,
-    changed: (secrets) => hostRef.current?.pushSshSecrets(secrets),
-    log: createLogger('ssh-secrets'),
-  })
-  const sshVault = await SshVault.load({
-    file: sshVaultFile(userDataPath),
-    secrets: sshSecrets,
-    changed: (snapshot) => {
-      hostRef.current?.pushSshVault(snapshot)
-      broadcast('ssh-vault:changed', snapshot)
-      hostAdmin?.sshVaultChanged(snapshot)
-    },
-    log: createLogger('ssh-vault'),
-  })
-  const sshAudit = new SshAuditLog(sshAuditFile(userDataPath), createLogger('ssh-audit'))
-  const computerOverlay = new ComputerOverlay({
-    control: (sessionId, action) => agentHost.computerControl(sessionId, action),
-    frame: () => agentHost.computerFrame(),
-    appIcon: (path) => computerAppIcon(path),
-    settings: () => settings.get(),
-    themes: () => themes.state(),
-    systemLocale,
-  })
-  computerOverlayRef.current = computerOverlay
-  serveComputerCapture(
-    session.defaultSession,
-    () => computerHold,
-    (url) => rendererPage(url) === 'index',
-  )
   // Made with the updater, further down; the island reads it only once it runs.
   let updaterMade: Updater | null = null
   const islandLog = createLogger('island')
@@ -772,7 +531,7 @@ async function start(): Promise<void> {
     appVersion: app.getVersion(),
     route: () => ({
       downloadSource: settings.get().updates.source,
-      cloudEnabled: settings.get().cloud.enabled,
+      cloudEnabled: false,
     }),
     bundledSource: (id) => (id === DYNAMIC_ISLAND_PLUGIN_ID ? bundledIslandHelperFile() : null),
     legacyDynamicIslandEnabled: () => settings.get().notifications.island,
@@ -813,8 +572,6 @@ async function start(): Promise<void> {
       }
     },
     // Another host's session is read and answered through the relay the windows use.
-    callRemote: (hostId, method, params) => hostSessions.call(hostId, method, params),
-    openRemotes: () => hostSessions.openHosts(),
     open: (target) => {
       if (target?.kind === 'task') {
         sendCommand({ kind: 'open-task', taskId: target.taskId })
@@ -904,57 +661,14 @@ async function start(): Promise<void> {
     island.quit()
     void nativePlugins.dispose()
   })
-  let botRemoteHandler: (call: BotRemoteCall) => Promise<BotRemoteAnswer> = async () => ({
-    ok: false,
-    code: 'offline',
-    message: 'Remote host sessions are still starting.',
-  })
-  let hostBridgeHandler: (call: HostBridgeCall) => Promise<HostBridgeAnswer> = async () => ({
-    ok: false,
-    code: 'offline',
-    message: 'Remote host sessions are still starting.',
-  })
-  let remoteHostRef: RemoteHost | null = null
-  let inboxStatusRef: (() => Promise<HostInboxStatus>) | null = null
-  let configSyncRef: ConfigSyncService | null = null
-  const ownRelayCaps = new OwnRelayCapabilities()
-  let ownRelayKeyRef: () => string | null = () => null
-  let accountSignedInRef: () => boolean = () => false
-  const buildHostSettings = (file: SettingsFile = settings.get()) => {
-    const own = file.remote.ownRelay
-    const resolved = resolveBotWebhookRoute({
-      cloudEnabled: file.cloud.enabled,
-      signedIn: accountSignedInRef(),
-      officialRelayEnabled: file.remote.relay,
-      officialAccessToken: null,
-      ownRelayEnabled: file.remote.ownRelayEnabled,
-      ownRelay: own,
-      ownRelayKey: ownRelayKeyRef(),
-      ownRelayFeatures: own ? ownRelayCaps.peek(own.url, own.pin) : null,
-    })
-    return {
-      ...hostSettings(file, systemLocale),
-      webhookRoute: resolved.info,
-    }
-  }
-  const refreshOwnRelayCapabilities = (): void => {
-    const file = settings.get()
-    const own = file.remote.ownRelay
-    if (!file.remote.ownRelayEnabled || !own) return
-    void ownRelayCaps.ensure(own.url, own.pin).then(() => {
-      agentHost.pushSettings(buildHostSettings())
-      void configSyncRef?.onAccountChanged()
-    })
-  }
+  const buildHostSettings = (file: SettingsFile = settings.get()) =>
+    hostSettings(file, systemLocale)
   const agentHost = new AgentHost({
     settings: () => buildHostSettings(),
     // The menu bar panel's port takes only the events it draws, never sessions or requests.
     portEvents: (webContents) => (trayPanel?.owns(webContents) ? TRAY_HOST_EVENTS : undefined),
     colorMode,
     marketKeys: () => marketKeys.contentsForHost(),
-    sshVault: () => sshVault.snapshot(),
-    sshSecrets: () => sshSecrets.pushPayload(),
-    onSshAudit: (record) => void sshAudit.append(record),
     onBattery: () => (process.platform === 'win32' ? powerMonitor.isOnBatteryPower() : null),
     browserTabs: () => browserTabsReporter.takeLocalSnapshot(),
     onMarketOAuth: (serverId, state) => void marketKeys.setOAuth(serverId, state),
@@ -990,71 +704,6 @@ async function start(): Promise<void> {
       void themes.refresh().catch((error: unknown) => {
         log.error('Could not read the themes plugins bring', error)
       }),
-    onPluginStateChanged: () => {
-      const snapshot = agentHost.pluginPermissionSnapshot()
-      remoteHostRef?.pushPluginPermissions(snapshot.permissions, snapshot.titles)
-      void configSyncRef?.onPluginBackendsChanged()
-    },
-    onPluginTunnelsClose: (pluginId) => {
-      remoteHostRef?.closePluginTunnels(pluginId)
-    },
-    pluginRemote: async (pluginId: string, call: PluginRemoteCall): Promise<PluginRemoteAnswer> => {
-      const requiredPermission =
-        call.kind === 'hosts.list'
-          ? 'remote.hosts'
-          : call.kind.startsWith('forward.')
-            ? 'remote.forward'
-            : 'remote.stream'
-      const granted = agentHost.pluginPermissionSnapshot().permissions[pluginId]
-      if (!granted || !granted.includes(requiredPermission)) {
-        return {
-          ok: false,
-          code: 'forbidden',
-          message: `Plugin ${pluginId} lacks required permission "${requiredPermission}"`,
-        }
-      }
-      if (call.kind === 'inbox.status') {
-        const readInbox = inboxStatusRef
-        if (!readInbox) {
-          return { ok: false, code: 'unavailable', message: 'Inbox status is not ready' }
-        }
-        const status = await readInbox()
-        const result: PluginRemoteInboxStatus = {
-          displayDir: formatDisplayInboxDir(status.resolvedDir),
-          requireConfirm: status.requireConfirm,
-          freeBytes: status.freeBytes,
-          minFreeBytes: status.minFreeBytes,
-          recent: status.recent.map((item) => ({
-            transferId: item.transferId,
-            fileName: item.filename,
-            sizeBytes: item.sizeBytes,
-            fromDeviceId: item.deviceId,
-            fromDeviceName: item.deviceName,
-            receivedAt: item.receivedAt,
-            sha256Verified: item.sha256Verified,
-          })),
-        }
-        return { ok: true, result }
-      }
-      if (call.kind === 'hosts.list') {
-        const known = remoteHostRef?.hosts
-        if (known !== null && known !== undefined) {
-          const hosts: PluginRemoteHostSummary[] = known
-            .filter((host) => !host.removed)
-            .map((host) => ({
-              id: host.id,
-              name: hostDisplayName(host),
-              platform: host.platform,
-              online: host.connection.state === 'online',
-            }))
-          return { ok: true, result: hosts }
-        }
-      }
-      if (!remoteHostRef) {
-        return { ok: false, code: 'unavailable', message: 'Remote host is not initialized' }
-      }
-      return remoteHostRef.pluginRemoteCall(pluginId, call)
-    },
     onAttention: (message) => {
       // While the island runs, it shows what needs the user in place of a notification.
       if (!repeatedNotices.repeated(message)) {
@@ -1068,22 +717,14 @@ async function start(): Promise<void> {
           })
         }
       }
-      hostAdmin?.attention(message)
-      remoteHost.attention(message)
     },
     onSound: (scenario) => playScenarioSound(scenario, settings.get()),
-    onWaiting: (sessions) => remoteHost.setWaiting(sessions),
-    onLiveActivity: (activity) => remoteHost.setLiveActivity(activity),
-    onSeen: (sessionId) => remoteHost.seen(sessionId),
     onBadge: (count) => setBadgeCount(count),
     onBusy: (counts) => tray.setBusy(counts),
     onProjects: (paths) => terminalHost.setProjects(paths),
-    onArtifactsChanged: () => sharingArtifactsChanged?.(),
     onSessionsEnded: (sessionIds) => {
       browserViews.endSessions(sessionIds)
       terminalHost.endSessions(sessionIds)
-      deviceHost.endSessions(sessionIds)
-      for (const sessionId of sessionIds) remoteHost.seen(sessionId)
     },
     onAuthCommands: (commands) => terminalHost.setAuthCommands(commands),
     onMediaGrant: (grant) => mediaGrants.add(grant),
@@ -1091,55 +732,36 @@ async function start(): Promise<void> {
     onRoutinesWorking: (working) => idleSleepBlocker.setRoutinesWorking(working),
     onBotWorkWorking: (working) => idleSleepBlocker.setBotWorkWorking(working),
     onReady: () => {
-      reconcileSharing?.()
       island.localHostReady()
     },
     onDown: () => {
       island.localHostDown()
-      // No turn of this computer's host runs now; another host's turns go on with their pages.
-      browserTools?.endTurns(
-        browserTools.controls.keys().filter((sessionId) => !remoteBrowser.isRemote(sessionId)),
-      )
-      deviceHost.turnEnded(null)
+      browserTools?.endTurns(browserTools.controls.keys())
       terminalHost.turnEnded(null)
     },
-    onDeviceTurnEnded: (sessionId) => deviceHost.turnEnded(sessionId),
     onTerminalTurnEnded: (sessionId) => terminalHost.turnEnded(sessionId),
     terminal: (call) => terminalHost.call(call),
-    botRemote: (call) => botRemoteHandler(call),
-    hostBridge: (call) => hostBridgeHandler(call),
     onBrowserTurnEnded: (sessionId) => {
-      if (!remoteBrowser.isRemote(sessionId)) browserTools?.turnEnded(sessionId)
+      browserTools?.turnEnded(sessionId)
     },
     onBrowserAskAnswer: (sessionId, outcome) => {
-      if (!remoteBrowser.isRemote(sessionId)) browserTools?.answerAsk(sessionId, outcome)
+      browserTools?.answerAsk(sessionId, outcome)
     },
     onServicePort: (port, externalPort) => {
-      localServicePort = port
-      if (externalPort !== undefined) externalServicePort = externalPort
       browserViews.setServicePort(port, externalPort)
     },
     onOriginDecided: (sessionId, requestId, decision) =>
       browserViews.answerOrigin(sessionId, requestId, decision),
-    onComputerAppAllowed: (app) => settings.allowComputerApp(app),
-    onComputerHold: (hold) => {
-      computerHold = hold
-      computerOverlay.setHold(hold)
-    },
     browser: (request) =>
-      remoteBrowser.claimLocal(request.sessionId)
-        ? browserTools!.call(
-            request.callId,
-            request.sessionId,
-            request.tool,
-            request.args,
-            request.projectPath,
-            undefined,
-            request.allowTab,
-          )
-        : Promise.resolve({
-            error: { code: 'no_page', message: t('browserRemote.otherHost') },
-          }),
+      browserTools!.call(
+        request.callId,
+        request.sessionId,
+        request.tool,
+        request.args,
+        request.projectPath,
+        undefined,
+        request.allowTab,
+      ),
     settingsCall: (call) =>
       answerSettingsCall(call, {
         settings,
@@ -1161,238 +783,13 @@ async function start(): Promise<void> {
       if (!quit) throw new Error('Restart controller is not ready')
       return quit.restart(() => ({}), true)
     },
-    marketAccount: () => marketAccount(),
-    accountId: () => activeAccountId(),
-    market: (call) =>
-      runMarketCall(call, {
-        base: accountBase,
-        fetch: accountFetch,
-        withToken: (run) =>
-          account.withAccessToken(run, (error) => error instanceof MarketUnauthorized),
-        signedOut: (error) => error instanceof NotSignedIn,
-        allowAnonymous: () => cloudOn(),
-      }),
     pluginHost: (run) => pluginHost.setWanted(run),
-    device: (call) =>
-      deviceHost.call(call).then((answer) => {
-        const opened =
-          'result' in answer ? (answer.result.value as { device?: { id?: string } })?.device : null
-        if (call.kind === 'open' && opened?.id) {
-          broadcast('devices:opened', { sessionId: call.sessionId, deviceId: opened.id })
-        }
-        return answer
-      }),
   })
   hostRef.current = agentHost
-  const hostName = (): string => settings.get().remote.name?.trim() || hostname()
-  // Set once the sharing and artifacts services exist, which follow the signed-in account.
-  let sharingKettuChanged: (() => void) | null = null
-  let artifactsAccountChanged: (() => void) | null = null
-  let recentInboxItems: InboxRecentItem[] = []
-  const defaultInboxDir = join(homedir(), 'Downloads', DEFAULT_INBOX_DIR_NAME)
-  /** 读取目标目录所在卷的可用字节数；目录尚未创建时向上逐级回溯已存在的父目录。 */
-  const readDirFreeBytes = async (targetDir: string): Promise<number | null> => {
-    let probe = targetDir
-    for (let depth = 0; depth < 8; depth += 1) {
-      try {
-        const stats = await statfs(probe)
-        const avail = Number(stats.bavail) * Number(stats.bsize)
-        return Number.isFinite(avail) && avail >= 0 ? Math.floor(avail) : null
-      } catch {
-        const parent = dirname(probe)
-        if (parent === probe) break
-        probe = parent
-      }
-    }
-    return null
-  }
-  let relayUrl = RELAY_URL
-  try {
-    relayUrl = relayUrlFrom(process.env[RELAY_URL_ENV])
-  } catch (error) {
-    log.error(`Using the relay at ${RELAY_URL} instead`, error)
-  }
-  let pushUrl = PUSH_URL
-  try {
-    pushUrl = pushUrlFrom(process.env[PUSH_URL_ENV])
-  } catch (error) {
-    log.error(`Using the push gateway at ${PUSH_URL} instead`, error)
-  }
-  const accountLog = createLogger('account')
-  const accountDeviceId = (): Promise<string | undefined> =>
-    loadAccountDeviceId(userDataPath, (message) => accountLog.warn(message)).catch(
-      (error: unknown) => {
-        accountLog.warn(`Could not load account device id: ${(error as Error).message}`)
-        return undefined
-      },
-    )
-  const account = await Account.load({
-    file: accountFile(userDataPath),
-    api: new AccountApi(accountBase, accountFetch),
-    cipher: identityCipher,
-    clientInfo: async () => {
-      const [osRelease, deviceId] = await Promise.all([systemReleaseForRun(), accountDeviceId()])
-      return clientInfo({
-        kind: 'desktop',
-        name: hostName(),
-        os: osRelease,
-        arch: process.arch,
-        version: app.getVersion(),
-        ...(deviceId ? { device_id: deviceId } : {}),
-      })
-    },
-    deviceName: hostName,
-    proxyWarning: () =>
-      detectUnsupportedSocksProxyAuth(settings.get().proxy) ? 'socks-proxy-auth' : null,
-    locale: currentLocale,
-    openBrowser: (url) => shell.openExternal(url),
-    bringToFront: () => {
-      showMainWindow()
-      // A window's focus alone leaves the app behind the browser on macOS.
-      if (process.platform === 'darwin') app.focus({ steal: true })
-    },
-    avatar: (url) => accountAvatars.load(url),
-    resetAvatarRetry: () => accountAvatars.resetRetryState(),
-    failureText: () => t('account.browserFailed'),
-    cloud: cloudOn,
-    changed: (status) => {
-      agentHost.pushAccount(activeAccountId())
-      agentHost.pushSettings(buildHostSettings())
-      artifactsAccountChanged?.()
-      broadcast('account:changed', status)
-      sharingKettuChanged?.()
-      accountChanged()
-      agentHost.pushMarketAccount(marketAccount())
-    },
-    log: accountLog,
-  })
-  const signedIn = (): boolean => account.status().state === 'signed-in'
-  /** The active Kettu account id scoping artifact ownership and isolation, or null. */
-  function activeAccountId(): string | null {
-    return cloudOn() ? (account.signedIn()?.id ?? null) : null
-  }
-  /** The account the Marketplace tools publish with: a sign-in with Kettu's services on. */
-  function marketAccount(): MarketAccount | null {
-    const status = account.status()
-    return cloudOn() && status.state === 'signed-in'
-      ? { name: status.account.name, email: status.account.email }
-      : null
-  }
-  // What the relay, push and the account's hosts go by: a sign-in with Kettu's services on.
-  const accountInUse = (): boolean => cloudOn() && signedIn()
-  // The own relay's access key, kept like the host's private key; one that cannot be read is
-  // given again on the page.
-  let ownRelayKey = await loadAccessKey(userDataPath, identityCipher).catch((error: unknown) => {
-    log.error('The own relay access key cannot be read', error)
-    return null
-  })
-  ownRelayKeyRef = () => ownRelayKey
-  accountSignedInRef = () => signedIn()
-  refreshOwnRelayCapabilities()
-  const mainRelay = new RelayFeatures(() => readRelayFeatures(relayUrl))
-  const relayToken = new RelayToken({
-    current: (refused) => account.currentToken(refused),
-    exchange: async () =>
-      (await mainRelay.has(RELAY_TOKENS_FEATURE)) ? account.relayToken() : null,
-    signedIn: accountInUse,
-    needed: () =>
-      settings.get().remote.enabled ||
-      remoteHost.pairingHosts ||
-      (remoteHost.hosts?.length ?? 0) > 0,
-    send: (token, relay) => remoteHost.setToken(token, relay),
-  })
-  // Asks once per other client of the account whether to let it use this computer.
-  const remoteOffers = new RemoteOffers({
-    eligible: () =>
-      accountInUse() && !settings.get().remote.enabled && remoteHost.devices.length === 0,
-    clients: () => account.clients(),
-    asked: () => appState.get().askedClients,
-    keepAsked: (ids) => appState.update({ askedClients: ids }),
-    changed: (offer) => broadcast('remote:offer', offer),
-  })
-  /** The sign-in changed: the relay's token, and the direct connections it holds on without one. */
-  function accountChanged(): void {
-    relayToken.update()
-    remoteHost.accountChanged()
-    remoteHost.directChanged()
-    remoteChanged()
-    void remoteOffers.check()
-    void configSyncRef?.onAccountChanged()
-  }
-  const remoteStatus = (): RemoteStatus => {
-    const status = remoteHost.status
-    const accountStatus = account.status()
-    return {
-      state: remoteHost.state,
-      hostName: hostName(),
-      systemName: hostname(),
-      devices: remoteHost.devices,
-      online: status?.online ?? [],
-      plainTextKey: status?.plainTextKey ?? false,
-      direct: status?.direct ?? { state: 'off' },
-      relay: relayReport({
-        official: settings.get().remote.relay,
-        ownEnabled: settings.get().remote.ownRelayEnabled,
-        cloud: cloudOn(),
-        signedIn: signedIn(),
-        relays: status?.relays ?? [],
-        ...(status?.availableRelays ? { available: status.availableRelays } : {}),
-        authProblem:
-          accountStatus.state === 'signed-in' ? (accountStatus.refreshProblem ?? null) : null,
-        own: settings.get().remote.ownRelay,
-        ownStatus: status?.ownRelay ?? null,
-        keyEnd: accessKeyEnd(ownRelayKey),
-      }),
-      ownRelayKeyEnd: accessKeyEnd(ownRelayKey),
-      account: remoteHost.account,
-    }
-  }
-  const remoteChanged = (): void => {
-    const status = remoteStatus()
-    broadcast('remote:changed', status)
-    tray.setRemote(status)
-    hostAdmin?.remoteChanged(status)
-    remoteOffers.refresh()
-  }
-  let computerModel = ''
-  const hostsStatus = (): HostsStatus => ({
-    self: {
-      name: hostName(),
-      systemName: hostname(),
-      platform: process.platform,
-      version: app.getVersion(),
-      model: computerModel,
-    },
-    hosts: remoteHost.hosts,
-    plainTextKey: remoteHost.plainTextDeviceKey,
-    keyFailed: remoteHost.deviceKeyFailed,
-    otherAccount: remoteHost.otherAccountHosts,
-    ...(remoteHost.relayNodes ? { relayNodes: remoteHost.relayNodes } : {}),
-  })
   // What an agent's settings tools read beyond the file: counts, and the account as Settings shows
   // it. A secret goes only as whether it is set.
   const settingsFacts = (): SettingFacts => {
     const facts: SettingFacts = {}
-    const status = account.status()
-    if (status.state === 'signed-in') {
-      facts['account.account'] = status.account.email
-      facts['account.plan'] = status.plan?.name ?? null
-      facts['account.subscription'] = status.subscription
-      facts['account.points'] = status.points
-      if (status.plan && status.usage) {
-        facts['account.devices'] = `${status.usage.devices} / ${status.plan.maxDevices}`
-      }
-    } else {
-      facts['account.account'] = null
-    }
-    facts['hosts.hosts'] = remoteHost.hosts?.length ?? null
-    facts['hosts.this-computer'] = hostName()
-    facts['remote.devices'] = remoteHost.devices.length
-    const shared = sharing.status()
-    facts['sharing.kettu'] = shared.kettu.account?.email ?? null
-    facts['sharing.auto'] = shared.auto.enabled
-    facts['sharing.published'] = shared.published.length
-    facts['sharing.cloudflare'] = shared.cloudflare !== null
     const shown = themes.state()
     const chosen = shown.installed.find((theme) => theme.id === shown.chosen)
     facts['appearance.theme'] = chosen?.theme.name ?? 'Kettu'
@@ -1404,582 +801,24 @@ async function start(): Promise<void> {
     facts['advanced.data-folder'] = app.getPath('userData')
     return facts
   }
-  const hostMedia = new HostMedia((hostId, params) =>
-    hostSessions.call(hostId, 'media.read', params),
-  )
-  const hostSessions: HostSessions = new HostSessions({
-    browserCall: (hostId, call) => void remoteBrowser.call(hostId, call),
-    originDecided: (hostId, event) => remoteBrowser.originDecided(hostId, event),
-    browserEvent: (hostId, event) => remoteBrowser.browserEvent(hostId, event),
-    attention: (hostId, attention) => {
-      const host = remoteHost.hosts?.find((known) => known.id === hostId)
-      if (!host || typeof attention !== 'object' || attention === null) return
-      if (repeatedNotices.repeated(attention as HostAttention)) return
-      // While the island runs, it shows another host's too in place of a notification.
-      island.remoteAttention(hostId, attention)
-      if (island.shows(attention as HostAttention)) {
-        playAttentionSound(attention as HostAttention, settings.get())
-        return
-      }
-      notifyAttention(
-        attention as HostAttention,
-        settings.get(),
-        (sessionId, requestId, optionId) =>
-          hostSessions.request(hostId, 'permissions.respond', { sessionId, requestId, optionId }),
-        { id: hostId, name: hostDisplayName(host) },
-      )
-    },
-    ended: (hostId) => {
-      // The host's turns that used this computer's pages end with its session.
-      browserTools?.endTurns(remoteBrowser.sessionsOf(hostId))
-      remoteBrowser.hostClosed(hostId)
-      browserTabsReporter.hostClosed(hostId)
-      remoteArtifacts.ended(hostId)
-      island.remoteClosed(hostId)
-      trayHostAgents?.ended(hostId)
-      agentHost.pushBotRemoteEvent({ kind: 'host_offline', hostId })
-      agentHost.pushHostBridgeEvent({ kind: 'host_offline', hostId })
-    },
-    opened: (hostId) => {
-      browserTabsReporter.hostOpened(hostId)
-      island.remoteOpened(hostId)
-      trayHostAgents?.opened(hostId)
-      const known = remoteHost.hosts?.find((h) => h.id === hostId)
-      const name = known ? hostDisplayName(known) : hostId
-      agentHost.pushBotRemoteEvent({
-        kind: 'host_online',
-        hostId,
-        hostName: name,
-      })
-      agentHost.pushHostBridgeEvent({
-        kind: 'host_online',
-        hostId,
-        hostName: name,
-      })
-    },
-    event: (hostId, event) => {
-      island.remoteEvent(hostId, event)
-      trayHostAgents?.event(hostId, event)
-      const wantsBot = agentHost.wantsBotRemoteEvents
-      const wantsBridge = agentHost.wantsHostBridgeEvents
-      if (!wantsBot && !wantsBridge) return
-      const typed = event as HostEvent
-      if (typed?.type === 'session.summary') {
-        const s = typed.summary
-        if (wantsBot) {
-          agentHost.pushBotRemoteEvent(botRemoteSessionUpdateEvent(hostId, s))
-        }
-        if (wantsBridge) {
-          agentHost.pushHostBridgeEvent({
-            kind: 'session_update',
-            hostId,
-            summary: s,
-          })
-        }
-      } else if (typed?.type === 'session.removed' && wantsBridge) {
-        agentHost.pushHostBridgeEvent({
-          kind: 'session_removed',
-          hostId,
-          sessionId: typed.sessionId,
-        })
-      }
-    },
-    resync: (hostId) => {
-      island.remoteResync(hostId)
-      trayHostAgents?.resync(hostId)
-    },
-    artifactEvent: (hostId, event) => {
-      if (event.type === 'artifacts.runtime') remoteArtifacts.streamed(hostId, event)
-      else if (event.type === 'artifacts.changed' || event.type === 'artifacts.version') {
-        remoteArtifacts.changed()
-      }
-    },
-    media: hostMedia,
-    directWindowEvents: true,
-  })
-  hostSessionsRef.current = hostSessions
-  if (trayPanel) {
-    trayHostAgents = new TrayHostAgentsFeed({
-      openHosts: () => hostSessions.openHosts(),
-      listAgents: (hostId) => hostSessions.call(hostId, 'agents.list', undefined),
-      changed: (hosts) => trayPanel.sendHostAgents(hosts),
-      warn: (message) => log.warn(message),
-    })
-  }
-  botRemoteHandler = async (call: BotRemoteCall): Promise<BotRemoteAnswer> => {
-    return handleBotRemoteCall({
-      call,
-      hosts: remoteHost.hosts ?? [],
-      openHostIds: new Set(hostSessions.openHosts()),
-      getAccountContext: async () => {
-        const current = accountInUse() ? await account.currentToken().catch(() => null) : null
-        const file = settings.get()
-        const own = file.remote.ownRelay
-        const ownFeatures =
-          file.remote.ownRelayEnabled && own ? await ownRelayCaps.ensure(own.url, own.pin) : null
-        const resolved = resolveBotWebhookRoute({
-          cloudEnabled: file.cloud.enabled,
-          signedIn: signedIn(),
-          officialRelayEnabled: file.remote.relay,
-          officialAccessToken: current?.token ?? null,
-          ownRelayEnabled: file.remote.ownRelayEnabled,
-          ownRelay: own,
-          ownRelayKey,
-          ownRelayFeatures: ownFeatures,
-        })
-        return {
-          hostId: hostName() || hostname(),
-          accessToken: current?.token ?? null,
-          webhookRoute: resolved.route,
-          webhookUnavailable: resolved.info.unavailable ?? null,
-        }
-      },
-      callHost: (hostId, method, payload) => hostSessions.call(hostId, method, payload),
-    })
-  }
-  hostBridgeHandler = async (call: HostBridgeCall): Promise<HostBridgeAnswer> => {
-    return handleHostBridgeCall({
-      call,
-      hosts: remoteHost.hosts ?? [],
-      openHostIds: new Set(hostSessions.openHosts()),
-      callHost: (hostId, method, payload) => hostSessions.call(hostId, method, payload),
-    })
-  }
-  const remoteArtifactsDir = join(userDataPath, 'artifacts', 'remote')
-  const remoteArtifacts = new RemoteArtifacts({
-    call: (hostId, method, params) => hostSessions.call(hostId, method, params),
-    dir: remoteArtifactsDir,
-  })
-  await remoteArtifacts.prune().catch((error: unknown) => {
-    log.warn(`Could not prune the files kept from other hosts: ${String(error)}`)
-  })
-  /** An artifact a window names, on this computer or on another host. */
-  const artifactOn = (ref: string): { hostId: string | null; id: string } => {
-    const parsed = parseArtifactRef(ref)
-    if (!parsed) throw new Error('Not an artifact id')
-    return parsed
-  }
-  /** An id a paired device names, which is this computer's alone: never another host's. */
-  const ownArtifact = (id: unknown): unknown => {
-    if (typeof id !== 'string' || !ARTIFACT_ID.test(id)) throw new Error('Not an artifact id')
-    return id
-  }
-  const hostsChanged = (): void => {
-    hostSessions.connections(remoteHost.hosts)
-    island.remoteHosts(
-      (remoteHost.hosts ?? [])
-        .filter((host) => !host.removed)
-        .map((host) => ({ id: host.id, name: hostDisplayName(host) })),
-    )
-    if (remoteHost.hosts !== null) {
-      trayHostAgents?.syncHosts(
-        remoteHost.hosts.filter((host) => !host.removed).map((host) => host.id),
-      )
-    }
-    broadcast('hosts:changed', hostsStatus())
-    relayToken.update()
-    configSyncRef?.onOnlinePeersChanged()
-  }
-  const readComputerModel = async (): Promise<string> => {
-    const model = await computerModelForRun()
-    if (model !== computerModel) {
-      computerModel = model
-      hostsChanged()
-    }
-    return model
-  }
-  const remoteLog = createLogger('remote-devices')
-  const remoteHost: RemoteHost = new RemoteHost({
-    userDataPath,
-    appVersion: app.getVersion(),
-    identity: () => loadIdentity(userDataPath, identityCipher),
-    newIdentity: () => newIdentity(userDataPath, identityCipher),
-    relayKey: () => loadRelayKey(userDataPath, identityCipher),
-    newRelayKey: () => newRelayKey(userDataPath, identityCipher),
-    relayUrl,
-    pushUrl,
-    relay: () => ({
-      ...relayChoiceInit(settings.get().remote, cloudOn(), ownRelayKey),
-      regions: settings.get().remote.relayRegions,
-    }),
-    relayPreference: () => settings.get().remote.relayPreference,
-    useOwnRelay: (input) =>
-      useOwnRelay(input, {
-        key: () => ownRelayKey,
-        saveKey: async (key) => {
-          await saveAccessKey(userDataPath, identityCipher, key)
-          ownRelayKey = key
-        },
-        current: () => settings.get().remote.ownRelay,
-        apply: (own) => settings.useOwnRelay(own),
-        changed: () => {
-          remoteHost.relayChanged()
-          remoteHost.directChanged()
-          remoteChanged()
-          agentHost.pushSettings(buildHostSettings())
-        },
-        check: async (opts) => {
-          const checked = await checkRelayHere(opts)
-          if (checked.ok) ownRelayCaps.seed(checked.url, checked.pin, checked.features)
-          return checked
-        },
-      }),
-    discoverable: () => settings.get().remote.discoverable,
-    account: () => {
-      const status = account.status()
-      return accountInUse() && status.state === 'signed-in' ? status.account.id : null
-    },
-    discoveryChanged: (event) => {
-      broadcast('remote:discovery', event)
-      hostAdmin?.discoveryChanged(event)
-      notifyDiscovery(event, settings.get(), () => void showMainWindow())
-    },
-    deviceJoined: (device, via) => {
-      hostAdmin?.deviceJoined(device, via)
-      notifyJoined(device, hostName(), settings.get(), () => {
-        void showMainWindow()
-        sendCommand({ kind: 'remove-device', deviceId: device.id })
-      })
-    },
-    relayTokenReady: () => relayToken.ready(),
-    relayUnauthorized: (token) => relayToken.unauthorized(token),
-    deviceKey: () => loadDeviceKey(userDataPath, identityCipher),
-    devicePlatform: devicePlatformForRun,
-    hostsKnown: async () => {
-      const read = await readJsonFile(join(userDataPath, ...HOSTS_FILE))
-      const hosts = read.kind === 'ok' ? (read.value as { hosts?: unknown } | null)?.hosts : null
-      return Array.isArray(hosts) && hosts.length > 0
-    },
-    hostName,
-    devices: () => loadStoredDevices(userDataPath, (level, message) => remoteLog[level](message)),
-    direct: () => effectiveDirect(settings.get(), accountInUse(), ownRelayKey !== null),
-    // 已配对设备默认始终允许使用主机终端，握手继续向旧客户端回报 terminal: true
-    terminal: () => true,
-    allowUserForwards: () => settings.get().remote.allowUserForwards,
-    allowLanForwards: () => settings.get().remote.allowLanForwards,
-    inbox: () => settings.get().remote.inbox,
-    blockedForwardPorts: () =>
-      [localServicePort, externalServicePort].filter((port): port is number => port !== null),
-    userForwardsChanged: () => broadcastUserForwardsChanged(),
-    fileTransferEvent: (item) => broadcast('remote:transfer-event', item),
-    inboxReceived: (item) => {
-      recentInboxItems = [
-        item,
-        ...recentInboxItems.filter((existing) => existing.transferId !== item.transferId),
-      ].slice(0, 10)
-      void broadcastInboxChanged()
-    },
-    syncPeerNotified: (notification) => {
-      configSyncRef?.handleIncomingPeerNotification(notification)
-    },
-    syncHandoffConfirm: (prompt) => {
-      configSyncRef?.handleIncomingKeyHandoffConfirm(prompt)
-    },
-    pluginPermissions: () => agentHost.pluginPermissionSnapshot(),
-    onPluginRemoteMessage: (msg) => {
-      agentHost.deliverPluginRemoteMessage(msg.pluginId, msg.fromHostId, msg.channel, msg.payload)
-    },
-    openPort: (device) => agentHost.connectDevice(device),
-    openTerminalPort: (device) => terminalHost.connectDevice(device),
-    openDevicePort: (device) => deviceHost.connectDevice(device),
-    admin: async (deviceId, method, params) =>
-      hostAdmin
-        ? hostAdmin.answer(deviceId, method, params)
-        : { error: { code: 'unavailable', message: t('hostAdmin.starting') } },
-    delegateDaemon: async (info, mode) => {
-      if (!accountInUse() || account.status().state !== 'signed-in') {
-        return { ok: false, reason: 'signed_out' }
-      }
-      try {
-        const delegated = await account.delegateDaemon(info, mode)
-        return {
-          ok: true,
-          familyId: delegated.familyId,
-          account: delegated.account,
-          subscription: delegated.subscription,
-          refreshToken: delegated.refreshToken,
-        }
-      } catch (error) {
-        if (error instanceof NotSignedIn) return { ok: false, reason: 'signed_out' }
-        if (error instanceof AccountNetworkError) return { ok: false, reason: 'network' }
-        if (error instanceof AccountServiceError && error.code === DEVICE_LIMIT) {
-          return {
-            ok: false,
-            reason: 'device_limit',
-            ...(error.deviceLimit ?? {}),
-          }
-        }
-        remoteLog.warn(`Could not delegate daemon sign-in: ${(error as Error).message}`)
-        return { ok: false, reason: 'failed' }
-      }
-    },
-    revokeDaemon: (refreshToken) => account.revokeDaemon(refreshToken),
-    accountCheck: () => void account.check(),
-    changed: remoteChanged,
-    hostsChanged,
-    hostOpened: (hostId, port) => hostSessions.opened(hostId, port),
-    hostClosed: (hostId, port) => hostSessions.closed(hostId, port),
-  })
-  remoteHostRef = remoteHost
-  const userForwardsStatus = (): UserForwardsStatus => ({
-    enabled: settings.get().remote.allowUserForwards,
-    activeTunnels: remoteHost.activeUserForwards,
-  })
-  const broadcastUserForwardsChanged = (): void => {
-    const status = userForwardsStatus()
-    broadcast('remote:user-forwards-changed', status)
-    hostAdmin?.forwardsChanged(status)
-  }
-  const disconnectAllUserForwards = (): UserForwardsStatus => {
-    remoteHost.dropUserForwards()
-    const status = userForwardsStatus()
-    broadcast('remote:user-forwards-changed', status)
-    hostAdmin?.forwardsChanged(status)
-    return status
-  }
-  const inboxStatus = async (): Promise<HostInboxStatus> => {
-    const inbox = settings.get().remote.inbox
-    const customDir = inbox.dir?.trim() || null
-    const resolvedDir = customDir ?? defaultInboxDir
-    const freeBytes = await readDirFreeBytes(resolvedDir)
-    return {
-      resolvedDir,
-      defaultDir: defaultInboxDir,
-      isCustomDir: customDir !== null,
-      freeBytes,
-      requireConfirm: inbox.requireConfirm,
-      minFreeBytes: inbox.minFreeBytes,
-      activeTransfers: 0,
-      recent: [...recentInboxItems],
-    }
-  }
-  inboxStatusRef = inboxStatus
-  const broadcastInboxChanged = async (): Promise<void> => {
-    const status = await inboxStatus()
-    broadcast('remote:inbox-changed', status)
-    hostAdmin?.inboxChanged(status)
-  }
-  const chooseInboxDir = async (window: BrowserWindow | null): Promise<HostInboxStatus | null> => {
-    const current = settings.get().remote.inbox.dir?.trim() || defaultInboxDir
-    const options: Electron.OpenDialogOptions = {
-      title: t('dialogs.chooseInboxDir'),
-      defaultPath: current,
-      properties: ['openDirectory', 'createDirectory'],
-    }
-    const result = window
-      ? await dialog.showOpenDialog(window, options)
-      : await dialog.showOpenDialog(options)
-    if (result.canceled || !result.filePaths[0]) return null
-    settings.setInboxDir(result.filePaths[0])
-    const nextStatus = await inboxStatus()
-    broadcast('remote:inbox-changed', nextStatus)
-    return nextStatus
-  }
-  const openInboxDir = async (): Promise<void> => {
-    const targetDir = settings.get().remote.inbox.dir?.trim() || defaultInboxDir
-    await mkdir(targetDir, { recursive: true })
-    const failed = await shell.openPath(targetDir)
-    if (failed) log.warn(`无法打开文件收件箱目录 ${targetDir}: ${failed}`)
-  }
-  const resolvedAccountDeviceId = (await accountDeviceId()) ?? hostname()
-  const configSyncLog = createLogger('config-sync')
-  const configSyncFetch = ((input: string | URL | Request, init?: RequestInit) => {
-    const url =
-      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-    return accountFetch(url, init ?? {})
-  }) as typeof fetch
-  const configSyncAccessToken = async (): Promise<string | null> => {
-    if (!accountInUse()) return null
-    return (await account.currentToken().catch(() => null))?.token ?? null
-  }
-  const ownRelaySyncConfig = () => {
-    const { ownRelayEnabled, ownRelay } = settings.get().remote
-    if (!ownRelayEnabled || !ownRelay?.url || !ownRelayKey) return null
-    const features = ownRelayCaps.peek(ownRelay.url, ownRelay.pin)
-    if (!features || !features.includes(SYNC_FEATURE)) return null
-    return {
-      url: ownRelay.url,
-      pin: ownRelay.pin,
-      supportsSync: true,
-      getAccessKey: async () => ownRelayKey,
-      fetch: createPinnedRelayFetch(ownRelay.pin),
-    }
-  }
-  const configSync = new ConfigSyncService({
-    userDataPath,
-    getDeviceId: () => resolvedAccountDeviceId,
-    getDeviceName: hostName,
-    getAccountStatus: () => account.status(),
-    isCloudEnabled: cloudOn,
-    getAccessToken: configSyncAccessToken,
-    accountBaseUrl: accountBase,
-    identityCipher,
-    adapter: new DesktopLocalSyncAdapter({
-      userDataPath,
-      settings,
-      themes,
-      sshVault,
-      marketKeys,
-      sshSecrets,
-      ownRelayKey: {
-        read: async () => ownRelayKey,
-        write: async (key) => {
-          if (key) {
-            await saveAccessKey(userDataPath, identityCipher, key)
-            ownRelayKey = key
-          } else {
-            ownRelayKey = null
-          }
-        },
-      },
-      agentHost: {
-        readSnapshot: () => agentHost.readConfigSyncSnapshot(),
-        applyChanges: (request) => agentHost.applyConfigSyncChanges(request),
-      },
-      log: configSyncLog,
-    }),
-    getOwnRelaySyncConfig: ownRelaySyncConfig,
-    listPluginBackends: (): ConfigSyncBackendOption[] =>
-      agentHost.listPluginSyncBackends().map((backend) => ({
-        id: backend.id,
-        name: backend.name,
-        kind: 'plugin',
-        pluginId: backend.pluginId,
-        ...(backend.description ? { description: backend.description } : {}),
-        requiresPro: false,
-      })),
-    createBackend: (backendId) => {
-      if (backendId === 'kettu-cloud') {
-        return new KettuCloudSyncBackend({
-          accountUrl: accountBase,
-          getAccessToken: configSyncAccessToken,
-          deviceId: resolvedAccountDeviceId,
-          fetch: configSyncFetch,
-        })
-      }
-      if (backendId === OWN_RELAY_SYNC_BACKEND_ID) {
-        const own = ownRelaySyncConfig()
-        if (!own) {
-          throw new Error('Self-hosted relay sync backend is not available or lacks sync support')
-        }
-        return new KettuCloudSyncBackend({
-          id: OWN_RELAY_SYNC_BACKEND_ID,
-          syncBaseUrl: `${own.url.replace(/\/+$/, '')}/v1/sync`,
-          getAccessToken: own.getAccessKey,
-          deviceId: resolvedAccountDeviceId,
-          fetch: own.fetch,
-        })
-      }
-      if (parsePluginSyncBackendId(backendId)) {
-        return new PluginSyncStorageBackend({
-          backendId,
-          invoke: (call) => agentHost.invokePluginSyncBackend(call),
-        })
-      }
-      throw new Error(`Unsupported sync storage backend: ${backendId}`)
-    },
-    listOnlinePeers: (): ConfigSyncOnlinePeer[] =>
-      (remoteHost.hosts ?? [])
-        .filter((host) => !host.removed && host.connection.state === 'online')
-        .map((host) => ({
-          hostId: host.id,
-          name: hostDisplayName(host),
-          platform: host.platform,
-        })),
-    sendPeerNotification: (notification) => remoteHost.sendSyncPeerNotification(notification),
-    requestRemoteKeyHandoff: (params) => remoteHost.requestSyncKeyHandoff(params),
-    answerRemoteKeyHandoffConfirm: (confirmId, approved, masterKeyBase64) =>
-      remoteHost.answerSyncKeyHandoffConfirm(confirmId, approved, masterKeyBase64),
-    fetch: configSyncFetch,
-    log: configSyncLog,
-  })
-  configSyncRef = configSync
-  configSync.onChange((state) => {
-    broadcast('config-sync:changed', state)
-    hostAdmin?.syncChanged(state)
-  })
-  void configSync.start().catch((error: unknown) => {
-    configSyncLog.warn(`配置云同步初始化失败: ${String(error)}`)
-  })
   const artifacts = new Artifacts({
-    content: (ref, version) => {
-      const { hostId, id } = artifactOn(ref)
-      return hostId === null
-        ? agentHost.artifactContent(id, version)
-        : remoteArtifacts.content(hostId, id, version)
-    },
-    ready: (ref, version, paths) => {
-      const { hostId, id } = artifactOn(ref)
-      return hostId === null ? Promise.resolve() : remoteArtifacts.fetch(hostId, id, version, paths)
-    },
+    content: (id, version) => agentHost.artifactContent(id, version),
+    ready: () => Promise.resolve(),
     contentDir: join(userDataPath, 'artifacts', 'content'),
-    remoteDir: remoteArtifactsDir,
     thumbnailDir: join(userDataPath, 'artifacts', 'thumbnails'),
     importFile: (path, project) => agentHost.artifactImport(path, project),
-    runtime: (ref, message, answer) => {
-      const { hostId, id } = artifactOn(ref)
-      return hostId === null
-        ? agentHost.artifactRuntime(id, message, answer)
-        : remoteArtifacts.runtime(hostId, id, message, answer)
-    },
+    runtime: (id, message, answer) => agentHost.artifactRuntime(id, message, answer),
     viewersDir: join(__dirname, '../viewers'),
     shortcuts: () => settings.get().shortcuts.overrides,
-    exportVersion: (ref, version, format, sheet, results) => {
-      const { hostId, id } = artifactOn(ref)
-      return hostId === null
-        ? agentHost.artifactExport(id, version, format, sheet, results)
-        : remoteArtifacts.exportVersion(hostId, id, version, format, sheet, results)
-    },
+    exportVersion: (id, version, format, sheet, results) =>
+      agentHost.artifactExport(id, version, format, sheet, results),
   })
   await artifacts.install(session.defaultSession)
   renderArtifactFrame = (id, version, frame) => artifacts.renderFramePng(id, version, frame)
   const genUiFrames = new GenUiFrames()
   serveGenUiFrames(session.defaultSession, genUiFrames)
-  artifactsAccountChanged = () => artifacts.accountChanged()
   // The window's page only: the menu bar panel's shows no media.
-  serveMedia(session.defaultSession, mediaGrants, (url) => rendererPage(url) === 'index', hostMedia)
-  // A session of its own, so publishing follows the proxy setting rather than the artifacts'
-  // window proxy, and keeps no cookies or storage of its own.
-  const sharingSession = session.fromPartition('kettu-sharing')
-  await sharingSession.setProxy(sessionProxy(settings.get().proxy))
-  const sharing = await Sharing.load({
-    userDataPath,
-    contentDir: join(userDataPath, 'artifacts', 'content'),
-    host: {
-      content: (id, version) => agentHost.artifactContent(id, version),
-      artifacts: () => agentHost.artifacts(),
-      claimOwner: (id, accountId) => agentHost.claimArtifactOwner(id, accountId),
-    },
-    kettu: {
-      base: accountBase,
-      account: () => (cloudOn() ? account.signedIn() : null),
-      withToken: (call) =>
-        account.withAccessToken(call, (error) => error instanceof KettuUnauthorized),
-    },
-    viewerFiles: (type, languages) => artifacts.viewers.forPage(type, languages),
-    locale: currentLocale,
-    cipher: {
-      encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
-      decrypt: async (encoded) =>
-        (await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'))).result,
-    },
-    encryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
-    plainText: () =>
-      process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text',
-    // Kettu's hosts alone: the same session publishes to the user's own Cloudflare account.
-    fetch: guardKettuFetch(
-      (url, init) => sharingSession.fetch(url, init) as unknown as Promise<Response>,
-      cloudOn,
-      [accountBase],
-    ),
-    changed: (status) => {
-      broadcast('sharing:changed', status)
-      hostAdmin?.sharingChanged(status)
-    },
-  })
-  reconcileSharing = () => void sharing.reconcile()
-  sharingKettuChanged = () => sharing.kettuChanged()
-  sharingArtifactsChanged = () => sharing.artifactsChanged()
+  serveMedia(session.defaultSession, mediaGrants, (url) => rendererPage(url) === 'index')
   let quit: QuitFlow | null = null
   const updater = new Updater({
     appState,
@@ -1994,14 +833,12 @@ async function start(): Promise<void> {
       quit?.respondUpdate(requestId, action, by) ?? false,
     cancelPendingUpdateConfirmation: (requestId, code) =>
       quit?.cancelPendingUpdate(requestId, code) ?? false,
-    flushRemoteEvents: () => remoteHost.flushEvents(1500),
     releaseNotesCachePath: join(userDataPath, RELEASE_NOTES_CACHE_FILE),
     fetchReleaseNotes: async (url, init) => {
       await releaseNotesProxy
       return releaseNotesSession.fetch(url, init) as unknown as Promise<Response>
     },
     changed: (status) => {
-      hostAdmin?.updatesChanged(status)
       island.updatesChanged()
       announceUpdate(status)
     },
@@ -2044,25 +881,13 @@ async function start(): Promise<void> {
       notificationSoundPlayer.dispose()
       browserTabsReporter.dispose()
       clockJump?.stop()
-      configSync.stop()
-      account.stop()
-      relayToken.stop()
-      // Devices hear that Kettu is stopping before their sessions' agent host goes.
-      await Promise.all([
-        remoteHost.stop().then(() => agentHost.stop()),
-        terminalHost.stop(),
-        deviceHost.stop(),
-        pluginHost.stop(),
-      ])
-      hostSessions.close()
+      await Promise.all([agentHost.stop(), terminalHost.stop(), pluginHost.stop()])
       await Promise.all([
         settings.flush(),
         windowState.flush(),
         appState.flush(),
         updater.flush(),
-        sharing.flush(),
         marketKeys.flush(),
-        sshAudit.flush(),
         browserOrigins.flush(),
         signIns.store.flush(),
         siteIcons.flush(),
@@ -2131,10 +956,8 @@ async function start(): Promise<void> {
       verboseUntil: () => settings.get().diagnostics.verboseUntil,
       onRecording: (recording) => {
         broadcast('report:recording-changed', recording)
-        hostAdmin?.diagnosticsChanged(diagnosticsStatus())
       },
       onRecorded: (span) => sendCommand({ kind: 'report-problem', span }),
-      submit: (upload) => account.submitReport(upload),
       about: async () => {
         const info = await appInfo()
         return { version: info.version, system: info.system }
@@ -2143,89 +966,6 @@ async function start(): Promise<void> {
     reportsFolder,
   )
   void reports.clearFolder()
-
-  const diagnosticsStatus = (): DiagnosticsStatus => ({
-    recording: reports.recordingState(),
-    debug: debugStatus(),
-    canRecord: true,
-    canClearVerbose: true,
-    canRestartNormally: true,
-  })
-  onDebugChanged(() => hostAdmin?.diagnosticsChanged(diagnosticsStatus()))
-
-  hostAdmin = new HostAdmin({
-    settings,
-    agentFolders,
-    platform: process.platform,
-    remote: remoteHost,
-    remoteStatus,
-    info: async () => ({
-      ...(await appInfo()),
-      sharing: true,
-      updates: updater.getStatus().state.kind !== 'off',
-      remoteUpdateFlow: updater.getStatus().state.kind !== 'off',
-      remoteSwitch: true,
-      remotePair: false,
-      remoteReset: true,
-      ownRelay: true,
-      dualRelay: true,
-      relayMeasure: true,
-      thumbnails: true,
-      partThumbnails: true,
-      pinnedModels: true,
-      drives: true,
-      mkdir: true,
-      computerUse: true,
-      diagnostics: true,
-      artifactRecords: [...ARTIFACT_RECORDS],
-      sshVault: true,
-      avatars: true,
-      remoteDataControl: true,
-      configSync: true,
-    }),
-    restart: (which) => (which === 'agent' ? agentHost.restart() : terminalHost.restart()),
-    sharing,
-    updates: updater,
-    runningWork: () => quitFlow.runningWork(),
-    computerStatus: computerUseStatus,
-    diagnostics: {
-      status: diagnosticsStatus,
-      startRecording: () => {
-        reports.startRecording('remote')
-        return diagnosticsStatus()
-      },
-      stopRecording: () => {
-        const span = reports.stopRecording('remote')
-        return { status: diagnosticsStatus(), span }
-      },
-      clearVerbose: () => clearVerboseRecords(),
-      restartNormally: () => {
-        // Defer one tick so the RPC response reaches the remote host before shutdown begins.
-        setImmediate(() => quitFlow.restart(() => prepareRelaunch(false)))
-      },
-    },
-    themes,
-    marketKeys,
-    sshVault,
-    sshAudit,
-    avatars,
-    forwards: {
-      status: userForwardsStatus,
-      disconnectAll: disconnectAllUserForwards,
-      listPorts: () => remoteHost.listListeningPorts(),
-    },
-    inbox: {
-      status: inboxStatus,
-    },
-    sync: configSync,
-    thumbnail: (id, version, layout) => artifacts.thumbnail(ownArtifact(id), version, layout),
-    partThumbnail: (id, version, part) => artifacts.partThumbnail(ownArtifact(id), version, part),
-    png: (id, version, page, size) => artifacts.png(ownArtifact(id), version, page, size),
-    printPdf: (id, version) => artifacts.printPdf(ownArtifact(id), version),
-    report: (request) => reports.forDevice(request),
-    submitReport: (ref) => reports.submit(ref),
-    send: (event, deviceId, except) => remoteHost.adminEvent(event, deviceId, except),
-  })
 
   const menuDeps = {
     checkForUpdates: () => void updater.check(),
@@ -2257,15 +997,12 @@ async function start(): Promise<void> {
     if (changed.has('appearance') || changed.has('general')) browserViews.lookChanged()
     if (changed.has('browser')) externalBrowser.settingsChanged()
     if (changed.has('diagnostics')) applyDiagnostics(next.diagnostics.verboseUntil)
-    hostAdmin?.settingsChanged(next)
     const localeChanged = localeOf(next) !== currentLocale()
     if (localeChanged) {
       setLocale(localeOf(next))
       installMenu(menuDeps)
       tray.updateMenu()
-      remoteHost.localeChanged()
       terminalHost.localeChanged()
-      deviceHost.localeChanged()
     } else if (changed.has('shortcuts')) {
       // 快捷键覆写变更时立即重建 macOS 原生菜单以同步加速器展示。
       installMenu(menuDeps)
@@ -2286,56 +1023,12 @@ async function start(): Promise<void> {
     // The agent host reads `general.sessionTitles`, `general.lightModel`,
     // `general.localizeUpstreamTitles`, `general.sessionTitleConstraints`,
     // `general.thinkingTranslationModel` and `general.scratchRoot`, which `reachesHost` cannot single out.
-    if (
-      reachesHost(changed) ||
-      localeChanged ||
-      changed.has('general') ||
-      changed.has('remote') ||
-      changed.has('cloud')
-    ) {
+    if (reachesHost(changed) || localeChanged || changed.has('general')) {
       agentHost.pushSettings(buildHostSettings(next))
     }
     if (changed.has('marketplace')) marketKeys.prune()
-    if (changed.has('remote')) {
-      refreshOwnRelayCapabilities()
-      remoteHost.directChanged()
-      remoteHost.terminalChanged()
-      remoteHost.relayChanged()
-      remoteHost.relayPreferenceChanged()
-      remoteHost.discoverableChanged()
-      remoteHost.userForwardsChanged()
-      remoteHost.inboxChanged()
-      relayToken.update()
-      void remoteHost.setEnabled(next.remote.enabled)
-      idleSleepBlocker.setRemote(next.remote.enabled, next.remote.preventSleep)
-      remoteHost.setHostName(hostName())
-      void account.syncClientName()
-      remoteChanged()
-      broadcastUserForwardsChanged()
-      void broadcastInboxChanged()
-      hostsChanged()
-    }
-    if (changed.has('cloud')) {
-      // The window signs out first, while the service can still be told; this forgets it here.
-      if (!next.cloud.enabled && account.status().state !== 'signed-out') void account.signOut()
-      if (next.cloud.enabled) void account.syncClientName()
-      relayToken.update()
-      remoteHost.accountChanged()
-      remoteHost.relayChanged()
-      remoteHost.directChanged()
-      agentHost.pushAccount(activeAccountId())
-      artifacts.accountChanged()
-      sharing.kettuChanged()
-      remoteChanged()
-      void remoteOffers.check()
-      agentHost.pushMarketAccount(marketAccount())
-      void configSync.onAccountChanged()
-    }
     if (changed.has('terminal')) {
       terminalHost.pushSettings(terminalSettings(next))
-    }
-    if (changed.has('appearance') || changed.has('general') || changed.has('computerUse')) {
-      computerOverlay.settingsChanged()
     }
     if (changed.has('appearance')) {
       applyAppIcon(next.appearance.appIcon)
@@ -2358,18 +1051,11 @@ async function start(): Promise<void> {
       const nextProxy = sessionProxy(next.proxy)
       const applySessionProxy = (target: Electron.Session): Promise<void> =>
         target.setProxy(nextProxy).then(() => target.clearAuthCache().catch(() => {}))
-      void applySessionProxy(sharingSession)
       themesProxy = applySessionProxy(themesSession)
       avatarsProxy = applySessionProxy(avatarsSession)
       releaseNotesProxy = applySessionProxy(releaseNotesSession)
-      accountProxy = applySessionProxy(accountSession)
       // 代理切换后清空旧失败/miss 缓存并中止挂起请求，待新代理生效后立即重试账号头像、登录态刷新与中继凭证。
       avatars.resetRetryState()
-      accountAvatars.resetRetryState()
-      void accountProxy.then(() => {
-        account.onProxyChanged()
-        relayToken.resume()
-      })
       void browserProxy.sync(next.proxy, next.browser.proxy)
       const effectiveBrowser = resolveEffectiveBrowserProxy(next.proxy, next.browser.proxy)
       if (effectiveBrowser.kind === 'custom' && effectiveBrowser.source === 'global') {
@@ -2389,58 +1075,29 @@ async function start(): Promise<void> {
 
   registerIpcHandlers({
     settings,
-    account,
-    accountBase,
-    accountFetch,
     agentFolders,
     themes,
     avatars,
     agentHost,
     terminalHost,
-    deviceHost,
     artifacts,
     genUiFrames,
     browserViews,
     externalBrowser,
     siteIcons,
     mediaGrants,
-    sharing,
     marketKeys,
-    sshVault,
-    sshAudit,
-    remoteHost,
-    remoteOffers,
-    hostSessions,
-    hostMedia,
-    remoteStatus,
-    userForwardsStatus,
-    disconnectAllUserForwards,
-    inboxStatus,
-    chooseInboxDir,
-    openInboxDir,
-    configSync,
-    hostsStatus: () => {
-      void readComputerModel()
-      return hostsStatus()
-    },
-    computerModel: readComputerModel,
     updater,
     quit: quitFlow,
     reports,
     island,
     nativePlugins,
-    onRetryRelay: () => {
-      avatars.resetRetryState()
-      accountAvatars.resetRetryState()
-      account.onProxyChanged()
-      relayToken.resume()
-    },
     onPageVisibility: (windowId, hidden) => {
       pageHiddenByWindow.set(windowId, hidden)
       syncAllWindowPaces()
     },
   })
-  if (trayPanel && trayHostAgents) registerTrayIpc(trayPanel, trayHostAgents)
+  if (trayPanel) registerTrayIpc(trayPanel)
   ipcReady = true
   installMenu(menuDeps)
 
@@ -2494,27 +1151,20 @@ async function start(): Promise<void> {
     const visible = isWindowVisible(window, appHidden)
     const pace = visible ? 0 : HIDDEN_LOCAL_PACE_MS
     agentHost.setWindowPace(window.id, pace)
-    remoteHost.setWindowPace(window.id, pace)
   }
   const syncAllWindowPaces = (): void => {
     const appHidden = isAppHidden()
     const windows = appWindows()
-    let anyVisible = false
     for (const w of windows) {
       const visible = isWindowVisible(w, appHidden)
-      if (visible) anyVisible = true
       const pace = visible ? 0 : HIDDEN_LOCAL_PACE_MS
       agentHost.setWindowPace(w.id, pace)
-      remoteHost.setWindowPace(w.id, pace)
     }
-    remoteHost.setClientPace(anyVisible ? 0 : HIDDEN_REMOTE_PACE_MS)
-    deviceHost.setWindowsVisible(anyVisible)
   }
   setBeforeShowWindow((window) => {
     // 窗口即将显示前先抢跑恢复 0ms 节拍并冲刷积压补丁，避免首帧闪现旧画面。
     pageHiddenByWindow.set(window.id, false)
     agentHost.setWindowPace(window.id, 0)
-    remoteHost.setWindowPace(window.id, 0)
   })
   // 统一挂载应用级隐藏/恢复监听，同时同步渲染进程 window-hidden/window-shown 与推流节拍。
   stopWindowVisibilityWatch = watchWindowVisibility({
@@ -2524,10 +1174,9 @@ async function start(): Promise<void> {
   })
 
   app.on('browser-window-created', (_, window) => {
-    // 跳过离屏缩略图窗口、Computer use 悬浮覆盖层及后台内置浏览器隐藏宿主窗口
+    // Skip thumbnail windows and the built-in browser's hidden host.
     if (
       window.webContents.isOffscreen() ||
-      isOverlayWindow(window) ||
       isHiddenBrowserHostWindow(window) ||
       isDevToolsWindow(window)
     ) {
@@ -2561,7 +1210,6 @@ async function start(): Promise<void> {
       onRevoked: () => {
         agentHost.revoke(window.webContents)
         terminalHost.revoke(window.webContents)
-        deviceHost.revoke(window.webContents)
       },
     })
     artifacts.watchWindow(window.webContents)
@@ -2583,7 +1231,6 @@ async function start(): Promise<void> {
       browserViews.setHtmlFullscreen(window, false)
       pageHiddenByWindow.delete(window.id)
       agentHost.forgetWindowPace(window.id)
-      remoteHost.forgetWindowPace(window.id)
       if (appWindows().length === 0) {
         const shouldCloseAll =
           quitFlow.quitting || (process.platform !== 'darwin' && !quitFlow.staysInBackground)
@@ -2608,22 +1255,15 @@ async function start(): Promise<void> {
   powerMonitor.on('shutdown', () => handleSystemShutdown())
   powerMonitor.on('suspend', () => agentHost.power('suspend'))
   powerMonitor.on('on-battery', () => {
-    idleSleepBlocker.setOnBattery(true)
     // Elsewhere the host reads the battery itself.
     if (process.platform === 'win32') agentHost.battery(true)
   })
   powerMonitor.on('on-ac', () => {
-    idleSleepBlocker.setOnBattery(false)
     if (process.platform === 'win32') agentHost.battery(false)
   })
   const resumeConnections = (): void => {
-    idleSleepBlocker.setOnBattery(readOnBattery())
     agentHost.power('resume')
     avatars.resetRetryState()
-    accountAvatars.resetRetryState()
-    account.retryAvatar()
-    relayToken.resume()
-    remoteHost.resume()
   }
   clockJump = watchClockJump((jumpMs) => {
     log.info(`Wall clock jumped forward by ${Math.round(jumpMs / 1000)}s; resuming connections`)
@@ -2635,17 +1275,6 @@ async function start(): Promise<void> {
   })
 
   agentHost.start()
-  // A sign-in left from before Kettu cloud was turned off is forgotten here, without the service.
-  if (!cloudOn() && account.status().state !== 'signed-out') void account.signOut()
-  if (accountInUse()) void account.syncClientName()
-  relayToken.update()
-  if (start === 'hidden' || start === 'minimized') {
-    remoteHost.setClientPace(HIDDEN_REMOTE_PACE_MS)
-    deviceHost.setWindowsVisible(false)
-  }
-  // After the paired devices are read, which an offer depends on.
-  void remoteHost.setEnabled(settings.get().remote.enabled).finally(() => remoteOffers.start())
-  watchPresence((present) => remoteHost.setPresent(present))
   const window = createMainWindow(start)
   window.once('show', () => {
     updater.start()

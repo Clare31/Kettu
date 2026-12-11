@@ -26,7 +26,6 @@ function makeSettings(overrides: Partial<HostSettings> = {}): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: DEFAULT_SETTINGS.proxy,
-    git: DEFAULT_SETTINGS.git,
     mcp: DEFAULT_SETTINGS.mcp,
     marketplace: DEFAULT_SETTINGS.marketplace,
     startModes: DEFAULT_SETTINGS.startModes,
@@ -40,7 +39,6 @@ function makeSettings(overrides: Partial<HostSettings> = {}): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: null,
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
     ...overrides,
   }

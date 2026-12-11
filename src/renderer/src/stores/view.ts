@@ -196,16 +196,11 @@ export const ONLINE_HOSTS = 'online-hosts'
 export type SidePane =
   | 'terminal'
   | 'files'
-  | 'git'
-  | 'gitGraph'
   | 'browser'
-  | 'devices'
   | 'surfaces'
-  | 'computer'
   | 'requests'
   | 'artifacts'
   | 'file'
-  | 'diff'
   | 'artifact'
   | 'plugin'
   | 'board'
@@ -216,10 +211,10 @@ export type SidePane =
  * The kinds opened from a list, each a tab of its own: files, their changes, artifacts and the
  * panes of plugins.
  */
-export type DocKind = 'file' | 'diff' | 'artifact' | 'plugin'
+export type DocKind = 'file' | 'artifact' | 'plugin'
 
 /** The kinds a session has one tab of. */
-export type SingleTab = Exclude<SidePane, 'terminal' | 'browser' | 'devices' | 'surfaces' | DocKind>
+export type SingleTab = Exclude<SidePane, 'terminal' | 'browser' | 'surfaces' | DocKind>
 
 /** What a file, diff or artifact tab shows; `id` tells it from the others of its kind. */
 export type DocTarget =
@@ -234,19 +229,6 @@ export type DocTarget =
       /** For a file of that folder, the session it is read through. */
       agent?: { sessionId: string; agentId: AgentId }
     }
-  | {
-      kind: 'diff'
-      id: string
-      /** Relative to the repository root, as git names it. */
-      path: string
-      oldPath: string | null
-      /** The commit, or null for the working tree against HEAD. */
-      ref: string | null
-      /** The same file as the project names it, or null when it lies outside the project. */
-      projectFile: string | null
-      /** Repository root when viewing a diff from a sub-repository or added repository folder. */
-      repoPath?: string
-    }
   | { kind: 'artifact'; id: string }
   | {
       // A pane of a plugin, which draws one of its views; `id` joins the plugin's and the view's.
@@ -260,7 +242,7 @@ export type DocTarget =
 /** A tab of those kinds; the preview tab is the one the next single click replaces. */
 export type DocTab = DocTarget & { preview: boolean }
 
-const DOC_KINDS: readonly SidePane[] = ['file', 'diff', 'artifact', 'plugin']
+const DOC_KINDS: readonly SidePane[] = ['file', 'artifact', 'plugin']
 
 export function isDocKind(pane: SidePane | null | undefined): pane is DocKind {
   return !!pane && DOC_KINDS.includes(pane)
@@ -281,14 +263,11 @@ const RETIRED_PANES: ReadonlySet<string> = new Set([
 
 const SINGLE_TABS: readonly SidePane[] = [
   'files',
-  'git',
-  'gitGraph',
   'board',
   'sideChat',
   'swarm',
   'requests',
   'artifacts',
-  'computer',
 ]
 
 export function isSingleTab(pane: SidePane | null | undefined): pane is SingleTab {
@@ -599,7 +578,7 @@ function defaultFallbackExcluding(
     .filter((other) => {
       if (other.kind === exclude) return false
       if (isDocKind(other.kind)) return docKeys.has(other.key)
-      if (other.kind === 'browser' || other.kind === 'devices') return true
+      if (other.kind === 'browser') return true
       return singleTabs.has(other.kind)
     })
   const next = others.find((other) => other.index > lastExcluded) ?? others.at(-1)
@@ -1070,7 +1049,6 @@ export function visibleSidePane(
     return undefined
   }
   if (!options?.remote) return shown
-  if (shown === 'devices' || shown === 'computer') return undefined
   return shown === 'terminal' && options.terminalAllowed === false ? undefined : shown
 }
 
@@ -1349,28 +1327,6 @@ export function layoutSessions(layout: Layout): string[] {
   return allPanes(layout).flatMap((pane) =>
     pane.view.kind === 'session' ? [pane.view.sessionId] : [],
   )
-}
-
-/**
- * The projects the panes in view work in, joined, for their git status: a New session pane's
- * included, which falls back to the selected or first project when it has none of its own.
- */
-export function shownProjects(state: ViewStore, projects: readonly Project[]): string {
-  const panes = new Set(state.visiblePanes.length ? state.visiblePanes : paneOrder(state.layout))
-  const paths = allPanes(state.layout).flatMap((pane) => {
-    if (!panes.has(pane.id)) return []
-    const { view } = pane
-    const fallback =
-      view.kind === 'new'
-        ? newSessionFolder(
-            view,
-            state.projectPath,
-            newSessionProject(view, state.projectPath, projects),
-          )
-        : undefined
-    return [view.projectPath, fallback].filter((path): path is string => !!path)
-  })
-  return [...new Set(paths)].join('\n')
 }
 
 /** The projects the layout's panes work in, folded ones included. */

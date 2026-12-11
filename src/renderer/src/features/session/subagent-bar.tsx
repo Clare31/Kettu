@@ -18,7 +18,6 @@ import { shownChoice } from './composer/model-list'
 import { ContextButton } from './composer/usage'
 import { SUBAGENT_ICON } from './subagent/icon'
 import { useSessionView } from './use-thread'
-import { AgentWorktreeLine } from './worktree/worktree-tag'
 
 /** The name the parent's model menu gives the model id a child reported, else the id itself. */
 function modelName(config: ConfigOption[] | undefined, id: string): string {
@@ -137,7 +136,6 @@ export function SubagentBar({
       </div>
       <div className="flex min-h-9 items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
-          {summary.agentWorktree && <AgentWorktreeLine worktree={summary.agentWorktree} />}
           {error && (
             <p role="alert" className="animate-in truncate px-2 pt-1 text-xs text-danger fade-in">
               {error}

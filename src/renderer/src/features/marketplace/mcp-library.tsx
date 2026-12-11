@@ -1,10 +1,3 @@
-// Installed › MCP 单一控制中心（B-3），严格对标高保真 05-installed-mcp.html：
-// 三段单列平铺：
-// 1. Your servers（Kettu 内置 MCP 置顶第一行 + 所有托管 MCP 服务器）
-// 2. Found elsewhere（外部配置发现与一键导入）
-// 3. Terminal & apps（终端 CLI 与外部应用同步）
-// 行尾槽位严格固定对齐（#4043）：[条件操作] -> [Agent 标志组] -> [开关] -> [>]
-
 import { useEffect, useState } from 'react'
 import {
   ArrowRight01Icon,
@@ -46,7 +39,7 @@ import { keptItemKey, matchesText, type Listing } from './model'
 import { usePluginItemOff } from './plugin-hooks'
 import { isPluginItem } from './plugin-model'
 import { FromPlugin } from './plugin-ui'
-import { KETTU_ITEM } from './published-keys'
+import { KETTU_ITEM } from './model'
 import { QuietNote, SkeletonRows } from './rows'
 import { onSignInRequest, signInRequested, takeSignInRequest } from './sign-in-request'
 import { serverSubject } from './tile-art'
@@ -270,7 +263,6 @@ function KettuBuiltinRow() {
   )
 }
 
-/** 单条托管 MCP 服务器管理行：行尾四槽位严格垂直对齐（#4043）。 */
 function LibraryRow({ server, listing }: { server: MarketServer; listing: Listing }) {
   const { t } = useTranslation('marketplace')
   const scope = useHostScope()

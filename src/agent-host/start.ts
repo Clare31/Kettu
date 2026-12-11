@@ -1,7 +1,3 @@
-// The agent host's process, whatever runs it: main's messages in over the control channel, the
-// host's out, and each client's port as it connects. index.ts runs it in Electron's utility
-// process, node-main.ts under Node.js.
-
 import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { HostEvent } from '@shared/agent-host'
@@ -13,8 +9,6 @@ import type { HostToMain, MainToHost } from '@shared/host-control'
 import type { AgentToPluginHost } from '@shared/plugin-host'
 import type { ControlChannel, PortChannel } from '@shared/port-channel'
 import type { FromPort } from '@shared/port-rpc'
-import type { PortDevice } from '@shared/remote/device'
-import { createGitService } from './git'
 import { AgentHost } from './host'
 import { nodeThreadWorker } from './threads/store'
 import { nodeUsageWorker } from './usage/store'
@@ -26,7 +20,6 @@ export interface StartedAgentHost {
    */
   connect(
     port: PortChannel<FromPort<HostEvent>>,
-    device: PortDevice | null,
     events?: readonly string[] | null,
     windowId?: number | null,
   ): void
@@ -72,9 +65,7 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
       baseEnv: process.env,
       // A development run keeps its installs apart from the installed app's.
       ...(message.isPackaged ? {} : { harnessesDir: join(message.userDataPath, 'harnesses') }),
-      computer: message.computer ?? null,
       ...(message.userAgent ? { userAgent: message.userAgent } : {}),
-      accountId: message.accountId ?? null,
       canResolveSystemProxy: message.canResolveSystemProxy === true,
       hasMainBrowser: message.hasMainBrowser === true,
       isDesktopApp: message.isDesktopApp === true,
@@ -82,7 +73,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
       onCreated: (created) => {
         createdHost = created
       },
-      git: (deps) => createGitService(deps),
       mirrorTraffic: !message.isPackaged && process.env.KETTU_ACP_LOG === '1',
       threadWorker: (data) =>
         nodeThreadWorker(new Worker(message.threadWorkerPath, { workerData: data })),
@@ -145,40 +135,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
             message.providerKeysPlainText,
           ),
         )
-        break
-      case 'host:ssh-vault':
-        withHost((h) => h.setSshVault(message.vault))
-        break
-      case 'host:ssh-secrets':
-        withHost((h) => h.setSshSecrets(message.secrets))
-        break
-      case 'host:market-account':
-        withHost((h) => h.setMarketAccount(message.account))
-        break
-      case 'host:account':
-        if (message.accountId === null || typeof message.accountId === 'string') {
-          const { accountId } = message
-          withHost((h) => h.setAccount(accountId))
-        }
-        break
-      case 'host:artifact-claim-owner':
-        if (
-          ARTIFACT_ID.test(String(message.id)) &&
-          typeof message.accountId === 'string' &&
-          message.accountId.length > 0
-        ) {
-          const { id, accountId } = message
-          withHost((h) => h.claimArtifactOwner(id, accountId))
-        }
-        break
-      case 'market-result':
-        if (
-          Number.isSafeInteger(message.callId) &&
-          typeof message.answer === 'object' &&
-          message.answer !== null
-        ) {
-          withCreatedHost((h) => h.marketResult(message.callId, message.answer))
-        }
         break
       case 'settings-result':
         if (
@@ -319,37 +275,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
       case 'host:update-resume-request':
         withHost((h) => h.updateResumeSnapshot(message.requestId))
         break
-      case 'host:sync-snapshot-request':
-        if (Number.isSafeInteger(message.requestId)) {
-          withHost((h) => void h.readConfigSyncSnapshot(message.requestId))
-        }
-        break
-      case 'host:sync-apply-request':
-        if (
-          Number.isSafeInteger(message.requestId) &&
-          typeof message.request === 'object' &&
-          message.request !== null
-        ) {
-          withHost((h) => void h.applyConfigSyncChanges(message.requestId, message.request))
-        }
-        break
-      case 'host:sync-backend-call':
-        if (
-          Number.isSafeInteger(message.requestId) &&
-          typeof message.call === 'object' &&
-          message.call !== null
-        ) {
-          const { requestId, call } = message
-          const dispatched = withHost((h) => void h.handleSyncBackendCall(requestId, call))
-          if (!dispatched) {
-            send({
-              type: 'host:sync-backend-result',
-              requestId,
-              answer: { ok: false, code: 'unavailable', message: 'Agent host is not ready' },
-            })
-          }
-        }
-        break
       case 'host:report-request':
         if (Number.isSafeInteger(message.requestId)) withHost((h) => void h.report(message))
         break
@@ -397,53 +322,9 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withCreatedHost((h) => h.browserResult(message.callId, message.result, message.error))
         }
         break
-      case 'device-result':
-        if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
-          withCreatedHost((h) => h.deviceResult(message.callId, message.answer))
-        }
-        break
       case 'terminal-result':
         if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
           withCreatedHost((h) => h.terminalResult(message.callId, message.answer))
-        }
-        break
-      case 'bot-remote-result':
-        if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
-          withCreatedHost((h) => h.botRemoteResult(message.callId, message.answer))
-        }
-        break
-      case 'host:bot-remote-event':
-        if (typeof message.event === 'object' && message.event !== null) {
-          withHost((h) => h.botRemoteEvent(message.event))
-        }
-        break
-      case 'host-bridge-result':
-        if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
-          withCreatedHost((h) => h.hostBridgeResult(message.callId, message.answer))
-        }
-        break
-      case 'host:bridge-event':
-        if (typeof message.event === 'object' && message.event !== null) {
-          withHost((h) => h.hostBridgeEvent(message.event))
-        }
-        break
-      case 'plugin-remote-result':
-        if (
-          Number.isSafeInteger(message.callId) &&
-          typeof message.answer === 'object' &&
-          message.answer !== null
-        ) {
-          withCreatedHost((h) => h.pluginRemoteResult(message.callId, message.answer))
-        }
-        break
-      case 'host:plugin-remote-message':
-        if (
-          typeof message.pluginId === 'string' &&
-          typeof message.fromHostId === 'string' &&
-          typeof message.channel === 'string'
-        ) {
-          const { pluginId, fromHostId, channel, payload } = message
-          withHost((h) => h.deliverPluginRemoteMessage(pluginId, fromHostId, channel, payload))
         }
         break
       case 'host:browser-waiting':
@@ -461,15 +342,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
       case 'host:browser-origin-answer':
         if (Number.isSafeInteger(message.requestId) && isHostDecision(message.decision)) {
           withHost((h) => h.browserOriginSettled(message.requestId, message.decision))
-        }
-        break
-      case 'host:device-handed-back':
-        if (
-          typeof message.sessionId === 'string' &&
-          Number.isSafeInteger(message.durationMs) &&
-          message.durationMs >= 0
-        ) {
-          withHost((h) => h.deviceHandedBack(message.sessionId, message.durationMs))
         }
         break
       case 'host:terminal-handed-back':
@@ -533,21 +405,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withHost((h) => h.battery(onBattery))
         }
         break
-      case 'host:computer-control':
-        if (
-          typeof message.sessionId === 'string' &&
-          (message.action === 'take-over' ||
-            message.action === 'hand-back' ||
-            message.action === 'stop')
-        ) {
-          withHost((h) => h.computerControl(message.sessionId, message.action))
-        }
-        break
-      case 'host:computer-frame-request':
-        if (Number.isSafeInteger(message.requestId)) {
-          withHost((h) => h.computerFrame(message.requestId))
-        }
-        break
       case 'host:log-level':
         if (message.level === 'debug' || message.level === 'info') setLogLevel(message.level)
         if (typeof message.verbose === 'boolean') setVerboseRecords(message.verbose)
@@ -583,8 +440,8 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
   })
 
   return {
-    connect: (port, device, events = null, windowId = null) => {
-      if (!withHost((h) => h.connect(port, device, events, windowId))) port.close()
+    connect: (port, events = null, windowId = null) => {
+      if (!withHost((h) => h.connect(port, events, windowId))) port.close()
     },
     connectPluginHost: (port) => {
       if (!withCreatedHost((h) => h.connectPluginHost(port))) port.close()

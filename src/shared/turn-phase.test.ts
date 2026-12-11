@@ -107,7 +107,6 @@ function summary(id: string, overrides: Partial<SessionSummary> = {}): SessionSu
     description: null,
     missing: false,
     branch: null,
-    pr: null,
     cache: null,
     model: null,
     pinnedAt: null,

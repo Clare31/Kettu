@@ -1,7 +1,3 @@
-// A workflow's page: what it is for, its flow, each step with who does it, what it lets agents do,
-// and its file; the approval for one the user has not approved, or that changed since, and Update
-// for one from the Kettu Marketplace whose listing has a newer version.
-
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   Alert02Icon,
@@ -11,7 +7,6 @@ import {
   ComputerIcon,
   Copy01Icon,
   Delete02Icon,
-  Flag02Icon,
   MoreHorizontalIcon,
   PencilEdit02Icon,
   PlugSocketIcon,
@@ -20,7 +15,6 @@ import {
   SparklesIcon,
   Tick02Icon,
   UndoIcon,
-  Upload04Icon,
   UserCheck01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
@@ -49,7 +43,6 @@ import { Diff } from '@renderer/features/session/markdown'
 import { AgentMenu } from '@renderer/features/session/new-session/agent-menu'
 import { basename, fullTime, mediumAgo } from '@renderer/lib/format'
 import { errorCode, errorMessage } from '@renderer/lib/host'
-import { isWeb } from '@renderer/lib/platform'
 import { optionsOn, picksOf, useAgentOptionsStore } from '@renderer/stores/agent-options'
 import { agentName } from '@renderer/stores/agents'
 import { useHostScope } from '@renderer/stores/host-scope'
@@ -64,11 +57,8 @@ import {
 } from '@renderer/stores/view'
 import { ConfirmDialog } from './dialogs'
 import { useChoosableAgents } from './hooks'
-import { catalogServers, homeShort, itemKey, parentPath } from './model'
+import { catalogServers, homeShort, itemKey } from './model'
 import { ExternalLink, ListingFrame, ListingSkeleton } from './parts'
-import { PublishFolderDialog } from './publish-dialogs'
-import type { FolderChoice } from './published-hooks'
-import { ReportDialog } from './report-dialog'
 import { KettuMark, KindTag } from './rows'
 import {
   awaitsApproval,
@@ -77,7 +67,6 @@ import {
   githubPage,
   githubRepo,
   kettuPublisher,
-  listingOrigin,
   missingTools,
   outcomeTarget,
   pinNames,
@@ -95,11 +84,10 @@ import {
   duplicateWorkflow,
   retryWorkflows,
   setWorkflowEnabled,
-  useWorkflowStanding,
   useWorkflows,
 } from './workflow-actions'
 import { FlowChart } from './workflow-flow'
-import { WorkflowByline, WorkflowRow, WorkflowStateBadge, WorkflowUpdateButton } from './workflows'
+import { WorkflowByline, WorkflowRow, WorkflowStateBadge } from './workflows'
 import { workflowSubject } from './tile-art'
 import { ItemTile } from './tiles'
 import { FromPluginOrigin } from './plugin-ui'
@@ -152,7 +140,6 @@ export function WorkflowListing({
 
   const workflow = entry.workflow
   const state = workflowState(entry)
-  const listed = listingOrigin(entry)
   const kettu = kettuPublisher(entry)
   const name = workflowName(entry, locale)
   const description = workflowDescription(entry, locale)
@@ -175,11 +162,6 @@ export function WorkflowListing({
                 <KettuMark />
                 <span className="k-mkt-head__trust">{t('listing.official')}</span>
               </>
-            ) : listed ? (
-              <>
-                {listed.handle}
-                <span className="k-mkt-head__trust">{t('community.trust')}</span>
-              </>
             ) : (
               <>
                 {t('workflow.yours')}
@@ -192,11 +174,7 @@ export function WorkflowListing({
           {workflow && <span className="k-mkt-head__line">{flowLine(workflow, locale)}</span>}
         </span>
         <span className="k-mkt-head__act">
-          <HeadUpdate entry={entry} name={name} tab={tab} />
-          {entry.source === LEGACY_OFFICIAL ||
-          entry.origin?.kind === 'community' ||
-          entry.origin?.kind === 'github' ||
-          entry.origin?.kind === 'plugin' ? (
+          {entry.source !== 'user' && entry.source !== 'agent' && entry.source !== 'file' ? (
             <Button
               size="md"
               variant="secondary"
@@ -275,21 +253,6 @@ export function WorkflowListing({
   )
 }
 
-/** Update, while the listing a workflow came from has a newer version than the one added. */
-function HeadUpdate({
-  entry,
-  name,
-  tab,
-}: {
-  entry: WireWorkflowEntry
-  name: string
-  tab: MarketplaceTab
-}) {
-  const { update } = useWorkflowStanding(entry)
-  if (!update) return null
-  return <WorkflowUpdateButton entry={entry} name={name} tab={tab} version={update} />
-}
-
 /** Check for update on a GitHub workflow, and Delete on any of the user's. */
 function WorkflowMenu({
   entry,
@@ -304,12 +267,10 @@ function WorkflowMenu({
   const scope = useHostScope()
   const [removing, setRemoving] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [publishChoice, setPublishChoice] = useState<FolderChoice | null>(null)
   // An older host's own workflows are neither removed nor updated.
   if (entry.source === LEGACY_OFFICIAL) return null
   // A plugin's workflow leaves with the plugin; the host refuses to remove it alone.
   if (entry.origin?.kind === 'plugin') return <FromPluginOrigin origin={entry.origin} />
-  const canPublish = !isWeb && Boolean(entry.file) && entry.origin?.kind !== 'community'
   const check = async () => {
     setChecking(true)
     try {
@@ -339,21 +300,11 @@ function WorkflowMenu({
                 },
               ]
             : []),
-          ...(canPublish
-            ? [
-                {
-                  label: t('v2.publishHere'),
-                  icon: Upload04Icon,
-                  onSelect: () =>
-                    setPublishChoice({ path: parentPath(entry.file!), draftId: null }),
-                },
-              ]
-            : []),
           {
             label: t('workflow.remove.menu'),
             icon: Delete02Icon,
             danger: true,
-            divider: entry.origin?.kind === 'github' || canPublish,
+            divider: entry.origin?.kind === 'github',
             onSelect: () => setRemoving(true),
           },
         ]}
@@ -377,7 +328,6 @@ function WorkflowMenu({
         onOpenChange={setRemoving}
         onRemoved={onRemoved}
       />
-      <PublishFolderDialog choice={publishChoice} onClose={() => setPublishChoice(null)} />
     </>
   )
 }
@@ -697,8 +647,6 @@ function Approval({
         )}{' '}
         {t('workflow.approval.check')}
       </>
-    ) : origin?.kind === 'community' ? (
-      `${t('workflow.approval.communityText', { publisher: origin.handle, version: origin.version })} ${t('workflow.approval.check')}`
     ) : origin?.kind === 'github' ? (
       `${t('workflow.approval.githubText', { repo: githubRepo(origin.url) ?? 'GitHub' })} ${t('workflow.approval.check')}`
     ) : origin?.kind === 'file' ? (
@@ -845,16 +793,14 @@ function Facts({ entry }: { entry: WireWorkflowEntry }) {
   const yours = workflow ? workflow.steps.filter(waitsForYou).length : 0
   const from =
     entry.source === LEGACY_OFFICIAL
-      ? t('community.kettu')
-      : origin?.kind === 'community'
-        ? t('community.source')
-        : origin?.kind === 'github'
-          ? (githubRepo(origin.url) ?? 'GitHub')
-          : origin?.kind === 'file'
-            ? origin.name
-            : origin?.kind === 'agent'
-              ? t('workflow.from.agent', { agent: agentName(origin.agentId) })
-              : t('workflow.from.you')
+      ? 'Kettu'
+      : origin?.kind === 'github'
+        ? (githubRepo(origin.url) ?? 'GitHub')
+        : origin?.kind === 'file'
+          ? origin.name
+          : origin?.kind === 'agent'
+            ? t('workflow.from.agent', { agent: agentName(origin.agentId) })
+            : t('workflow.from.you')
   const backs = workflow ? workflow.steps.flatMap((step) => backArrowsOf(workflow, step)) : []
   const marks = agents.slice(0, 6).map((agent) => agent.id)
   return (
@@ -872,12 +818,6 @@ function Facts({ entry }: { entry: WireWorkflowEntry }) {
         <small>{t('listing.facts.source')}</small>
         <b title={from}>{from}</b>
       </span>
-      {origin?.kind === 'community' && (
-        <span>
-          <small>{t('listing.facts.version')}</small>
-          <b className="k-mkt-mono">{origin.version}</b>
-        </span>
-      )}
       {entry.addedAt !== null && (
         <span>
           <small>{t('workflow.facts.added')}</small>
@@ -1461,8 +1401,7 @@ function FileSection({ entry, open: openAtFirst }: { entry: WireWorkflowEntry; o
 }
 
 function Side({ entry, workflow }: { entry: WireWorkflowEntry; workflow: Workflow | null }) {
-  const { t, i18n } = useTranslation('marketplace')
-  const [reporting, setReporting] = useState(false)
+  const { t } = useTranslation('marketplace')
   const origin = entry.origin
   const kettu = kettuPublisher(entry)
   const tools = workflow ? workflowTools(workflow) : null
@@ -1480,8 +1419,6 @@ function Side({ entry, workflow }: { entry: WireWorkflowEntry; workflow: Workflo
               {kettu}
               <KettuMark />
             </>
-          ) : origin?.kind === 'community' ? (
-            origin.handle
           ) : origin?.kind === 'github' ? (
             (githubRepo(origin.url)?.split('/')[0] ?? 'GitHub')
           ) : (
@@ -1490,16 +1427,6 @@ function Side({ entry, workflow }: { entry: WireWorkflowEntry; workflow: Workflo
         </dd>
         <dt>{t('workflow.side.kind')}</dt>
         <dd>{t('kind.workflow')}</dd>
-        {origin?.kind === 'community' && (
-          <>
-            <dt>{t('community.side.name')}</dt>
-            <dd className="k-mkt-mono" data-selectable="">
-              @{origin.handle}/{origin.slug}
-            </dd>
-            <dt>{t('listing.side.listedIn')}</dt>
-            <dd>{t('community.source')}</dd>
-          </>
-        )}
         {origin?.kind === 'github' && (
           <>
             <dt>{t('listing.side.repository')}</dt>
@@ -1546,22 +1473,6 @@ function Side({ entry, workflow }: { entry: WireWorkflowEntry; workflow: Workflo
           </>
         )}
       </dl>
-      {origin?.kind === 'community' && (
-        <>
-          <button type="button" className="k-mkt-report" onClick={() => setReporting(true)}>
-            <Icon icon={Flag02Icon} size={13} />
-            {t('community.report')}
-          </button>
-          <ReportDialog
-            listing={{
-              id: origin.listingId,
-              name: workflow ? workflowName(entry, i18n.language) : entry.name,
-            }}
-            open={reporting}
-            onOpenChange={setReporting}
-          />
-        </>
-      )}
     </aside>
   )
 }

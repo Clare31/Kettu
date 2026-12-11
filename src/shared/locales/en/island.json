@@ -97,7 +97,6 @@
     "subagents_one": "{{count}} sub-agent running",
     "subagents_other": "{{count}} sub-agents running",
     "origin": "Wants to open {{origin}}",
-    "app": "Wants to use {{app}}",
     "question": "Asks: {{question}}",
     "decision": "Pick: {{title}}",
     "thinking": "Thinking…",
@@ -123,8 +122,6 @@
     "form": "{{server}} asks for details",
     "page": "{{server}} asks you to open a page",
     "origin": "Wants to open",
-    "app": "Wants to use",
-    "setup": "Wants to use your computer",
     "fileAccess": "Needs macOS file access",
     "step": "Needs you to do a step",
     "decision_one": "Decision · {{count}} option",
@@ -133,11 +130,6 @@
     "originDecision": {
       "session": "Allow for this session",
       "project": "Always allow in this project",
-      "deny": "Don’t allow"
-    },
-    "appDecision": {
-      "session": "Allow for this session",
-      "always": "Always allow {{app}}",
       "deny": "Don’t allow"
     },
     "task": "A task waits for you",

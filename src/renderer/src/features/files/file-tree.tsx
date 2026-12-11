@@ -25,10 +25,8 @@ import {
   ComputerTerminal01Icon,
   Copy01Icon,
   Delete02Icon,
-  Download01Icon,
   FileAddIcon,
   FilePasteIcon,
-  FileUploadIcon,
   FolderAddIcon,
   FolderOpenIcon,
   Link01Icon,
@@ -36,7 +34,6 @@ import {
   Scissor01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { ChangeStatus } from '@shared/git'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -46,10 +43,9 @@ import {
   ContextMenuTrigger,
 } from '@renderer/components/ui/context-menu'
 import { toast } from '@renderer/components/ui/toast'
-import { chooseFiles } from '@renderer/features/session/composer/attachments'
 import { PaneIcon, PaneSpinner } from '@renderer/features/shell/panel-button'
 import { i18n } from '@renderer/lib/i18n'
-import { fileManagerName, formatShortcut, isMac, isMod, isWeb } from '@renderer/lib/platform'
+import { fileManagerName, formatShortcut, isMac, isMod } from '@renderer/lib/platform'
 import {
   openFile,
   readIgnoredFolder,
@@ -59,16 +55,7 @@ import {
   type ProjectFiles,
 } from '@renderer/stores/files'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
-import {
-  canDownloadFromProject,
-  canUploadToRemoteProject,
-  downloadProjectArchive,
-  downloadProjectFile,
-  uploadProjectFiles,
-} from '@renderer/stores/transfers'
 import { panelSession } from '@renderer/stores/view'
-import { useWebHostStore } from '@renderer/stores/web-host'
-import { ChangeBadge } from './change-badge'
 import { columnOf, NO_PATHS, saveColumn } from './column'
 import { DeletePrompt, type Deleting } from './delete-prompt'
 import { finishFileComposerDrag, moveFileComposerDrag, startFileComposerDrag } from './file-drag'
@@ -255,7 +242,6 @@ export function FileTree({
   columnKey,
   files,
   openPath,
-  changes,
   reviewCounts,
   onlyPaths,
   local,
@@ -271,7 +257,6 @@ export function FileTree({
   columnKey: string
   files: ProjectFiles
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   /** Pending review comment counts per file path, shown as subtle blue count pills. */
   reviewCounts?: ReadonlyMap<string, number>
   /** When set, restricts visible rows to these file paths and their ancestor folders. */
@@ -366,8 +351,7 @@ export function FileTree({
     if (toReadKey === '') return
     for (const folder of toReadKey.split('\0')) void readFolder(projectPath, folder)
   }, [projectPath, toReadKey])
-  const webHostId = useWebHostStore((s) => (isWeb ? (s.host?.id ?? null) : null))
-  const targetHostId = isWeb ? webHostId : undefined
+  const targetHostId = undefined
   const clipboard = useFilesStore((s) =>
     clipboardMatchesProject(s.clipboard, projectPath, targetHostId) ? s.clipboard : null,
   )
@@ -784,9 +768,6 @@ export function FileTree({
   const menuFolder = folderFor(menuPath, menuPath !== null && isFolder(menuPath))
   // An HTML file of the session's folder, whose page the menu offers to preview.
   const menuFile = menuTargets.length === 1 ? menuTargets[0]! : null
-  const menuSingleFile = menuFile !== null && !isFolder(menuFile) ? menuFile : null
-  const canRemoteDownload = canDownloadFromProject(projectPath)
-  const canRemoteUpload = canUploadToRemoteProject(projectPath)
   const menuPage =
     previews && menuFile !== null && !isFolder(menuFile) && isHtmlFile(menuFile) ? menuFile : null
   const shortcut = (keys: string) => (
@@ -876,7 +857,6 @@ export function FileTree({
                     chosen={selected.has(row.path)}
                     cut={[...cut].some((path) => isWithin(row.path, path))}
                     drop={dropping !== null && dropping !== '' && isWithin(row.path, dropping)}
-                    change={row.folder ? undefined : changes.get(row.path)}
                     reviewCount={row.folder ? 0 : (reviewCounts?.get(row.path) ?? 0)}
                     onClick={(event) => {
                       hover.clear()
@@ -940,39 +920,7 @@ export function FileTree({
             {t('tree.newFolder')}
           </ContextMenuItem>
           {/* The browser's picker opens while the click lasts, so it is not queued. */}
-          {isWeb && (
-            <ContextMenuItem
-              onClick={() =>
-                void chooseFiles().then((chosen) =>
-                  upload(
-                    menuFolder,
-                    chosen.map((file) => ({ file, folder: false })),
-                  ),
-                )
-              }
-            >
-              <PaneIcon icon={FileUploadIcon} size={16} />
-              {t('upload.choose')}
-            </ContextMenuItem>
-          )}
-          {canRemoteUpload && (
-            <ContextMenuItem onClick={() => void uploadProjectFiles(projectPath, menuFolder)}>
-              <PaneIcon icon={FileUploadIcon} size={16} />
-              {t('upload.choose')}
-            </ContextMenuItem>
-          )}
-          {canRemoteDownload && menuTargets.length > 0 && (
-            <ContextMenuItem
-              onClick={() =>
-                menuSingleFile !== null
-                  ? void downloadProjectFile(projectPath, menuSingleFile)
-                  : void downloadProjectArchive(projectPath, menuTargets)
-              }
-            >
-              <PaneIcon icon={Download01Icon} size={16} />
-              {menuSingleFile !== null ? t('transfer.download') : t('transfer.downloadZip')}
-            </ContextMenuItem>
-          )}
+
           <ContextMenuSeparator />
           {local && (
             <ContextMenuItem onClick={() => reveal(menuTargets[0] ?? '')}>
@@ -1074,7 +1022,6 @@ function TreeItem({
   chosen,
   cut,
   drop,
-  change,
   reviewCount,
   onClick,
   onDoubleClick,
@@ -1094,7 +1041,6 @@ function TreeItem({
   chosen: boolean
   cut: boolean
   drop: boolean
-  change: ChangeStatus | undefined
   reviewCount: number
   onClick: (event: MouseEvent) => void
   onDoubleClick: (() => void) | undefined
@@ -1144,7 +1090,6 @@ function TreeItem({
       </span>
       {loading && <PaneSpinner />}
       {reviewCount > 0 && <span className="kp-node__reviews">{reviewCount}</span>}
-      {change && <ChangeBadge status={change} />}
     </button>
   )
 }

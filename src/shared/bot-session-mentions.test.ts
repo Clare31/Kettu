@@ -83,9 +83,9 @@ describe('filterGrantedBotSessions', () => {
     expect(rows[1]?.running).toBe(false)
   })
 
-  it('respects computer grants, extra-folder grants, and multi-folder projectOwnerPath', () => {
+  it('respects project grants, extra-folder grants, and multi-folder projectOwnerPath', () => {
     const grants: BotGrant[] = [
-      { kind: 'computer', hostId: 'host_remote_a', level: 'read' },
+      { kind: 'project', hostId: 'host_remote_a', path: '/srv/api', level: 'read' },
       { kind: 'project', hostId: null, path: '/Users/dev/workspace', level: 'write' },
       { kind: 'folder', hostId: null, path: '/Users/dev/notes', level: 'read' },
     ]
@@ -181,7 +181,10 @@ describe('filterGrantedBotSessions', () => {
   })
 
   it('filters by query across title, project, path, host name, and sessionId, and flags needsApproval', () => {
-    const grants: BotGrant[] = [{ kind: 'computer', hostId: null, level: 'commands' }]
+    const grants: BotGrant[] = [
+      { kind: 'project', hostId: null, path: '/Users/dev/backend', level: 'commands' },
+      { kind: 'project', hostId: null, path: '/Users/dev/frontend', level: 'commands' },
+    ]
     const candidates: BotSessionMentionCandidate[] = [
       makeCandidate({
         sessionId: 'sess_alpha',

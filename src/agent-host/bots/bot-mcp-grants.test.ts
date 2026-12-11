@@ -41,7 +41,6 @@ function makeHostSettings(): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: { mode: 'environment' },
-    git: { ...DEFAULT_SETTINGS.git },
     mcp: { kettu: { off: [] } },
     marketplace: { mcp: [], skills: [] },
     startModes: {},
@@ -56,7 +55,6 @@ function makeHostSettings(): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: 'claude-code',
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
   }
 }
@@ -349,7 +347,6 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
       threads: null,
       reportsDir: path.join(tmpDir, 'reports'),
       diagnostics: new Diagnostics(),
-      git: () => null,
       events: new Proxy({} as SessionEvents, { get: () => () => {} }),
       settings: () => makeHostSettings(),
       timings: { ...SESSION_TIMINGS, checkpointMs: 60_000 },
@@ -576,7 +573,7 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
       handle: 'fullbot',
       agentId: 'claude-code',
       grants: [
-        { kind: 'computer', hostId: null, level: 'full' },
+        { kind: 'project', hostId: null, path: existingProjDir, level: 'full' },
         { kind: 'folder', hostId: null, path: newRepoDir, level: 'read' },
       ],
     })
@@ -740,7 +737,6 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
       },
     })
 
-    // 1. Even with Full access computer grant, register_project MUST ask and wait for user!
     const declinedCall = tools.call({ sessionId: 's-full', project: tmpDir }, REGISTER_PROJECT, {
       path: newRepoDir,
       reason: 'Newly cloned repository for upcoming PRs',
@@ -762,9 +758,9 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
     expect(addProject).not.toHaveBeenCalled()
     expect(projectList.some((p) => p.path === newRepoDir)).toBe(false)
 
-    // 2. User confirms -> registers project, inherits Full computer grant, and drops stale folder grant!
     const approvedCall = tools.call({ sessionId: 's-full', project: tmpDir }, REGISTER_PROJECT, {
       path: newRepoDir,
+      level: 'full',
       reason: 'Newly cloned repository for upcoming PRs',
     })
     await vi.waitFor(() => expect(asks).toHaveLength(2))
@@ -783,9 +779,16 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
     })
     expect(addProject).toHaveBeenCalledTimes(1)
     const updatedFullBot = await manager.get(fullBot.id)
-    expect(updatedFullBot.grants).toEqual([{ kind: 'computer', hostId: null, level: 'full' }])
+    expect(updatedFullBot.grants).toEqual([
+      { kind: 'project', hostId: null, path: existingProjDir, level: 'full' },
+      expect.objectContaining({
+        kind: 'project',
+        hostId: null,
+        path: asks[1]!.requestedProjectPath,
+        level: 'full',
+      }),
+    ])
 
-    // 3. Scoped Bot without a computer grant using request_bot_target_access with "Add as project & allow":
     const anotherDir = path.join(fakeHome, 'workspace', 'another-repo')
     await mkdir(anotherDir, { recursive: true })
     const promoteCall = tools.call(
@@ -865,7 +868,7 @@ describe('Bot MCP tool grants (#4605), register_project (#4405), and compaction 
     })
     const updCall = updateTools.call({ sessionId: 's-limited', project: tmpDir }, UPDATE_BOT, {
       bot: limitedBot.id,
-      grants: [{ kind: 'computer', hostId: null, level: 'read' }],
+      grants: [{ kind: 'project', hostId: null, path: existingProjDir, level: 'read' }],
     })
     await vi.waitFor(() => expect(changeResolve).not.toBeNull())
     changeResolve!({ decision: 'confirm' })

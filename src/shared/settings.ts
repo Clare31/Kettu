@@ -1,7 +1,5 @@
 import type { BrowserEngineMode, BrowserIdleDetachMode } from './browser'
-import type { ComputerUseSettings } from './computer-use'
 import { DEFAULT_EXTERNAL_MCP_SETTINGS, type ExternalMcpSettings } from './external-mcp'
-import { AUTOFIX_MAX_FAILURES } from './autofix'
 import { DEFAULT_BOT_GLOBAL_SETTINGS, type BotGlobalSettings } from './bots'
 import type { IdleSessionsSettings } from './idle-release'
 import type { KettuBuiltinGroup } from './kettu-builtin'
@@ -13,7 +11,6 @@ import {
   type NotificationSoundMap,
   type NotificationSoundTiming,
 } from './notification-sounds'
-import type { DirectAddress } from './remote/protocol'
 import type { CustomShortcutOverrides } from './shortcuts'
 import { DEFAULT_STARTED_LIMITS, type StartedSessionLimits } from './started-sessions'
 import { BUILTIN_THEME_ID } from './themes'
@@ -91,16 +88,6 @@ export {
 /** Whether a host's first start has run, so it runs once. */
 export interface InitialSetup {
   done: boolean
-}
-
-/** The first-run onboarding's steps, in order; Sign in only follows the Kettu account choice. */
-export const ONBOARDING_STEPS = ['welcome', 'choose', 'sign-in', 'agents'] as const
-export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
-
-/** Where the first-run onboarding stands: a fresh install starts it, an upgraded one skips it. */
-export interface OnboardingState {
-  done: boolean
-  step: OnboardingStep // where an unfinished onboarding resumes
 }
 
 /** What New session lists under the input: recent sessions, the latest artifacts, or nothing. */
@@ -185,8 +172,6 @@ export function isSessionTitleConstraints(value: unknown): value is string {
 export interface SettingsFile {
   version: 1
   agentRegistrationVersion?: 1
-  /** Set once direct connections were turned on for a host that already had remote access on. */
-  remoteDirectVersion?: 1
   initialSetup: InitialSetup
   general: {
     language: LanguageSetting
@@ -300,9 +285,6 @@ export interface SettingsFile {
     fontFamily?: string // an installed face tried before the theme's code font
     ctrlCopyPaste: boolean // Windows and Linux: Ctrl+C copies a selection and Ctrl+V pastes
   }
-  // worktreeRoot: where sessions' worktrees go; null puts them beside each project.
-  // autoFixMaxFailures: default consecutive AutoFix failure threshold before circuit-breaking.
-  git: { backgroundFetch: boolean; worktreeRoot: string | null; autoFixMaxFailures: number }
   // Kettu 内置 MCP 的主机全局开关：off 按 Agent 整服关闭，disabledGroups / disabledTools 按组或单工具精细裁剪，external 控制本机对外开放。
   mcp: {
     kettu: {
@@ -346,46 +328,11 @@ export interface SettingsFile {
     limits: 'used' | 'left' // plan limits as the share used or the share left
     tokenUnit: TokenUnit // how compact token and usage counts are abbreviated
   }
-  remote: {
-    enabled: boolean // paired devices may connect to this computer; keeps Kettu in the background
-    name: string | null // the name devices show for this computer; null for the system's
-    // Held on while remote access is on and no relay can carry connections, when devices have no
-    // other way.
-    direct: DirectSettings
-    // 保留旧字段以兼容既有配置文件与旧版客户端握手，已配对设备默认始终允许使用终端
-    terminal: boolean
-    // Whether the official Kettu relay is enabled while signed in to a Kettu account.
-    relay: boolean
-    // Host-selected official relay region ids; null picks automatically by measured latency.
-    relayRegions: string[] | null
-    // Client-side preferred relay node for connecting to remote hosts ('auto', 'official:<id>', or 'own:<origin>').
-    relayPreference: string
-    // Client-side toggle: automatically update connected SSH host daemons when Kettu Desktop updates.
-    autoUpdateSshDaemons: boolean
-    // Whether the owner's own relay is enabled alongside or instead of the Kettu relay.
-    ownRelayEnabled: boolean
-    // The owner's own relay, kept while turned off; its access key is kept apart, like the host's
-    // private key, and never in this file.
-    ownRelay: OwnRelaySettings | null
-    // Devices of the same Kettu account find this computer on the official relay and ask to be added.
-    discoverable: boolean
-    // Whether this desktop computer blocks idle system sleep while remote access is on.
-    preventSleep: RemotePreventSleep
-    // 默认开启：允许已配对设备经独立数据面转发本机回环端口与探测回环监听端口。
-    allowUserForwards: boolean
-    // 默认关闭：开启后允许已配对设备通过主机转发局域网内其他地址（如内网数据库/开发机）。
-    allowLanForwards: boolean
-    // 主机内置流式文件收件箱设置（独立于聊天附件上传大小限制）。
-    inbox: RemoteInboxSettings
-  }
   // 本机桌面应用控制设置；本机窗口与已配对主人设备均可读写（系统级权限授权仍在本机完成）
-  computerUse: ComputerUseSettings
   // 本机/客户端可自定义快捷键覆写表，仅保存偏离默认值的绑定（整体替换）。
   shortcuts: { overrides: CustomShortcutOverrides }
   // Kettu's own services: the account, relay, push, sharing to Kettu and problem reports. Off is
   // the self-hosted mode, in which no process of this computer reaches them.
-  cloud: { enabled: boolean }
-  onboarding: OnboardingState
 }
 
 /** Legacy single relay selector preserved for patch/file migration from older hosts or clients. */
@@ -451,7 +398,7 @@ export interface DirectSettings {
   // Picked at random the first time direct connections turn on, then kept, so firewall rules and
   // forwarded ports stay valid.
   port: number | null
-  addresses: DirectAddress[] // the owner's own, such as a forwarded port, listed before the found
+  addresses: { host: string; port: number }[]
 }
 
 /** Where a link opens: the system's default browser, or the session's page in Kettu's browser. */
@@ -737,7 +684,6 @@ export function resolveEffectiveBrowserProxy(
 export const DEFAULT_SETTINGS: SettingsFile = {
   version: 1,
   agentRegistrationVersion: 1,
-  remoteDirectVersion: 1,
   initialSetup: { done: false },
   general: {
     language: 'system',
@@ -825,7 +771,6 @@ export const DEFAULT_SETTINGS: SettingsFile = {
   disabledAgents: [],
   proxy: { mode: 'environment' },
   terminal: { fontSize: 13, ctrlCopyPaste: false },
-  git: { backgroundFetch: false, worktreeRoot: null, autoFixMaxFailures: AUTOFIX_MAX_FAILURES },
   mcp: { kettu: { off: [], external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS } } },
   marketplace: { mcp: [], skills: [] },
   startModes: {},
@@ -843,27 +788,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
   privacy: { hideAccount: false },
   diagnostics: { verboseUntil: null },
   usage: { fromComputer: false, sidebar: 'today', limits: 'used', tokenUnit: 'locale' },
-  remote: {
-    enabled: false,
-    name: null,
-    direct: { enabled: true, web: false, port: null, addresses: [] },
-    terminal: true,
-    relay: true,
-    relayRegions: null,
-    relayPreference: 'auto',
-    autoUpdateSshDaemons: false,
-    ownRelayEnabled: false,
-    ownRelay: null,
-    discoverable: true,
-    preventSleep: 'off',
-    allowUserForwards: true,
-    allowLanForwards: false,
-    inbox: { ...DEFAULT_REMOTE_INBOX_SETTINGS },
-  },
-  computerUse: { enabled: false, allowedApps: [], pauseOnUse: true, stopShortcut: '' },
   shortcuts: { overrides: {} },
-  cloud: { enabled: true },
-  onboarding: { done: false, step: 'welcome' },
 }
 
 /** The zoom one step in (1) or out (-1), held at the ends; 0 returns to the default. */
@@ -930,7 +855,6 @@ export interface SettingsPatch {
     fontFamily?: string | null // null goes back to the theme's code font
     ctrlCopyPaste?: boolean
   }
-  git?: Partial<SettingsFile['git']>
   mcp?: {
     kettu?: {
       off?: AgentId[]
@@ -957,33 +881,8 @@ export interface SettingsPatch {
   updates?: Partial<SettingsFile['updates']>
   privacy?: Partial<SettingsFile['privacy']>
   diagnostics?: Partial<SettingsFile['diagnostics']>
-  computerUse?: Partial<SettingsFile['computerUse']> // allowedApps is replaced whole
   shortcuts?: Partial<SettingsFile['shortcuts']> // overrides is replaced whole
-  cloud?: Partial<SettingsFile['cloud']>
-  onboarding?: Partial<OnboardingState>
   usage?: Partial<SettingsFile['usage']>
-  remote?: {
-    enabled?: boolean
-    name?: string | null
-    // `port` from 1024: below it a port may need privileges; the list is replaced whole.
-    direct?: { enabled?: boolean; web?: boolean; port?: number; addresses?: DirectAddress[] }
-    terminal?: boolean
-    // Boolean switches the official relay independently; legacy choice strings remain accepted.
-    relay?: RelayChoice | boolean
-    // Explicit official relay region ids for the host, or null for automatic selection.
-    relayRegions?: string[] | null
-    // Client-side preferred relay node ('auto', 'official:<id>', or 'own:<origin>').
-    relayPreference?: string
-    // Client-side toggle: automatically update connected SSH host daemons with Kettu Desktop.
-    autoUpdateSshDaemons?: boolean
-    // Enables or disables the saved own relay without touching the official relay toggle.
-    ownRelayEnabled?: boolean
-    discoverable?: boolean
-    preventSleep?: RemotePreventSleep
-    allowUserForwards?: boolean
-    allowLanForwards?: boolean
-    inbox?: Partial<RemoteInboxSettings>
-  }
 }
 
 /** Non-secret Bot webhook ingress summary pushed from main/daemon to agent-host. */
@@ -1004,7 +903,6 @@ export interface HostSettings {
   addedAgents: AddedAgent[]
   disabledAgents: AgentId[]
   proxy: ProxySettings
-  git: SettingsFile['git']
   mcp: SettingsFile['mcp']
   marketplace: SettingsFile['marketplace']
   startModes: SettingsFile['startModes']
@@ -1025,7 +923,6 @@ export interface HostSettings {
   /** 无项目（Scratch）会话自定义默认根目录；缺省或 null 表示使用默认 scratch 目录。 */
   scratchRoot?: string | null
   defaultAgent: AgentId | null // the agent new sessions start with, which answers artifacts' questions
-  computerUse: ComputerUseSettings
   // Kettu's download service may be asked, as for the harness compatibility manifest: off in
   // Local mode and with GitHub only as the download source.
   downloadService: boolean
@@ -1035,5 +932,4 @@ export interface HostSettings {
 export interface TerminalSettings {
   shellPath: string | null
   fontSize: SettingsFile['terminal']['fontSize']
-  allowDevices: boolean // `remote.terminal`: paired devices' ports may use the terminals
 }

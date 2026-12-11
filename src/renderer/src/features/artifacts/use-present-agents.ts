@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { SessionSummary } from '@shared/agent-host'
 import type { ArtifactPiece, ArtifactWriting } from '@shared/artifacts'
 import { agentName } from '@renderer/stores/agents'
-import { useHostCloudOff } from '@renderer/stores/host-scope'
 import { hostOfSession, sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
-import { artifactHost } from '@renderer/lib/host'
-import { artifactSharing } from './artifact-host'
 import type { CanvasAgent } from './canvas-editor'
 import type { Presence } from './use-artifact'
 
@@ -92,40 +89,4 @@ export function noteAuthor(
   if (here) return here.name
   const summary = useSessionsStore.getState().byId[session]
   return summary ? sessionTitle(summary) : fallback
-}
-
-/** How often the viewer asks again how many people look at its published page. */
-const VISITORS_EVERY_MS = 30_000
-
-/**
- * How many people look at the artifact's page on Kettu now, asked while it is shown and `asking`;
- * null when it is not published there or nobody can say.
- */
-export function useVisitors(id: string, asking = true): number | null {
-  // When the artifact's host turned Kettu cloud off, nothing asks Kettu's service.
-  const cloudOff = useHostCloudOff(artifactHost(id))
-  const published = artifactSharing(id).useSharingStore(
-    (s) =>
-      s.status?.published.some((p) => p.id === id && p.target === 'kettu' && !p.otherAccount) ??
-      false,
-  )
-  const onKettu = published && !cloudOff && asking
-  const [counted, setCounted] = useState<{ id: string; count: number | null } | null>(null)
-  useEffect(() => {
-    if (!onKettu) return
-    let live = true
-    const ask = () =>
-      void artifactSharing(id)
-        .visitors(id)
-        .then((count) => {
-          if (live) setCounted({ id, count })
-        })
-    ask()
-    const timer = setInterval(ask, VISITORS_EVERY_MS)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [id, onKettu])
-  return onKettu && counted?.id === id ? counted.count : null
 }

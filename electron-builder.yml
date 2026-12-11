@@ -13,26 +13,14 @@ extraResources:
   # Selectable app icons, read from the file system by src/main/app-icon.ts.
   - from: resources/app-icons
     to: app-icons
-  # The device host's helpers and the notch island's, which tools/install/device-helpers.mjs puts
-  # in out/helpers.
   - from: out/helpers
     to: helpers
-  # Cua Driver's program, which computer use runs, as tools/install/cua-driver.mjs fetched it for
-  # the target; a build without it has no computer use.
-  - from: resources/cua-driver
-    to: cua-driver
     filter:
-      - cua-driver
-      - cua-driver.exe
+      - kettu-island
 # The terminal host loads pty.node and starts spawn-helper from the real file system.
 # The session router runs on the user's Node.js, which cannot read inside app.asar.
 asarUnpack:
   - node_modules/node-pty/**
-  # The device host runs these as programs, and serve-sim loads native code and dylibs.
-  - node_modules/@expo/serve-sim/**
-  # serve-sim's runtime dependency, which it cannot import from inside app.asar.
-  - node_modules/ws/**
-  - node_modules/agent-device/**
   - out/main/chunks/router-*.js
 # The postinstall step (tools/install/app-deps.mjs) already readied node-pty for Electron: its
 # prebuilt binaries on Windows, a build from source on macOS and Linux.
@@ -93,8 +81,6 @@ mac:
     - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
     - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
     - '!node_modules/node-pty/prebuilds/win32-*{,/**/*}'
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
@@ -123,8 +109,6 @@ win:
     - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
     - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
     - '!node_modules/node-pty/prebuilds/darwin-*{,/**/*}'
 nsis:
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
@@ -154,8 +138,6 @@ linux:
     - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
     - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    # The daemon's build, which ships as a package of its own.
-    - '!out/daemon{,/**/*}'
     - '!node_modules/node-pty/prebuilds{,/**/*}'
 appImage:
   # No version in the name: an update replaces the file a launcher already points at.

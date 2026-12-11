@@ -1,7 +1,6 @@
-import { randomInt } from 'node:crypto'
 import { join } from 'node:path'
 import { FIGMA_LOCAL_MCP_URL, FIGMA_MCP_ID, FIGMA_REMOTE_MCP_URL } from '@shared/marketplace'
-import type { AddedAgent, OwnRelaySettings, SettingsFile } from '@shared/settings'
+import type { AddedAgent, SettingsFile } from '@shared/settings'
 import { HARNESS_IDS, isHarnessId, type AgentId, type HarnessId } from '@shared/thread'
 import { parseSessionsFile, parseRoutinesFile } from '../agent-host/storage'
 import { JsonFileWriter, quarantineFile, readJsonFile } from './json-file'
@@ -18,22 +17,13 @@ import {
   withAgentBinary,
   withAgentColor,
   withAgentSharedConfig,
-  withDirectPort,
   withMovedAgent,
   withoutAgent,
   withRenamedAgent,
-  withAllowedComputerApp,
-  withInboxDir,
   withShellPath,
-  withOwnRelay,
 } from './settings-schema'
 
 const log = createLogger('settings')
-
-/** A port from the dynamic range, which no service registers, for direct connections. */
-function randomDirectPort(): number {
-  return randomInt(49152, 65536)
-}
 
 export type SettingsListener = (settings: SettingsFile, changed: Set<SettingsSection>) => void
 
@@ -133,27 +123,7 @@ export class SettingsStore {
     if (!recorded) {
       loaded.settings.initialSetup = { done: true }
     }
-    // Likewise a file from before the onboarding belongs to someone who already uses Kettu.
-    if (!(read.kind === 'ok' && isRecord(read.value) && 'onboarding' in read.value)) {
-      loaded.settings.onboarding = { done: true, step: 'welcome' }
-    }
-    // Direct connections now come on with remote access, so the same network is not routed through
-    // the relay. Off was the old default, so a file from before turns them on once, whether remote
-    // access is on now or later; the owner may turn them off again.
-    const needsDirect = !(
-      read.kind === 'ok' &&
-      isRecord(read.value) &&
-      read.value.remoteDirectVersion === 1
-    )
-    if (needsDirect) {
-      if (!loaded.settings.remote.direct.enabled) {
-        loaded.settings.remote.direct.enabled = true
-        log.info('Turned direct connections on, which now come with remote access')
-      }
-      loaded.settings.remoteDirectVersion = 1
-    }
-    // A file that turns direct connections on by hand gets its port as a change would.
-    const settings = withDirectPort(loaded.settings, randomDirectPort)
+    const settings = loaded.settings
     if (loaded.readOnly) {
       log.warn('settings.json comes from a newer version; changes this run are not saved')
       return new SettingsStore(settings, null)
@@ -178,9 +148,6 @@ export class SettingsStore {
     // sharing and git names masked with no way to show them.
     const clearedHide = settings.privacy.hideAccount
     if (clearedHide) settings.privacy.hideAccount = false
-    // 远程访问已取消单独的终端开关，旧配置中遗留的 false 在加载时统一迁移为 true
-    const migratedTerminal = !settings.remote.terminal
-    if (migratedTerminal) settings.remote.terminal = true
     // Migrate previously installed curated Figma remote OAuth entries to Figma Desktop's local MCP
     // endpoint, because Figma's hosted DCR endpoint rejects non-allowlisted clients with HTTP 403.
     let migratedFigmaMcp = false
@@ -215,9 +182,7 @@ export class SettingsStore {
     } else if (
       settings !== loaded.settings ||
       needsRegistration ||
-      needsDirect ||
       clearedHide ||
-      migratedTerminal ||
       migratedFigmaMcp
     ) {
       store.save()
@@ -240,7 +205,7 @@ export class SettingsStore {
    */
   update(patch: unknown, options: { plugins?: boolean } = {}): SettingsFile {
     const merged = mergeSettings(this.current, validateSettingsPatch(patch), options)
-    return this.replace(withDirectPort(merged, randomDirectPort))
+    return this.replace(merged)
   }
 
   setAgentBinary(harnessId: HarnessId, binaryPath: string): SettingsFile {
@@ -276,22 +241,8 @@ export class SettingsStore {
     return this.replace(withMovedAgent(this.current, agentId, configDir))
   }
 
-  /** The owner's own relay passed its check: save it and enable own relay independently. */
-  useOwnRelay(own: OwnRelaySettings): SettingsFile {
-    return this.replace(withOwnRelay(this.current, own))
-  }
-
   setShellPath(shellPath: string): SettingsFile {
     return this.replace(withShellPath(this.current, shellPath))
-  }
-
-  setInboxDir(dir: string | null): SettingsFile {
-    return this.replace(withInboxDir(this.current, dir))
-  }
-
-  /** A session's card allowed an app always. */
-  allowComputerApp(app: unknown): SettingsFile {
-    return this.replace(withAllowedComputerApp(this.current, app))
   }
 
   onChange(listener: SettingsListener): () => void {

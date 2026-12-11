@@ -6,7 +6,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { stringify } from 'yaml'
-import { VERSION } from '@shared/market-publish'
+import { VERSION } from '@shared/local-metadata'
 import type {
   ConvertFrom,
   ConvertLeftOut,

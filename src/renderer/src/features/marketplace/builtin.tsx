@@ -8,8 +8,6 @@ import {
   ArrowRight01Icon,
   Brain01Icon,
   BrowserIcon,
-  CommandLineIcon,
-  ComputerIcon,
   ComputerTerminal01Icon,
   Flag01Icon,
   Flowchart01Icon,
@@ -19,7 +17,6 @@ import {
   PuzzleIcon,
   Search01Icon,
   Settings02Icon,
-  SmartPhone01Icon,
   SparklesIcon,
   StackStarIcon,
   Store01Icon,
@@ -63,7 +60,6 @@ import { ExternalMcpSection } from './external-mcp'
 import { AgentSwitchRow } from './installed'
 import { builtinSkillItemKey } from './model'
 import { ListingFrame, ListingSkeleton } from './parts'
-import { usePublishedStore, useShowsPublished } from './published-hooks'
 import { KindTag, OfficialBadge } from './rows'
 
 /** 能力分组展示顺序（补齐 genui / plan / ssh，常用核心能力靠前，插件工具置底）。 */
@@ -72,7 +68,6 @@ const GROUPS: { id: McpToolGroup; icon: IconSvgElement }[] = [
   { id: 'genui', icon: SparklesIcon },
   { id: 'sessions', icon: Message01Icon },
   { id: 'browser', icon: BrowserIcon },
-  { id: 'devices', icon: SmartPhone01Icon },
   { id: 'terminal', icon: ComputerTerminal01Icon },
   { id: 'workflows', icon: Flowchart01Icon },
   { id: 'memory', icon: Brain01Icon },
@@ -82,8 +77,6 @@ const GROUPS: { id: McpToolGroup; icon: IconSvgElement }[] = [
   { id: 'mcp', icon: PlugSocketIcon },
   { id: 'settings', icon: Settings02Icon },
   { id: 'marketplace', icon: Store01Icon },
-  { id: 'computer', icon: ComputerIcon },
-  { id: 'ssh', icon: CommandLineIcon },
   { id: 'reports', icon: Flag01Icon },
   { id: 'plugins', icon: PuzzleIcon },
 ]
@@ -390,8 +383,8 @@ export function BuiltinServerPage({ back }: { tab: MarketplaceTab; back: () => v
               </div>
               <div className="k-pub-budget">
                 <span>{t('builtin.budgetShare', { percent: summary.ratio })}</span>
-                <span className="k-pub-storage__track" aria-hidden>
-                  <span className="k-pub-storage__fill" style={{ width: `${summary.ratio}%` }} />
+                <span className="k-pub-budget__track" aria-hidden>
+                  <span className="k-pub-budget__fill" style={{ width: `${summary.ratio}%` }} />
                 </span>
               </div>
             </div>
@@ -813,9 +806,6 @@ function Side({
   const tokenUnit = useTokenUnit()
   const { hostId } = useHostScope()
   const hostName = useHostName()
-  useShowsPublished()
-  const published = usePublishedStore()
-  const account = published((s) => s.account)
   const { agents, off, error, set } = useKettuSwitches()
   const runs =
     hostId === null
@@ -897,12 +887,10 @@ function Side({
             Kettu
             <OfficialBadge />
           </dd>
-          <dt>{t('published.listing.side.kind')}</dt>
+          <dt>{t('workflow.side.kind')}</dt>
           <dd>{t('builtin.side.kindValue')}</dd>
           <dt>{t('builtin.side.runs')}</dt>
           <dd>{runs}</dd>
-          <dt>{t('builtin.side.signedIn')}</dt>
-          <dd>{account ? account.email : t('builtin.side.notSignedIn')}</dd>
         </dl>
       </div>
     </aside>

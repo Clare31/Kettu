@@ -28,7 +28,7 @@ import {
 } from '@codemirror/view'
 import { createRoot, type Root } from 'react-dom/client'
 import { findSessionMentionTokens } from '@shared/bot-session-mentions'
-import { inlineCodeSpans } from '@shared/git'
+import { inlineCodeSpans } from '@shared/inline-code'
 import { findSkillTokens } from '@shared/slash'
 import { RenderedChip, type ChipState } from './chip-view'
 import { findChips, findLinks, mentionEndingAt, type Chip, type ChipContext } from './chips'
@@ -39,7 +39,6 @@ import {
   findQuoteTokens,
   serializeComposerQuotes,
 } from './draft-quotes'
-import { fencedCodeLines, hashRefAt, isInsideCodeFence } from './github-picker'
 import { slashAt } from './slash'
 
 export interface ChipHooks extends ChipContext {
@@ -146,43 +145,89 @@ const URL_TYPING_PREFIX = /^https?:\/\/[^\s<>"'`\u3000-\u303f\u4e00-\u9fff\uff00
 
 type LinkChip = Extract<Chip, { kind: 'link' }>
 
-function linksOnLine(lineText: string, hooks: ChipHooks | null, inCodeFence: boolean): LinkChip[] {
-  const githubRepo = inCodeFence ? null : (hooks?.githubRepo ?? null)
-  const githubRepos = inCodeFence ? undefined : hooks?.githubRepos
-  return findLinks(lineText, githubRepo, githubRepos)
+const OPENING_FENCE = /^([ ]{0,3})(`{3,}|~{3,})([^\r\n]*)$/
+
+function parseFenceOpen(line: string): { char: '`' | '~'; length: number } | null {
+  const match = OPENING_FENCE.exec(line)
+  if (!match) return null
+  const fence = match[2]!
+  const char = fence[0] as '`' | '~'
+  if (char === '`' && match[3]!.includes('`')) return null
+  return { char, length: fence.length }
 }
 
-function isLineInCodeFence(
-  state: EditorState,
-  lineNumber: number,
-  hooks: ChipHooks | null,
-): boolean {
-  if (!hooks?.githubRepo && !hooks?.githubRepos?.length) return false
-  return fencedCodeLines(state.doc.toString()).has(lineNumber)
+function isFenceClose(line: string, char: '`' | '~', minLength: number): boolean {
+  let i = 0
+  let spaces = 0
+  while (i < line.length && line[i] === ' ' && spaces < 3) {
+    i++
+    spaces++
+  }
+  let count = 0
+  while (i < line.length && line[i] === char) {
+    i++
+    count++
+  }
+  if (count < minLength) return false
+  while (i < line.length) {
+    if (line[i] !== ' ' && line[i] !== '\t') return false
+    i++
+  }
+  return true
 }
 
-function hasIntactLinkChip(
-  line: Line,
-  chip: LinkChip,
-  hooks: ChipHooks | null,
-  inCodeFence: boolean,
-): boolean {
+/**
+ * Returns whether character offset `pos` in `text` falls inside an open or closed fenced code block
+ * (3+ backticks or tildes at line start). Used to suppress `#` triggers and `#123` chips in code.
+ */
+function isInsideCodeFence(text: string, pos: number): boolean {
+  if (!text.includes('```') && !text.includes('~~~')) return false
+  const limit = Math.max(0, Math.min(pos, text.length))
+  let open: { char: '`' | '~'; length: number } | null = null
+  let lineStart = 0
+  while (lineStart <= limit) {
+    let lineEnd = text.indexOf('\n', lineStart)
+    if (lineEnd < 0) lineEnd = text.length
+    const contentEnd = lineEnd > lineStart && text[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
+    const content = text.slice(lineStart, contentEnd)
+    const onThisLine = limit <= lineEnd
+    if (!open) {
+      const opened = parseFenceOpen(content)
+      if (opened) {
+        if (onThisLine) return true
+        open = opened
+      } else if (onThisLine) {
+        return false
+      }
+    } else {
+      if (isFenceClose(content, open.char, open.length)) {
+        if (onThisLine) return true
+        open = null
+      } else if (onThisLine) {
+        return true
+      }
+    }
+    if (lineEnd === text.length) break
+    lineStart = lineEnd + 1
+  }
+  return open !== null
+}
+
+function hasIntactLinkChip(line: Line, chip: LinkChip): boolean {
   const relFrom = chip.from - line.from
   const relTo = chip.to - line.from
-  return linksOnLine(line.text, hooks, inCodeFence).some(
+  return findLinks(line.text).some(
     (link) => link.from === relFrom && link.to === relTo && link.url === chip.url,
   )
 }
 
 function isLinkIntactAfterInsert(state: EditorState, chip: LinkChip, inserted: string): boolean {
-  const hooks = state.facet(chipHooks)
   const line = state.doc.lineAt(chip.from)
   if (chip.to > line.to) return false
   const relFrom = chip.from - line.from
   const relTo = chip.to - line.from
   const candidate = line.text.slice(0, relTo) + inserted + line.text.slice(relTo)
-  const inCodeFence = isLineInCodeFence(state, line.number, hooks)
-  return linksOnLine(candidate, hooks, inCodeFence).some(
+  return findLinks(candidate).some(
     (link) => link.from === relFrom && link.to === relTo && link.url === chip.url,
   )
 }
@@ -226,7 +271,7 @@ const linkPasteFilter = EditorState.transactionFilter.of((tr) => {
     return tr
   }
 
-  const pastedLinks = linksOnLine(text, hooks, false)
+  const pastedLinks = findLinks(text)
   if (
     pastedLinks.length !== 1 ||
     pastedLinks[0]!.from !== 0 ||
@@ -261,7 +306,7 @@ const linkPasteFilter = EditorState.transactionFilter.of((tr) => {
     endLine.text.slice(toA - endLine.from)
   const linkRelFrom = linkFrom - startLine.from
   const linkRelTo = linkTo - startLine.from
-  const matched = linksOnLine(candidateLine, hooks, false).some(
+  const matched = findLinks(candidateLine).some(
     (link) =>
       link.from === linkRelFrom && link.to === linkRelTo && link.url === pastedLinks[0]!.url,
   )
@@ -330,7 +375,6 @@ class ChipWidget extends WidgetType {
         chip={this.chip}
         state={this.state}
         projectPath={this.projectPath}
-        hostId={this.hostId}
         onRendered={() => view.requestMeasure()}
       />,
     )
@@ -427,20 +471,16 @@ const within = (chip: { from: number; to: number }, range: { from: number; to: n
   !!range && range.from <= chip.from && range.to >= chip.to && range.to > range.from
 
 /** The chips on one line; only the first line can start with an exclusive command. */
-function chipsOfLine(line: Line, hooks: ChipHooks, inCodeFence = false): Chip[] {
-  const githubRepo = inCodeFence ? null : (hooks.githubRepo ?? null)
-  const githubRepos = inCodeFence ? undefined : hooks.githubRepos
+function chipsOfLine(line: Line, hooks: ChipHooks): Chip[] {
   const context: ChipContext =
     line.number === 1
-      ? { ...hooks, githubRepo, githubRepos }
+      ? hooks
       : {
           commands: [],
           ...(hooks.skills ? { skills: hooks.skills } : {}),
           resolve: hooks.resolve,
           ...(hooks.resolveQuote ? { resolveQuote: hooks.resolveQuote } : {}),
           ...(hooks.resolveSession ? { resolveSession: hooks.resolveSession } : {}),
-          githubRepo,
-          githubRepos,
         }
   const chips = findChips(line.text, context)
   if (line.from === 0) return chips
@@ -451,11 +491,9 @@ function chipsOfLine(line: Line, hooks: ChipHooks, inCodeFence = false): Chip[] 
 function findAll(state: EditorState): Chip[] {
   const hooks = state.facet(chipHooks)
   if (!hooks) return []
-  const hasGitHub = !!(hooks.githubRepo || hooks.githubRepos?.length)
-  const fenced = hasGitHub ? fencedCodeLines(state.doc.toString()) : null
   const chips: Chip[] = []
   for (let n = 1; n <= state.doc.lines; n++) {
-    chips.push(...chipsOfLine(state.doc.line(n), hooks, fenced?.has(n) ?? false))
+    chips.push(...chipsOfLine(state.doc.line(n), hooks))
   }
   return chips
 }
@@ -465,18 +503,6 @@ function refind(found: readonly Chip[], update: ViewUpdate): Chip[] {
   const hooks = update.state.facet(chipHooks)
   if (!hooks) return []
   const { doc } = update.state
-  if (hooks.githubRepo || hooks.githubRepos?.length) {
-    const text = doc.toString()
-    const beforeText = update.startState.doc.toString()
-    if (
-      text.includes('```') ||
-      text.includes('~~~') ||
-      beforeText.includes('```') ||
-      beforeText.includes('~~~')
-    ) {
-      return findAll(update.state)
-    }
-  }
   const touched: { from: number; to: number }[] = []
   update.changes.iterChangedRanges((_fromA, _toA, fromB, toB) => {
     const from = doc.lineAt(fromB).from
@@ -602,26 +628,20 @@ function slashTypingAt(view: EditorView, head: number): { from: number; to: numb
   return { from: line.from + found.start, to: line.from + found.start + 1 + found.query.length }
 }
 
-/** The link, mention, hash ref, or slash token the caret is typing: the one it is in or at the end of, if any. */
 function typingAt(
   view: EditorView,
   head: number,
   prevTyping: { from: number; to: number } | null,
   drawnChips: readonly Chip[],
 ): { from: number; to: number } | null {
-  const hooks = view.state.facet(chipHooks)
   const line = view.state.doc.lineAt(head)
-  for (const link of findLinks(line.text, hooks?.githubRepo ?? null, hooks?.githubRepos)) {
+  for (const link of findLinks(line.text)) {
     const from = line.from + link.from
     const to = line.from + link.to
     if (head > from && head <= to) return { from, to }
   }
   const mention = mentionAt(view, head)
   if (mention) return mention
-  if (hooks?.githubRepo || hooks?.githubRepos?.length) {
-    const hash = hashRefAt(line.text, head - line.from)
-    if (hash) return { from: line.from + hash.start, to: head }
-  }
   const slash = slashTypingAt(view, head)
   if (slash) return slash
   // A link still being typed, such as `https:/` or `https://example.`, is not complete yet.
@@ -685,9 +705,7 @@ const chipPlugin = ViewPlugin.fromClass(
       if (chip.to > doc.length) return
       const line = doc.lineAt(chip.from)
       if (chip.to > line.to) return
-      const hooks = state.facet(chipHooks)
-      const inCodeFence = isLineInCodeFence(state, line.number, hooks)
-      const intact = hasIntactLinkChip(line, chip, hooks, inCodeFence)
+      const intact = hasIntactLinkChip(line, chip)
       if (!intact && chip.to < line.to && !/\s/.test(doc.sliceString(chip.to, chip.to + 1))) {
         this.view.dispatch({
           changes: { from: chip.to, to: chip.to, insert: ' ' },
@@ -768,9 +786,7 @@ const chipPlugin = ViewPlugin.fromClass(
         hooks?.skills !== before?.skills ||
         hooks?.resolve !== before?.resolve ||
         hooks?.resolveQuote !== before?.resolveQuote ||
-        hooks?.resolveSession !== before?.resolveSession ||
-        hooks?.githubRepo?.owner !== before?.githubRepo?.owner ||
-        hooks?.githubRepo?.repo !== before?.githubRepo?.repo
+        hooks?.resolveSession !== before?.resolveSession
       const deleted = update.docChanged ? wholeChipsDeleted(update, this.found) : null
       if (rescan) this.found = findAll(update.state)
       else if (update.docChanged) this.found = refind(this.found, update)
@@ -815,7 +831,7 @@ const chipPlugin = ViewPlugin.fromClass(
       }
       update.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
         const text = inserted.toString()
-        const links = findLinks(text, hooks.githubRepo ?? null, hooks.githubRepos)
+        const links = findLinks(text)
         if (links.length === 1 && links[0]!.from === 0 && links[0]!.to === text.length) {
           const report = hooks.onLinkPasted!
           queueMicrotask(() => report(fromB, fromB + text.length))

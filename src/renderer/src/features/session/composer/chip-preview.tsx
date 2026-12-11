@@ -1,6 +1,5 @@
 import { BubbleChatIcon, GlobalIcon, SparklesIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { githubReferenceFromLink } from '@shared/git'
 import type { SlashCommand } from '@shared/thread'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
 import type { FilePreviewSource } from '@renderer/features/files/file-hover-cache'
@@ -9,12 +8,9 @@ import {
   FileHoverPreviewCard,
   type FileHoverPreviewKind,
 } from '@renderer/features/files/file-hover-preview'
-import { REFERENCE_CARD_CLASS, ReferenceCard } from '@renderer/features/git/gh-reference'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { fileUrlPath, relativePath } from '@renderer/lib/format'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { hostPlatform, isMac } from '@renderer/lib/platform'
-import { cn } from '@renderer/lib/utils'
 import type { DraftAttachment } from '@renderer/stores/attachments'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { defaultDestination } from '../link-open'
@@ -29,7 +25,6 @@ export function ChipPreview({
   agentName,
   sessionId,
   projectPath,
-  hostId,
   inSession,
   onOpen,
 }: {
@@ -39,7 +34,6 @@ export function ChipPreview({
   agentName?: string
   sessionId?: string | null
   projectPath: string | null
-  hostId?: string | null
   /** A session's composer, whose links may open in its page in Kettu's browser. */
   inSession: boolean
   /** Opens the referenced file/image from the scrollable preview card's header action. */
@@ -152,15 +146,6 @@ export function ChipPreview({
     )
   }
   if (chip.kind === 'link') {
-    const reference = githubReferenceFromLink(chip.url)
-    if (reference) {
-      const targetHost = hostId ?? (projectPath ? hostOfPath(projectPath) : null)
-      return (
-        <div className={cn(REFERENCE_CARD_CLASS, 'max-w-full')}>
-          <ReferenceCard reference={reference} hostId={targetHost} />
-        </div>
-      )
-    }
     return (
       <div className="flex w-75 max-w-full flex-col gap-2 p-3">
         <div className="flex min-w-0 items-center gap-1.75 text-small text-tertiary">

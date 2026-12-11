@@ -1,9 +1,4 @@
-// Remark plugin for SentMarkdown: unlinks auto-linked addresses and GitHub short references back
-// to text so `findChips` turns them into Kettu chips consistently with the composer and SentText.
-
-import { qualifiedGitHubRefUrl, schemelessGitHubUrl, type GitHubRepository } from '@shared/git'
 import { findChips, splitLines, type Chip, type ChipContext } from '../composer/chips'
-import { bareReferenceNumber } from '../markdown/github-refs'
 
 export const SENT_CHIP_PREFIX = '#prompt-chip:'
 
@@ -17,22 +12,13 @@ interface MdNode {
 
 export interface ChipLinkOptions {
   chips: { chip: Chip; raw: string }[]
-  githubRepo?: GitHubRepository | null
 }
 
-/**
- * A link whose text is its address, as markdown reads a typed address, or a GitHub link / short
- * reference (`#123`, `owner/repo#123`) that the reply's plugins auto-linked; its text, else null.
- */
 function bareLinkText(node: MdNode): string | null {
   const only = node.children?.[0]
   if (node.type !== 'link' || node.children?.length !== 1 || only?.type !== 'text') return null
   if (typeof only.value !== 'string' || typeof node.url !== 'string') return null
-  if (only.value === node.url || schemelessGitHubUrl(only.value) === node.url) return only.value
-  const bare = bareReferenceNumber(node.url)
-  if (bare !== null && only.value === `#${bare}`) return only.value
-  if (qualifiedGitHubRefUrl(only.value) === node.url) return only.value
-  return null
+  return only.value === node.url ? only.value : null
 }
 
 // A typed address runs to the next space in markdown, over Chinese text and a second address too.
@@ -51,11 +37,10 @@ function unlinkAddresses(children: MdNode[]): MdNode[] {
 }
 
 /** Remark plugin that converts composer chips inside Markdown prose into `#prompt-chip:` links. */
-export function chipLinks({ chips: known, githubRepo }: ChipLinkOptions) {
+export function chipLinks({ chips: known }: ChipLinkOptions) {
   const context: ChipContext = {
     commands: known.flatMap(({ chip }) => (chip.kind === 'command' ? [chip.name] : [])),
     skills: known.flatMap(({ chip }) => (chip.kind === 'skill' ? [chip.name] : [])),
-    githubRepo: githubRepo ?? null,
     resolve: (token) => {
       const found = known.find(
         ({ chip, raw }) =>

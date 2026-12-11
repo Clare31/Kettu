@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   ArrowDown01Icon,
@@ -8,7 +8,6 @@ import {
   Message01Icon,
   MoreHorizontalIcon,
   PlayIcon,
-  Share08Icon,
   SidebarLeftIcon,
   SquareArrowExpand01Icon,
 } from '@hugeicons/core-free-icons'
@@ -29,7 +28,6 @@ import type { ArtifactKind } from './model'
 import { PageChip } from './page-chip'
 import { ErrorChip, WidthMenu, type SheetAgent } from './page-sheet'
 import { pageWidthIcon, pageWidthItems, pageWidthLabel } from './page-sheet-helpers'
-import { ShareButton } from './share-popover'
 import { useShell } from './viewer-shell-context'
 
 /** A canvas page or a web page's HTML file, chosen from a menu. */
@@ -108,7 +106,6 @@ export interface BarProps {
   onPresent: (() => void) | null
   /** Shows it in the main area's viewer, from the side panel only. */
   onOpenMain: (() => void) | null
-  share: { id: string; title: string; shown: number; head: number } | null
   /** The Export button, in the main area's bar and in a maximized side panel. */
   exporting: ReactNode
   menu: { target: MenuTarget; options: MenuOptions } | null
@@ -166,14 +163,12 @@ function Pill({
 
 function MainRow(props: BarProps) {
   const { kind, title, switcher, files, version, historyOpen, onVersion, presence } = props
-  const { presenceItems, onChat, onPresent, share, exporting, menu } = props
+  const { presenceItems, onChat, onPresent, exporting, menu } = props
   const { t } = useTranslation(['artifacts', 'common'])
   const { tier, tight } = useShell()
   const now = useNow()
   // Wide, the tools keep their words; narrower they drop them, the mode pill never does.
   const labels = tier === 'wide'
-  const [sharing, setSharing] = useState(false)
-  // Narrow, who is here and Present go into More; under 480 px, Share too.
   const folded = tier === 'narrow' || tight
   const extra: MenuItem[] = folded
     ? [
@@ -228,26 +223,8 @@ function MainRow(props: BarProps) {
             onClick={onPresent}
           />
         )}
-        {share && (
-          <span className="avs-bar__share" data-folded={tight || undefined}>
-            <ShareButton
-              {...share}
-              compact={!labels}
-              {...(tight ? { open: sharing, onOpenChange: setSharing } : {})}
-            />
-          </span>
-        )}
         {exporting}
-        {menu && (
-          <MoreMenu
-            target={menu.target}
-            options={{
-              ...menu.options,
-              onShare: tight && share ? () => setSharing(true) : undefined,
-            }}
-            extra={extra}
-          />
-        )}
+        {menu && <MoreMenu target={menu.target} options={menu.options} extra={extra} />}
         {onChat && (
           <>
             <span aria-hidden className="avs-bar__rule" />
@@ -271,7 +248,6 @@ function PanelBar(props: BarProps) {
     presenceItems,
     onPresent,
     onOpenMain,
-    share,
     exporting,
     web = null,
     menu,
@@ -280,7 +256,6 @@ function PanelBar(props: BarProps) {
   const { tier, tight, leftCard } = useShell()
   const now = useNow()
   const wide = tier === 'wide'
-  const [sharing, setSharing] = useState(false)
   const webWidth = usePageWidth(web?.id ?? '')
   const webAsk = web?.canAsk && web.agent?.ask ? web.agent : null
 
@@ -303,9 +278,6 @@ function PanelBar(props: BarProps) {
             ]
           : []),
         ...(onPresent ? [{ label: t('viewer.present'), icon: PlayIcon, onSelect: onPresent }] : []),
-        ...(share
-          ? [{ label: t('menu.share'), icon: Share08Icon, onSelect: () => setSharing(true) }]
-          : []),
         ...(webAsk && webAsk.ask
           ? [
               {
@@ -467,9 +439,7 @@ function PanelBar(props: BarProps) {
         </>
       )}
       <Pill {...props} size="sm" />
-      {wide && (onPresent || share || exporting || webAsk) && (
-        <span aria-hidden className="avs-ctx__rule" />
-      )}
+      {wide && (onPresent || exporting || webAsk) && <span aria-hidden className="avs-ctx__rule" />}
       {!tight && !wide && webAsk && webAsk.ask && (
         <CtxAskButton agent={webAsk} labelled={false} onClick={webAsk.ask} />
       )}
@@ -480,15 +450,6 @@ function PanelBar(props: BarProps) {
         ) : (
           <CtxIconButton icon={PlayIcon} label={t('viewer.present')} onClick={onPresent} />
         ))}
-      {share && (
-        <span className="avs-bar__share" data-folded={tight || undefined}>
-          <ShareButton
-            {...share}
-            compact={!wide}
-            {...(tight ? { open: sharing, onOpenChange: setSharing } : {})}
-          />
-        </span>
-      )}
       {wide && exporting}
       {wide && webAsk && webAsk.ask && (
         <CtxAskButton agent={webAsk} labelled onClick={webAsk.ask} />

@@ -13,8 +13,6 @@ import {
 } from 'react'
 import {
   Comment01Icon,
-  Globe02Icon,
-  LockPasswordIcon,
   MoreHorizontalIcon,
   RotateLeft01Icon,
   Tick02Icon,
@@ -38,7 +36,7 @@ import { restoreArtifact, type ArtifactStanding } from '@renderer/stores/artifac
 import { useWritingPlace } from '@renderer/stores/artifact-writing'
 import { useChanges } from '@renderer/features/session/entries/artifact-changes'
 import { TurnDots } from '@renderer/features/session/turn-dots'
-import { artifactSharing, useArtifactShares, usePartThumbnails } from './artifact-host'
+import { usePartThumbnails } from './artifact-host'
 import { ArtifactMenuItems } from './artifact-menu'
 import { DarkDocument, TileThumb, type OpenAt } from './artifact-tile'
 import { useMetaFit } from './meta-fit'
@@ -47,7 +45,6 @@ import { changeNames } from './change-words'
 import { KIND_ICON } from './kinds'
 import { useArtifactMenu, type MenuOptions, type MenuTarget } from './menu-entries'
 import { artifactKind, daysLeft, matchAt, type ArtifactKind } from './model'
-import { ShareButton } from './share-popover'
 import { KindSketch } from './sketch'
 import { usePartThumbnail, useThumbnail, type Thumbnail } from './thumbnails'
 import { useInView } from './use-in-view'
@@ -60,9 +57,6 @@ import './artifact-card.css'
  * slimmest of all.
  */
 export type CardForm = 'tile' | 'created' | 'updated' | 'deleted'
-
-/** Who can open its published page besides the user: anyone with its code, or anyone. */
-type Access = 'code' | 'public'
 
 const FAILED: Thumbnail = { state: 'failed' }
 
@@ -128,7 +122,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   pressed?: boolean
   /** On the Artifacts page, with the canvas page a flip shows, which it opens on. */
   onOpen: (at?: OpenAt) => void
-  menu: Omit<MenuOptions, 'onShare'>
+  menu: MenuOptions
   /**
    * 产物列表页专用字段：是否为网格的 Tab 焦点锚点、延迟提示内容（支持惰性工厂避免静止期创建 JSX）及搜索高亮词。
    */
@@ -148,11 +142,8 @@ export const ArtifactCard = memo(function ArtifactCard({
   const [contextPos, setContextPos] = useState<{ x: number; y: number } | null>(null)
   const [tipOpen, setTipOpen] = useState(false)
   const tipTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // Mounted once Share... is chosen and kept, so its question about unpublishing outlives the panel.
-  const [sharing, setSharing] = useState<boolean | null>(null)
   const kind = summary ? artifactKind(summary) : null
   const live = standing === 'live'
-  const access = useAccess(id)
   const writing = current && live && (summary?.editing.length ?? 0) > 0
   // Where the agent writes now, as its host tells; else as far as its last version tells, the
   // first place that version changed.
@@ -204,7 +195,7 @@ export const ArtifactCard = memo(function ArtifactCard({
   const metaKey = tile
     ? writing
       ? `w:${place ?? ''}`
-      : `${agent ?? ''}|${kindName ?? ''}|${outlineCount}|${seenFrom ?? ''}:${summary.version}|${at ?? ''}|${host ?? ''}|${access ?? ''}|${replies ?? ''}`
+      : `${agent ?? ''}|${kindName ?? ''}|${outlineCount}|${seenFrom ?? ''}:${summary.version}|${at ?? ''}|${host ?? ''}|${replies ?? ''}`
     : undefined
   const metaFit = useMetaFit(metaKey)
 
@@ -428,15 +419,6 @@ export const ArtifactCard = memo(function ArtifactCard({
                 </span>
                 {time && <span className="k-art__time">· {time}</span>}
                 {host && <span className="k-art__host">{`· ${host}`}</span>}
-                {access && (
-                  <span
-                    className="k-art__shared"
-                    role="img"
-                    aria-label={t(`card.access.${access}`)}
-                  >
-                    <Icon icon={access === 'public' ? Globe02Icon : LockPasswordIcon} size={12} />
-                  </span>
-                )}
                 {!!replies && (
                   <span
                     className="k-art__comments"
@@ -473,15 +455,6 @@ export const ArtifactCard = memo(function ArtifactCard({
                     {host}
                   </span>
                 )}
-                {access && live && (
-                  <span
-                    className="k-art__shared"
-                    role="img"
-                    aria-label={t(`card.access.${access}`)}
-                  >
-                    <Icon icon={access === 'public' ? Globe02Icon : LockPasswordIcon} size={12} />
-                  </span>
-                )}
               </>
             )}
           </span>
@@ -513,8 +486,6 @@ export const ArtifactCard = memo(function ArtifactCard({
           pos={contextPos}
           target={target}
           menu={menu}
-          canShare={live && summary !== null}
-          onShare={() => setSharing(true)}
           onClose={() => setContextPos(null)}
         />
       )}
@@ -538,26 +509,7 @@ export const ArtifactCard = memo(function ArtifactCard({
       {hasMenu && (
         // 位于标题右侧、卡片按钮之外，保持卡片自身的 Tab 焦点序独立；仅点击展开时才计算菜单项与挂载浮层。
         <span className="k-art__more">
-          <CardMoreMenu
-            buttonRef={more}
-            title={title}
-            target={target}
-            menu={menu}
-            canShare={live && summary !== null}
-            onShare={() => setSharing(true)}
-          />
-        </span>
-      )}
-      {sharing !== null && summary && (
-        <span className="k-art__share">
-          <ShareButton
-            id={id}
-            title={title}
-            shown={summary.version}
-            head={summary.version}
-            open={sharing}
-            onOpenChange={setSharing}
-          />
+          <CardMoreMenu buttonRef={more} title={title} target={target} menu={menu} />
         </span>
       )}
     </div>
@@ -601,23 +553,17 @@ function CardTooltip({
   )
 }
 
-/** 仅在用户右键卡片时按光标坐标挂载菜单并订阅分享/会话状态。 */
 function CardContextMenu({
   pos,
   target,
   menu,
-  canShare,
-  onShare,
   onClose,
 }: {
   pos: { x: number; y: number }
   target: MenuTarget
-  menu: Omit<MenuOptions, 'onShare'>
-  canShare: boolean
-  onShare: () => void
+  menu: MenuOptions
   onClose: () => void
 }) {
-  const shares = useArtifactShares(target.id)
   const anchor = useMemo(
     () => ({
       getBoundingClientRect: () => ({
@@ -648,11 +594,7 @@ function CardContextMenu({
         side="right"
         sideOffset={0}
       >
-        <ArtifactMenuItems
-          target={target}
-          {...menu}
-          onShare={shares && canShare ? onShare : undefined}
-        />
+        <ArtifactMenuItems target={target} {...menu} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -664,15 +606,11 @@ function CardMoreMenu({
   title,
   target,
   menu,
-  canShare,
-  onShare,
 }: {
   buttonRef: RefObject<HTMLButtonElement | null>
   title: string
   target: MenuTarget
-  menu: Omit<MenuOptions, 'onShare'>
-  canShare: boolean
-  onShare: () => void
+  menu: MenuOptions
 }) {
   const { t } = useTranslation('artifacts')
   const [open, setOpen] = useState(false)
@@ -700,8 +638,6 @@ function CardMoreMenu({
         <CardMorePopover
           target={target}
           menu={menu}
-          canShare={canShare}
-          onShare={onShare}
           onClose={() => setOpen(false)}
           onRefocus={() => buttonRef.current?.focus({ preventScroll: true })}
         />
@@ -713,23 +649,15 @@ function CardMoreMenu({
 function CardMorePopover({
   target,
   menu,
-  canShare,
-  onShare,
   onClose,
   onRefocus,
 }: {
   target: MenuTarget
-  menu: Omit<MenuOptions, 'onShare'>
-  canShare: boolean
-  onShare: () => void
+  menu: MenuOptions
   onClose: () => void
   onRefocus: () => void
 }) {
-  const shares = useArtifactShares(target.id)
-  const items = useArtifactMenu(target, {
-    ...menu,
-    onShare: shares && canShare ? onShare : undefined,
-  })
+  const items = useArtifactMenu(target, menu)
   return (
     <Popover open onClose={onClose} align="end" side="bottom" className="ui-as-menu">
       <MenuList
@@ -741,22 +669,6 @@ function CardMorePopover({
       />
     </Popover>
   )
-}
-
-/** 产物公开发布状态标识：单次循环扫描避免在 Zustand selector 中分配临时数组。 */
-function useAccess(id: string): Access | null {
-  return artifactSharing(id).useSharingStore((s) => {
-    const pages = s.status?.published
-    if (!pages || pages.length === 0) return null
-    let hasCode = false
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i]!
-      if (page.id !== id) continue
-      if (page.access === 'public') return 'public'
-      if (page.access === 'code') hasCode = true
-    }
-    return hasCode ? 'code' : null
-  })
 }
 
 /**

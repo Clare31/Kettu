@@ -12,7 +12,6 @@ import { Button } from '@renderer/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { usePane } from '@renderer/features/split/pane-context'
 import { usePaneDragSource } from '@renderer/features/split/session-drag-model'
-import { PrBarChip } from '@renderer/features/git/pr-bar-chip'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { HeaderTools, SessionMoreMenu } from '@renderer/features/shell/header-tools'
 import { SwarmHeaderChip } from '@renderer/features/swarm/swarm-header-chip'
@@ -44,12 +43,10 @@ import { SUBAGENT_ICON } from './subagent/icon'
 import { TurnDots } from './turn-dots'
 import { useSessionViewers } from './use-session-viewers'
 import { ViewersChip } from './viewers-chip'
-import { WorktreeBarChip } from './worktree/worktree-tag'
 import { NoDrag, TopBar } from '@renderer/features/shell/top-bar'
 import { SessionTitleField } from '@renderer/features/sidebar/session-menu'
 import { useRenaming } from '@renderer/features/sidebar/use-renaming'
 import { agentName } from '@renderer/stores/agents'
-import { useGitStore } from '@renderer/stores/git'
 import { isSessionInArchivedProject, useProjectsStore } from '@renderer/stores/projects'
 import { useRoutinesStore } from '@renderer/stores/routines'
 import { taskFrom, useTasksStore } from '@renderer/stores/tasks'
@@ -62,7 +59,6 @@ import {
 import { useBotsStore } from '@renderer/stores/bots'
 import { openBot, openRoutine, openSession } from '@renderer/stores/view'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
-import { sessionFolder } from '@renderer/lib/session-folder'
 import { workspaceChipMetrics } from '@renderer/lib/workspace-popover'
 import { cn } from '@renderer/lib/utils'
 
@@ -195,10 +191,8 @@ export const SessionHeader = memo(function SessionHeader({
   const archived = sessionIsArchived || projectIsArchived
   const botWork = isBotWorkSession(summary)
 
-  const folder = sessionFolder(summary)
   const branchState = useBranchNavigatorState(summary, session, archived, !botWork)
   const workspaceModel = useSessionWorkspaceModel(summary, session)
-  const pr = useGitStore((s) => s.currentPr?.[folder] ?? null)
   const planEligible = Boolean(session && !archived && summary.origin !== 'subagent' && !botWork)
   const planState = useSessionPlanState(summary.id, session?.status, planEligible)
   const viewersState = useSessionViewers(summary.id, summary.projectPath)
@@ -278,7 +272,6 @@ export const SessionHeader = memo(function SessionHeader({
         isMultiFolder: workspaceModel.isMultiFolder,
         cwdName: workspaceModel.cwdName,
         otherCount: workspaceModel.otherCount,
-        worktreeBranch: workspaceModel.worktreeBranch,
         limitedToCwd: workspaceModel.limitedToCwd,
       })
       list.push({
@@ -289,24 +282,6 @@ export const SessionHeader = memo(function SessionHeader({
         fullWidth: metrics.fullWidth,
         compactWidth: metrics.compactWidth,
         ...(metrics.iconWidth !== undefined ? { iconWidth: metrics.iconWidth } : {}),
-      })
-    }
-    if (summary.worktree) {
-      list.push({
-        id: 'worktree',
-        priority: HEADER_CHIP_PRIORITY.worktree,
-        fullWidth: Math.min(176, 36 + summary.worktree.branch.length * 7),
-        compactWidth: 96,
-        iconWidth: 26,
-        iconAtNarrow: true,
-      })
-    }
-    if (pr) {
-      list.push({
-        id: 'pr',
-        priority: HEADER_CHIP_PRIORITY.pr,
-        fullWidth: 64,
-        compactWidth: 58,
       })
     }
     if (planState) {
@@ -337,8 +312,6 @@ export const SessionHeader = memo(function SessionHeader({
     botWork,
     branchState,
     workspaceModel,
-    summary.worktree,
-    pr,
     planState,
     viewersState,
   ])
@@ -449,10 +422,6 @@ export const SessionHeader = memo(function SessionHeader({
           {visibleChipSet.has('workspace') && (
             <SessionWorkspaceChip summary={summary} session={session} model={workspaceModel} />
           )}
-          {summary.worktree && visibleChipSet.has('worktree') && (
-            <WorktreeBarChip worktree={summary.worktree} />
-          )}
-          {visibleChipSet.has('pr') && <PrBarChip projectPath={folder} sessionId={summary.id} />}
           {session && planEligible && visibleChipSet.has('plan') && (
             <PlanChip sessionId={summary.id} status={session.status} planState={planState} />
           )}
@@ -470,8 +439,6 @@ export const SessionHeader = memo(function SessionHeader({
               family={family}
               branchState={branchState}
               workspaceModel={workspaceModel}
-              worktree={summary.worktree ?? null}
-              pr={pr}
               planState={planState}
               viewersState={viewersState}
               swarmState={swarmOverflowState}
@@ -480,12 +447,7 @@ export const SessionHeader = memo(function SessionHeader({
         </div>
       </NoDrag>
       <span className="flex-1" />
-      <HeaderTools
-        projectPath={summary.projectPath}
-        panel={summary.id}
-        summary={summary}
-        session={session}
-      />
+      <HeaderTools panel={summary.id} summary={summary} session={session} />
     </TopBar>
   )
 })

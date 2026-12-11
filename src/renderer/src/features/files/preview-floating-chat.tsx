@@ -29,7 +29,6 @@ import type { UserContent } from '@shared/thread'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { toast } from '@renderer/components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { GitHostContext } from '@renderer/features/git/gh-reference-data'
 import { armStopGuard } from '@renderer/features/session/composer/stop-guard'
 import { Markdown } from '@renderer/features/session/markdown'
 import { BackgroundDots, TurnDots } from '@renderer/features/session/turn-dots'
@@ -593,7 +592,7 @@ export function PreviewFloatingChat({ panel, sessionId, paneRef }: PreviewFloati
         {feedItems.length === 0 && !running ? (
           <p className="kfc-empty">{t('files:floatingChat.empty')}</p>
         ) : (
-          feedItems.map((item) => <FeedItemRow key={item.id} item={item} hostId={hostId} />)
+          feedItems.map((item) => <FeedItemRow key={item.id} item={item} />)
         )}
         {running && !(lastFeedItem?.kind === 'agent' && lastFeedItem.streaming) && (
           <div className="kfc-running-row" role="status">
@@ -649,16 +648,14 @@ export function PreviewFloatingChat({ panel, sessionId, paneRef }: PreviewFloati
   )
 }
 
-function FeedItemRow({ item, hostId }: { item: PreviewChatFeedItem; hostId: string | null }) {
+function FeedItemRow({ item }: { item: PreviewChatFeedItem }) {
   if (item.kind === 'user') {
     return <div className="kfc-msg--user">{item.text}</div>
   }
   if (item.kind === 'agent') {
     return (
       <div className="kfc-msg--agent">
-        <GitHostContext value={hostId}>
-          <Markdown markdown={item.markdown} streaming={item.streaming} />
-        </GitHostContext>
+        <Markdown markdown={item.markdown} streaming={item.streaming} />
       </div>
     )
   }

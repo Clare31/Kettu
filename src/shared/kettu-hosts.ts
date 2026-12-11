@@ -2,8 +2,6 @@
 // pages, all on kettu.sh, kettu.page or a subdomain of either. With the services off, a computer
 // sends them nothing, and this tells their requests apart from the user's own.
 
-import { AccountNetworkError, type AccountFetch } from './account-api'
-
 const KETTU_DOMAINS = ['kettu.sh', 'kettu.page']
 
 /**
@@ -23,13 +21,3 @@ export function isKettuServiceUrl(url: string, origins: readonly string[] = []):
 }
 
 /** `fetch`, refusing as unreachable each request to Kettu's services while `cloud` says they are off. */
-export function guardKettuFetch(
-  fetch: AccountFetch,
-  cloud: () => boolean,
-  origins: readonly string[] = [],
-): AccountFetch {
-  return (url, init) =>
-    !cloud() && isKettuServiceUrl(url, origins)
-      ? Promise.reject(new AccountNetworkError('Kettu’s services are off on this computer'))
-      : fetch(url, init)
-}

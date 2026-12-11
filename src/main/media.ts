@@ -10,7 +10,6 @@ import {
   parseRange,
   type MediaGrantRecord,
 } from '@shared/media'
-import type { HostMedia } from './host-media'
 import { t } from './i18n'
 import { refuseRequests } from './request-filter'
 
@@ -95,16 +94,10 @@ function answer(status: number, headers: Record<string, string> = {}): Response 
 }
 
 /** Answers one request on the media scheme, for a file here or on another host. */
-export async function respondMedia(
-  request: Request,
-  grants: MediaGrants,
-  hostMedia?: HostMedia,
-): Promise<Response> {
+export async function respondMedia(request: Request, grants: MediaGrants): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'HEAD') return answer(405)
   const token = URL.parse(request.url)?.hostname ?? ''
   if (!MEDIA_TOKEN.test(token)) return answer(404)
-  const onHost = hostMedia?.find(token)
-  if (onHost) return hostMedia!.respond(request, onHost)
   const grant = await grants.find(token)
   if (!grant) return answer(404)
   try {
@@ -181,9 +174,8 @@ export function serveMedia(
   session: Session,
   grants: MediaGrants,
   isRendererUrl: (url: string | undefined) => boolean,
-  hostMedia?: HostMedia,
 ): void {
-  session.protocol.handle(MEDIA_SCHEME, (request) => respondMedia(request, grants, hostMedia))
+  session.protocol.handle(MEDIA_SCHEME, (request) => respondMedia(request, grants))
   refuseRequests(
     session,
     (details) =>

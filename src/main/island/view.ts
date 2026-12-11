@@ -13,7 +13,6 @@ import {
 } from '@shared/agent-host'
 import { botSessionTitle } from '@shared/bots'
 import type { BrowserOriginDecision } from '@shared/browser'
-import type { ComputerAppDecision } from '@shared/computer-use'
 import type { PendingRequest, PendingTool } from '@shared/pending-requests'
 import { endingWindow, expiryOf, knownExpiry } from '@shared/prompt-cache'
 import {
@@ -97,10 +96,6 @@ export type HostAnswer =
       method: 'browser.answerOrigin'
       params: { sessionId: string; entryId: string; decision: BrowserOriginDecision }
     }
-  | {
-      method: 'computer.answerApp'
-      params: { sessionId: string; entryId: string; decision: ComputerAppDecision }
-    }
 
 /** What main keeps of a request it sent: where it is and what each option does. */
 export interface SentRequest {
@@ -131,7 +126,6 @@ export type RequestOwner =
   | { hostKey: string; taskId: string }
 
 const ORIGIN_DECISIONS: BrowserOriginDecision[] = ['session', 'project', 'deny']
-const APP_DECISIONS: ComputerAppDecision[] = ['session', 'always', 'deny']
 
 const TOOL_KEY = {
   read: 'read',
@@ -388,20 +382,6 @@ function buildRequest(
       })
       return make('origin', islandT('request.origin'), [pending.origin], false, options)
     }
-    case 'app': {
-      const options = APP_DECISIONS.map((decision) => {
-        answers.set(decision, {
-          method: 'computer.answerApp',
-          params: { sessionId, entryId: pending.entryId, decision },
-        })
-        const style: IslandOptionStyle = decision === 'deny' ? 'deny' : 'normal'
-        const label = islandT(`request.appDecision.${decision}`, { app: pending.app })
-        return { id: decision, label, style }
-      })
-      return make('app', islandT('request.app'), [pending.app], false, options)
-    }
-    case 'setup':
-      return make('kettu', islandT('request.setup'), [], false)
     case 'file_access':
       return make(
         'kettu',
@@ -441,10 +421,6 @@ function waitingLine(pending: PendingRequest | undefined, projectPath: string): 
     }
     case 'origin':
       return islandT('line.origin', { origin: pending.origin })
-    case 'app':
-      return islandT('line.app', { app: pending.app })
-    case 'setup':
-      return islandT('request.setup')
     case 'file_access':
       return islandT('request.fileAccess')
     case 'step':

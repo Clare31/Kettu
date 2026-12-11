@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, renameSync, statfsSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type SQLOutputValue, type StatementSync } from 'node:sqlite'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { AUTOFIX_PHASES, type AutoFixPhase, type AutoFixWatch } from '@shared/autofix'
 import { RUNTIME_VERSION } from '@shared/artifact-capabilities'
 import { ARTIFACT_ENTRY } from '@shared/artifact-files'
 import { CANVAS_FILE } from '@shared/canvas-doc'
@@ -20,7 +19,6 @@ import { type ArtifactState, NO_SESSION } from '@shared/artifacts'
 import { type ArtifactTypeInfo, isArtifactTypeName } from '@shared/artifact-types'
 import type { SessionOutputs } from '@shared/agent-host'
 import type { ArtifactBrief } from '@shared/host-control'
-import { githubReferenceFromLink, schemelessGitHubLinks } from '@shared/git'
 import { OUTLINE_TEXT } from '@shared/outline'
 import { isRoutineRun, type RoutineRun } from '@shared/routines'
 import {
@@ -60,7 +58,6 @@ import { indexedMessage, type IndexedMessage } from '../search/messages'
 import { isDiskFullError } from '../disk-full'
 import { transaction } from '../sqlite'
 import { taskRecordOf, type TaskCall, type TaskCalls } from '../workflow/model'
-import type { AutoFixCall, AutoFixCalls } from '../autofix/calls'
 import {
   storedBlobs,
   EMPTY_SESSION,
@@ -98,7 +95,7 @@ import {
   type RuntimeStatements,
 } from './runtime-db'
 
-export const SCHEMA_VERSION = 16
+export const SCHEMA_VERSION = 17
 
 /** 超过该长度且不含媒体 blob 引用的工具条目落盘时透明启用 gzip+base64 压缩（KTGZ: 前缀），严格兼容 STRICT TEXT 列与历史明文行。 */
 const COMPRESS_TOOL_MIN_CHARS = 16 * 1024
@@ -464,6 +461,16 @@ CREATE TABLE autofix_watches (
 ) STRICT;
 CREATE INDEX idx_autofix_project ON autofix_watches(project_path);
 CREATE INDEX idx_autofix_phase ON autofix_watches(phase);`,
+  17: `
+    DELETE FROM entries
+    WHERE kind IN ('computer_app', 'computer_setup')
+       OR (kind = 'control_note' AND json_extract(CASE WHEN json_valid(json) THEN json END, '$.surface') = 'computer');
+    DELETE FROM set_aside
+    WHERE json_valid(json) AND (
+      json_extract(json, '$.kind') IN ('computer_app', 'computer_setup')
+      OR (json_extract(json, '$.kind') = 'control_note' AND json_extract(json, '$.surface') = 'computer')
+    );
+  `,
 }
 
 /** The tables of a database at schema `version`, as a new one made then had them. */
@@ -484,21 +491,10 @@ const END = Number.MAX_SAFE_INTEGER
 // What a session's card shows at most: the references it counts and the start of its last reply.
 const OUTPUT_REFERENCES = 50
 const OUTPUT_REPLY = 600
-// A github.com address in a reply, in ASCII so CJK punctuation right after it stays out.
-const GITHUB_LINK = /https:\/\/(?:www\.)?github\.com\/[\w\-./?#=&%~+:@!$*,;]+/g
+const HTTP_LINK = /https?:\/\/[^\s<>()[\]"']+/g
 
-/** The canonical pull request and issue addresses a reply links, in their order. */
-function githubLinks(markdown: string): string[] {
-  const links: { at: number; url: string }[] = []
-  for (const match of markdown.matchAll(GITHUB_LINK)) {
-    const ref = githubReferenceFromLink(match[0].replace(/[.,;:!?]+$/, ''))
-    if (ref) links.push({ at: match.index, url: ref.url })
-  }
-  for (const link of schemelessGitHubLinks(markdown)) {
-    const ref = githubReferenceFromLink(link.url)
-    if (ref) links.push({ at: link.from, url: ref.url })
-  }
-  return links.sort((a, b) => a.at - b.at).map((link) => link.url)
+function outputLinks(markdown: string): string[] {
+  return [...markdown.matchAll(HTTP_LINK)].map(([url]) => url.replace(/[.,;:!?]+$/, ''))
 }
 
 // The content refs that carry bytes, which a large one keeps in the blobs table.
@@ -792,7 +788,8 @@ function prepareAll(db: DatabaseSync) {
       FROM entries WHERE session_id = ? AND kind = 'artifact' ORDER BY pos DESC`),
     linkingReplies: sql(`
       SELECT json_extract(json, '$.markdown') AS markdown FROM entries
-      WHERE session_id = ? AND kind = 'agent' AND instr(json, 'github.com/') > 0
+      WHERE session_id = ? AND kind = 'agent'
+        AND (instr(json, 'https://') > 0 OR instr(json, 'http://') > 0)
       ORDER BY pos DESC`),
     // Sidebar card preview keeps the session's most recent non-blank reply across turns.
     lastReply: sql(`
@@ -1059,38 +1056,6 @@ function prepareAll(db: DatabaseSync) {
         updated_at = excluded.updated_at, json = excluded.json`),
     allTasks: sql('SELECT task_id, json FROM workflow_tasks ORDER BY updated_at'),
     deleteTask: sql('DELETE FROM workflow_tasks WHERE task_id = ?'),
-    putAutoFixWatch: sql(`
-      INSERT INTO autofix_watches (
-        pr_url, project_path, owner, repo, number, head_branch, base_branch,
-        phase, last_head_sha, last_review_id, last_trigger_digest, pushed_sha,
-        fail_count, attempt_count, halt_reason, summary, session_id,
-        worktree_isolated, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (pr_url) DO UPDATE SET
-        project_path = excluded.project_path,
-        owner = excluded.owner,
-        repo = excluded.repo,
-        number = excluded.number,
-        head_branch = excluded.head_branch,
-        base_branch = excluded.base_branch,
-        phase = excluded.phase,
-        last_head_sha = excluded.last_head_sha,
-        last_review_id = excluded.last_review_id,
-        last_trigger_digest = excluded.last_trigger_digest,
-        pushed_sha = excluded.pushed_sha,
-        fail_count = excluded.fail_count,
-        attempt_count = excluded.attempt_count,
-        halt_reason = excluded.halt_reason,
-        summary = excluded.summary,
-        session_id = excluded.session_id,
-        worktree_isolated = excluded.worktree_isolated,
-        updated_at = excluded.updated_at`),
-    getAutoFixWatch: sql('SELECT * FROM autofix_watches WHERE pr_url = ?'),
-    allAutoFixWatches: sql('SELECT * FROM autofix_watches ORDER BY updated_at DESC'),
-    activeAutoFixWatches: sql(
-      "SELECT * FROM autofix_watches WHERE phase != 'idle' ORDER BY updated_at DESC",
-    ),
-    deleteAutoFixWatch: sql('DELETE FROM autofix_watches WHERE pr_url = ?'),
   }
 }
 
@@ -1651,7 +1616,6 @@ export class ThreadDb {
         // The latest write decides: a deleted artifact is gone even if earlier turns wrote it.
         if (row.action !== 'delete') artifacts.push({ id, title: optionalText(row.title) ?? '' })
       }
-      // 按 (sessionId, updated_at) 复用已扫描的 GitHub 链接结果，未变更会话 0 毫秒命中，避免反复全表扫超长历史。
       const cached = this.outputsRefCache.get(sessionId)
       let references: string[]
       if (cached && cached.updatedAt === stored.updatedAt) {
@@ -1663,7 +1627,7 @@ export class ThreadDb {
         references = []
         const seenRefs = new Set<string>()
         for (const row of sql.linkingReplies.iterate(sessionId)) {
-          const links = githubLinks(optionalText(row.markdown) ?? '')
+          const links = outputLinks(optionalText(row.markdown) ?? '')
           for (let i = links.length - 1; i >= 0; i--) {
             const link = links[i]!
             if (seenRefs.has(link)) continue
@@ -3143,105 +3107,6 @@ export class ThreadDb {
         return this.taskAll()
       case 'remove':
         return this.taskRemove(call.params)
-    }
-  }
-
-  // PR AutoFix watches.
-
-  private mapAutoFixRow(row: Record<string, SQLOutputValue>): AutoFixWatch {
-    const rawPhase = String(row.phase)
-    const phase: AutoFixPhase = (AUTOFIX_PHASES as readonly string[]).includes(rawPhase)
-      ? (rawPhase as AutoFixPhase)
-      : 'idle'
-    return {
-      prUrl: String(row.pr_url),
-      projectPath: String(row.project_path),
-      owner: String(row.owner),
-      repo: String(row.repo),
-      number: Number(row.number),
-      headBranch: String(row.head_branch),
-      baseBranch: String(row.base_branch),
-      phase,
-      lastHeadSha: row.last_head_sha == null ? null : String(row.last_head_sha),
-      lastReviewId: row.last_review_id == null ? null : String(row.last_review_id),
-      lastTriggerDigest: row.last_trigger_digest == null ? null : String(row.last_trigger_digest),
-      pushedSha: row.pushed_sha == null ? null : String(row.pushed_sha),
-      failCount: Number(row.fail_count ?? 0),
-      attemptCount: Number(row.attempt_count ?? 0),
-      haltReason: row.halt_reason == null ? null : String(row.halt_reason),
-      summary: row.summary == null ? null : String(row.summary),
-      sessionId: row.session_id == null ? null : String(row.session_id),
-      worktreeIsolated: Number(row.worktree_isolated ?? 0) !== 0,
-      updatedAt: Number(row.updated_at),
-    }
-  }
-
-  autofixPut({ watch }: AutoFixCalls['put']['params']): null {
-    this.must((sql) =>
-      sql.putAutoFixWatch.run(
-        watch.prUrl,
-        watch.projectPath,
-        watch.owner,
-        watch.repo,
-        watch.number,
-        watch.headBranch,
-        watch.baseBranch,
-        watch.phase,
-        watch.lastHeadSha,
-        watch.lastReviewId,
-        watch.lastTriggerDigest,
-        watch.pushedSha,
-        watch.failCount,
-        watch.attemptCount,
-        watch.haltReason,
-        watch.summary,
-        watch.sessionId,
-        watch.worktreeIsolated ? 1 : 0,
-        watch.updatedAt,
-      ),
-    )
-    return null
-  }
-
-  autofixGet({ prUrl }: AutoFixCalls['get']['params']): AutoFixCalls['get']['result'] {
-    return this.guard((sql) => {
-      const row = sql.getAutoFixWatch.get(prUrl) as Record<string, SQLOutputValue> | undefined
-      return row ? this.mapAutoFixRow(row) : null
-    }, null)
-  }
-
-  autofixAll(): AutoFixCalls['all']['result'] {
-    return this.guard((sql) => {
-      const rows = sql.allAutoFixWatches.all() as Record<string, SQLOutputValue>[]
-      return rows.map((row) => this.mapAutoFixRow(row))
-    }, [])
-  }
-
-  autofixActive(): AutoFixCalls['active']['result'] {
-    return this.guard((sql) => {
-      const rows = sql.activeAutoFixWatches.all() as Record<string, SQLOutputValue>[]
-      return rows.map((row) => this.mapAutoFixRow(row))
-    }, [])
-  }
-
-  autofixRemove({ prUrl }: AutoFixCalls['remove']['params']): null {
-    this.guard((sql) => sql.deleteAutoFixWatch.run(prUrl), undefined)
-    return null
-  }
-
-  /** One AutoFix watch call, for the worker's `autofix` op. */
-  autofix(call: AutoFixCall): unknown {
-    switch (call.name) {
-      case 'put':
-        return this.autofixPut(call.params)
-      case 'get':
-        return this.autofixGet(call.params)
-      case 'all':
-        return this.autofixAll()
-      case 'active':
-        return this.autofixActive()
-      case 'remove':
-        return this.autofixRemove(call.params)
     }
   }
 

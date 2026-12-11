@@ -380,10 +380,7 @@ describe('BotTools argument validation and no-op refusal (#3628)', () => {
   it('shows a confirmation card and applies valid flat update_bot and create_bot calls', async () => {
     const h = createHarness()
 
-    const grants = [
-      { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' },
-      { kind: 'ssh', serverId: 'prod-1', level: 'read' },
-    ]
+    const grants = [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }]
     // Valid flat update_bot (including an unchanged name alongside real grant/limit changes).
     const updatePromise = h.tools.call(h.caller, UPDATE_BOT, {
       bot: '@dev',
@@ -441,7 +438,7 @@ describe('BotTools argument validation and no-op refusal (#3628)', () => {
       name: 'CI Watcher',
       handle: 'ci',
       agent: 'codex',
-      grants: [{ kind: 'computer', hostId: null, level: 'write' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' }],
       maxConcurrent: 2,
       maxDaily: 40,
       timeLimitMinutes: 30,
@@ -460,7 +457,7 @@ describe('BotTools argument validation and no-op refusal (#3628)', () => {
       name: 'CI Watcher',
       handle: 'ci',
       agentId: 'codex',
-      grants: [{ kind: 'computer', hostId: null, level: 'write' }],
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'write' }],
       limits: { maxConcurrent: 2, maxDaily: 40, timeLimitMinutes: 30 },
       avatar: { kind: 'preset', preset: 'penguin', palette: 'amber' },
     })
@@ -944,7 +941,15 @@ describe('request_bot_target_access 权限等级比对与升级流程 (#4272)', 
   it('当已有授权等级低于请求等级时（read -> full 与 commands -> full），应弹出升级卡片并在批准后升级保存', async () => {
     for (const currentLevel of ['read', 'commands'] as const) {
       const h = createUpgradeHarness({
-        botGrants: [{ kind: 'computer', hostId: null, hostName: 'win11', level: currentLevel }],
+        botGrants: [
+          {
+            kind: 'project',
+            hostId: null,
+            hostName: 'win11',
+            path: 'C:\\repo\\app',
+            level: currentLevel,
+          },
+        ],
         inspectedLevel: currentLevel,
       })
       h.setAnswer({
@@ -1025,7 +1030,9 @@ describe('request_bot_target_access 权限等级比对与升级流程 (#4272)', 
 
   it('当已有授权等级已满足请求等级时，直接返回 already_authorized 且不弹出授权卡片', async () => {
     const h = createUpgradeHarness({
-      botGrants: [{ kind: 'computer', hostId: null, hostName: 'win11', level: 'full' }],
+      botGrants: [
+        { kind: 'project', hostId: null, hostName: 'win11', path: 'C:\\repo\\app', level: 'full' },
+      ],
       inspectedLevel: 'full',
     })
 

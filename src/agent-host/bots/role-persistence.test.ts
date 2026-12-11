@@ -6,8 +6,7 @@ import path from 'node:path'
 import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatus, HostEvent } from '@shared/agent-host'
-import { DEFAULT_BOT_LIMITS, type BotChangeOutcome } from '@shared/bots'
-import type { HostSyncBotPersonaItem } from '@shared/config-sync-bridge'
+import type { BotChangeOutcome } from '@shared/bots'
 import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import { HostError } from '../errors'
 import { BotManager, type BotSessionBridge } from './manager'
@@ -22,7 +21,6 @@ function hostSettings(): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: { mode: 'environment' },
-    git: { ...DEFAULT_SETTINGS.git },
     mcp: { kettu: { off: [] } },
     marketplace: { mcp: [], skills: [] },
     startModes: {},
@@ -37,7 +35,6 @@ function hostSettings(): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: 'claude-code',
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
   }
 }
@@ -230,9 +227,6 @@ describe('Bot ROLE.md 解耦落盘与外部编辑冲突保护 (#4639)', () => {
     const zip = await JSZip.loadAsync(exported.bytes)
     expect(await zip.file('ROLE.md')!.async('string')).toBe(externalV2)
 
-    const syncSnap = await manager.exportPersonasForSync()
-    expect(syncSnap.find((s) => s.bot.id === bot.id)?.roleMarkdown).toBe(externalV2)
-
     // 3. 外部删除 ROLE.md 后刷新为空串
     await unlink(rolePath)
     const afterDelete = await manager.get(bot.id)
@@ -423,51 +417,6 @@ describe('Bot ROLE.md 解耦落盘与外部编辑冲突保护 (#4639)', () => {
     expect(settled).toHaveLength(1)
     expect(settled[0]).toMatchObject({ kind: 'failed', reason: 'role_conflict' })
     expect(await readFile(rolePath, 'utf8')).toBe(externalEdit)
-  })
-
-  it('syncUpsertPersona 在角色未变时不重写 ROLE.md，在检测到本机外部编辑时保留磁盘文件并返回告警', async () => {
-    const bot = await manager.create({
-      name: 'Sync Bot',
-      handle: 'syncbot',
-      agentId: 'claude-code',
-      description: '旧简介',
-      roleMarkdown: '# V1',
-    })
-    const rolePath = roleFileOf(bot.id)
-    const beforeStat = await stat(rolePath, { bigint: true })
-
-    await new Promise((r) => setTimeout(r, 15))
-    const basePersona: HostSyncBotPersonaItem = {
-      kind: 'bot_persona',
-      id: bot.id,
-      name: 'Sync Bot',
-      handle: 'syncbot',
-      description: '同步更新简介',
-      avatar: { kind: 'preset', preset: 'fox', palette: 'fox' },
-      agentId: 'claude-code',
-      model: null,
-      effort: null,
-      roleMarkdown: '# V1',
-      limits: { ...DEFAULT_BOT_LIMITS },
-    }
-    const unchangedRes = await manager.syncUpsertPersona(basePersona)
-    expect(unchangedRes).toEqual({ status: 'updated' })
-    const afterUnchangedStat = await stat(rolePath, { bigint: true })
-    expect(afterUnchangedStat.mtimeNs).toBe(beforeStat.mtimeNs)
-    expect(afterUnchangedStat.ino).toBe(beforeStat.ino)
-
-    // 本机磁盘发生外部编辑后，远端同步旧角色文本时保留本机外部编辑并给出告警
-    const localEdit = '# 本机外部手工修订'
-    await writeFile(rolePath, localEdit, 'utf8')
-    const conflictRes = await manager.syncUpsertPersona({
-      ...basePersona,
-      description: '二次同步简介',
-      roleMarkdown: '# V1',
-    })
-    expect(conflictRes.status).toBe('updated')
-    expect(conflictRes.warning).toContain('Preserved locally modified ROLE.md')
-    expect(await readFile(rolePath, 'utf8')).toBe(localEdit)
-    expect((await manager.get(bot.id)).description).toBe('二次同步简介')
   })
 
   it('BotStorage.saveRole 底层直接校验 expectedHash，不一致时抛出 BotRoleConflictError 且不覆盖磁盘', async () => {

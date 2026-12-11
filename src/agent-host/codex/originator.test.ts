@@ -417,7 +417,6 @@ describe('AgentManager Codex launch environment', () => {
       ],
       disabledAgents: [],
       proxy: DEFAULT_SETTINGS.proxy,
-      git: DEFAULT_SETTINGS.git,
       mcp: DEFAULT_SETTINGS.mcp,
       marketplace: DEFAULT_SETTINGS.marketplace,
       startModes: DEFAULT_SETTINGS.startModes,
@@ -431,7 +430,6 @@ describe('AgentManager Codex launch environment', () => {
       agentPasswords: false,
       lightModel: { mode: 'small' },
       defaultAgent: null,
-      computerUse: DEFAULT_SETTINGS.computerUse,
       downloadService: false,
     }
     const envService = new EnvironmentService({
@@ -627,7 +625,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       addedAgents: [],
       disabledAgents: [],
       proxy: DEFAULT_SETTINGS.proxy,
-      git: DEFAULT_SETTINGS.git,
       mcp: DEFAULT_SETTINGS.mcp,
       marketplace: DEFAULT_SETTINGS.marketplace,
       startModes: DEFAULT_SETTINGS.startModes,
@@ -641,7 +638,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       agentPasswords: false,
       lightModel: { mode: 'small' },
       defaultAgent: null,
-      computerUse: DEFAULT_SETTINGS.computerUse,
       downloadService: false,
     }
     const envService = new EnvironmentService({
@@ -922,7 +918,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       addedAgents: [{ id: 'codex~new', name: 'Codex New', configDir: addedDir, created: true }],
       disabledAgents: [],
       proxy: DEFAULT_SETTINGS.proxy,
-      git: DEFAULT_SETTINGS.git,
       mcp: DEFAULT_SETTINGS.mcp,
       marketplace: DEFAULT_SETTINGS.marketplace,
       startModes: DEFAULT_SETTINGS.startModes,
@@ -936,7 +931,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       agentPasswords: false,
       lightModel: { mode: 'small' },
       defaultAgent: null,
-      computerUse: DEFAULT_SETTINGS.computerUse,
       downloadService: false,
     }
     const envService = new EnvironmentService({
@@ -1132,7 +1126,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       addedAgents: [{ id: 'codex~plan', name: 'Codex Plan', configDir: addedDir, created: true }],
       disabledAgents: [],
       proxy: DEFAULT_SETTINGS.proxy,
-      git: DEFAULT_SETTINGS.git,
       mcp: DEFAULT_SETTINGS.mcp,
       marketplace: DEFAULT_SETTINGS.marketplace,
       startModes: DEFAULT_SETTINGS.startModes,
@@ -1146,7 +1139,6 @@ describe('Codex model_catalog_json 指纹检测与 app-server 重启刷新 (#405
       agentPasswords: false,
       lightModel: { mode: 'small' },
       defaultAgent: null,
-      computerUse: DEFAULT_SETTINGS.computerUse,
       downloadService: false,
     }
     const envService = new EnvironmentService({

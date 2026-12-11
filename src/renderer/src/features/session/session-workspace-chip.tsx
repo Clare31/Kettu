@@ -4,7 +4,6 @@ import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowUp01Icon,
-  Book02Icon,
   Bug01Icon,
   ComputerIcon,
   ComputerTerminal01Icon,
@@ -130,7 +129,6 @@ export function SessionWorkspaceChip({
     isMultiFolder: model.isMultiFolder,
     cwdName: model.cwdName,
     otherCount: model.otherCount,
-    worktreeBranch: model.worktreeBranch,
     limitedToCwd: model.limitedToCwd,
   })
   const chipLabel = model.isMultiFolder
@@ -544,11 +542,6 @@ export function SessionWorkspacePopoverContent({
               <span className="ks-workspace-pop__title truncate">
                 {model.isMultiFolder ? t('session:workspace.title') : model.cwdName}
               </span>
-              {model.worktreeBranch && (
-                <span className="ks-workspace-pop__tag" title={model.worktreeBranch}>
-                  worktree
-                </span>
-              )}
             </div>
             <div className="ks-workspace-pop__path font-mono" title={model.targetFolder}>
               {model.cwdLocation}
@@ -863,11 +856,7 @@ export function SessionWorkspacePopoverContent({
                     row.kind === 'extra' && model.limitedToCwd && 'ks-workspace-pop__row--dim',
                   )}
                 >
-                  <Glyph
-                    icon={row.git ? Book02Icon : Folder01Icon}
-                    size={13}
-                    className="mt-0.5 shrink-0 text-tertiary"
-                  />
+                  <Glyph icon={Folder01Icon} size={13} className="mt-0.5 shrink-0 text-tertiary" />
                   <div className="min-w-0 flex-1">
                     <div className="ks-workspace-pop__name-line">
                       <span className="ks-workspace-pop__name" title={row.name}>

@@ -1,20 +1,15 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ComputerPermission, ComputerPermissionKind } from '@shared/computer-use'
 import type { FileAccessStatus } from '@shared/file-access'
 import { errorMessage } from '@renderer/lib/host'
 import { ControlError, Pill, SetButton, Skel } from './controls'
 
-export type PermissionRowKind = 'full-disk-access' | ComputerPermissionKind
-
 export function SystemPermissionControl({
-  kind,
   state,
   remote,
   onChanged,
 }: {
-  kind: PermissionRowKind
-  state: ComputerPermission | FileAccessStatus | null | undefined
+  state: FileAccessStatus | null
   remote: boolean
   onChanged: () => void
 }) {
@@ -43,11 +38,7 @@ export function SystemPermissionControl({
     setBusy(true)
     setError(null)
     try {
-      if (kind === 'full-disk-access') {
-        await window.kettu.fileAccess.openSettings()
-      } else {
-        await window.kettu.computer.requestPermission(kind)
-      }
+      await window.kettu.fileAccess.openSettings()
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {

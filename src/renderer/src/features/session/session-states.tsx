@@ -6,7 +6,6 @@ import {
   Bug01Icon,
   Download04Icon,
   RefreshIcon,
-  WifiDisconnected01Icon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
@@ -24,10 +23,7 @@ import {
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { openInstall, type MissingCopy } from '@renderer/features/settings/harness-install'
-import { connectionText } from '@renderer/features/settings/host-text'
-import { HostAwayAction } from '@renderer/features/shell/host-away-action'
 import { errorMessage } from '@renderer/lib/host'
-import { useNow } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
 import { agentName, agentsOn, useAgentsStore } from '@renderer/stores/agents'
 import type { OtherHost } from '@renderer/stores/hosts'
@@ -577,43 +573,4 @@ export function ArchivedProjectComposer({ project }: { project: Project }) {
  * A session whose host is offline: in place of the thread while none was read, or of the composer
  * under the one that was. It opens again by itself once the host is back.
  */
-export function HostAway({ host, inline = false }: { host: OtherHost; inline?: boolean }) {
-  const { t } = useTranslation('session')
-  const { t: ts } = useTranslation('settings')
-  const now = useNow()
-  const state = connectionText(ts, host, now)
-  if (inline) {
-    return (
-      <div role="status" className="ks-bar">
-        <HugeiconsIcon
-          icon={WifiDisconnected01Icon}
-          strokeWidth={1.9}
-          aria-hidden
-          className="ks-bar__icon size-4 shrink-0"
-        />
-        <span className="min-w-0 flex-1 text-pretty">
-          {t('host.awayComposer', { name: host.name, state })}
-        </span>
-        <HostAwayAction connection={host.connection} className="ks-btn" />
-      </div>
-    )
-  }
-  return (
-    <div
-      role="status"
-      className="flex max-w-sm animate-in flex-col items-center gap-1.5 text-center fade-in animation-duration-(--duration-slow)"
-    >
-      <HugeiconsIcon
-        icon={WifiDisconnected01Icon}
-        strokeWidth={1.9}
-        aria-hidden
-        className="mb-1 size-5 text-icon"
-      />
-      <span className="text-ui font-medium text-primary">
-        {t('host.away', { name: host.name })}
-      </span>
-      <span className="text-ui text-pretty text-tertiary">{t('host.awayBody', { state })}</span>
-      <HostAwayAction connection={host.connection} className="mt-2" />
-    </div>
-  )
-}
+export const HostAway: (props: { host: OtherHost; inline?: boolean }) => null = () => null

@@ -10,9 +10,9 @@ export type RendererEntry = { kind: 'dev-server'; url: string } | { kind: 'file'
  * The renderer's pages: the main window's, the menu bar panel's, the page overlay's, and computer
  * use's overlay, the light and the label drawn over the desktop while Kettu is in the background.
  */
-export type RendererPage = 'index' | 'tray' | 'overlay' | 'computer-overlay'
+export type RendererPage = 'index' | 'tray' | 'overlay'
 
-const PAGES: readonly RendererPage[] = ['index', 'tray', 'overlay', 'computer-overlay']
+const PAGES: readonly RendererPage[] = ['index', 'tray', 'overlay']
 
 const devServerUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 
@@ -26,7 +26,6 @@ const entries: Record<RendererPage, RendererEntry> = {
   index: entryOf('index'),
   tray: entryOf('tray'),
   overlay: entryOf('overlay'),
-  'computer-overlay': entryOf('computer-overlay'),
 }
 
 /** The page the overlay over a browser page loads, and its address once loaded. */

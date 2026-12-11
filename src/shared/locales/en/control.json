@@ -15,20 +15,13 @@
       "code": "{{agent}} needs you to <b>enter a code</b>",
       "check": "{{agent}} needs you to <b>pass a check</b>",
       "other": "{{agent}} needs you to <b>do a step</b>"
-    },
-    "computer": {
-      "agent": "{{agent}} is using <b>{{target}}</b>",
-      "looking": "{{agent}} is looking at <b>{{target}}</b>",
-      "you": "<b>You took over {{held}}</b><i>·</i>{{agent}} is waiting"
     }
   },
   "target": {
-    "browser": "the browser",
-    "computer": "your computer"
+    "browser": "the browser"
   },
   "held": {
-    "tab": "the tab",
-    "computer": "the computer"
+    "tab": "the tab"
   },
   "scope": {
     "tab": "this tab",
@@ -81,11 +74,7 @@
     "handedBack": {
       "browser": "You used the browser for <b>{{duration}}</b> and handed it back",
       "device": "You used the device for <b>{{duration}}</b> and handed it back",
-      "terminal": "You used the terminal for <b>{{duration}}</b> and handed it back",
-      "computer": "You used the computer for <b>{{duration}}</b> and handed it back"
-    },
-    "paused": {
-      "computer": "You clicked in <b>{{app}}</b>, so {{agent}} paused"
+      "terminal": "You used the terminal for <b>{{duration}}</b> and handed it back"
     },
     "used": {
       "terminal": "<b>{{agent}}</b> started using your terminal <b>{{name}}</b>",

@@ -41,7 +41,7 @@ import { MULTI_AGENT_HARNESSES, type AgentId, type HarnessId } from '@shared/thr
 import { AgentMark, AgentTile } from '@renderer/components/agents/agent-mark'
 import { Icon } from '@renderer/components/affect/app-shell'
 import { useRefresh } from '@renderer/components/refresh'
-import { joinPlanTier } from '@renderer/features/account/model'
+import { joinPlanTier } from '@renderer/lib/plan-tier'
 import {
   AlertDialog,
   AlertDialogAction,

@@ -4,10 +4,9 @@
 
 import type { Project } from '@shared/agent-host'
 import type { FileMatch, FileSearch } from '@shared/files'
-import { hostPath } from '@renderer/lib/host-paths'
+import { hostPath, samePath } from '@renderer/lib/host-paths'
 import { findProjectForPath, isFolderMissing, projectFolders } from '@renderer/stores/projects'
-import { repoPathBasename, sameRepoPath } from '@renderer/stores/project-repos'
-import { rankPaths, type PathMatch } from './paths'
+import { nameOf, rankPaths, type PathMatch } from './paths'
 
 export interface WorkspaceRoot {
   /** Absolute (or host-qualified) path of the root folder. */
@@ -44,7 +43,7 @@ export function resolveWorkspaceRoots(
   projects: readonly Project[],
 ): WorkspaceRoot[] {
   const owner = findProjectForPath(projects, projectPath)
-  const fallbackName = repoPathBasename(projectPath)
+  const fallbackName = nameOf(hostPath(projectPath))
   const single: WorkspaceRoot[] = [
     { path: projectPath, name: fallbackName, hint: null, label: fallbackName, isPrimary: true },
   ]
@@ -54,12 +53,12 @@ export function resolveWorkspaceRoots(
 
   const counts = new Map<string, number>()
   for (const folder of available) {
-    const key = repoPathBasename(folder).toLowerCase()
+    const key = nameOf(hostPath(folder)).toLowerCase()
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
 
   return available.map((folder) => {
-    const name = repoPathBasename(folder)
+    const name = nameOf(hostPath(folder))
     const duplicate = (counts.get(name.toLowerCase()) ?? 0) > 1
     const hint = duplicate ? parentSegment(folder) : null
     return {
@@ -67,14 +66,14 @@ export function resolveWorkspaceRoots(
       name,
       hint,
       label: hint ? `${hint}/${name}` : name,
-      isPrimary: sameRepoPath(folder, owner.path),
+      isPrimary: samePath(folder, owner.path),
     }
   })
 }
 
 /** Encodes a file tab id for a file living under a secondary workspace root. */
 export function rootFileTabId(projectPath: string, rootPath: string, relativePath: string): string {
-  return sameRepoPath(projectPath, rootPath) ? relativePath : `${rootPath}\0${relativePath}`
+  return samePath(projectPath, rootPath) ? relativePath : `${rootPath}\0${relativePath}`
 }
 
 /** Extracts `{ root, path }` from an encoded or plain file tab id. */
@@ -86,7 +85,7 @@ export function parseRootFileTabId(
   if (sep <= 0) return { root: projectPath, path: tabId, isExternal: false }
   const root = tabId.slice(0, sep)
   const path = tabId.slice(sep + 1)
-  return { root, path, isExternal: !sameRepoPath(root, projectPath) }
+  return { root, path, isExternal: !samePath(root, projectPath) }
 }
 
 export interface MultiRootPathMatch extends PathMatch {

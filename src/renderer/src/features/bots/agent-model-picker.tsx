@@ -10,7 +10,7 @@ import { ModelPicker, Swap, type PickerModel } from '@renderer/components/affect
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { AgentMarkHost } from '@renderer/components/agents/agent-mark-host'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { SettingsGlyph } from '@renderer/features/account/avatar'
+import { SettingsGlyph } from '@renderer/features/settings/harness-account'
 import { EffortDial } from '@renderer/features/session/composer/effort-dial'
 import { dialStops, type SelectOption } from '@renderer/features/session/composer/levels'
 import { matchesModel, modelLists } from '@renderer/features/session/composer/model-list'

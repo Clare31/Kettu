@@ -12,7 +12,6 @@ import {
   Search01Icon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { listingIdOf } from '@shared/market-community'
 import { displayTitle, type MarketServer, type MarketSkill } from '@shared/marketplace'
 import { MCP_TERMINAL_APPS, terminalApp, type McpTerminalRow } from '@shared/mcp-terminal'
 import { nativePluginLocaleText, type NativePluginRecord } from '@shared/native-plugins'
@@ -30,13 +29,7 @@ import { currentLocale } from '@renderer/lib/i18n'
 import { isWeb } from '@renderer/lib/platform'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { openMarketplace, type MarketplaceInstalledTab } from '@renderer/stores/view'
-import {
-  setServerOn,
-  setSkillOn,
-  updateCommunityServer,
-  updateCommunitySkill,
-  updateManagedSkill,
-} from './actions'
+import { setServerOn, setSkillOn, updateManagedSkill } from './actions'
 import { buildDiscoverAllSections } from './discover-model'
 import {
   useAgentName,
@@ -50,15 +43,7 @@ import { DiscoverCard } from './market-card'
 import { McpSignIn } from './mcp-library'
 import { DriftDialog } from './mcp-terminal'
 import { McpToolChangesDialog } from './mcp-tool-changes'
-import {
-  asksFirst,
-  itemKey,
-  keptItemKey,
-  matchesText,
-  oauthFlow,
-  updateFor,
-  type Listing,
-} from './model'
+import { itemKey, keptItemKey, matchesText, oauthFlow, type Listing } from './model'
 import { nativePluginItemKey, useNativePlugins } from './native-plugin-hooks'
 import { NativePluginIcon } from './native-plugin-icon'
 import { setPluginOn } from './plugin-actions'
@@ -66,12 +51,12 @@ import { useInstalledPlugins, usePluginItemOff, usePluginPublisher } from './plu
 import { PluginUpdateDialog } from './plugin-install'
 import { openPluginPage } from './plugin-landing'
 import { missingWords, pluginDescription, pluginTitle } from './plugin-model'
-import { KETTU_ITEM } from './published-keys'
+import { KETTU_ITEM } from './model'
 import { SkeletonRows } from './rows'
 import { kettuPluginSubject, serverSubject, skillSubject, workflowSubject } from './tile-art'
 import { ItemTile } from './tiles'
-import { addCommunityWorkflow, setWorkflowEnabled, useWorkflows } from './workflow-actions'
-import { listingOrigin, workflowMatches, workflowName, workflowState } from './workflow-model'
+import { setWorkflowEnabled, useWorkflows } from './workflow-actions'
+import { workflowMatches, workflowName, workflowState } from './workflow-model'
 
 type InstalledKindFilter = 'all' | 'plugins' | 'skills' | 'mcp' | 'workflows'
 
@@ -226,8 +211,6 @@ export function InstalledView({
   const discovery = useMarketplaceStore((s) => s.discovery)
   const terminalRows = useMarketplaceStore((s) => s.terminal)
   const catalog = useMarketplaceStore((s) => s.catalog)
-  const communityPages = useMarketplaceStore((s) => s.communityPages)
-  const communityInstalled = useMarketplaceStore((s) => s.communityInstalled)
   const installedPlugins = useInstalledPlugins()
   const pluginsError = useMarketplaceStore((s) => s.pluginsError)
   const pluginsLoading = installedPlugins === null && !pluginsError
@@ -294,75 +277,25 @@ export function InstalledView({
     [discovery, skillsData?.own, keptSkills, agentName, t, locale],
   )
 
-  // Gather actionable updates across skills, community items and workflows.
   const updates = useMemo<UpdateCandidate[]>(() => {
-    const standings = communityInstalled?.standings
     const list: UpdateCandidate[] = []
     const seen = new Set<string>()
     for (const skill of keptSkills) {
       const hasSkillUpdate = skillUpdates[skill.id]?.hasUpdate
-      const listingId = skill.source === 'kettu' ? listingIdOf(skill.id) : null
-      const communityVer = listingId ? updateFor(standings?.[listingId], skill.version) : null
-      if (hasSkillUpdate || communityVer) {
+      if (hasSkillUpdate) {
         const key = `skill:${skill.id}`
         if (!seen.has(key)) {
           seen.add(key)
           list.push({
             key,
             name: displayTitle(skill.name),
-            run: () =>
-              skill.source === 'kettu'
-                ? updateCommunitySkill(scope, skill)
-                : updateManagedSkill(scope, skill),
+            run: () => updateManagedSkill(scope, skill),
           })
         }
       }
     }
-    for (const { server } of servers) {
-      if (server.source !== 'kettu') continue
-      const listingId = listingIdOf(server.id)
-      const nextVer = listingId ? updateFor(standings?.[listingId], server.version) : null
-      if (!nextVer || !listingId) continue
-      const key = `mcp:${server.id}`
-      if (!seen.has(key)) {
-        seen.add(key)
-        list.push({
-          key,
-          name: server.title,
-          run: async () => {
-            const page = await scope.request('market.communityListing', { id: listingId })
-            if (page.state === 'listed' && page.server && !asksFirst(page.server.spec)) {
-              await updateCommunityServer(scope, server, page.server)
-            } else {
-              openMarketplace({ item: keptItemKey('mcp', server.id), tab: 'installed' })
-            }
-          },
-        })
-      }
-    }
-    for (const entry of allWorkflows) {
-      const origin = listingOrigin(entry)
-      if (!origin) continue
-      const nextVer = updateFor(standings?.[origin.listingId], origin.version)
-      if (!nextVer) continue
-      const key = `wf:${entry.id}`
-      if (!seen.has(key)) {
-        seen.add(key)
-        const name = workflowName(entry, locale)
-        list.push({
-          key,
-          name,
-          run: () =>
-            addCommunityWorkflow(
-              scope,
-              { id: origin.listingId, name },
-              { update: true, tab: 'installed' },
-            ),
-        })
-      }
-    }
     return list
-  }, [keptSkills, skillUpdates, servers, allWorkflows, communityInstalled, scope, locale])
+  }, [keptSkills, skillUpdates, scope])
 
   // Build "Needs attention" rows matching the orange count badge.
   const attentionRows = useMemo<AttentionEntry[]>(() => {
@@ -612,11 +545,10 @@ export function InstalledView({
       workflowsPending: !workflowsLoaded,
       nativePlugins: [],
       search: null,
-      communityPages,
     })
     const featured = sections.find((section) => section.id === 'featured') ?? sections[0]
     return (featured?.entries ?? []).slice(0, 3)
-  }, [totalCount, catalog, skillsData, allWorkflows, workflowsLoaded, communityPages])
+  }, [totalCount, catalog, skillsData, allWorkflows, workflowsLoaded])
 
   const runUpdateAll = async () => {
     if (updatingAll || updates.length === 0) return

@@ -12,14 +12,7 @@ import { botChats } from '@shared/bots'
 import { create } from 'zustand'
 import { readJson, writeJson } from '@renderer/lib/storage'
 import { useBotsStore } from './bots'
-import {
-  botPanel,
-  closeBotManage,
-  closeSidePanel,
-  toggleSidePane,
-  useViewStore,
-  type DocTab,
-} from './view'
+import { botPanel, closeBotManage, closeSidePanel, toggleSidePane, useViewStore } from './view'
 
 // Per-Bot right column state (open/closed, section, width), plus transient task focus, work record,
 // and the 720px memory document editor.
@@ -133,8 +126,6 @@ interface BotPanelState {
   focus: BotTaskFocus | null
   /** A workspace file the Files column opens in its inline preview; not kept. */
   fileFocus: BotSpaceFileFocus | null
-  /** A read-only diff opened in a lightweight sheet from a Bot chat; not kept. */
-  diffPreview: BotDiffPreviewTarget | null
   /** The Bot whose work record shows in place of its chat; not kept. */
   record: string | null
   /** The Bot memory currently open in the full-sheet document editor; not kept. */
@@ -153,12 +144,6 @@ export interface BotSpaceFileFocus {
   path: string
   line: number | null
   seq: number
-}
-
-export interface BotDiffPreviewTarget {
-  botId: string
-  projectPath: string
-  tab: Extract<DocTab, { kind: 'diff' }>
 }
 
 const KEY = 'bot-panel'
@@ -255,7 +240,6 @@ function read(): BotPanelState {
     overlay: null,
     focus: null,
     fileFocus: null,
-    diffPreview: null,
     record: null,
     memoryDoc: null,
   }
@@ -320,7 +304,6 @@ export function openBotColumn(botId: string, view?: BotPanelView): void {
       closed,
       ...(view ? { view: { ...s.view, [botId]: view } } : {}),
       overlay: botId,
-      diffPreview: s.diffPreview?.botId === botId ? null : s.diffPreview,
       record: s.record === botId ? null : s.record,
       memoryDoc: s.memoryDoc?.botId === botId ? null : s.memoryDoc,
     }
@@ -345,7 +328,6 @@ export function openBotSpaceFile(botId: string, path: string, line: number | nul
       view: { ...s.view, [botId]: 'space' },
       overlay: botId,
       fileFocus: { botId, path: normalized, line, seq },
-      diffPreview: s.diffPreview?.botId === botId ? null : s.diffPreview,
       record: s.record === botId ? null : s.record,
       memoryDoc: s.memoryDoc?.botId === botId ? null : s.memoryDoc,
     }
@@ -365,7 +347,6 @@ export function openBotBrowser(sessionId: string, botId?: string | null): void {
     overlay: botId ? (s.overlay === botId ? null : s.overlay) : null,
     record: botId ? (s.record === botId ? null : s.record) : null,
     memoryDoc: botId ? (s.memoryDoc?.botId === botId ? null : s.memoryDoc) : null,
-    diffPreview: botId ? (s.diffPreview?.botId === botId ? null : s.diffPreview) : null,
   }))
   toggleSidePane(sessionId, 'browser', true)
 }
@@ -376,24 +357,6 @@ export function closeBotBrowser(sessionId: string | null | undefined): void {
   if (useViewStore.getState().sidePane[sessionId] === 'browser') {
     closeSidePanel(sessionId)
   }
-}
-
-/** Opens a read-only diff sheet in the Bot workbench for a direct workspace/repo change. */
-export function openBotDiffPreview(
-  botId: string,
-  projectPath: string,
-  tab: Extract<DocTab, { kind: 'diff' }>,
-): void {
-  useBotPanelStore.setState({ diffPreview: { botId, projectPath, tab } })
-}
-
-/** Closes the Bot read-only diff sheet. */
-export function closeBotDiffPreview(botId?: string): void {
-  useBotPanelStore.setState((s) => {
-    if (!s.diffPreview) return s
-    if (botId !== undefined && s.diffPreview.botId !== botId) return s
-    return { diffPreview: null }
-  })
 }
 
 /** Resolves the active chat panel key for `botId` (for bottom terminal dock and file ops). */
@@ -421,7 +384,6 @@ export function openBotTask(botId: string, kind: BotTaskFocus['kind'], id: strin
       view: { ...s.view, [botId]: 'tasks' },
       overlay: botId,
       focus: { botId, kind, id },
-      diffPreview: s.diffPreview?.botId === botId ? null : s.diffPreview,
       record: s.record === botId ? null : s.record,
       memoryDoc: s.memoryDoc?.botId === botId ? null : s.memoryDoc,
     }
@@ -440,7 +402,6 @@ export function setBotRecord(botId: string, open: boolean): void {
     open
       ? {
           record: botId,
-          diffPreview: s.diffPreview?.botId === botId ? null : s.diffPreview,
           memoryDoc: s.memoryDoc?.botId === botId ? null : s.memoryDoc,
         }
       : s.record === botId
@@ -451,10 +412,7 @@ export function setBotRecord(botId: string, open: boolean): void {
 
 /** Opens the 720px memory document editor for creating or editing a Bot memory. */
 export function openBotMemoryDoc(target: BotMemoryDocTarget): void {
-  useBotPanelStore.setState((s) => ({
-    memoryDoc: target,
-    diffPreview: s.diffPreview?.botId === target.botId ? null : s.diffPreview,
-  }))
+  useBotPanelStore.setState({ memoryDoc: target })
 }
 
 /** Closes the memory document editor and returns to its previous view. */

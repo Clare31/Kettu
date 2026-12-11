@@ -5,20 +5,13 @@
 
 import { ALREADY_ANSWERED, type HostEvent } from '@shared/agent-host'
 import { attentionTarget, attentionText } from '@shared/attention'
-import type { HostAttention } from '@shared/remote/host-admin'
+import type { HostAttention } from '@shared/attention'
 import type { IslandState } from '@shared/island'
 import { limitReaders } from '@shared/session-groups'
 import { harnessOf, type AgentId } from '@shared/thread'
 import type { UpdateStatus } from '@shared/updates'
 import { t } from '../i18n'
-import {
-  errorLog,
-  errorText,
-  HostFeed,
-  isIslandHostMethod,
-  type HostRequest,
-  type IslandHostMethod,
-} from './host-feed'
+import { errorLog, errorText, HostFeed, type HostRequest } from './host-feed'
 import {
   ISLAND_PROTOCOL,
   islandLine,
@@ -98,10 +91,6 @@ export interface IslandBridgeDeps {
    * it end, as when the host restarts.
    */
   connectLocal(onEvent: (event: HostEvent) => void, onClose: () => void): IslandConnection | null
-  /** Asks another host's agent host through main's relay to it, for the island's methods alone. */
-  callRemote(hostId: string, method: IslandHostMethod, params: unknown): Promise<unknown>
-  /** The other hosts whose session is open now. */
-  openRemotes(): string[]
   /** Brings the window forward at a session or a task, at New session, or as it is for null. */
   open(target: IslandTarget | null): void
   /** Kettu's update now, for its notice. */
@@ -181,7 +170,6 @@ export class IslandBridge {
   private locale: string
   private colorMode: ColorMode
   /** The other hosts this computer knows, by id, with their names. */
-  private known = new Map<string, string>()
 
   constructor(private readonly deps: IslandBridgeDeps) {
     this.locale = deps.locale()
@@ -259,59 +247,6 @@ export class IslandBridge {
   localHostReady(): void {
     if (this.phase === 'off' || this.phase === 'failed' || this.local) return
     this.connectLocal()
-  }
-
-  /** The other hosts this computer knows; one no longer listed leaves the island. */
-  remoteHosts(hosts: readonly { id: string; name: string }[]): void {
-    this.known = new Map(hosts.map((host) => [host.id, host.name]))
-    if (this.phase !== 'running') return
-    for (const [key, host] of [...this.hosts]) {
-      if (key === LOCAL || this.known.has(key)) continue
-      host.feed.clear()
-      this.hosts.delete(key)
-    }
-    const open = new Set(this.deps.openRemotes())
-    for (const [id, name] of this.known) {
-      const host = this.hosts.get(id)
-      if (!host) this.addRemote(id, name, open.has(id))
-      else if (host.host && host.host.name !== name) host.host = { ...host.host, name }
-    }
-    this.changed()
-  }
-
-  /** A session with another host opened: it is read whole. */
-  remoteOpened(hostId: string): void {
-    const host = this.hosts.get(hostId)
-    if (!host?.host) return
-    host.host = { ...host.host, offline: false }
-    this.loadRemote(host)
-  }
-
-  /** The session with another host ended: its rows stay, marked offline, without its requests. */
-  remoteClosed(hostId: string): void {
-    const host = this.hosts.get(hostId)
-    if (!host?.host || host.host.offline) return
-    host.host = { ...host.host, offline: true }
-    this.changed()
-  }
-
-  /** Another host lost what it kept for this computer, so it is read whole again. */
-  remoteResync(hostId: string): void {
-    const host = this.hosts.get(hostId)
-    if (host?.host && !host.host.offline) this.loadRemote(host)
-  }
-
-  /** One of another host's events, for its sessions and agents. */
-  remoteEvent(hostId: string, event: unknown): void {
-    const host = this.hosts.get(hostId)
-    if (!host?.host || typeof event !== 'object' || event === null) return
-    host.feed.event(event as HostEvent)
-  }
-
-  /** What another host says needs the user, popped as this computer's would be. */
-  remoteAttention(hostId: string, attention: unknown): void {
-    if (!this.hosts.get(hostId)?.host || typeof attention !== 'object' || attention === null) return
-    this.attention(attention as HostAttention, hostId)
   }
 
   /** This computer's agent host stopped; it is read again once `localHostReady` says it is back. */
@@ -639,7 +574,6 @@ export class IslandBridge {
       this.deps.log.info(`The island ${message.version} is ready`)
       this.setPhase('running')
       this.connectLocal()
-      this.remoteHosts([...this.known].map(([id, name]) => ({ id, name })))
       this.sendView()
       return
     }
@@ -822,30 +756,6 @@ export class IslandBridge {
       (error: unknown) =>
         this.deps.log.warn(`Could not read this computer's sessions: ${errorLog(error)}`),
     )
-  }
-
-  private addRemote(id: string, name: string, open: boolean): void {
-    const request: HostRequest = (method, params) => {
-      // The same few methods as this computer's, whatever a caller passes.
-      if (!isIslandHostMethod(method)) {
-        return Promise.reject({ code: 'forbidden', message: `${String(method)} is not allowed` })
-      }
-      return this.deps.callRemote(id, method, params) as never
-    }
-    const feed = new HostFeed({
-      request,
-      changed: () => this.changed(),
-      warn: (message) => this.deps.log.warn(message),
-    })
-    const host: Host = { key: id, host: { id, name, offline: !open }, feed, request }
-    this.hosts.set(id, host)
-    if (open) this.loadRemote(host)
-  }
-
-  private loadRemote(host: Host): void {
-    host.feed.load().catch((error: unknown) => {
-      this.deps.log.warn(`Could not read the sessions of host ${host.key}: ${errorLog(error)}`)
-    })
   }
 
   private disconnect(): void {

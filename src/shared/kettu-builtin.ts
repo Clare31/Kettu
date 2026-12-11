@@ -7,7 +7,6 @@ export const KETTU_BUILTIN_GROUPS = [
   'genui',
   'sessions',
   'browser',
-  'devices',
   'terminal',
   'workflows',
   'memory',
@@ -17,8 +16,6 @@ export const KETTU_BUILTIN_GROUPS = [
   'mcp',
   'settings',
   'marketplace',
-  'computer',
-  'ssh',
   'reports',
 ] as const
 
@@ -38,15 +35,12 @@ export const BUILTIN_GROUP_SKILL: Readonly<Partial<Record<KettuBuiltinGroup, str
   sessions: 'kettu-sessions',
   workflows: 'kettu-workflows',
   browser: 'kettu-browser',
-  devices: 'kettu-devices',
   terminal: 'kettu-terminals',
-  computer: 'kettu-computer-use',
   marketplace: 'kettu-marketplace',
   settings: 'kettu-settings',
   routines: 'kettu-routines',
   mcp: 'kettu-mcp',
   bots: 'kettu-bots',
-  ssh: 'kettu-ssh',
 }
 
 /** 内置 `kettu-*` Skill 名称到所属内置 MCP 能力组的反向映射。 */
@@ -63,8 +57,6 @@ export const BUILTIN_MCP_PRESETS: Readonly<
 > = {
   full: [],
   coding: [
-    'devices',
-    'computer',
     'bots',
     'routines',
     'marketplace',
@@ -80,7 +72,6 @@ export const BUILTIN_MCP_PRESETS: Readonly<
     'genui',
     'sessions',
     'browser',
-    'devices',
     'terminal',
     'workflows',
     'bots',
@@ -88,8 +79,6 @@ export const BUILTIN_MCP_PRESETS: Readonly<
     'mcp',
     'settings',
     'marketplace',
-    'computer',
-    'ssh',
     'reports',
   ],
 }

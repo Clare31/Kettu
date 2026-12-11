@@ -7,7 +7,6 @@ import type { RuntimeCall } from '../artifacts/runtime/calls'
 import type { HostMessage } from '../i18n'
 import type { RoutineCall } from '../routines/calls'
 import type { TaskCall } from '../workflow/model'
-import type { AutoFixCall } from '../autofix/calls'
 import type { ThreadEntry } from '@shared/thread'
 import type { ImageMode, PositionedEntry, StoredSession, ThreadHead, ThreadWrite } from './model'
 import type { StoredOrigin } from './origins'
@@ -98,7 +97,6 @@ export type ThreadRequest =
   | { id: number; op: 'runtime'; call: RuntimeCall }
   | { id: number; op: 'routine'; call: RoutineCall }
   | { id: number; op: 'task'; call: TaskCall }
-  | { id: number; op: 'autofix'; call: AutoFixCall }
   | { id: number; op: 'close' }
 
 /** 大线程 `load` 响应的分片原始 UTF-8 JSON 数组载荷，经 Transferable 零拷贝回传后在宿主侧逐片解析。 */

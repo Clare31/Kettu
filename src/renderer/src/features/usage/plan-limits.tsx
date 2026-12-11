@@ -15,7 +15,7 @@ import { PlanRings } from '@renderer/components/plan-rings'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { useHostInfo } from '@renderer/features/session/composer/host-info'
-import { HostIcon } from '@renderer/features/settings/remote-parts'
+import { HostIcon } from '@renderer/components/host-icon'
 import { countdown, planReset } from '@renderer/features/sidebar/plan-usage'
 import { useLimitView } from '@renderer/hooks/use-limit-view'
 import {

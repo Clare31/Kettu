@@ -11,22 +11,14 @@ export function firstWaiting(sessionId: string): string | null {
       (entry?.kind === 'tool' && !!entry.permission) ||
       (entry?.kind === 'bot_work_request' && !!entry.permission) ||
       (entry?.kind === 'browser_origin' && entry.decision === null) ||
-      (entry?.kind === 'device_access' && entry.decision === null) ||
       (entry?.kind === 'surface_access' && entry.decision === null) ||
-      (entry?.kind === 'computer_app' && entry.decision === null) ||
-      (entry?.kind === 'computer_setup' && entry.outcome === null) ||
       (entry?.kind === 'file_access' && entry.source === 'tool' && entry.outcome === null) ||
       (entry?.kind === 'control_ask' && entry.outcome === null) ||
-      (entry?.kind === 'market_publish' && entry.outcome === null) ||
       (entry?.kind === 'settings_change' && entry.outcome === null) ||
       (entry?.kind === 'routine_change' && entry.outcome === null) ||
       (entry?.kind === 'mcp_change' && entry.outcome === null) ||
       (entry?.kind === 'bot_change' && entry.outcome === null) ||
       (entry?.kind === 'bot_target_access' && entry.outcome === null) ||
-      (entry?.kind === 'bot_ssh_access' && entry.outcome === null) ||
-      (entry?.kind === 'ssh_access' && entry.outcome === null) ||
-      (entry?.kind === 'ssh_exec' &&
-        (entry.phase === 'pending_exec' || entry.phase === 'pending_rollout')) ||
       (entry?.kind === 'genui' && entry.status === 'waiting') ||
       (entry?.kind === 'decision' && entry.status === 'waiting') ||
       (entry?.kind === 'bot_channel_reply' && entry.state === 'waiting')

@@ -4,8 +4,6 @@ import {
   type NoProject,
   type PinnedSessionSortMode,
   type Project,
-  type ProjectAddRepositoryResult,
-  type ProjectDeepScanResult,
   type ProjectIcon,
   type ProjectScript,
   type SessionSortMode,
@@ -18,7 +16,6 @@ export interface ProjectUpdatePatch {
   name?: string | null
   folders?: string[]
   icon?: ProjectIcon | null
-  ignoreRepositories?: string[]
   scripts?: ProjectScript[]
 }
 
@@ -119,10 +116,6 @@ interface ProjectsStore {
   refresh(): Promise<void>
   add(path: string): Promise<Project>
   update(path: string, patch: ProjectUpdatePatch): Promise<Project>
-  rescan(path: string): Promise<Project>
-  deepScan(path: string, scanId?: string): Promise<ProjectDeepScanResult>
-  cancelDeepScan(path: string, scanId?: string): Promise<{ cancelled: boolean }>
-  addRepository(path: string, repositoryPath: string): Promise<ProjectAddRepositoryResult>
   archive(path: string): Promise<Project>
   unarchive(path: string): Promise<Project>
   remove(path: string): Promise<void>
@@ -404,33 +397,6 @@ export const useProjectsStore = create<ProjectsStore>()((set) => ({
       projects: state.projects.map((p) => (p.path === updated.path ? updated : p)),
     }))
     return updated
-  },
-  async rescan(path) {
-    const rescanned = await host('projects.rescan', { path })
-    set((state) => ({
-      projects: state.projects.map((p) => (p.path === rescanned.path ? rescanned : p)),
-    }))
-    return rescanned
-  },
-  async deepScan(path, scanId) {
-    const result = await host(
-      'projects.deepScan',
-      scanId !== undefined ? { path, scanId } : { path },
-    )
-    set((state) => ({
-      projects: state.projects.map((p) => (p.path === result.project.path ? result.project : p)),
-    }))
-    return result
-  },
-  cancelDeepScan(path, scanId) {
-    return host('projects.cancelDeepScan', scanId !== undefined ? { path, scanId } : { path })
-  },
-  async addRepository(path, repositoryPath) {
-    const result = await host('projects.addRepository', { path, repositoryPath })
-    set((state) => ({
-      projects: state.projects.map((p) => (p.path === result.project.path ? result.project : p)),
-    }))
-    return result
   },
   async archive(path) {
     const archived = await host('projects.archive', { path })

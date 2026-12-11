@@ -57,7 +57,6 @@ function settings(program: string): HostSettings {
     addedAgents: [],
     disabledAgents: [],
     proxy: DEFAULT_SETTINGS.proxy,
-    git: DEFAULT_SETTINGS.git,
     mcp: DEFAULT_SETTINGS.mcp,
     marketplace: DEFAULT_SETTINGS.marketplace,
     startModes: DEFAULT_SETTINGS.startModes,
@@ -71,7 +70,6 @@ function settings(program: string): HostSettings {
     agentPasswords: false,
     lightModel: { mode: 'small' },
     defaultAgent: null,
-    computerUse: DEFAULT_SETTINGS.computerUse,
     downloadService: false,
   }
 }
@@ -220,7 +218,6 @@ async function newSession({ agents, root, program }: Awaited<ReturnType<typeof m
     threads: null,
     reportsDir: path.join(root, 'reports'),
     diagnostics: new Diagnostics(),
-    git: () => null,
     events,
     settings: () => settings(program),
   })

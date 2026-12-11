@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { KeyboardIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { defaultStopShortcut } from '@shared/computer-use'
 import {
   CUSTOMIZABLE_SHORTCUTS,
   findAllShortcutConflicts,
@@ -23,13 +22,11 @@ const GROUPS: readonly ShortcutGroupName[] = ['general', 'sessions', 'composer',
 export function useShortcutsSection(): SectionDef {
   const { t } = useTranslation('settings')
   const overrides = useSettingsStore((s) => s.settings.shortcuts?.overrides)
-  const rawStopShortcut = useSettingsStore((s) => s.settings.computerUse.stopShortcut)
   const [recordingId, setRecordingId] = useState<CustomizableShortcutId | null>(null)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
 
   const desktop = !isWeb
-  const stopShortcut = desktop ? rawStopShortcut || defaultStopShortcut(platform) : undefined
 
   const visibleDefs = useMemo(
     () => CUSTOMIZABLE_SHORTCUTS.filter((def) => desktop || !def.desktopOnly),
@@ -42,8 +39,8 @@ export function useShortcutsSection(): SectionDef {
   )
 
   const persistedConflicts = useMemo(
-    () => findAllShortcutConflicts(overrides, platform, { desktop, stopShortcut }),
-    [overrides, desktop, stopShortcut],
+    () => findAllShortcutConflicts(overrides, platform, { desktop }),
+    [overrides, desktop],
   )
 
   const resetAll = () => {
@@ -94,7 +91,6 @@ export function useShortcutsSection(): SectionDef {
         def={def}
         recording={recordingId === def.id}
         persistedConflict={persistedConflicts[def.id]}
-        stopShortcut={stopShortcut}
         onRecordingChange={setRecordingId}
       />
     ),

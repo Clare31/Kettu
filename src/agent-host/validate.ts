@@ -74,25 +74,17 @@ import {
   type BotGrant,
   type BotGrantLevel,
   type BotHostProjectMode,
-  type BotMoveBundle,
-  type BotMoveFile,
   type BotTargetAccessDecision,
   type BotWebhookInput,
 } from '@shared/bots'
 import { isBotDeliveryAction, parseBotDelivery } from '@shared/bot-delivery'
-import {
-  parseSessionBrowserTabs,
-  type BrowserCallAnswer,
-  type BrowserOriginAnswer,
-  type BrowserOriginDecision,
-} from '@shared/browser'
+import { type BrowserOriginDecision } from '@shared/browser'
 import {
   isBotChannelReplyLength,
   isBotChannelReplySend,
   parseBotChannelKey,
 } from '@shared/plugin-bot-channels'
 import { isControlOutcome, isSurfaceAccessDecision } from '@shared/control'
-import { isComputerAppDecision } from '@shared/computer-use'
 import { FILE_READ_LIMIT, fileReadLimit } from '@shared/files'
 import {
   FOLDER_NAME_MAX_CHARS,
@@ -121,37 +113,7 @@ import {
 import { MAX_TOOLS_OFF } from '@shared/mcp-insight'
 import { isTerminalTarget, type McpTerminalTarget } from '@shared/mcp-terminal'
 import { isWorkflowPermissionMode, type WorkflowPermissionMode } from '@shared/permission-modes'
-import {
-  DIRECTORY_CURSOR,
-  HANDLE,
-  LISTING_ABOUT_CHARS,
-  LISTING_DESCRIPTION_CHARS,
-  LISTING_ID,
-  LISTING_NAME_CHARS,
-  LISTING_NOTES_CHARS,
-  VERSION,
-  type ListingChange,
-  type ListingVisibility,
-  type MarketDirectorySort,
-  type MarketRuntimeTier,
-} from '@shared/market-publish'
-import {
-  GIT_GRAPH_MAX_LIMIT,
-  GIT_GRAPH_MAX_SKIP,
-  GITHUB_LOGIN,
-  GITHUB_PULL_REQUEST_URL,
-  githubReferenceOf,
-  isRepositoryName,
-  isValidTagName,
-  MAX_PUSH_TAGS,
-  type CheckRun,
-  type ProjectWorktreeSettings,
-  type PullRequest,
-  type PullRequestAuthor,
-  type PullRequestState,
-  type WorktreeInspection,
-  type WorktreeRepositoryInspection,
-} from '@shared/git'
+import { LISTING_ID } from '@shared/local-metadata'
 import type { Platform } from '@shared/platform'
 import { REPORT_ERROR_MAX, REPORT_ORIGINS, type ReportOrigin } from '@shared/report'
 import {
@@ -186,7 +148,6 @@ import {
   type RoutineOption,
 } from '@shared/routines'
 import { ATTACHMENT_BYTES, ATTACHMENT_LIMIT, PROMPT_BYTES, THUMB_CHARS } from '@shared/attachments'
-import { branchFormatProblem } from '@shared/branch-name'
 import type { RemoteStarterRef } from '@shared/host-dispatch'
 import {
   QUEUED_COMMENTS_TEXT,
@@ -242,12 +203,8 @@ import {
   validateProjectScripts,
   type ProjectScript,
 } from '@shared/project-scripts'
-import { MAX_IGNORED_REPOSITORIES, normalizeRepositoryPath } from './project-repositories'
 import { MAX_PROJECT_FOLDERS, PROJECT_NAME_MAX } from './projects'
 import { TITLE_CHARS } from './session-tools'
-import { MAX_WORKTREE_COPY_PATHS, MAX_WORKTREE_REPOSITORIES } from './storage'
-import { checkIncludeEntry } from './worktrees/copy'
-import { branchFromTemplate, checkWorktreeBranch } from './worktrees/names'
 import { SHEET_LIMITS, type SheetResults } from '@shared/artifact-sheet'
 import {
   validateApiKeyValue,
@@ -380,149 +337,12 @@ function agentId(o: Fields, key = 'agentId'): AgentId {
   return value
 }
 
-const PR_STATES = new Set<PullRequestState>(['open', 'draft', 'merged', 'closed'])
-const PR_CHECK_STATES = new Set(['none', 'pending', 'passing', 'failing'])
-const PR_CHECK_OUTCOMES = new Set(['passed', 'failed', 'pending'])
-const PR_REVIEWS = new Set(['approved', 'changes_requested', 'review_required'])
-const PR_MERGEABLES = new Set(['clean', 'conflicting', 'blocked', 'unknown'])
-
 function nonNegInt(o: Fields, key: string): number {
   const value = o[key]
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
     throw invalidParams(`${key} must be a non-negative integer`)
   }
   return value
-}
-
-function nullableNumber(o: Fields, key: string): number | null {
-  const value = o[key]
-  if (value === null || value === undefined) return null
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw invalidParams(`${key} must be a number or null`)
-  }
-  return value
-}
-
-function autoFixCheckRun(value: unknown, index: number): CheckRun {
-  const o = fields(value)
-  const name = string(o, 'name', 256)
-  const outcome = o.outcome
-  if (typeof outcome !== 'string' || !PR_CHECK_OUTCOMES.has(outcome)) {
-    throw invalidParams(`pr.checks.runs[${index}].outcome is invalid`)
-  }
-  let url: string | null = null
-  if (o.url !== null && o.url !== undefined) {
-    const rawUrl = string(o, 'url', URL_CHARS)
-    url = rawUrl
-  }
-  return {
-    name,
-    outcome: outcome as CheckRun['outcome'],
-    url,
-    startedAt: nullableNumber(o, 'startedAt'),
-    completedAt: nullableNumber(o, 'completedAt'),
-  }
-}
-
-function autoFixAuthor(value: unknown): PullRequestAuthor | null {
-  if (value === null || value === undefined) return null
-  const o = fields(value)
-  const login = string(o, 'login', 128)
-  const name = o.name === null || o.name === undefined ? null : string(o, 'name', 256)
-  const bot = o.bot
-  if (typeof bot !== 'boolean') throw invalidParams('pr.author.bot must be boolean')
-  return { login, name, bot }
-}
-
-function autoFixBranch(o: Fields, key: 'head' | 'base'): string {
-  const value = string(o, key, 256)
-  if (value.trim() !== value) throw invalidParams(`pr.${key} must not have leading/trailing space`)
-  const problem = branchFormatProblem(value)
-  if (problem !== null) {
-    throw invalidParams(`pr.${key} is not a valid branch name (${problem})`)
-  }
-  return value
-}
-
-function autoFixPullRequest(value: unknown): PullRequest {
-  const o = fields(value)
-  const url = string(o, 'url', URL_CHARS)
-  const ref = githubReferenceOf(url)
-  if (!GITHUB_PULL_REQUEST_URL.test(url) || ref?.kind !== 'pull') {
-    throw invalidParams('pr.url is not a GitHub pull request')
-  }
-  const owner = string(o, 'owner', 128)
-  if (!GITHUB_LOGIN.test(owner)) throw invalidParams('pr.owner is not a GitHub login')
-  const repo = string(o, 'repo', 128)
-  if (!isRepositoryName(repo)) throw invalidParams('pr.repo is not a GitHub repository name')
-  const num = o.number
-  if (typeof num !== 'number' || !Number.isSafeInteger(num) || num <= 0) {
-    throw invalidParams('pr.number must be a positive integer')
-  }
-  if (
-    ref.owner.toLowerCase() !== owner.toLowerCase() ||
-    ref.repo.toLowerCase() !== repo.toLowerCase() ||
-    ref.number !== num
-  ) {
-    throw invalidParams('pr metadata does not match pr.url')
-  }
-  const state = o.state
-  if (typeof state !== 'string' || !PR_STATES.has(state as PullRequestState)) {
-    throw invalidParams('pr.state is invalid')
-  }
-  const title = typeof o.title === 'string' ? o.title.slice(0, 500) : ''
-  const head = autoFixBranch(o, 'head')
-  const base = autoFixBranch(o, 'base')
-  const headOid = o.headOid === undefined || o.headOid === null ? null : string(o, 'headOid', 64)
-  if (o.crossRepository !== undefined && typeof o.crossRepository !== 'boolean') {
-    throw invalidParams('pr.crossRepository must be boolean')
-  }
-  const crossRepository = o.crossRepository === undefined ? undefined : o.crossRepository
-
-  const checksObj = fields(o.checks)
-  if (typeof checksObj.state !== 'string' || !PR_CHECK_STATES.has(checksObj.state)) {
-    throw invalidParams('pr.checks.state is invalid')
-  }
-  if (!Array.isArray(checksObj.runs) || checksObj.runs.length > 200) {
-    throw invalidParams('pr.checks.runs must be an array of at most 200 check runs')
-  }
-  const review = o.review === null || o.review === undefined ? null : o.review
-  if (review !== null && (typeof review !== 'string' || !PR_REVIEWS.has(review))) {
-    throw invalidParams('pr.review is invalid')
-  }
-  if (typeof o.mergeable !== 'string' || !PR_MERGEABLES.has(o.mergeable)) {
-    throw invalidParams('pr.mergeable is invalid')
-  }
-
-  return {
-    url,
-    owner,
-    repo,
-    number: num,
-    title,
-    state: state as PullRequestState,
-    head,
-    base,
-    headOid,
-    ...(crossRepository !== undefined ? { crossRepository } : {}),
-    checks: {
-      state: checksObj.state as PullRequest['checks']['state'],
-      passed: nonNegInt(checksObj, 'passed'),
-      failed: nonNegInt(checksObj, 'failed'),
-      pending: nonNegInt(checksObj, 'pending'),
-      runs: checksObj.runs.map((run, i) => autoFixCheckRun(run, i)),
-    },
-    review: review as PullRequest['review'],
-    mergeable: o.mergeable as PullRequest['mergeable'],
-    updatedAt: nonNegInt(o, 'updatedAt'),
-    author: autoFixAuthor(o.author),
-    createdAt: nonNegInt(o, 'createdAt'),
-    mergedAt: nullableNumber(o, 'mergedAt'),
-    closedAt: nullableNumber(o, 'closedAt'),
-    additions: nonNegInt(o, 'additions'),
-    deletions: nonNegInt(o, 'deletions'),
-    changedFiles: nonNegInt(o, 'changedFiles'),
-  }
 }
 
 function terminalTarget(o: Fields): McpTerminalTarget {
@@ -698,26 +518,6 @@ function optionalBotWorkspacePath(o: Fields, key: string, platform: Platform): s
   return botWorkspacePath(o, key, platform)
 }
 
-/** A commit id, full or abbreviated. */
-function objectId(o: Fields, key: string): string {
-  const value = string(o, key, 64)
-  if (!/^[0-9a-f]{4,64}$/i.test(value)) throw invalidParams(`${key} must be a commit id`)
-  return value
-}
-
-/** A path as git prints it: relative to the repository root, with forward slashes. */
-function gitPath(o: Fields, key: string): string {
-  const value = string(o, key, PATH_CHARS)
-  if (value.includes('\0')) throw invalidParams(`${key} contains a NUL character`)
-  if (value.startsWith('/') || /^[A-Za-z]:/.test(value) || value.split(/[\\/]/).includes('..')) {
-    throw invalidParams(`${key} must be a path inside the repository`)
-  }
-  return value
-}
-
-// The pull requests and issues one window shows, at most as many as a request should carry.
-const WATCHED_REFERENCES = 100
-
 // An agent's pinned models, each a value its model option takes, in their order.
 function modelValues(o: Fields, key: string): string[] {
   const value = o[key]
@@ -730,102 +530,6 @@ function modelValues(o: Fields, key: string): string[] {
   })
   if (new Set(models).size !== models.length) throw invalidParams(`${key} names a model twice`)
   return models
-}
-
-// The files of one commit or discard, at most as many as a request should carry.
-const GIT_PATHS = 1_000
-
-function gitPaths(o: Fields, key: string): string[] {
-  const value = o[key]
-  if (!Array.isArray(value) || value.length === 0 || value.length > GIT_PATHS) {
-    throw invalidParams(`${key} must be an array of 1 to ${GIT_PATHS} paths`)
-  }
-  const paths = value.map((path: unknown, index) => {
-    const at = `${key}[${index}]`
-    return gitPath({ [at]: path }, at)
-  })
-  if (new Set(paths).size !== paths.length) throw invalidParams(`${key} names a path twice`)
-  return paths
-}
-
-// A remote or branch name that cannot read as an option or carry a refspec's punctuation.
-function refName(o: Fields, key: string): string {
-  const value = string(o, key, ID_CHARS)
-  if (value === '' || value.startsWith('-') || /[\s~^:?*[\\\0]/.test(value)) {
-    throw invalidParams(`${key} is not a branch or remote name`)
-  }
-  return value
-}
-
-function optionalTagNames(o: Fields, key: string): string[] | undefined {
-  if (o[key] === undefined) return undefined
-  if (!Array.isArray(o[key])) throw invalidParams(`${key} must be an array`)
-  if (o[key].length > MAX_PUSH_TAGS)
-    throw invalidParams(`${key} has more than ${MAX_PUSH_TAGS} items`)
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const item of o[key]) {
-    if (typeof item !== 'string' || !isValidTagName(item)) {
-      throw invalidParams(`${key} contains an invalid tag name`)
-    }
-    if (!seen.has(item)) {
-      seen.add(item)
-      out.push(item)
-    }
-  }
-  return out
-}
-
-const MAX_SETUP_COMMAND = 8192
-const MAX_TEMPLATE = 200
-
-/** A ref to cut a worktree from: never an option, a pathspec or anything with control chars. */
-function baseRef(o: Fields, key: string): string {
-  const value = string(o, key, 250)
-  // eslint-disable-next-line no-control-regex
-  if (value.startsWith('-') || /[\s\x00-\x1f\x7f~^:?*[\\]/.test(value)) {
-    throw invalidParams(`${key} is not a branch or commit`)
-  }
-  return value
-}
-
-function repositoryPaths(
-  o: Fields,
-  key: string,
-  platform: Platform,
-  allowEmpty: boolean,
-): string[] {
-  const value = o[key]
-  if (
-    !Array.isArray(value) ||
-    (!allowEmpty && value.length === 0) ||
-    value.length > MAX_WORKTREE_REPOSITORIES
-  ) {
-    throw invalidParams(
-      `${key} must be a list of ${allowEmpty ? 0 : 1} to ${MAX_WORKTREE_REPOSITORIES} repository paths`,
-    )
-  }
-  const paths = value.map((item: unknown, index) => {
-    const at = `${key}[${index}]`
-    return absolutePath({ [at]: item }, at, platform)
-  })
-  return [...new Set(paths)]
-}
-
-/** `sessions.create`'s new worktree: where it is cut from, branch name, and selected repositories. */
-function worktreeRequest(
-  value: unknown,
-  platform: Platform,
-): { base: string; branch?: string; repositories?: string[] } {
-  const o = fields(value)
-  const branch = o.branch === undefined ? undefined : checkWorktreeBranch(string(o, 'branch', 100))
-  const repositories =
-    o.repositories === undefined ? undefined : repositoryPaths(o, 'repositories', platform, false)
-  return {
-    base: baseRef(o, 'base'),
-    ...(branch === undefined ? {} : { branch }),
-    ...(repositories === undefined ? {} : { repositories }),
-  }
 }
 
 const WORKFLOW_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -940,7 +644,6 @@ function taskStart(value: unknown, platform: Platform): HostParams<'tasks.start'
     ...(stepModel === undefined ? {} : { stepModel }),
     ...(ignorePlanLimits === undefined ? {} : { ignorePlanLimits }),
     ...(o.pins === undefined ? {} : { pins: stepPicks(o.pins) }),
-    ...(o.worktree === undefined ? {} : { worktree: worktreeRequest(o.worktree, platform) }),
     ...(from ? { from } : {}),
     ...(language === undefined ? {} : { language }),
   }
@@ -1021,106 +724,6 @@ function workflowSettingsChange(value: unknown): HostParams<'workflows.setSettin
     }
   }
   return { ...(suggest === undefined ? {} : { suggest }), ...(autoPick ? { autoPick } : {}) }
-}
-
-function count(o: Fields, key: string): number {
-  const value = o[key]
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw invalidParams(`${key} must be a whole number from 0`)
-  }
-  return value
-}
-
-/** The state the user was shown before removing a worktree. */
-function inspection(value: unknown, platform: Platform): WorktreeInspection {
-  const o = fields(value)
-  const head = o.head === null ? null : objectId(o, 'head')
-  let repositories: WorktreeRepositoryInspection[] | undefined
-  if (o.repositories !== undefined) {
-    if (!Array.isArray(o.repositories) || o.repositories.length > MAX_WORKTREE_REPOSITORIES) {
-      throw invalidParams(
-        `expected.repositories must be a list of at most ${MAX_WORKTREE_REPOSITORIES} items`,
-      )
-    }
-    repositories = o.repositories.map((item: unknown): WorktreeRepositoryInspection => {
-      const r = fields(item)
-      return {
-        repo: absolutePath(r, 'repo', platform),
-        path: absolutePath(r, 'path', platform),
-        exists: flag(r, 'exists'),
-        branchExists: flag(r, 'branchExists'),
-        head: r.head === null ? null : objectId(r, 'head'),
-        uncommitted: count(r, 'uncommitted'),
-        unpushed: count(r, 'unpushed'),
-        merged: flag(r, 'merged'),
-      }
-    })
-  }
-  return {
-    exists: flag(o, 'exists'),
-    branchExists: flag(o, 'branchExists'),
-    head,
-    uncommitted: count(o, 'uncommitted'),
-    unpushed: count(o, 'unpushed'),
-    merged: flag(o, 'merged'),
-    ...(repositories === undefined ? {} : { repositories }),
-  }
-}
-
-/** A project's worktree settings, each checked as the host will use it. */
-function worktreeSettings(value: unknown, platform: Platform): ProjectWorktreeSettings {
-  const o = fields(value)
-  const template = o.branchTemplate
-  if (typeof template !== 'string' || template.length > MAX_TEMPLATE) {
-    throw invalidParams(t('validate.branchTemplate', { max: MAX_TEMPLATE }), { field: 'branch' })
-  }
-  // A template must give a usable name with and without an issue.
-  for (const issue of ['', '1']) {
-    checkWorktreeBranch(branchFromTemplate(template, { slug: 'slug', type: 'feat', issue }))
-  }
-  if (!Array.isArray(o.copy) || o.copy.length > MAX_WORKTREE_COPY_PATHS) {
-    throw invalidParams(t('validate.copyCount', { max: MAX_WORKTREE_COPY_PATHS }), {
-      field: 'copy',
-    })
-  }
-  const copy = o.copy.map((entry) => {
-    if (typeof entry !== 'string' || entry.length === 0 || entry.length > 1024) {
-      throw invalidParams(t('validate.copyPaths'), { field: 'copy' })
-    }
-    const checked = checkIncludeEntry(entry, platform)
-    if ('reason' in checked) {
-      throw invalidParams(
-        t('validate.copyEntry', { entry, reason: t(`worktree.includeProblem.${checked.problem}`) }),
-        { field: 'copy' },
-      )
-    }
-    return checked.path
-  })
-  const setup = o.setup
-  if (
-    setup !== null &&
-    (typeof setup !== 'string' ||
-      setup.trim() === '' ||
-      setup.length > MAX_SETUP_COMMAND ||
-      setup.includes('\0'))
-  ) {
-    throw invalidParams(t('validate.setupCommand', { max: MAX_SETUP_COMMAND }), { field: 'setup' })
-  }
-  let repositories: ProjectWorktreeSettings['repositories']
-  if (o.repositories !== undefined) {
-    if (o.repositories === 'all') {
-      repositories = 'all'
-    } else {
-      repositories = repositoryPaths(o, 'repositories', platform, true)
-    }
-  }
-  return {
-    branchTemplate: template,
-    copy: [...new Set(copy)],
-    setup,
-    waitForSetup: flag(o, 'waitForSetup'),
-    ...(repositories === undefined ? {} : { repositories }),
-  }
 }
 
 function position(o: Fields, key: string): number {
@@ -1753,76 +1356,17 @@ function optionalFlag(o: Fields, key: string): boolean | undefined {
   return value
 }
 
-/** A moved Bot's shape; the Bot manager reads its definition and requests as it reads its own. */
-function botMoveBundle(params: unknown): BotMoveBundle {
-  const o = fields(params)
-  const files = (key: string): BotMoveFile[] => {
-    const list = o[key]
-    if (!Array.isArray(list) || list.length > 100_000) throw invalidParams(`${key} must be a list`)
-    return list.map((item) => {
-      const f = fields(item)
-      return { path: string(f, 'path', 1024), data: string(f, 'data', 32 * 1024 * 1024) }
-    })
-  }
-  const bot = o.bot
-  if (typeof bot !== 'object' || bot === null || Array.isArray(bot)) {
-    throw invalidParams('bot must be an object')
-  }
-  if (!Array.isArray(o.requests) || o.requests.length > 10_000) {
-    throw invalidParams('requests must be a list')
-  }
-  let avatar: BotMoveBundle['avatar'] = null
-  if (o.avatar !== null && o.avatar !== undefined) {
-    const a = fields(o.avatar)
-    avatar = { fileName: string(a, 'fileName', 64), data: string(a, 'data', 200_000) }
-  }
-  return {
-    toHostId: string(o, 'toHostId', ID_CHARS),
-    bot: bot as BotMoveBundle['bot'],
-    roleMarkdown: typeof o.roleMarkdown === 'string' ? o.roleMarkdown : '',
-    avatar,
-    memory: files('memory'),
-    workspace: files('workspace'),
-    requests: o.requests as BotMoveBundle['requests'],
-  }
-}
-
 function flag(o: Fields, key: string): boolean {
   const value = optionalFlag(o, key)
   if (value === undefined) throw invalidParams(`${key} must be a boolean`)
   return value
 }
 
-/** A browser call's or a site question's id, which the side that made it gave. */
-function callId(o: Fields, key: string): number {
-  const value = o[key]
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
-    throw invalidParams(`${key} must be a whole number from 1`)
-  }
-  return value
-}
-
-const ORIGIN_ANSWERS: ReadonlySet<unknown> = new Set<BrowserOriginAnswer>([
-  'session',
-  'project',
-  'deny',
-  'timeout',
-])
 const ORIGIN_DECISIONS: ReadonlySet<unknown> = new Set<BrowserOriginDecision>([
   'session',
   'project',
   'deny',
 ])
-
-/** An http(s) origin as a browser names it: scheme, host and port alone. */
-function isOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value
-  } catch {
-    return false
-  }
-}
 
 function artifactId(o: Fields): string {
   const value = string(o, 'id', ID_CHARS)
@@ -1976,7 +1520,7 @@ function contentRef(value: unknown, at: string): { ref: ContentRef; bytes: numbe
     }
     default:
       throw invalidParams(
-        `${at}: a prompt can carry images, links, terminals, tabs, devices, plugin items and attachments only`,
+        `${at}: a prompt can carry images, links, terminals, tabs, plugin items and attachments only`,
       )
   }
 }
@@ -2078,7 +1622,6 @@ function marketRead(params: unknown): { refresh?: boolean; cached?: boolean } {
 }
 
 // What a report to the Kettu Marketplace says at most, as the service takes it.
-const REPORT_CHARS = 2_000
 
 /** A server Kettu keeps: a registry name, `manual:` and a UUID, or `kettu:` and a listing id. */
 function mcpChoices(params: unknown): { choices: McpImportChoice[] } {
@@ -2327,54 +1870,6 @@ function pluginToken(params: unknown): { token: string } {
   return { token }
 }
 
-function listingVersion(o: Fields): string {
-  const version = string(o, 'version', 64)
-  if (!VERSION.test(version)) throw invalidParams('version is not a version such as 1.2.0')
-  return version
-}
-
-function publisherHandle(o: Fields, key: string): string | undefined {
-  const handle = optionalString(o, key, 32)
-  if (handle !== undefined && !HANDLE.test(handle)) {
-    throw invalidParams(`${key} must be lowercase letters, digits and hyphens`)
-  }
-  return handle
-}
-
-/** One line of a listing, such as its name: not empty, without a line break. */
-function listingLine(o: Fields, key: string, max: number): string | undefined {
-  const value = optionalString(o, key, max)
-  if (value !== undefined && (value.trim() === '' || /[\r\n]/.test(value))) {
-    throw invalidParams(`${key} must be one line of text`)
-  }
-  return value
-}
-
-const LISTING_VISIBILITIES: readonly unknown[] = ['public', 'private', 'unlisted']
-
-function listingChange(value: unknown): ListingChange {
-  const o = fields(value)
-  const name = listingLine(o, 'name', LISTING_NAME_CHARS)
-  const description = listingLine(o, 'description', LISTING_DESCRIPTION_CHARS)
-  if (
-    o.about !== undefined &&
-    (typeof o.about !== 'string' || o.about.length > LISTING_ABOUT_CHARS)
-  ) {
-    throw invalidParams(`about must be a string of at most ${LISTING_ABOUT_CHARS} characters`)
-  }
-  if (o.visibility !== undefined && !LISTING_VISIBILITIES.includes(o.visibility)) {
-    throw invalidParams('visibility must be public, private or unlisted')
-  }
-  const change: ListingChange = {
-    ...(name !== undefined ? { name } : {}),
-    ...(description !== undefined ? { description } : {}),
-    ...(o.about !== undefined ? { about: o.about as string } : {}),
-    ...(o.visibility !== undefined ? { visibility: o.visibility as ListingVisibility } : {}),
-  }
-  if (Object.keys(change).length === 0) throw invalidParams('change names nothing to change')
-  return change
-}
-
 // What one import names: each agent's memory of each project, and the entries ticked for global.
 const MEMORY_IMPORT_SOURCES = 1_000
 const MEMORY_IMPORT_KEYS = 10_000
@@ -2419,14 +1914,6 @@ export function createValidators(platform: Platform): Validators {
   const project = (params: unknown): { projectPath: string } => ({
     projectPath: absolutePath(fields(params), 'projectPath', platform),
   })
-  const watching = (params: unknown): { projectPath: string; watcher?: string } => {
-    const o = fields(params)
-    const watcher = optionalString(o, 'watcher', ID_CHARS)
-    return {
-      projectPath: absolutePath(o, 'projectPath', platform),
-      ...(watcher === undefined ? {} : { watcher }),
-    }
-  }
   const folder = (params: unknown): { path: string } => ({
     path: absolutePath(fields(params), 'path', platform),
   })
@@ -2966,108 +2453,6 @@ export function createValidators(platform: Platform): Validators {
       const o = fields(params)
       return { sessionId: sessionId(o), entryId: string(o, 'entryId', ID_CHARS) }
     },
-    'market.answerPublish': (params) => {
-      const o = fields(params)
-      if (o.decision !== 'confirm' && o.decision !== 'later') {
-        throw invalidParams('decision must be confirm or later')
-      }
-      if (o.visibility !== undefined && o.visibility !== 'public' && o.visibility !== 'private') {
-        throw invalidParams('visibility must be public or private')
-      }
-      if (
-        o.notes !== undefined &&
-        (typeof o.notes !== 'string' || o.notes.length > LISTING_NOTES_CHARS)
-      ) {
-        throw invalidParams(`notes must be a string of at most ${LISTING_NOTES_CHARS} characters`)
-      }
-      const handle = optionalString(o, 'handle', 32)
-      if (handle !== undefined && !HANDLE.test(handle)) {
-        throw invalidParams('handle must be lowercase letters, digits and hyphens')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-        ...(o.visibility !== undefined ? { visibility: o.visibility } : {}),
-        ...(o.notes !== undefined ? { notes: o.notes as string } : {}),
-        ...(handle !== undefined ? { handle } : {}),
-      }
-    },
-    'market.publishDrafts': none,
-    'market.discardPublishDraft': (params) => ({ id: string(fields(params), 'id', ID_CHARS) }),
-    'market.community': (params) => {
-      const o = params === undefined || params === null ? {} : fields(params)
-      const q = optionalString(o, 'q', MARKET_QUERY_MAX)?.trim()
-      if (q !== undefined && /\p{Cc}/u.test(q)) throw invalidParams('q must be on one line')
-      const kind = o.kind
-      if (
-        kind !== undefined &&
-        kind !== 'skill' &&
-        kind !== 'workflow' &&
-        kind !== 'plugin' &&
-        kind !== 'mcp-server' &&
-        kind !== 'agent-plugin'
-      ) {
-        throw invalidParams('kind must be skill, workflow, plugin, mcp-server or agent-plugin')
-      }
-      const cursor = optionalString(o, 'cursor', 256)
-      if (cursor !== undefined && !DIRECTORY_CURSOR.test(cursor)) {
-        throw invalidParams('cursor must be one the directory gave')
-      }
-      const category = optionalString(o, 'category', 64)?.trim()
-      if (category !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(category)) {
-        throw invalidParams('category must be letters, digits, hyphens or underscores')
-      }
-      const publisher = optionalString(o, 'publisher', 64)?.trim()
-      if (publisher !== undefined && !HANDLE.test(publisher)) {
-        throw invalidParams('publisher must be a valid publisher handle')
-      }
-      const sort = o.sort
-      if (sort !== undefined && sort !== 'popular' && sort !== 'recent' && sort !== 'official') {
-        throw invalidParams('sort must be popular, recent or official')
-      }
-      const runtimeTier = o.runtimeTier
-      if (
-        runtimeTier !== undefined &&
-        runtimeTier !== 1 &&
-        runtimeTier !== 2 &&
-        runtimeTier !== 3
-      ) {
-        throw invalidParams('runtimeTier must be 1, 2 or 3')
-      }
-      const refresh = optionalFlag(o, 'refresh')
-      return {
-        ...(q ? { q } : {}),
-        ...(kind !== undefined ? { kind } : {}),
-        ...(category ? { category } : {}),
-        ...(publisher ? { publisher } : {}),
-        ...(sort !== undefined ? { sort: sort as MarketDirectorySort } : {}),
-        ...(runtimeTier !== undefined ? { runtimeTier: runtimeTier as MarketRuntimeTier } : {}),
-        ...(cursor ? { cursor } : {}),
-        ...(refresh !== undefined ? { refresh } : {}),
-      }
-    },
-    'market.communityListing': (params) => ({ id: listingId(fields(params)) }),
-    'market.communityWorkflow': (params) => ({ id: listingId(fields(params)) }),
-    'market.communityInstalled': (params) => {
-      const refresh = optionalFlag(
-        params === undefined || params === null ? {} : fields(params),
-        'refresh',
-      )
-      return refresh === undefined ? {} : { refresh }
-    },
-    'market.addCommunityWorkflow': (params) => {
-      const o = fields(params)
-      const approve = optionalFlag(o, 'approve')
-      return { id: listingId(o), ...(approve !== undefined ? { approve } : {}) }
-    },
-    'market.reportCommunity': (params) => {
-      const o = fields(params)
-      const message = string(o, 'message', REPORT_CHARS).trim()
-      if (message === '') throw invalidParams('message must say what the problem is')
-      return { id: listingId(o), message }
-    },
-    'market.bundlePrepare': (params) => ({ id: listingId(fields(params)) }),
     'market.bundlePrepareLocal': (params) => ({
       path: absolutePath(fields(params), 'path', platform),
     }),
@@ -3099,57 +2484,7 @@ export function createValidators(platform: Platform): Validators {
       if (!bundleToken(o.token)) throw invalidParams('token must name a staged bundle')
       return { token: o.token }
     },
-    'market.account': none,
-    'market.published': none,
-    'market.setPublisher': (params) => {
-      const handle = publisherHandle(fields(params), 'handle')
-      if (handle === undefined) throw invalidParams('handle must be a string')
-      return { handle }
-    },
-    'market.updateListing': (params) => {
-      const o = fields(params)
-      return { id: listingId(o), change: listingChange(o.change) }
-    },
-    'market.withdrawVersion': (params) => {
-      const o = fields(params)
-      return { id: listingId(o), version: listingVersion(o) }
-    },
-    'market.deleteListing': (params) => ({ id: listingId(fields(params)) }),
-    'market.versionFiles': (params) => {
-      const o = fields(params)
-      return { id: listingId(o), version: listingVersion(o) }
-    },
-    'market.checkFolder': (params) => {
-      const o = fields(params)
-      const draftId = optionalString(o, 'draftId', ID_CHARS)
-      return {
-        path: absolutePath(o, 'path', platform),
-        ...(draftId !== undefined ? { draftId } : {}),
-      }
-    },
     'market.convertFolder': (params) => ({ path: absolutePath(fields(params), 'path', platform) }),
-    'market.convertListing': (params) => ({ id: listingId(fields(params)) }),
-    'market.publishFolder': (params) => {
-      const o = fields(params)
-      const draftId = optionalString(o, 'draftId', ID_CHARS)
-      if (o.visibility !== undefined && o.visibility !== 'public' && o.visibility !== 'private') {
-        throw invalidParams('visibility must be public or private')
-      }
-      if (
-        o.notes !== undefined &&
-        (typeof o.notes !== 'string' || o.notes.length > LISTING_NOTES_CHARS)
-      ) {
-        throw invalidParams(`notes must be a string of at most ${LISTING_NOTES_CHARS} characters`)
-      }
-      const handle = publisherHandle(o, 'handle')
-      return {
-        path: absolutePath(o, 'path', platform),
-        ...(draftId !== undefined ? { draftId } : {}),
-        ...(o.visibility !== undefined ? { visibility: o.visibility } : {}),
-        ...(o.notes !== undefined ? { notes: o.notes as string } : {}),
-        ...(handle !== undefined ? { handle } : {}),
-      }
-    },
     'agents.listSessions': (params) => {
       const o = fields(params)
       const cursor = optionalString(o, 'cursor', TEXT_CHARS)
@@ -3212,32 +2547,6 @@ export function createValidators(platform: Platform): Validators {
           icon = checked.icon
         }
       }
-      let ignoreRepositories: string[] | undefined
-      if (o.ignoreRepositories !== undefined) {
-        if (!Array.isArray(o.ignoreRepositories)) {
-          throw invalidParams('ignoreRepositories must be a list')
-        }
-        if (o.ignoreRepositories.length > MAX_IGNORED_REPOSITORIES) {
-          throw invalidParams(`ignoreRepositories holds more than ${MAX_IGNORED_REPOSITORIES}`)
-        }
-        ignoreRepositories = o.ignoreRepositories.map((item, index) => {
-          if (typeof item !== 'string' || item.length === 0) {
-            throw invalidParams(`ignoreRepositories[${index}] must be a non-empty string`)
-          }
-          if (item.length > PATH_CHARS) {
-            throw invalidParams(
-              t('validate.tooLong', { key: `ignoreRepositories[${index}]`, max: PATH_CHARS }),
-            )
-          }
-          const normalized = normalizeRepositoryPath(item)
-          if (normalized === null) {
-            throw invalidParams(
-              `ignoreRepositories[${index}] must be a relative path inside the project`,
-            )
-          }
-          return normalized
-        })
-      }
       let scripts: ProjectScript[] | undefined
       if (o.scripts !== undefined) {
         const checked = validateProjectScripts(o.scripts)
@@ -3249,34 +2558,7 @@ export function createValidators(platform: Platform): Validators {
         ...(name !== undefined ? { name } : {}),
         ...(folders !== undefined ? { folders } : {}),
         ...(icon !== undefined ? { icon } : {}),
-        ...(ignoreRepositories !== undefined ? { ignoreRepositories } : {}),
         ...(scripts !== undefined ? { scripts } : {}),
-      }
-    },
-    'projects.rescan': folder,
-    'projects.deepScan': (params) => {
-      const o = fields(params)
-      const path = absolutePath(o, 'path', platform)
-      const scanId = optionalString(o, 'scanId', ID_CHARS)
-      return {
-        path,
-        ...(scanId !== undefined ? { scanId } : {}),
-      }
-    },
-    'projects.cancelDeepScan': (params) => {
-      const o = fields(params)
-      const path = absolutePath(o, 'path', platform)
-      const scanId = optionalString(o, 'scanId', ID_CHARS)
-      return {
-        path,
-        ...(scanId !== undefined ? { scanId } : {}),
-      }
-    },
-    'projects.addRepository': (params) => {
-      const o = fields(params)
-      return {
-        path: absolutePath(o, 'path', platform),
-        repositoryPath: absolutePath(o, 'repositoryPath', platform),
       }
     },
     'projects.remove': folder,
@@ -3372,14 +2654,6 @@ export function createValidators(platform: Platform): Validators {
       }
     },
     'projects.noProject': none,
-    'projects.worktreeSettings': folder,
-    'projects.setWorktreeSettings': (params) => {
-      const o = fields(params)
-      return {
-        path: absolutePath(o, 'path', platform),
-        settings: worktreeSettings(o.settings, platform),
-      }
-    },
     'paths.complete': (params) => {
       const value = string(fields(params), 'path', PATH_CHARS)
       if (value.includes('\0')) throw invalidParams('path contains a NUL character')
@@ -3498,7 +2772,6 @@ export function createValidators(platform: Platform): Validators {
         ...(registerProject !== undefined ? { registerProject } : {}),
         ...(from !== undefined ? { from } : {}),
         ...(remoteStartedBy !== undefined ? { remoteStartedBy } : {}),
-        ...(o.worktree !== undefined ? { worktree: worktreeRequest(o.worktree, platform) } : {}),
       }
     },
     'sessions.prepare': (params) => {
@@ -3764,49 +3037,15 @@ export function createValidators(platform: Platform): Validators {
     'sessions.fork': (params) => {
       const o = fields(params)
       const entryId = optionalString(o, 'entryId', ACP_ID_CHARS)
-      if (o.worktree !== undefined && o.worktree !== 'new' && o.worktree !== 'same') {
-        throw invalidParams('worktree must be "new" or "same"')
-      }
       return {
         sessionId: sessionId(o),
         ...(entryId === undefined ? {} : { entryId }),
-        ...(o.worktree === undefined ? {} : { worktree: o.worktree }),
       }
     },
     'sessions.branches': session,
     'sessions.switchBranch': (params) => {
       const o = fields(params)
       return { sessionId: sessionId(o), branchId: string(o, 'branchId', ACP_ID_CHARS) }
-    },
-    'worktrees.inspect': session,
-    'worktrees.remove': (params) => {
-      const o = fields(params)
-      if (o.branch !== 'keep' && o.branch !== 'delete') {
-        throw invalidParams('branch must be "keep" or "delete"')
-      }
-      return {
-        sessionId: sessionId(o),
-        branch: o.branch,
-        expected: inspection(o.expected, platform),
-      }
-    },
-    'worktrees.retrySetup': session,
-    'worktrees.skipSetup': session,
-    'worktrees.setupLog': (params) => {
-      const o = fields(params)
-      return {
-        sessionId: sessionId(o),
-        ...(o.from === undefined ? {} : { from: count(o, 'from') }),
-      }
-    },
-    'worktrees.addRepository': (params) => {
-      const o = fields(params)
-      const base = o.base === undefined ? undefined : baseRef(o, 'base')
-      return {
-        sessionId: sessionId(o),
-        repositoryPath: absolutePath(o, 'repositoryPath', platform),
-        ...(base === undefined ? {} : { base }),
-      }
     },
     'sessions.switchAgent': (params) => {
       const o = fields(params)
@@ -3991,9 +3230,6 @@ export function createValidators(platform: Platform): Validators {
       const taskText = string(o, 'taskText', PROMPT_BYTES)
       const promptText = string(o, 'promptText', PROMPT_BYTES)
       const mode = optionalString(o, 'mode', START_MODE_CHARS)
-      if (o.worktree !== undefined && typeof o.worktree !== 'boolean') {
-        throw invalidParams('worktree must be a boolean')
-      }
       const language = optionalLanguageTag(o)
       return {
         originSessionId,
@@ -4007,7 +3243,6 @@ export function createValidators(platform: Platform): Validators {
         taskText,
         promptText,
         ...(mode !== undefined ? { mode } : {}),
-        ...(o.worktree !== undefined ? { worktree: o.worktree } : {}),
         ...(language !== undefined ? { language } : {}),
       }
     },
@@ -4112,13 +3347,6 @@ export function createValidators(platform: Platform): Validators {
     'sessions.markUnread': (params) => {
       const o = fields(params)
       return { sessionId: sessionId(o), unread: flag(o, 'unread') }
-    },
-    'sessions.dismissReference': (params) => {
-      const o = fields(params)
-      const url = string(o, 'url', 500)
-      const ref = githubReferenceOf(url)
-      if (!ref) throw invalidParams('url is not a GitHub reference')
-      return { sessionId: sessionId(o), url: ref.url }
     },
     'sessions.delete': session,
     'sessions.takeReturned': (params) => {
@@ -4283,7 +3511,6 @@ export function createValidators(platform: Platform): Validators {
         ...(o.model === undefined
           ? {}
           : { model: o.model === null ? null : string(o, 'model', 200) }),
-        ...(o.worktree === undefined ? {} : { worktree: flag(o, 'worktree') }),
         ...(o.sourceSessionId === undefined
           ? {}
           : { sourceSessionId: string(o, 'sourceSessionId', ID_CHARS) }),
@@ -4317,7 +3544,6 @@ export function createValidators(platform: Platform): Validators {
       const o = fields(params)
       return { botId: string(o, 'botId', ID_CHARS), hostId: string(o, 'hostId', ID_CHARS) }
     },
-    'bots.moveIn': (params) => botMoveBundle(params),
     'bots.archiveDone': (params) => ({ botId: string(fields(params), 'botId', ID_CHARS) }),
     'bots.archiveRequests': (params) => {
       const o = fields(params)
@@ -4835,7 +4061,6 @@ export function createValidators(platform: Platform): Validators {
       return { taskId: taskId(o), stepId: stepId(o), pick: stepPickOf(o.pick ?? null) }
     },
     'tasks.saveWorkflow': (params) => ({ taskId: taskId(fields(params)) }),
-    'tasks.publishWorkflow': (params) => ({ taskId: taskId(fields(params)) }),
     'tasks.update': (params) => {
       const o = fields(params)
       const title = optionalString(o, 'title', TASK_TITLE_CHARS)
@@ -4851,268 +4076,9 @@ export function createValidators(platform: Platform): Validators {
       }
     },
     'permissions.respond': (params) => permissionResponseParams(params),
-    'git.status': watching,
-    'git.repositories': project,
-    'git.unwatch': watching,
-    'git.fetch': project,
-    'git.pull': project,
-    'git.push': (params) => {
-      const o = fields(params)
-      const tags = optionalTagNames(o, 'tags')
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        remote: refName(o, 'remote'),
-        branch: refName(o, 'branch'),
-        ...(tags === undefined ? {} : { tags }),
-      }
-    },
-    'git.pushTags': (params) => {
-      const o = fields(params)
-      const branch = o.branch === undefined ? undefined : refName(o, 'branch')
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        remote: refName(o, 'remote'),
-        ...(branch === undefined ? {} : { branch }),
-      }
-    },
-    'git.publish': (params) => {
-      const o = fields(params)
-      const name = string(o, 'name', 100)
-      if (!isRepositoryName(name)) {
-        throw invalidParams('name is not a repository name')
-      }
-      if (o.visibility !== 'private' && o.visibility !== 'public') {
-        throw invalidParams('visibility must be private or public')
-      }
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        name,
-        visibility: o.visibility,
-      }
-    },
-    'git.createPullRequest': (params) => {
-      const o = fields(params)
-      const title = string(o, 'title', 256)
-      if (title.trim() === '') throw invalidParams('title must not be blank')
-      const body = o.body === '' ? '' : string(o, 'body', 65_536)
-      const base = refName(o, 'base')
-      if (typeof o.draft !== 'boolean') throw invalidParams('draft must be a boolean')
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        title,
-        body,
-        base,
-        draft: o.draft,
-      }
-    },
-    'git.commit': (params) => {
-      const o = fields(params)
-      return { projectPath: absolutePath(o, 'projectPath', platform), oid: objectId(o, 'oid') }
-    },
-    'git.changes': project,
-    'git.commitMessage': (params) => {
-      const o = fields(params)
-      return { projectPath: absolutePath(o, 'projectPath', platform), paths: gitPaths(o, 'paths') }
-    },
-    'git.pullRequestDraft': (params) => {
-      const o = fields(params)
-      return { projectPath: absolutePath(o, 'projectPath', platform), base: refName(o, 'base') }
-    },
-    'git.incoming': (params) => {
-      const o = fields(params)
-      if (o.from !== 'upstream' && o.from !== 'base')
-        throw invalidParams('from must be upstream or base')
-      return { projectPath: absolutePath(o, 'projectPath', platform), from: o.from }
-    },
-    'git.fileDiff': (params) => {
-      const o = fields(params)
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        path: gitPath(o, 'path'),
-        oldPath: o.oldPath === null || o.oldPath === undefined ? null : gitPath(o, 'oldPath'),
-        ref: o.ref === null || o.ref === undefined ? null : objectId(o, 'ref'),
-      }
-    },
-    'git.branches': project,
-    'git.graph': (params) => {
-      const o = fields(params)
-      const projectPath = absolutePath(o, 'projectPath', platform)
-      let limit: number | undefined
-      if (o.limit !== undefined) {
-        if (
-          typeof o.limit !== 'number' ||
-          !Number.isSafeInteger(o.limit) ||
-          o.limit < 1 ||
-          o.limit > GIT_GRAPH_MAX_LIMIT
-        ) {
-          throw invalidParams(`limit must be an integer between 1 and ${GIT_GRAPH_MAX_LIMIT}`)
-        }
-        limit = o.limit
-      }
-      let skip: number | undefined
-      if (o.skip !== undefined) {
-        if (
-          typeof o.skip !== 'number' ||
-          !Number.isSafeInteger(o.skip) ||
-          o.skip < 0 ||
-          o.skip > GIT_GRAPH_MAX_SKIP
-        ) {
-          throw invalidParams(`skip must be an integer between 0 and ${GIT_GRAPH_MAX_SKIP}`)
-        }
-        skip = o.skip
-      }
-      return {
-        projectPath,
-        ...(limit === undefined ? {} : { limit }),
-        ...(skip === undefined ? {} : { skip }),
-      }
-    },
-    'git.switchBranch': (params) => {
-      const o = fields(params)
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        branch: refName(o, 'branch'),
-        create: flag(o, 'create'),
-      }
-    },
-    'git.publishBranch': (params) => {
-      const o = fields(params)
-      const tags = optionalTagNames(o, 'tags')
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        remote: refName(o, 'remote'),
-        ...(tags === undefined ? {} : { tags }),
-      }
-    },
-    'git.commitChanges': (params) => {
-      const o = fields(params)
-      const message = string(o, 'message', 65_536)
-      if (message.trim() === '') throw invalidParams('message must not be blank')
-      if (message.includes('\0')) throw invalidParams('message contains a NUL character')
-      return {
-        projectPath: absolutePath(o, 'projectPath', platform),
-        message,
-        paths: gitPaths(o, 'paths'),
-      }
-    },
-    'git.discardChanges': (params) => {
-      const o = fields(params)
-      return { projectPath: absolutePath(o, 'projectPath', platform), paths: gitPaths(o, 'paths') }
-    },
-    'git.pullRequest': (params) => {
-      const o = fields(params)
-      const url = string(o, 'url', URL_CHARS)
-      if (!GITHUB_PULL_REQUEST_URL.test(url))
-        throw invalidParams('url is not a GitHub pull request')
-      if (o.fresh !== undefined && typeof o.fresh !== 'boolean') {
-        throw invalidParams('fresh must be a boolean')
-      }
-      return o.fresh === undefined ? { url } : { url, fresh: o.fresh }
-    },
-    'git.issue': (params) => {
-      const o = fields(params)
-      const url = string(o, 'url', URL_CHARS)
-      if (githubReferenceOf(url)?.kind !== 'issue') throw invalidParams('url is not a GitHub issue')
-      if (o.fresh !== undefined && typeof o.fresh !== 'boolean') {
-        throw invalidParams('fresh must be a boolean')
-      }
-      return o.fresh === undefined ? { url } : { url, fresh: o.fresh }
-    },
-    'git.stack': (params) => {
-      const o = fields(params)
-      const url = string(o, 'url', URL_CHARS)
-      if (githubReferenceOf(url)?.kind !== 'stack') {
-        throw invalidParams('url is not a GitHub pull request stack')
-      }
-      if (o.fresh !== undefined && typeof o.fresh !== 'boolean') {
-        throw invalidParams('fresh must be a boolean')
-      }
-      return o.fresh === undefined ? { url } : { url, fresh: o.fresh }
-    },
-    'git.searchReferences': (params) => {
-      const o = fields(params)
-      const owner = string(o, 'owner', 128)
-      if (!GITHUB_LOGIN.test(owner)) throw invalidParams('owner is not a GitHub login')
-      const repo = string(o, 'repo', 128)
-      if (!isRepositoryName(repo)) throw invalidParams('repo is not a GitHub repository name')
-      const query = o.query
-      if (typeof query !== 'string') throw invalidParams('query must be a string')
-      if (query.length > 120) throw invalidParams(t('validate.tooLong', { key: 'query', max: 120 }))
-      if (query.includes('\0')) throw invalidParams('query contains a NUL character')
-      return { owner, repo, query }
-    },
-    'git.watchReferences': (params) => {
-      const o = fields(params)
-      const parseUrlList = (raw: unknown, fieldName: string): string[] => {
-        if (!Array.isArray(raw) || raw.length > WATCHED_REFERENCES) {
-          throw invalidParams(
-            `${fieldName} must be an array of at most ${WATCHED_REFERENCES} addresses`,
-          )
-        }
-        return raw.map((url: unknown, index) => {
-          const at = `${fieldName}[${index}]`
-          const checked = string({ [at]: url }, at, URL_CHARS)
-          if (!githubReferenceOf(checked)) throw invalidParams(`${at} is not a GitHub reference`)
-          return checked
-        })
-      }
-      const urls = parseUrlList(o.urls, 'urls')
-      if (o.refresh !== undefined && typeof o.refresh !== 'boolean') {
-        throw invalidParams('refresh must be a boolean')
-      }
-      return {
-        urls,
-        ...(o.boardUrls === undefined ? {} : { boardUrls: parseUrlList(o.boardUrls, 'boardUrls') }),
-        ...(o.refresh === undefined ? {} : { refresh: o.refresh }),
-      }
-    },
-    'git.avatarUrl': (params) => {
-      const login = string(fields(params), 'login', 128)
-      if (!GITHUB_LOGIN.test(login)) throw invalidParams('login is not a GitHub login')
-      return { login }
-    },
-    'git.currentPullRequest': project,
-    'git.tools': none,
-    'autofix.toggle': (params) => {
-      const o = fields(params)
-      const projectPath = absolutePath(o, 'projectPath', platform)
-      const pr = autoFixPullRequest(o.pr)
-      if (o.enabled !== undefined && typeof o.enabled !== 'boolean') {
-        throw invalidParams('enabled must be boolean')
-      }
-      return {
-        projectPath,
-        pr,
-        ...(o.enabled === undefined ? {} : { enabled: o.enabled }),
-      }
-    },
-    'autofix.retry': (params) => {
-      const o = fields(params)
-      const prUrl = string(o, 'prUrl', URL_CHARS)
-      const ref = githubReferenceOf(prUrl)
-      if (!GITHUB_PULL_REQUEST_URL.test(prUrl) || ref?.kind !== 'pull') {
-        throw invalidParams('prUrl is not a GitHub pull request')
-      }
-      return { prUrl }
-    },
-    'autofix.snapshot': (params) => {
-      if (params === undefined || params === null) return undefined
-      const o = fields(params)
-      return o.projectPath === undefined
-        ? {}
-        : { projectPath: absolutePath(o, 'projectPath', platform) }
-    },
-    'star.state': none,
-    'star.add': none,
-    'star.dismiss': none,
-    'star.opened': none,
     'media.open': (params) => {
       const o = fields(params)
       return { ...mediaFile(o), sessionId: sessionId(o) }
-    },
-    'media.authorize': (params) => {
-      const o = fields(params)
-      return { ...mediaFile(o), ...(o.sessionId === undefined ? {} : { sessionId: sessionId(o) }) }
     },
     'usage.summary': (params) => {
       const o = fields(params)
@@ -5379,13 +4345,6 @@ export function createValidators(platform: Platform): Validators {
       }
       return { id: artifactId(o), version: version(o, 'version'), path }
     },
-    'artifacts.content': (params) => {
-      const o = fields(params)
-      return {
-        id: artifactId(o),
-        ...(o.version === undefined ? {} : { version: version(o, 'version') }),
-      }
-    },
     'artifacts.versions': artifact,
     'artifacts.changes': (params) => {
       const o = fields(params)
@@ -5587,14 +4546,6 @@ export function createValidators(platform: Platform): Validators {
       }
       return { id: artifactId(o), ops, client: string(o, 'client', ID_CHARS), clientSeq }
     },
-    // The message is the page's, which the runtime itself checks.
-    'artifacts.runtime': (params) => {
-      const o = fields(params)
-      const artifactId = string(o, 'artifactId', ID_CHARS)
-      if (!ARTIFACT_ID.test(artifactId)) throw invalidParams('artifactId is not an artifact id')
-      const stream = optionalString(o, 'stream', ID_CHARS)
-      return { artifactId, message: o.message, ...(stream === undefined ? {} : { stream }) }
-    },
     'artifacts.consent': (params) => {
       const o = fields(params)
       return { requestId: string(o, 'requestId', ID_CHARS), allow: flag(o, 'allow') }
@@ -5636,46 +4587,7 @@ export function createValidators(platform: Platform): Validators {
         ...(results !== undefined && { results: results as SheetResults }),
       }
     },
-    // The host checks the answer's shape as it checks main's.
-    'browser.answer': (params) => {
-      const o = fields(params)
-      return { callId: callId(o, 'callId'), answer: fields(o.answer) as BrowserCallAnswer }
-    },
-    'browser.waiting': (params) => {
-      const o = fields(params)
-      return { callId: callId(o, 'callId'), waiting: flag(o, 'waiting') }
-    },
-    'browser.origin': (params) => {
-      const o = fields(params)
-      const origin = string(o, 'origin', URL_CHARS)
-      if (!isOrigin(origin)) throw invalidParams('origin must be an http or https origin')
-      return { sessionId: sessionId(o), requestId: callId(o, 'requestId'), origin }
-    },
-    'browser.originSettled': (params) => {
-      const o = fields(params)
-      if (!ORIGIN_ANSWERS.has(o.decision)) {
-        throw invalidParams('decision must be session, project, deny or timeout')
-      }
-      return {
-        requestId: callId(o, 'requestId'),
-        decision: o.decision as BrowserOriginAnswer,
-      }
-    },
-    'browser.handedBack': (params) => {
-      const o = fields(params)
-      const durationMs = o.durationMs
-      if (typeof durationMs !== 'number' || !Number.isSafeInteger(durationMs) || durationMs < 0) {
-        throw invalidParams('durationMs must be a whole number of milliseconds')
-      }
-      return { sessionId: sessionId(o), durationMs }
-    },
     'browser.tabs': (params) => ({ sessionId: sessionId(fields(params)) }),
-    'browser.reportTabs': (params) => {
-      const o = fields(params)
-      const tabs = parseSessionBrowserTabs(o.tabs)
-      if (!tabs) throw invalidParams('tabs must be a list of browser tabs')
-      return { sessionId: sessionId(o), tabs }
-    },
     'control.answerAsk': (params) => {
       const o = fields(params)
       if (!isControlOutcome(o.outcome)) throw invalidParams('outcome must be done or skipped')
@@ -5696,26 +4608,6 @@ export function createValidators(platform: Platform): Validators {
         decision: o.decision as BrowserOriginDecision,
       }
     },
-    'devices.allowed': (params) => {
-      fields(params ?? {})
-      return {}
-    },
-    'devices.forget': (params) => {
-      const o = fields(params)
-      const deviceId = string(o, 'deviceId', 256)
-      if (!/^(ios-sim|ios|android|avd):[\w.:\-@]+$/.test(deviceId)) {
-        throw invalidParams('deviceId is not a device id')
-      }
-      return { deviceId }
-    },
-    'devices.revokeAccess': (params) => {
-      const o = fields(params)
-      const deviceId = string(o, 'deviceId', 256)
-      if (!/^(ios-sim|ios|android|avd):[\w.:\-@]+$/.test(deviceId)) {
-        throw invalidParams('deviceId is not a device id')
-      }
-      return { sessionId: sessionId(o), deviceId }
-    },
     'surfaces.answerAccess': (params) => {
       const o = fields(params)
       if (!isSurfaceAccessDecision(o.decision))
@@ -5729,28 +4621,6 @@ export function createValidators(platform: Platform): Validators {
     'terminals.revokeAccess': (params) => {
       const o = fields(params)
       return { sessionId: sessionId(o), terminalId: string(o, 'terminalId', ID_CHARS) }
-    },
-    'devices.answerAccess': (params) => {
-      const o = fields(params)
-      if (o.decision !== 'session' && o.decision !== 'always' && o.decision !== 'deny') {
-        throw invalidParams('decision must be session, always or deny')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-      }
-    },
-    'computer.answerApp': (params) => {
-      const o = fields(params)
-      if (!isComputerAppDecision(o.decision)) {
-        throw invalidParams('decision must be session, always or deny')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-      }
     },
     'sessions.answerProjectMcp': (params) => {
       const o = fields(params)
@@ -5860,131 +4730,6 @@ export function createValidators(platform: Platform): Validators {
       const o = fields(params)
       return { sessionId: sessionId(o), entryId: string(o, 'entryId', ID_CHARS) }
     },
-    'sessions.answerBotSshAccess': (params) => {
-      const o = fields(params)
-      if (
-        o.decision !== 'allow_once' &&
-        o.decision !== 'allow_permanent' &&
-        o.decision !== 'decline'
-      ) {
-        throw invalidParams('decision must be allow_once, allow_permanent, or decline')
-      }
-      if (o.level !== undefined && o.level !== 'read' && o.level !== 'exec') {
-        throw invalidParams('level must be read or exec')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-        ...(o.level === undefined ? {} : { level: o.level }),
-      }
-    },
-    'sessions.answerSshAccess': (params) => {
-      const o = fields(params)
-      if (o.decision !== 'allow' && o.decision !== 'allow_readonly' && o.decision !== 'deny') {
-        throw invalidParams('decision must be allow, allow_readonly, or deny')
-      }
-      const dur = o.durationMinutes
-      if (dur !== undefined && dur !== 15 && dur !== 30 && dur !== 0) {
-        throw invalidParams('durationMinutes must be 15, 30, or 0')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-        ...(dur === undefined ? {} : { durationMinutes: dur }),
-      }
-    },
-    'sessions.answerSshExec': (params) => {
-      const o = fields(params)
-      if (o.decision !== 'run' && o.decision !== 'deny') {
-        throw invalidParams('decision must be run or deny')
-      }
-      if (o.canary !== undefined && typeof o.canary !== 'boolean') {
-        throw invalidParams('canary must be a boolean')
-      }
-      if (
-        o.canaryAlias !== undefined &&
-        (typeof o.canaryAlias !== 'string' || o.canaryAlias.length > 80)
-      ) {
-        throw invalidParams('canaryAlias must be a string')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-        ...(o.canary === undefined ? {} : { canary: o.canary }),
-        ...(o.canaryAlias === undefined ? {} : { canaryAlias: o.canaryAlias }),
-      }
-    },
-    'sessions.answerSshRollout': (params) => {
-      const o = fields(params)
-      if (o.decision !== 'continue' && o.decision !== 'stop') {
-        throw invalidParams('decision must be continue or stop')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        decision: o.decision,
-      }
-    },
-    'ssh.listLeases': (params) => {
-      if (params === undefined) return undefined
-      const o = fields(params)
-      return o.sessionId === undefined ? {} : { sessionId: sessionId(o) }
-    },
-    'ssh.revokeLease': (params) => {
-      const o = fields(params)
-      if (
-        o.leaseId !== undefined &&
-        (typeof o.leaseId !== 'string' || o.leaseId.length > ID_CHARS)
-      ) {
-        throw invalidParams('leaseId must be a valid string')
-      }
-      if (o.all !== undefined && typeof o.all !== 'boolean') {
-        throw invalidParams('all must be a boolean')
-      }
-      return {
-        ...(o.leaseId === undefined ? {} : { leaseId: o.leaseId }),
-        ...(o.all === undefined ? {} : { all: o.all }),
-      }
-    },
-    'ssh.listForwards': (params) => {
-      if (params === undefined) return undefined
-      const o = fields(params)
-      return o.sessionId === undefined ? {} : { sessionId: sessionId(o) }
-    },
-    'ssh.stopForward': (params) => {
-      const o = fields(params)
-      if (
-        o.id !== undefined &&
-        (typeof o.id !== 'string' || o.id.length === 0 || o.id.length > ID_CHARS)
-      ) {
-        throw invalidParams('id must be a valid string')
-      }
-      if (o.all !== undefined && typeof o.all !== 'boolean') {
-        throw invalidParams('all must be a boolean')
-      }
-      return {
-        ...(o.id === undefined ? {} : { id: o.id }),
-        ...(o.sessionId === undefined ? {} : { sessionId: sessionId(o) }),
-        ...(o.all === undefined ? {} : { all: o.all }),
-      }
-    },
-    'ssh.probeServers': (params) => {
-      const o = fields(params)
-      if (!Array.isArray(o.serverIds) || o.serverIds.length === 0 || o.serverIds.length > 100) {
-        throw invalidParams('serverIds must be an array of 1 to 100 ids')
-      }
-      const ids: string[] = []
-      for (const item of o.serverIds) {
-        if (typeof item !== 'string' || item.length === 0 || item.length > ID_CHARS) {
-          throw invalidParams('serverIds must contain valid id strings')
-        }
-        ids.push(item)
-      }
-      return { serverIds: ids }
-    },
     'memory.overview': none,
     'memory.list': (params) => ({ scope: memoryScope(fields(params).scope, platform) }),
     'memory.save': (params) => {
@@ -6027,14 +4772,6 @@ export function createValidators(platform: Platform): Validators {
         }),
         global: global.map((key: unknown) => string({ key }, 'key', ID_CHARS)),
       }
-    },
-    'computer.stop': (params) => ({ sessionId: sessionId(fields(params)) }),
-    'computer.takeOver': (params) => ({ sessionId: sessionId(fields(params)) }),
-    'computer.handBack': (params) => ({ sessionId: sessionId(fields(params)) }),
-    'computer.show': (params) => ({ sessionId: sessionId(fields(params)) }),
-    'computer.declineSetup': (params) => {
-      const o = fields(params)
-      return { sessionId: sessionId(o), entryId: string(o, 'entryId', ID_CHARS) }
     },
     'fileAccess.decline': (params) => {
       const o = fields(params)

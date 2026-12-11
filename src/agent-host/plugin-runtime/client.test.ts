@@ -10,7 +10,6 @@ import {
 import { PLUGIN_HOOK_EVENTS, PLUGIN_PERMISSIONS } from '@shared/plugins'
 import { PLUGIN_BOT_CHANNEL_EVENTS, PLUGIN_WS_EVENTS } from '@shared/plugin-bot-channels'
 import { PLUGIN_REMOTE_MESSAGE_EVENT } from '@shared/plugin-remote'
-import { PLUGIN_SYNC_EVENTS } from '@shared/plugin-sync'
 import { PLUGIN_REF_EVENTS } from '@shared/plugin-refs'
 import { PLUGIN_CHANNEL_EVENT } from '@shared/plugin-channels'
 import { PLUGIN_VIEW_EVENTS } from '@shared/plugin-views'
@@ -656,7 +655,6 @@ describe('the sample plugin and the published types', () => {
         ...Object.values(PLUGIN_BOT_CHANNEL_EVENTS),
         ...Object.values(PLUGIN_WS_EVENTS),
         PLUGIN_REMOTE_MESSAGE_EVENT,
-        ...Object.values(PLUGIN_SYNC_EVENTS),
         ...Object.keys(PLUGIN_HOOK_EVENTS),
       ].sort(),
     )

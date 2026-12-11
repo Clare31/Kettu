@@ -11,7 +11,6 @@ import {
   RefreshIcon,
   FolderExportIcon,
   RotateLeft01Icon,
-  Share08Icon,
   ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
@@ -28,7 +27,6 @@ import { useSessionsStore } from '@renderer/stores/sessions'
 import { useHostHas } from '@renderer/lib/host-features'
 import { fileManagerName, isWeb } from '@renderer/lib/platform'
 import { openSessionWithArtifact } from '@renderer/stores/view'
-import { useArtifactPublished } from './artifact-host'
 import { removeCard } from './card-dust'
 import { saveBack, stopSaveBackSync } from './save-back'
 
@@ -131,7 +129,6 @@ export interface MenuOptions {
   /** Saves the page as an image, where it is a single page a host can render. */
   onDownloadPng?: () => void
   /** On a card, which has no Share button of its own. */
-  onShare?: () => void
   /** Shown in its own session, so Open the session is left out. */
   inSession?: boolean
   /** Puts it into a composer's message as a reference, from a list beside the session. */
@@ -165,14 +162,11 @@ export function useEntries(target: MenuTarget, options: MenuOptions): Entry[] {
   const session = useSessionsStore((s) =>
     target.sessionId === NO_SESSION ? null : (s.byId[target.sessionId] ?? null),
   )
-  // Deleting a published artifact asks first, so the link can be taken down with it.
-  const asks = useArtifactPublished(target.id) ?? false
   // A PDF is printed by a desktop app, also for the web client it serves.
   const prints = useHostHas('thumbnails')
   const failed = (error: unknown) => toast(errorMessage(error), undefined, { tone: 'warning' })
   const typed = target.type ?? null
-  const { onOpen, onReload, onVersionHistory, historyOpen, onDeleted, onDownloadPng, onShare } =
-    options
+  const { onOpen, onReload, onVersionHistory, historyOpen, onDeleted, onDownloadPng } = options
 
   if (target.deletedAt !== null) {
     return [
@@ -194,7 +188,6 @@ export function useEntries(target: MenuTarget, options: MenuOptions): Entry[] {
             id: target.id,
             title: target.title,
             versions: target.versions,
-            published: asks,
           }),
       },
     ]
@@ -293,9 +286,6 @@ export function useEntries(target: MenuTarget, options: MenuOptions): Entry[] {
         void window.kettu.artifacts.reveal(artifactRefOf(target.id), target.version).catch(failed),
     })
   }
-  if (onShare) {
-    entries.push({ key: 'share', label: t('menu.share'), icon: Share08Icon, run: onShare })
-  }
   entries.push(
     exports.length > 1
       ? {
@@ -340,15 +330,11 @@ export function useEntries(target: MenuTarget, options: MenuOptions): Entry[] {
   }
   entries.push({
     key: 'delete',
-    label: asks ? t('menu.deleteAsk') : t('menu.delete'),
+    label: t('menu.delete'),
     icon: Delete02Icon,
     danger: true,
     divider: true,
     run: () => {
-      if (asks) {
-        askArtifactDialog({ kind: 'delete', id: target.id, title: target.title, onDeleted })
-        return
-      }
       removeCard(target.id, () => deleteArtifact(target.id)).then(() => {
         deletedToast(target.id, target.title)
         onDeleted?.()

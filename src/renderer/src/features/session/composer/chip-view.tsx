@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Alert02Icon,
@@ -6,29 +6,16 @@ import {
   BubbleChatIcon,
   Cancel01Icon,
   ComputerTerminal01Icon,
-  SmartPhone01Icon,
   GlobalIcon,
   PlugSocketIcon,
   QuoteDownIcon,
   SparklesIcon,
 } from '@hugeicons/core-free-icons'
-import { githubReferenceFromLink, type GitHubReference } from '@shared/git'
 import { SiteIconImage } from '@renderer/components/site-icon-image'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
 import { ProjectPathContext } from '@renderer/features/files/file-refs'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
-import { ReferenceIcon, RepositoryReferenceIcon } from '@renderer/features/git/gh-reference'
-import {
-  GitHostContext,
-  referenceTitleOf,
-  shortReference,
-  useGitHostId,
-  useProjectRepository,
-  useReferenceData,
-} from '@renderer/features/git/gh-reference-data'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
-import { loadReference, referenceSummaryOf, useGitStore } from '@renderer/stores/git'
 import { loadSiteIcons, useSiteIcon } from '@renderer/stores/site-icons'
 import { shortLinkPath, type Chip } from './chips'
 import { Glyph } from '@renderer/features/shell/glyph'
@@ -103,35 +90,7 @@ function SiteIcon({ url }: { url: string }) {
   return <SiteIconImage src={icon} className="size-3.5 shrink-0 rounded-sm object-contain" />
 }
 
-/** A GitHub issue, pull request, or stack as the thread's reference: its state, number and title. */
-function ReferenceBody({ reference }: { reference: GitHubReference }) {
-  const { t } = useTranslation('git')
-  const hostId = useGitHostId()
-  const { data } = useReferenceData(reference, hostId)
-  const summary = useGitStore((s) =>
-    data ? undefined : referenceSummaryOf(s, hostId, reference.url),
-  )
-  const repo = useProjectRepository()
-  useEffect(() => loadReference(reference, false, hostId), [reference, hostId])
-  const title = referenceTitleOf(data, t) ?? summary?.title ?? null
-  return (
-    <>
-      {data || !summary ? (
-        <ReferenceIcon kind={reference.kind} data={data} size={14} />
-      ) : (
-        <RepositoryReferenceIcon item={summary} size={14} />
-      )}
-      <span className="min-w-0 truncate">
-        <span className="font-medium">{shortReference(reference, repo)}</span>
-        {title && <span className="ml-1.5 text-tertiary">{title}</span>}
-      </span>
-    </>
-  )
-}
-
 function LinkBody({ chip }: { chip: Extract<Chip, { kind: 'link' }> }) {
-  const reference = useMemo(() => githubReferenceFromLink(chip.url), [chip.url])
-  if (reference) return <ReferenceBody reference={reference} />
   return (
     <>
       {chip.local ? (
@@ -267,8 +226,6 @@ function ChipBody({ chip, missing, surface }: { chip: Chip; missing: boolean; su
         <Glyph icon={ComputerTerminal01Icon} className="size-3.25 shrink-0 text-tertiary" />
       ) : chip.kind === 'page' ? (
         <Glyph icon={GlobalIcon} className="size-3.25 shrink-0 text-tertiary" />
-      ) : chip.kind === 'device' ? (
-        <Glyph icon={SmartPhone01Icon} className="size-3.25 shrink-0 text-tertiary" />
       ) : (
         <FileTypeIcon path={chip.path ?? chip.label} className="size-3.5 shrink-0" />
       )}
@@ -280,30 +237,21 @@ function ChipBody({ chip, missing, surface }: { chip: Chip; missing: boolean; su
   )
 }
 
-/**
- * A chip drawn into the editor, which measures again once React has put it on the page. It is
- * a React root of its own, so it is told the project a GitHub reference is short for.
- */
 export function RenderedChip({
   chip,
   state,
   projectPath,
-  hostId,
   onRendered,
 }: {
   chip: Chip
   state: ChipState
   projectPath: string | null
-  hostId?: string | null
   onRendered: () => void
 }) {
   useLayoutEffect(onRendered)
-  const gitHostId = hostId ?? (projectPath ? hostOfPath(projectPath) : null)
   return (
-    <GitHostContext value={gitHostId}>
-      <ProjectPathContext value={projectPath}>
-        <ChipView chip={chip} state={state} />
-      </ProjectPathContext>
-    </GitHostContext>
+    <ProjectPathContext value={projectPath}>
+      <ChipView chip={chip} state={state} />
+    </ProjectPathContext>
   )
 }

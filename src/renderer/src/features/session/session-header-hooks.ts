@@ -11,19 +11,12 @@ import type {
   ThreadState,
 } from '@shared/thread'
 import { isLocalProject } from '@renderer/features/files/operations'
-import { hostPath } from '@renderer/lib/host-paths'
+import { basename, relativePath } from '@renderer/lib/format'
+import { containsPath, hostPath, samePath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { agentName, agentsOn, useAgentsStore } from '@renderer/stores/agents'
 import { useTerminalAllowed } from '@renderer/stores/hosts'
-import {
-  compactDisplayPath,
-  findProjectForRepoPath,
-  formatRepoLocation,
-  isPathWithinRepo,
-  repoPathBasename,
-  sameRepoPath,
-} from '@renderer/stores/project-repos'
 import {
   findProjectForSession,
   isSessionInArchivedProject,
@@ -52,7 +45,6 @@ export interface WorkspaceFolderRow {
   name: string
   location: string
   kind: 'primary' | 'subdir' | 'extra'
-  git: boolean
 }
 
 export interface SessionWorkspaceModel {
@@ -62,8 +54,6 @@ export interface SessionWorkspaceModel {
   /** 供界面展示的精简工作目录路径（已去 host 前缀）。 */
   cwdLocation: string
   cwdName: string
-  /** 若当前会话运行在独立 worktree 中，记录其分支名。 */
-  worktreeBranch: string | null
   /** 会话所属已注册项目主路径（用于读写项目脚本），未归属已注册项目时为 null。 */
   ownerProjectPath: string | null
   /** 当前归属项目已持久化的自定义一键脚本。 */
@@ -97,11 +87,7 @@ export function useSessionWorkspaceModel(
 ): SessionWorkspaceModel | null {
   const hostId = hostOfSession(summary)
   const agentStatus = useAgentsStore((s) => agentsOn(s, hostId).byId[summary.agentId])
-  const ownerProject = useProjectsStore(
-    (s) =>
-      findProjectForSession(s.projects, summary) ??
-      findProjectForRepoPath(s.projects, summary.projectOwner ?? summary.projectPath),
-  )
+  const ownerProject = useProjectsStore((s) => findProjectForSession(s.projects, summary))
   const sessionIsArchived = useSessionsStore((s) => sessionArchived(s.byId, summary.id))
   const projectIsArchived = useProjectsStore((s) => isSessionInArchivedProject(summary, s.projects))
   const terminalAllowed = useTerminalAllowed(summary.projectPath)
@@ -126,7 +112,7 @@ export function useSessionWorkspaceModel(
     const deduped: string[] = [cwd]
     if (!summary.worktree && summary.folders && summary.folders.length > 1) {
       for (const folder of summary.folders) {
-        if (!folder || deduped.some((existing) => sameRepoPath(existing, folder))) continue
+        if (!folder || deduped.some((existing) => samePath(existing, folder))) continue
         deduped.push(folder)
       }
     }
@@ -135,31 +121,21 @@ export function useSessionWorkspaceModel(
     // 若既不可外部打开、无归属项目、又非多目录会话，则不展示多余芯片。
     if (!canOpenExternal && ownerProjectPath === null && !isMultiFolder) return null
 
-    const gitByPath = (folder: string): boolean => {
-      const repo = ownerProject?.repositories?.find((item) => sameRepoPath(item.path, folder))
-      return repo?.git === true
-    }
-
     const rows: WorkspaceFolderRow[] = isMultiFolder
       ? deduped.map((folder) => {
-          const primary = sameRepoPath(folder, cwd)
-          const insideCwd = !primary && isPathWithinRepo(folder, cwd)
+          const primary = samePath(folder, cwd)
+          const insideCwd = !primary && containsPath(cwd, folder)
           const kind: WorkspaceFolderRow['kind'] = primary
             ? 'primary'
             : insideCwd
               ? 'subdir'
               : 'extra'
-          const loc = primary
-            ? compactDisplayPath(folder)
-            : insideCwd
-              ? formatRepoLocation(folder, 'discovered', cwd).text || compactDisplayPath(folder)
-              : compactDisplayPath(folder)
+          const loc = insideCwd ? relativePath(hostPath(folder), hostPath(cwd)) : hostPath(folder)
           return {
             path: folder,
-            name: repoPathBasename(folder),
+            name: basename(hostPath(folder)),
             location: loc,
             kind,
-            git: gitByPath(folder),
           }
         })
       : []
@@ -177,9 +153,8 @@ export function useSessionWorkspaceModel(
     return {
       sessionId: summary.id,
       targetFolder,
-      cwdLocation: compactDisplayPath(displayFolder),
-      cwdName: repoPathBasename(displayFolder),
-      worktreeBranch: summary.worktree?.branch ?? null,
+      cwdLocation: displayFolder,
+      cwdName: basename(displayFolder),
       ownerProjectPath,
       scripts,
       canOpenExternal,

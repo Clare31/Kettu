@@ -12,10 +12,7 @@ const RECENT_KEY = 'workflow-recent'
 
 export type NewSessionMode = 'chat' | 'workflow'
 
-export type WorkflowSelection =
-  | { kind: 'library'; workflowId: string }
-  | { kind: 'market'; listingId: string; name: string; handle: string; summary: string }
-  | { kind: 'ai' }
+export type WorkflowSelection = { kind: 'library'; workflowId: string } | { kind: 'ai' }
 
 export interface WorkflowAiPrefs {
   preferMarket: boolean
@@ -209,7 +206,7 @@ export function resolveWorkflowSelection(
   entries: readonly WireWorkflowEntry[],
 ): WorkflowSelection | null {
   if (stored === null || stored === undefined) return null
-  if (stored.kind === 'ai' || stored.kind === 'market') return stored
+  if (stored.kind === 'ai') return stored
   if (entries.some((e) => e.id === stored.workflowId)) return stored
   // 若本地库尚未加载完（空数组）但已记忆过 ID，先暂留给上层等待加载或平滑回退。
   return entries.length === 0 ? stored : null

@@ -61,7 +61,7 @@ import { toast } from '@renderer/components/ui/toast'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { useCacheLeft, useCachePhase } from '@renderer/features/prompt-cache/cache-phase'
-import { joinPlanTier } from '@renderer/features/account/model'
+import { joinPlanTier } from '@renderer/lib/plan-tier'
 import {
   barSegments,
   breakdownView,

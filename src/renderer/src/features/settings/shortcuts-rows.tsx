@@ -31,9 +31,6 @@ function conflictLabel(
     const name = tSettings(`shortcuts.items.${conflict.actionId}.name`)
     return tSettings('shortcuts.errors.conflictCustom', { name })
   }
-  if (conflict.kind === 'stop-shortcut') {
-    return tSettings('shortcuts.errors.conflictStopShortcut')
-  }
   const builtinName =
     conflict.builtinId === 'filesSearch'
       ? tSettings('shortcuts.builtin.filesSearch')
@@ -50,13 +47,11 @@ export function ShortcutRecorderControl({
   def,
   recording,
   persistedConflict,
-  stopShortcut,
   onRecordingChange,
 }: {
   def: CustomizableShortcutDef
   recording: boolean
   persistedConflict?: ShortcutConflict
-  stopShortcut?: string
   onRecordingChange: (id: CustomizableShortcutId | null) => void
 }) {
   const { t } = useTranslation('settings')
@@ -115,7 +110,6 @@ export function ShortcutRecorderControl({
 
     const conflict = findShortcutConflict(def.id, checked.normalized, overrides, platform, {
       desktop: !isWeb,
-      stopShortcut,
     })
     if (conflict) {
       setMessage(conflictLabel(conflict, t, tShell))

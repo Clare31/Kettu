@@ -88,12 +88,9 @@ export type NativePluginFetcher = (
   init?: { headers?: Record<string, string>; signal?: AbortSignal },
 ) => Promise<NativePluginFetchResponse>
 
-/** 下载线路偏好配置，严格遵循设置里的下载源与云服务开关。 */
 export interface DownloadRouteOptions {
   /** `auto` 优先走下载服务镜像再回退 GitHub；`github` 仅走 GitHub。 */
   downloadSource: SourceChoice
-  /** 关闭云服务（本地自托管模式）时禁止触达 Kettu 下载服务，只走 GitHub。 */
-  cloudEnabled: boolean
   /** 可选自定义镜像基地址列表（默认使用 `download.kettu.sh`）。 */
   mirrorSources?: readonly UpdateSource[]
 }
@@ -430,12 +427,11 @@ export function verifyReleaseManifest(
   }
 }
 
-/** 按设置中的下载源与云服务状态解析发版清单的尝试顺序。 */
 export function resolveManifestUrls(
   kettuVersion: string,
   route: DownloadRouteOptions,
 ): { source: 'mirror' | 'github'; url: string }[] {
-  const githubOnly = route.downloadSource === 'github' || !route.cloudEnabled
+  const githubOnly = route.downloadSource === 'github'
   const github = {
     source: 'github' as const,
     url: releaseFileUrl(GITHUB_SOURCE, kettuVersion, NATIVE_PLUGINS_MANIFEST_FILE),
@@ -459,12 +455,11 @@ export function resolveManifestUrls(
   return out
 }
 
-/** 按设置中的下载源与云服务状态解析单个二进制的尝试 URL 顺序。 */
 export function resolveBinaryUrls(
   entry: Pick<NativePluginManifestEntry, 'urls'>,
   route: DownloadRouteOptions,
 ): { source: 'mirror' | 'github' | 'direct'; url: string }[] {
-  const githubOnly = route.downloadSource === 'github' || !route.cloudEnabled
+  const githubOnly = route.downloadSource === 'github'
   const order: ('mirror' | 'github' | 'direct')[] = githubOnly
     ? ['github', 'direct']
     : ['mirror', 'github', 'direct']

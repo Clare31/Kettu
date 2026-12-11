@@ -186,7 +186,6 @@ export function SurfaceMenuItems({
   onPick,
   onArtifact,
   onPane,
-  devices,
   afterTerminal,
 }: {
   rows: SurfaceRow[]
@@ -195,7 +194,6 @@ export function SurfaceMenuItems({
   onPick: (id: SurfaceRowId) => void
   onArtifact: (id: string) => void
   onPane: (pane: PluginPaneChoice) => void
-  devices?: (row: SurfaceRow, item: ReactNode) => ReactNode
   afterTerminal?: ReactNode
 }) {
   const { t } = useTranslation('shell')
@@ -223,7 +221,6 @@ export function SurfaceMenuItems({
                   )}
                 </>
               )
-              if (row.id === 'devices' && !row.off && devices) return devices(row, item)
               return (
                 <Fragment key={row.id}>
                   <DropdownMenuItem

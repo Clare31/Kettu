@@ -2,7 +2,7 @@
 // 保持 session.summary 等实时状态事件零延迟穿透；恢复可见或 RPC 读会话前立即冲刷。
 
 import type { HostEvent } from './agent-host'
-import { MAX_PACE_MS } from './remote/protocol'
+const MAX_PACE_MS = 10_000
 import { coalescePatches, type Patch, type PatchBatch } from './thread'
 
 /** 单个会话合批缓冲的粗略字节上限，超限时提前发送避免长时间积压。 */

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Message01Icon, Store01Icon } from '@hugeicons/core-free-icons'
-import { Trans, useTranslation } from 'react-i18next'
+import { useTranslation } from 'react-i18next'
 import type { Workflow, WireWorkflowEntry } from '@shared/workflow'
 import type { AgentId } from '@shared/thread'
 import {
@@ -16,11 +16,9 @@ import {
 } from '@renderer/components/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { Skeleton } from '@renderer/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
 import { useHostWorkflows } from '@renderer/stores/workflows'
 import { openMarketplace } from '@renderer/stores/view'
-import { WORKTREE_ICON } from '../worktree/worktree-icon'
 import { WorkflowPreview } from './workflow-preview'
 import { WORKFLOW_ICON, workflowBlocked, workflowName, stepChain } from './workflow-picks'
 
@@ -166,54 +164,3 @@ export function WorkflowMenu({
     </HoverCard>
   )
 }
-
-/**
- * A task's place to work, shown and not chosen: in a Git project a task always gets a worktree of
- * its own, cut from the branch checked out.
- */
-export function TaskWorktreeTag({ base }: { base: string | null }) {
-  const { t } = useTranslation('session')
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<span className="ui-as-tray-link kettu-tray-link--branch" data-static="" />}
-      >
-        <Glyph icon={WORKTREE_ICON} size={13} />
-        <span className="kettu-tray-link__text">
-          {base ? (
-            <Trans
-              t={t}
-              i18nKey="worktree.newTrigger"
-              values={{ branch: base }}
-              components={{ name: <span className="font-mono" /> }}
-            />
-          ) : (
-            t('worktree.new')
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{t('newSession.workflow.worktreeHint')}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** Under the composer, where the worktree's note is: where a task in a Git project works. */
-export function TaskWorktreeNote({ base }: { base: string | null }) {
-  const { t } = useTranslation('session')
-  if (!base) return <p aria-hidden className={NOTE} />
-  return (
-    <p className={NOTE}>
-      <Glyph icon={WORKTREE_ICON} size={12} className="shrink-0 text-icon" />
-      <span className="min-w-0 truncate">
-        <Trans
-          t={t}
-          i18nKey="newSession.workflow.worktreeNote"
-          components={{ base: <b className="font-medium" /> }}
-          values={{ base }}
-        />
-      </span>
-    </p>
-  )
-}
-
-const NOTE = 'flex h-5 min-w-0 items-center gap-1.5 px-2.75 text-xs text-secondary'

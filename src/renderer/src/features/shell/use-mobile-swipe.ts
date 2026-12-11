@@ -6,7 +6,6 @@ import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { allowsTerminal } from '@renderer/stores/hosts'
-import { useBoardStore } from '@renderer/stores/board'
 import { useOverlayStore } from '@renderer/stores/overlays'
 import { activeProjects, useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
@@ -81,11 +80,9 @@ export function resolveActiveSidePanel(input: ActiveSidePanelInput): ActiveSideP
     ? undefined
     : !remote
       ? shown
-      : shown === 'devices' || shown === 'computer'
+      : shown === 'terminal' && !input.terminalAllowed(resolvedPath)
         ? undefined
-        : shown === 'terminal' && !input.terminalAllowed(resolvedPath)
-          ? undefined
-          : shown
+        : shown
 
   return {
     panel,
@@ -111,9 +108,6 @@ function readActiveSidePanel(): ActiveSidePanel | null {
 function hasWorkbenchBlocker(): boolean {
   const view = useViewStore.getState()
   if (view.settings.open || view.searchOpen || view.shortcutsOpen || view.renamingIn !== null) {
-    return true
-  }
-  if (useBoardStore.getState().mobileDrag !== null) {
     return true
   }
   if (Object.keys(useOverlayStore.getState().dismissible).length > 0) {
@@ -157,7 +151,7 @@ export function createWorkbenchSwipeTracker(
         useViewStore.setState({ sidebarDrawer: false })
       } else if (action === 'open-side-panel') {
         const side = readActiveSidePanel()
-        if (side) reopenSidePanel(side.panel, side.projectPath)
+        if (side) reopenSidePanel(side.panel)
       } else if (action === 'close-side-panel') {
         const side = readActiveSidePanel()
         if (side) closeSidePanel(side.panel)

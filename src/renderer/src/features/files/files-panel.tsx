@@ -28,23 +28,19 @@ import {
   MinusSignSquareIcon,
   MoreHorizontalIcon,
   Search01Icon,
-  ViewIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { useDefaultLayout } from 'react-resizable-panels'
 import { useShallow } from 'zustand/react/shallow'
 import type { FileSearch } from '@shared/files'
-import type { ChangeStatus } from '@shared/git'
 import type { ThreadState } from '@shared/thread'
 import { onAppEvent } from '@renderer/app/events'
 import { createShellResizeDeferrer } from '@renderer/features/shell/shell-resize'
 import { SegmentedControl } from '@renderer/components/affect/segmented-control'
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@renderer/components/ui/dropdown-menu'
@@ -71,16 +67,8 @@ import { errorMessage, host } from '@renderer/lib/host'
 import { formatShortcut, isWeb } from '@renderer/lib/platform'
 import { layoutStorage } from '@renderer/lib/storage'
 import { useFileReviews } from '@renderer/stores/file-reviews'
-import {
-  openDiff,
-  openFile,
-  setHideIgnored,
-  showOpenFile,
-  useFilesStore,
-  watchFiles,
-} from '@renderer/stores/files'
-import { useGitStore } from '@renderer/stores/git'
-import { sameRepoPath } from '@renderer/stores/project-repos'
+import { openFile, showOpenFile, useFilesStore, watchFiles } from '@renderer/stores/files'
+import { samePath } from '@renderer/lib/host-paths'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
@@ -90,8 +78,6 @@ import {
   useViewStore,
   type FileDocTab,
 } from '@renderer/stores/view'
-import { ChangeBadge } from './change-badge'
-import { useFileChanges } from './changes'
 import { columnOf, saveColumn, type RailScope, type SearchMode } from './column'
 import { finishFileComposerDrag, moveFileComposerDrag, startFileComposerDrag } from './file-drag'
 import { useAnchoredFileHover } from './file-hover-anchor'
@@ -113,7 +99,7 @@ import {
 import { MultiRootFileTree } from './multi-root-tree'
 import { openInEditor } from './open-in-editor'
 import { isLocalProject } from './operations'
-import { collectKnownFolders, folderOf, isWithin, rankPaths, type PathMatch } from './paths'
+import { folderOf, rankPaths, type PathMatch } from './paths'
 import { uploadInto, useUploadDrop, type Incoming } from './upload'
 import { ReplacePrompt } from './upload-prompt'
 import { VirtualRows } from './virtual-rows'
@@ -124,8 +110,6 @@ const WIDE_WORKSPACE_PX = 600
 // A single click opens the preview slot; a double click pins the file tab.
 const PREVIEW = { preview: true, fromPanel: true }
 const KEPT = { fromPanel: true }
-// A diff opened from a file's toolbar opens beside the Files surface tab.
-const BESIDE = { preview: true, fromPanel: true }
 
 const pointerDefaults = PointerSensor.defaults.activationConstraints
 const filteredSensors = [
@@ -213,9 +197,7 @@ function FilesWorkspace({ projectPath, panel }: FilesPanelProps) {
   const activeTab = useViewStore((s) => shownFileTab(s, panel))
   const openPath = activeTab?.id
   const reviews = useFileReviews(panel)
-  const changes = useFileChanges(projectPath)
   const agentTurnPaths = useAgentTurnPaths(sessionId, projectPath)
-  const isRepo = useGitStore((s) => !!s.status[projectPath]?.repo)
   const local = isLocalProject(projectPath)
 
   const reviewCounts = useMemo(() => {
@@ -314,7 +296,7 @@ function FilesWorkspace({ projectPath, panel }: FilesPanelProps) {
     () => columnOf(columnKey).workspaceRevealSeq,
   )
   const matchingReveal =
-    revealRequest && roots.some((root) => sameRepoPath(root.path, revealRequest.root))
+    revealRequest && roots.some((root) => samePath(root.path, revealRequest.root))
       ? revealRequest
       : null
   if (matchingReveal && matchingReveal.seq > workspaceRevealSeq) {
@@ -330,22 +312,9 @@ function FilesWorkspace({ projectPath, panel }: FilesPanelProps) {
     saveColumn(columnKey, { scope, searchMode, query, searching, workspaceRevealSeq })
   }, [columnKey, scope, searchMode, query, searching, workspaceRevealSeq])
 
-  // 若目标目录属于被忽略目录且当前隐藏被忽略项，则自动打开显示忽略文件，确保树中可见。
   useEffect(() => {
     if (!matchingReveal) return
     saveColumn(columnKey, { railOpen: true, workspaceRevealSeq: matchingReveal.seq })
-    const state = useFilesStore.getState()
-    if (!state.hideIgnored) return
-    const files = state.byProject[matchingReveal.root]
-    if (!files) return
-    const insideIgnored = files.ignoredFolders.some((folder) =>
-      isWithin(matchingReveal.path, folder),
-    )
-    const ignoredOnlyFolder =
-      !insideIgnored &&
-      files.knownFolders.has(matchingReveal.path) &&
-      !collectKnownFolders(files.paths, files.folders).has(matchingReveal.path)
-    if (insideIgnored || ignoredOnlyFolder) setHideIgnored(false)
   }, [columnKey, matchingReveal])
 
   const effectiveScope: RailScope = agentTurnPaths.size > 0 ? scope : 'all'
@@ -441,10 +410,8 @@ function FilesWorkspace({ projectPath, panel }: FilesPanelProps) {
       sessionId={sessionId}
       columnKey={columnKey}
       openPath={openPath}
-      changes={changes.byPath}
       reviewCounts={reviewCounts}
       agentTurnPaths={agentTurnPaths}
-      isRepo={isRepo}
       local={local}
       query={query}
       onQueryChange={(next) => {
@@ -542,43 +509,14 @@ function ActiveFileDoc({
   tab: FileDocTab
 }) {
   const file = useFilesStore((s) => s.open[projectPath]?.find((other) => other.path === tab.id))
-  const changeRoot = tab.root ?? projectPath
-  const relPath = tab.filePath ?? tab.id
-  const changes = useFileChanges(changeRoot)
   useEffect(() => {
     showOpenFile(projectPath, tab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectPath, tab.id])
-  const change = tab.agent ? undefined : changes.list?.find((other) => other.path === relPath)
 
   return (
     <div className="kp-doc">
-      {file ? (
-        <FilePreview
-          projectPath={projectPath}
-          panel={panel}
-          file={file}
-          change={change?.file.status}
-          onShowDiff={
-            change
-              ? () =>
-                  openDiff(
-                    projectPath,
-                    {
-                      path: change.file.path,
-                      oldPath: change.file.oldPath,
-                      ref: null,
-                      projectFile: change.file.status === 'deleted' ? null : change.path,
-                      ...(tab.root && tab.root !== projectPath && { repoPath: tab.root }),
-                    },
-                    BESIDE,
-                  )
-              : undefined
-          }
-        />
-      ) : (
-        <Lines />
-      )}
+      {file ? <FilePreview projectPath={projectPath} panel={panel} file={file} /> : <Lines />}
     </div>
   )
 }
@@ -590,10 +528,8 @@ interface FilesRailProps {
   sessionId: string | null
   columnKey: string
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   reviewCounts: ReadonlyMap<string, number>
   agentTurnPaths: ReadonlySet<string>
-  isRepo: boolean
   local: boolean
   query: string
   onQueryChange: (query: string) => void
@@ -618,10 +554,8 @@ function FilesRail({
   sessionId,
   columnKey,
   openPath,
-  changes,
   reviewCounts,
   agentTurnPaths,
-  isRepo,
   local,
   query,
   onQueryChange,
@@ -640,7 +574,6 @@ function FilesRail({
 }: FilesRailProps) {
   const { t } = useTranslation(['files', 'common'])
   const multiRoot = roots.length > 1
-  const hideIgnored = useFilesStore((s) => s.hideIgnored)
   const primaryBare = useFilesStore((s) => {
     const files = s.byProject[projectPath]
     if (!files || files.error) return false
@@ -752,18 +685,6 @@ function FilesRail({
                       {t('panel.openInEditor')}
                     </DropdownMenuItem>
                   )}
-                  {isRepo && !bare && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuCheckboxItem
-                        checked={!hideIgnored}
-                        onCheckedChange={(shown) => setHideIgnored(!shown)}
-                      >
-                        <PaneIcon icon={ViewIcon} size={16} />
-                        {t('panel.showIgnored')}
-                      </DropdownMenuCheckboxItem>
-                    </>
-                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -872,7 +793,6 @@ function FilesRail({
               query={query}
               searchMode={searchMode}
               openPath={openPath}
-              changes={changes}
               reviewCounts={reviewCounts}
               onlyPaths={scope === 'turn' ? agentTurnPaths : null}
               local={local}
@@ -899,7 +819,6 @@ function Browser({
   query,
   searchMode,
   openPath,
-  changes,
   reviewCounts,
   onlyPaths,
   local,
@@ -917,7 +836,6 @@ function Browser({
   query: string
   searchMode: SearchMode
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   reviewCounts: ReadonlyMap<string, number>
   onlyPaths: ReadonlySet<string> | null
   local: boolean
@@ -954,7 +872,6 @@ function Browser({
           sessionId={sessionId}
           query={query}
           openPath={openPath}
-          changes={changes}
           reviewCounts={reviewCounts}
           onOpenFile={onOpenFile}
         />
@@ -967,7 +884,6 @@ function Browser({
         paths={files!.paths}
         query={query}
         openPath={openPath}
-        changes={changes}
         reviewCounts={reviewCounts}
         onOpenFile={onOpenFile}
       />
@@ -981,7 +897,6 @@ function Browser({
         panel={panel}
         columnKey={columnKey}
         openPath={openPath}
-        changes={changes}
         local={local}
         collapsed={collapsed}
         onOpenFile={onOpenFile}
@@ -995,7 +910,6 @@ function Browser({
       columnKey={columnKey}
       files={files!}
       openPath={openPath}
-      changes={changes}
       reviewCounts={reviewCounts}
       onlyPaths={onlyPaths}
       local={local}
@@ -1014,7 +928,6 @@ function MultiRootFilteredList({
   sessionId,
   query,
   openPath,
-  changes,
   reviewCounts,
   onOpenFile,
 }: {
@@ -1023,7 +936,6 @@ function MultiRootFilteredList({
   sessionId: string | null
   query: string
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   reviewCounts: ReadonlyMap<string, number>
   onOpenFile?: () => void
 }) {
@@ -1099,7 +1011,6 @@ function MultiRootFilteredList({
                 root={match.root}
                 match={match}
                 selected={tabId === openPath}
-                change={isCurrentRoot ? changes.get(match.path) : undefined}
                 reviewCount={reviewCounts.get(tabId) ?? 0}
                 tabIndex={tabIndex}
                 onOpenFile={onOpenFile}
@@ -1140,7 +1051,6 @@ function FilteredList({
   paths,
   query,
   openPath,
-  changes,
   reviewCounts,
   onOpenFile,
 }: {
@@ -1149,7 +1059,6 @@ function FilteredList({
   paths: string[]
   query: string
   openPath: string | undefined
-  changes: ReadonlyMap<string, ChangeStatus>
   reviewCounts: ReadonlyMap<string, number>
   onOpenFile?: () => void
 }) {
@@ -1201,7 +1110,6 @@ function FilteredList({
                 projectPath={projectPath}
                 match={match}
                 selected={match.path === openPath}
-                change={changes.get(match.path)}
                 reviewCount={reviewCounts.get(match.path) ?? 0}
                 tabIndex={tabIndex}
                 onOpenFile={onOpenFile}
@@ -1239,7 +1147,6 @@ function FileRow({
   root,
   match,
   selected,
-  change,
   reviewCount,
   tabIndex,
   onOpenFile,
@@ -1252,7 +1159,6 @@ function FileRow({
   root?: WorkspaceRoot
   match: PathMatch | MultiRootPathMatch
   selected: boolean
-  change: ChangeStatus | undefined
   reviewCount: number
   tabIndex: number | undefined
   onOpenFile?: () => void
@@ -1303,7 +1209,6 @@ function FileRow({
       </span>
       {root && <span className="shrink-0 pl-2 text-caption text-disabled">{root.label}</span>}
       {reviewCount > 0 && <span className="kp-node__reviews">{reviewCount}</span>}
-      {change && <ChangeBadge status={change} />}
     </button>
   )
 }

@@ -16,7 +16,6 @@ import {
   normalizeBotGrants,
   removeBotMcpToolGrant,
   scopeOfLevel,
-  sshGrantsAt,
   widerGrantIndices,
 } from './bot-grants'
 import {
@@ -63,19 +62,15 @@ describe('Bot grant levels', () => {
 
   it('finds the level a target is granted at', () => {
     const grants: BotGrant[] = [
-      { kind: 'computer', hostId: null, level: 'write' },
       { kind: 'project', hostId: null, path: '/Users/dev/app', level: 'full' },
       { kind: 'folder', hostId: null, path: '/Users/dev/notes', level: 'read' },
       { kind: 'project', hostId: 'host-linux', path: '/srv/api', level: 'commands' },
-      { kind: 'ssh', serverId: 'prod-1', level: 'exec' },
     ]
     const at = (hostId: string | null, path: string, source: 'project' | 'extra_folder') =>
       grantLevelForTarget(grants, [], { hostId, path, source }, 'darwin')
 
-    // The highest matching grant wins; a computer grant covers projects added later.
     expect(at(null, '/Users/dev/app/', 'project')).toBe('full')
-    expect(at(null, '/Users/dev/later', 'project')).toBe('write')
-    // A computer grant does not cover folders that are not projects.
+    expect(at(null, '/Users/dev/later', 'project')).toBeNull()
     expect(at(null, '/Users/dev/other', 'extra_folder')).toBeNull()
     expect(at(null, '/Users/dev/notes', 'extra_folder')).toBe('read')
     // Subdirectories under a granted folder inherit its level; sibling prefixes never match (#4281).
@@ -113,15 +108,10 @@ describe('Bot grant levels', () => {
       normalizeBotGrants([
         { kind: 'project', hostId: null, path: ' /a ', level: 'read' },
         { kind: 'project', hostId: null, path: '/a', level: 'commands' },
-        { kind: 'ssh', serverId: 's1', level: 'full' },
-        { kind: 'ssh', serverId: 's1', level: 'exec', extra: true },
         { kind: 'computer', hostId: 'h1', level: 'write' },
         'junk',
       ]),
-    ).toEqual([
-      { kind: 'project', hostId: null, path: '/a', level: 'commands' },
-      { kind: 'computer', hostId: 'h1', level: 'write' },
-    ])
+    ).toEqual([{ kind: 'project', hostId: null, path: '/a', level: 'commands' }])
   })
 
   it('turns an allowlist of computers into grants, keeping read-only folders read-only', () => {
@@ -142,28 +132,12 @@ describe('Bot grant levels', () => {
         'commands',
       ),
     ).toEqual([
-      { kind: 'computer', hostId: null, level: 'commands' },
       { kind: 'project', hostId: 'host-linux', path: '/srv/api', name: 'api', level: 'commands' },
       { kind: 'folder', hostId: 'host-linux', path: '/data/logs', level: 'read' },
       { kind: 'folder', hostId: 'host-linux', path: '/data/out', level: 'commands' },
     ])
   })
 
-  it('lowers SSH grants to read for a session below read-write + commands', () => {
-    const grants: BotGrant[] = [
-      { kind: 'ssh', serverId: 'a', level: 'exec' },
-      { kind: 'ssh', serverId: 'b', level: 'read' },
-      { kind: 'computer', hostId: null, level: 'full' },
-    ]
-    expect(sshGrantsAt(grants, 'commands')).toEqual([
-      { serverId: 'a', level: 'exec' },
-      { serverId: 'b', level: 'read' },
-    ])
-    expect(sshGrantsAt(grants, 'write')).toEqual([
-      { serverId: 'a', level: 'read' },
-      { serverId: 'b', level: 'read' },
-    ])
-  })
   it('decides Bot worktree isolation from permission level and target kind', () => {
     expect(botWorktreeForLevel('read')).toBe(false)
     expect(botWorktreeForLevel('write')).toBe(true)
@@ -197,12 +171,11 @@ describe("a Bot's turn in the user's session", () => {
 describe('wider grant detection for Bot-proposed create_bot cards', () => {
   const proposerGrants: BotGrant[] = [
     { kind: 'project', hostId: null, path: '/Users/dev/KettuAI', level: 'commands' },
-    { kind: 'computer', hostId: 'host-mac', level: 'write' },
+    { kind: 'project', hostId: 'host-mac', path: '/Users/dev/any', level: 'write' },
     { kind: 'folder', hostId: null, path: '/Users/dev/notes', level: 'read' },
-    { kind: 'ssh', serverId: 'srv-stage', level: 'read' },
   ]
 
-  it('flags projects, folders, computers and SSH servers the proposer does not hold at that level', () => {
+  it('flags projects and folders the proposer does not hold at that level', () => {
     expect(
       grantNotHeldBy(
         { kind: 'project', hostId: null, path: '/Users/dev/KettuAI/', level: 'write' },
@@ -252,50 +225,14 @@ describe('wider grant detection for Bot-proposed create_bot cards', () => {
         'darwin',
       ),
     ).toBe(true)
-    expect(
-      grantNotHeldBy(
-        { kind: 'computer', hostId: 'host-mac', level: 'read' },
-        proposerGrants,
-        'darwin',
-      ),
-    ).toBe(false)
-    expect(
-      grantNotHeldBy(
-        { kind: 'computer', hostId: 'host-mac', level: 'commands' },
-        proposerGrants,
-        'darwin',
-      ),
-    ).toBe(true)
-    expect(
-      grantNotHeldBy(
-        { kind: 'ssh', serverId: 'srv-stage', level: 'read' },
-        proposerGrants,
-        'darwin',
-      ),
-    ).toBe(false)
-    expect(
-      grantNotHeldBy(
-        { kind: 'ssh', serverId: 'srv-stage', level: 'exec' },
-        proposerGrants,
-        'darwin',
-      ),
-    ).toBe(true)
-    expect(
-      grantNotHeldBy(
-        { kind: 'ssh', serverId: 'srv-prod', level: 'read' },
-        proposerGrants,
-        'darwin',
-      ),
-    ).toBe(true)
   })
 
   it('returns indices of every wider grant in order', () => {
     const proposed: BotGrant[] = [
       { kind: 'project', hostId: null, path: '/Users/dev/KettuAI', level: 'write' },
       { kind: 'project', hostId: null, path: '/Users/dev/website', level: 'write' },
-      { kind: 'ssh', serverId: 'srv-stage', level: 'exec' },
     ]
-    expect(widerGrantIndices(proposed, proposerGrants, () => 'darwin')).toEqual([1, 2])
+    expect(widerGrantIndices(proposed, proposerGrants, () => 'darwin')).toEqual([1])
   })
 
   it('resolves subdirectories inside granted extra folders while rejecting sibling prefixes and dangerous subdirs (#4281)', () => {

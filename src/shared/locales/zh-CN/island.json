@@ -95,7 +95,6 @@
     "subagents_one": "{{count}} 个子智能体在运行",
     "subagents_other": "{{count}} 个子智能体在运行",
     "origin": "想打开 {{origin}}",
-    "app": "想使用 {{app}}",
     "question": "在问你：{{question}}",
     "decision": "待选方案：{{title}}",
     "thinking": "在想…",
@@ -121,8 +120,6 @@
     "form": "{{server}} 要你填一些信息",
     "page": "{{server}} 要你打开一个页面",
     "origin": "想打开",
-    "app": "想使用",
-    "setup": "想使用你的电脑",
     "fileAccess": "需要 macOS 文件访问权限",
     "step": "需要你操作一步",
     "decision_one": "方案待选 · {{count}} 个选项",
@@ -131,11 +128,6 @@
     "originDecision": {
       "session": "本会话内允许",
       "project": "在本项目中始终允许",
-      "deny": "不允许"
-    },
-    "appDecision": {
-      "session": "本会话内允许",
-      "always": "始终允许 {{app}}",
       "deny": "不允许"
     },
     "task": "需求在等你处理",

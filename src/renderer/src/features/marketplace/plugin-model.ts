@@ -1,7 +1,3 @@
-// What the Marketplace shows of a Kettu plugin: the tags of what a package holds, its items for its
-// page, and its permissions for the consent. They come from a package's contents, or from the
-// names a listing's publisher check gave before anything was downloaded.
-
 import type { IconSvgElement } from '@hugeicons/react'
 import {
   CodeIcon,
@@ -13,7 +9,6 @@ import {
   SparklesIcon,
   UserSettings01Icon,
 } from '@hugeicons/core-free-icons'
-import type { PublishAdds } from '@shared/market-publish'
 import {
   describePermission,
   pluginItem,
@@ -92,37 +87,6 @@ export function contentsTags(contents: PluginContents): PluginTag[] {
   )
 }
 
-const ADDS_KIND: Record<string, PluginItemKind> = {
-  skills: 'skill',
-  servers: 'server',
-  commands: 'command',
-  roles: 'role',
-  workflows: 'workflow',
-  themes: 'theme',
-  templates: 'template',
-}
-
-/** The tags of what a listing's publisher check says its version holds. */
-export function addsTags(adds: PublishAdds[] | undefined): PluginTag[] {
-  const counts = Object.fromEntries(ITEM_KINDS.map((kind) => [kind, 0])) as Record<
-    PluginItemKind,
-    number
-  >
-  let server: string | null = null
-  let script = false
-  for (const group of adds ?? []) {
-    if (group.label === 'script') {
-      script = true
-      continue
-    }
-    const kind = ADDS_KIND[group.label]
-    if (!kind) continue
-    counts[kind] += group.items.length
-    if (kind === 'server') server = group.items[0] ?? null
-  }
-  return tagsOf(counts, server, script)
-}
-
 /** How many items a package holds. */
 export function itemCount(contents: PluginContents): number {
   return (
@@ -147,7 +111,6 @@ export function pluginDescription(contents: PluginContents, locale: string): str
 /** One line of a plugin's page: what an item is, and a sentence about it. */
 export interface PluginItemRow {
   kind: PluginItemKind
-  /** 原始条目名称，用于在已安装插件详情页跳转至对应管理页面。 */
   name?: string
   title: string
   /** The sentence under the title, when the package gives one. */
@@ -196,20 +159,6 @@ export function contentsRows(contents: PluginContents): PluginItemRow[] {
         title: kind === 'command' ? `/${item.name}` : (item.title ?? item.name),
         line: item.description || null,
       })
-    }
-  }
-  return rows
-}
-
-/** The rows for a listing that has not been downloaded: names only, as its publisher check gave. */
-export function addsRows(adds: PublishAdds[] | undefined): PluginItemRow[] {
-  const rows: PluginItemRow[] = []
-  for (const kind of ITEM_KINDS) {
-    for (const group of adds ?? []) {
-      if (ADDS_KIND[group.label] !== kind) continue
-      for (const name of group.items) {
-        rows.push({ kind, title: kind === 'command' ? `/${name}` : name, line: null })
-      }
     }
   }
   return rows

@@ -16,8 +16,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import { PLUGIN_FORMAT, pluginState } from '@shared/plugins'
 import type { InstalledKettuPlugin, PluginContents } from '@shared/plugins'
-import { communityName, type CommunityItem } from '@shared/market-community'
-import type { MarketListing } from '@shared/market-publish'
 import { Dropdown, Icon } from '@renderer/components/affect/app-shell'
 import { Button } from '@renderer/components/affect/button'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
@@ -40,28 +38,17 @@ import {
 import { Line, PermissionLine, PluginUpdateDialog } from './plugin-install'
 import { openPluginPage } from './plugin-landing'
 import { PluginStateMark } from './plugin-state'
-import {
-  openPlugin,
-  useInstalledPlugins,
-  usePluginInstall,
-  usePluginOfItem,
-  usePluginName,
-  usePluginOfListing,
-  useSourceReading,
-} from './plugin-hooks'
+import { openPlugin, useInstalledPlugins, usePluginOfItem, usePluginName } from './plugin-hooks'
 import {
   ITEM_ICON,
   SCRIPT_ICON,
-  addsRows,
-  addsTags,
-  contentsRows,
   permissionRows,
   pluginTitle,
   type PluginItemRow,
   type PluginTag,
 } from './plugin-model'
 import { ExternalLink } from './parts'
-import { InstalledCheck, ItemRow } from './rows'
+import { ItemRow } from './rows'
 import { kettuPluginSubject } from './tile-art'
 
 function useTagLabel(): (tag: PluginTag) => string {
@@ -515,14 +502,14 @@ function installedSide(
     {
       label: t('listing.facts.source'),
       value:
-        source.kind === 'kettu' ? (
-          t('community.source')
-        ) : source.kind === 'github' ? (
+        source.kind === 'github' ? (
           <ExternalLink href={source.url} />
-        ) : (
+        ) : source.kind === 'local' ? (
           <span className="k-mkt-mono" data-selectable="">
             {homeShort(source.path)}
           </span>
+        ) : (
+          (plugin.origin ?? publisher)
         ),
     },
   ]
@@ -601,131 +588,5 @@ export function FromPluginOrigin({ origin }: { origin: { pluginId: string; plugi
       <Icon icon={PuzzleIcon} size={12} />
       {t('plugin.from.name', { plugin: name })}
     </button>
-  )
-}
-
-/** A listing's Install in a row: the package is read, then the card asks; Installed once it is. */
-export function PluginRowAction({
-  item,
-  onOpen,
-}: {
-  item: Pick<CommunityItem, 'id' | 'name' | 'handle' | 'official' | 'locales'>
-  onOpen: () => void
-}) {
-  const { t, i18n } = useTranslation('marketplace')
-  const name = communityName(item, i18n.language)
-  const install = usePluginInstall()
-  const plugin = usePluginOfListing(item.id)
-  const source = { kind: 'kettu', id: item.id } as const
-  const reading = useSourceReading(source)
-  if (plugin) return <InstalledCheck name={name} onOpen={onOpen} />
-  return (
-    <>
-      <Button
-        size="md"
-        variant="secondary"
-        loading={reading}
-        aria-label={t('row.action', { action: t('row.install'), name })}
-        onClick={() =>
-          void install.start(source, { meta: { publisher: item.handle, official: item.official } })
-        }
-      >
-        {t('row.install')}
-      </Button>
-      {install.dialogs}
-    </>
-  )
-}
-
-/** A listing page's Install, or once installed, the plugin's controls and a waiting update. */
-export function PluginListingAction({
-  listing,
-  back,
-}: {
-  listing: MarketListing
-  back: () => void
-}) {
-  const { t } = useTranslation('marketplace')
-  const install = usePluginInstall()
-  const plugin = usePluginOfListing(listing.id)
-  const [updating, setUpdating] = useState(false)
-  const source = { kind: 'kettu', id: listing.id } as const
-  const reading = useSourceReading(source)
-  if (plugin) {
-    return (
-      <>
-        {plugin.held && (
-          <>
-            <Button onClick={() => setUpdating(true)}>{t('plugin.row.viewUpdate')}</Button>
-            <PluginUpdateDialog plugin={plugin} open={updating} onOpenChange={setUpdating} />
-          </>
-        )}
-        <PluginControls plugin={plugin} onRemoved={back} />
-      </>
-    )
-  }
-  return (
-    <>
-      <Button
-        loading={reading}
-        onClick={() =>
-          void install.start(source, {
-            meta: { publisher: listing.handle, official: listing.official },
-          })
-        }
-      >
-        {t('row.install')}
-      </Button>
-      {install.dialogs}
-    </>
-  )
-}
-
-/**
- * What a plugin's listing says it holds: its items by name from the publisher's check, or the
- * package's own rows once it is installed, and whether it runs a script.
- */
-export function PluginListingBody({
-  listing,
-  preview = false,
-}: {
-  listing: MarketListing
-  /** As others see it, which is never the package installed here. */
-  preview?: boolean
-}) {
-  const installed = usePluginOfListing(listing.id)
-  const plugin = preview ? null : installed
-  if (plugin) {
-    return (
-      <>
-        <PluginItemsSection rows={contentsRows(plugin.contents)} />
-        <PluginRunsSection contents={plugin.contents} />
-      </>
-    )
-  }
-  const script = addsTags(listing.adds).some((tag) => tag.kind === 'script')
-  return (
-    <>
-      <PluginItemsSection rows={addsRows(listing.adds)} />
-      <PluginListedRuns script={script} />
-    </>
-  )
-}
-
-/** What a listing's side column adds once its plugin is read: the license and the format. */
-export function PluginSideExtra({ listingId }: { listingId: string }) {
-  const { t } = useTranslation('marketplace')
-  const plugin = usePluginOfListing(listingId)
-  if (!plugin) return null
-  return (
-    <>
-      {plugin.contents.license && (
-        <SideRow label={t('plugin.side.license')} value={plugin.contents.license} />
-      )}
-      <SideRow
-        label={t('plugin.side.format')}
-        value={t('plugin.side.formatValue', { version: PLUGIN_FORMAT })}
-      />
-    </>
   )
 }

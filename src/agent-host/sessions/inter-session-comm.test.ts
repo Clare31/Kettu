@@ -185,7 +185,6 @@ function setup(steering: boolean) {
     threads: null,
     reportsDir: path.join(dir, 'reports'),
     diagnostics: new Diagnostics(),
-    git: () => null,
     events: new Proxy({}, { get: () => () => {} }) as SessionEvents,
     settings: () =>
       ({

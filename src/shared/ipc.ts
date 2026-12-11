@@ -1,5 +1,4 @@
-import type { AccountStatus } from './account'
-import type { AgentsApi, HostMethod } from './agent-host'
+import type { AgentsApi } from './agent-host'
 import type {
   ArtifactImportKind,
   ArtifactImportResult,
@@ -28,59 +27,17 @@ import type {
   PanePageSizeMode,
   SessionBrowserEngine,
 } from './browser'
-import type {
-  ConfigSyncApi,
-  ConfigSyncDomainKey,
-  ConfigSyncRecoveryCodeResult,
-  ConfigSyncResolveConflictInput,
-  ConfigSyncResolveGateInput,
-  ConfigSyncState,
-} from './config-sync'
 import type { ControlAgent, ControlOutcome } from './control'
 import type { DebugStatus } from './debug'
-import type { ComputerPermissionKind, ComputerUseStatus } from './computer-use'
 import type { FileAccessStatus } from './file-access'
 import type { EditorApp, EditorList } from './editors'
 import type { AttentionNotice } from './attention'
 import type { BusySession, BusyTerminal } from './host-control'
-import type { HostSessionChange } from './host-sessions'
 import type { Locale } from './locale'
 import type { MarketKeysPatch, MarketKeyState } from './marketplace'
 import type { CarriedMedia } from './media'
 import type { NotificationSoundPreset } from './notification-sounds'
 import type { Platform } from './platform'
-import type { DeviceActivity } from './remote/activity'
-import type { HostAdminMethod, JoinedDevice, JoinedVia } from './remote/host-admin'
-import type {
-  DiscoveredHosts,
-  DiscoveryRequestEvent,
-  PairGroup,
-  RemoteOffer,
-} from './remote/discovery'
-import type {
-  HostPairingState,
-  HostPairStart,
-  HostRelayRoute,
-  HostsStatus,
-  SshAddress,
-  SshConfigHosts,
-  SshManageResult,
-} from './remote/hosts'
-import type { PairingState } from './remote/pairing'
-import type { RedeemShortPairingResult, ShortPairingCode } from './remote/short-pairing'
-import type { DirectAddress } from './remote/protocol'
-import type { RemoteStatus } from './remote/status'
-import type { DiscoveredLoopbackPort, UserForwardsStatus } from './remote/user-forwards'
-import type { HostInboxStatus } from './remote/inbox'
-import type {
-  ClientForwardTunnel,
-  DownloadRemoteArchiveInput,
-  DownloadRemoteFileInput,
-  OpenClientTunnelInput,
-  RemoteTransferItem,
-  UploadRemoteFileInput,
-} from './remote/transfers'
-import type { OwnRelayCheck, OwnRelayInput } from './remote/own-relay'
 import type { AgentColor, SettingsFile, SettingsPatch } from './settings'
 import type {
   BroughtSite,
@@ -91,42 +48,15 @@ import type {
   SignInSite,
   SignInSource,
 } from './signins'
-import type {
-  ShareAccess,
-  SharingConnectResult,
-  SharingOpenResult,
-  SharingResult,
-  SharingStatus,
-  SharingTarget,
-} from './sharing'
-import type {
-  ManagedSshServer,
-  SshAuditQuery,
-  SshAuditRecord,
-  SshBatchImportOptions,
-  SshBulkUpdatePatch,
-  SshCredentialMeta,
-  SshCredentialUpsertInput,
-  SshImportCandidate,
-  SshServerUpsertInput,
-  SshVaultSnapshot,
-} from './ssh-vault'
 import type { AgentProvidersApi } from './agent-providers'
 import type { ProvidersApi } from './providers'
-import type { TerminalMethod, TerminalsApi } from './terminal-host'
-import type { DeviceCaptureKind, DevicesApi } from './device-host'
+import type { TerminalsApi } from './terminal-host'
 import type { PreparedReport, ReportFileView, ReportRequest, ReportSubmitResult } from './report'
 import type { CatalogInstallResult, CatalogState, ThemeInstallResult, ThemesState } from './themes'
 import type { IslandState } from './island'
 import type { NativePluginId, NativePluginRecord, NativePluginsSnapshot } from './native-plugins'
 import type { AgentId, HarnessId } from './thread'
-import type {
-  TrayHostAgents,
-  TraySwitch,
-  TraySwitchAction,
-  TrayTarget,
-  TrayWidgetItem,
-} from './tray'
+import type { TraySwitch, TraySwitchAction, TrayTarget, TrayWidgetItem } from './tray'
 import type {
   ReleaseNotes,
   ReleaseNotesRange,
@@ -138,11 +68,6 @@ import type {
 /** Optional configuration passed when creating an added agent. */
 export interface AddAgentOptions {
   sharedConfig?: boolean
-}
-
-/** How a host of the account is connected to: alone, or in a batch under one code. */
-export interface DiscoveredPairOptions {
-  group?: PairGroup
 }
 
 export interface AppInfo {
@@ -489,12 +414,6 @@ export interface IpcInvokeContract {
   'agent-host:restart': { args: []; result: void }
   'terminal-host:restart': { args: []; result: void }
   'terminal-host:running': { args: []; result: boolean }
-  'device-host:restart': { args: []; result: void }
-  // A screenshot or recording of a mobile device, kept in Downloads; the path it was written to.
-  'devices:save-capture': {
-    args: [device: string, kind: DeviceCaptureKind, data: ArrayBuffer]
-    result: string
-  }
   'artifact:open': { args: [id: string]; result: ArtifactOpenResult }
   'artifact:close': { args: [url: string]; result: void }
   /** Registers an isolated Tier-2 GenUI HTML document bound to the calling window and returns its URL. */
@@ -544,227 +463,14 @@ export interface IpcInvokeContract {
     args: [project: string | null, kind: ArtifactImportKind]
     result: ArtifactImportResult
   }
-  'account:status': { args: []; result: AccountStatus }
   // Reads the account again, refreshing the tokens when needed.
-  'account:check': { args: []; result: AccountStatus }
   // Opens the browser at the sign-in page; the rest follows as `account:changed`.
-  'account:sign-in': { args: []; result: AccountStatus }
-  'account:cancel-sign-in': { args: []; result: AccountStatus }
-  'account:sign-out': { args: []; result: AccountStatus }
-  'sharing:status': { args: []; result: SharingStatus }
-  'sharing:refresh': { args: []; result: SharingStatus }
-  // `accountId`: the account the user chose, or null to use the one the token reaches.
-  'sharing:connect': {
-    args: [token: string, accountId: string | null]
-    result: SharingConnectResult
-  }
-  'sharing:remove': { args: []; result: SharingStatus }
-  // The switch for publishing to Kettu on its own; answering the one-time notice turns it on or off.
-  'sharing:set-auto': { args: [enabled: boolean]; result: SharingResult }
-  // Main reads the version's HTML from the host, so the page never comes from the renderer.
-  'sharing:publish': {
-    args: [id: string, version: number, target: SharingTarget, access: ShareAccess]
-    result: SharingResult
-  }
-  'sharing:update': { args: [id: string, version: number]; result: SharingResult }
-  'sharing:set-access': { args: [id: string, access: ShareAccess]; result: SharingResult }
-  'sharing:new-code': { args: [id: string]; result: SharingResult }
-  'sharing:open-link': { args: [id: string]; result: SharingOpenResult }
-  'sharing:visitors': { args: [id: string]; result: number | null }
-  'sharing:unpublish': { args: [id: string]; result: SharingResult }
   // Fills or clears inputs of a server the settings keep; answers which inputs are set, never values.
   'marketplace:set-keys': { args: [patch: MarketKeysPatch]; result: MarketKeyState }
   'marketplace:set-agent-env': {
     args: [agentId: string, variable: string, value: string | null]
     result: void
   }
-  'ssh-vault:get': { args: []; result: SshVaultSnapshot }
-  'ssh-vault:set-enabled': { args: [enabled: boolean]; result: SshVaultSnapshot }
-  'ssh-vault:upsert-server': { args: [input: SshServerUpsertInput]; result: ManagedSshServer }
-  'ssh-vault:bulk-update-servers': {
-    args: [ids: string[], patch: SshBulkUpdatePatch]
-    result: SshVaultSnapshot
-  }
-  'ssh-vault:delete-servers': { args: [ids: string[]]; result: SshVaultSnapshot }
-  'ssh-vault:trust-host-keys': {
-    args: [entries: { serverId: string; algorithm: string; fingerprint: string }[]]
-    result: SshVaultSnapshot
-  }
-  'ssh-vault:upsert-credential': {
-    args: [input: SshCredentialUpsertInput]
-    result: SshCredentialMeta
-  }
-  'ssh-vault:delete-credential': { args: [id: string]; result: SshVaultSnapshot }
-  'ssh-vault:discover-config': {
-    args: []
-    result: { state: 'ok'; candidates: SshImportCandidate[] } | { state: 'failed'; reason: string }
-  }
-  'ssh-vault:import-servers': {
-    args: [candidates: SshImportCandidate[], options?: SshBatchImportOptions]
-    result: { imported: ManagedSshServer[]; skipped: string[] }
-  }
-  'ssh-vault:query-audit': { args: [query?: SshAuditQuery]; result: SshAuditRecord[] }
-  'ssh-vault:export-audit': { args: []; result: string }
-  'remote:status': { args: []; result: RemoteStatus }
-  // A pairing code for this page, voiding any other; null while remote access is not on. Its
-  // progress comes as `remote:pairing` under the id.
-  'remote:pair': { args: []; result: number | null }
-  'remote:pair-close': { args: [codeId: number]; result: void }
-  'remote:pair-answer': { args: [codeId: number, add: boolean, name: string]; result: void }
-  // Short-lived 8-character alias for a pairing link backed by the Kettu account service.
-  'remote:short-code-create': {
-    args: [link: string, expiresAt: number]
-    result: ShortPairingCode | null
-  }
-  'remote:short-code-redeem': { args: [code: string]; result: RedeemShortPairingResult }
-  'remote:short-code-revoke': { args: [code: string]; result: void }
-  // The discovery request the owner is asked about now, for a window that opens after it came.
-  'remote:discovery-pending': { args: []; result: DiscoveryRequestEvent | null }
-  'remote:discovery-answer': {
-    args: [requestId: number, add: boolean, name: string]
-    result: 'gone' | null
-  }
-  // Whether to let another client of the account use this computer: null when nothing is asked.
-  'remote:offer': { args: []; result: RemoteOffer | null }
-  // Turn on turns remote access on; either answer is kept for every client asked about with it.
-  'remote:answer-offer': { args: [clientId: string, turnOn: boolean]; result: void }
-  // Null once done, else a code the page words in the user's language.
-  'remote:rename-device': { args: [id: string, name: string]; result: 'not_renamed' | null }
-  'remote:remove-device': { args: [id: string]; result: 'not_removed' | null }
-  'remote:activity': { args: [id: string]; result: DeviceActivity[] }
-  'remote:reset': { args: []; result: void }
-  // Listens for direct connections again on the same port, as after the port was in use.
-  'remote:retry-direct': { args: []; result: void }
-  // Tries every relay now, as after a conflict with another copy of Kettu or an error.
-  'remote:retry-relay': { args: []; result: void }
-  // Measures latency to every official relay region and refreshes host region status.
-  'remote:measure-relays': { args: []; result: void }
-  'remote:use-own-relay': { args: [input: OwnRelayInput]; result: OwnRelayCheck }
-  /** 查询本机受控回环端口转发实时状态与活跃隧道列表。 */
-  'remote:user-forwards-status': { args: []; result: UserForwardsStatus }
-  /** 一键断开本机当前所有活跃的受控回环端口转发隧道。 */
-  'remote:user-forwards-disconnect-all': { args: []; result: UserForwardsStatus }
-  /** 查询本机流式文件收件箱解析目录、磁盘可用余量与最近接收摘要。 */
-  'remote:inbox-status': { args: []; result: HostInboxStatus }
-  /** 打开系统目录选择弹窗修改本机文件收件箱路径；取消返回 null。 */
-  'remote:inbox-choose-dir': { args: []; result: HostInboxStatus | null }
-  /** 在系统访达/文件管理器中打开当前本机文件收件箱目录。 */
-  'remote:inbox-open-dir': { args: []; result: void }
-  /** 探测当前主机本机回环监听端口列表。 */
-  'remote:list-host-ports': { args: []; result: DiscoveredLoopbackPort[] }
-  /** 弹出保存对话框并从远端主机流式下载任意文件到本地。 */
-  'remote:download-file': {
-    args: [input: DownloadRemoteFileInput]
-    result: { transferId: string } | null
-  }
-  /** 弹出保存对话框并从远端主机流式打包下载文件或目录（ZIP）。 */
-  'remote:download-archive': {
-    args: [input: DownloadRemoteArchiveInput]
-    result: { transferId: string } | null
-  }
-  /** 弹出文件选择器并向远端主机（收件箱或指定目录）流式上传文件。 */
-  'remote:upload-file': {
-    args: [input: UploadRemoteFileInput]
-    result: { transferIds: string[] } | null
-  }
-  /** 取消正在进行的内置文件/目录传输。 */
-  'remote:cancel-transfer': { args: [transferId: string]; result: void }
-  /** 打开一条本机回环端口 -> 远端主机端口的内置转发隧道。 */
-  'remote:open-tunnel': { args: [input: OpenClientTunnelInput]; result: ClientForwardTunnel }
-  /** 关闭一条内置客户端转发隧道。 */
-  'remote:close-tunnel': { args: [tunnelId: string]; result: void }
-  /** 列举当前打开的内置客户端转发隧道。 */
-  'remote:list-tunnels': { args: [hostId: string | null]; result: ClientForwardTunnel[] }
-  /** 经数据面探测指定已配对远端主机的活跃回环监听端口。 */
-  'remote:discover-ports': { args: [hostId: string]; result: DiscoveredLoopbackPort[] }
-  /** 工作环境配置 E2EE 云同步全量状态与交互通道。 */
-  'config-sync:get-state': { args: []; result: ConfigSyncState }
-  'config-sync:enable-fresh': {
-    args: []
-    result: { state: ConfigSyncState; recovery: ConfigSyncRecoveryCodeResult }
-  }
-  'config-sync:restore-recovery-code': { args: [code: string]; result: ConfigSyncState }
-  'config-sync:request-key-handoff': {
-    args: [targetHostId: string | null]
-    result: ConfigSyncState
-  }
-  'config-sync:approve-key-handoff': { args: [requestId: string]; result: ConfigSyncState }
-  'config-sync:reject-key-handoff': { args: [requestId: string]; result: ConfigSyncState }
-  'config-sync:get-recovery-code': { args: []; result: ConfigSyncRecoveryCodeResult }
-  'config-sync:set-enabled': { args: [enabled: boolean]; result: ConfigSyncState }
-  'config-sync:set-domain-enabled': {
-    args: [domain: ConfigSyncDomainKey, enabled: boolean]
-    result: ConfigSyncState
-  }
-  'config-sync:set-relay-push-enabled': { args: [enabled: boolean]; result: ConfigSyncState }
-  'config-sync:set-auto-trust-handoff': { args: [enabled: boolean]; result: ConfigSyncState }
-  'config-sync:set-require-executable-gate': { args: [enabled: boolean]; result: ConfigSyncState }
-  'config-sync:set-backend': { args: [backendId: string]; result: ConfigSyncState }
-  'config-sync:sync-now': { args: []; result: ConfigSyncState }
-  'config-sync:resolve-gate-items': {
-    args: [input: ConfigSyncResolveGateInput]
-    result: ConfigSyncState
-  }
-  'config-sync:resolve-conflict': {
-    args: [input: ConfigSyncResolveConflictInput]
-    result: ConfigSyncState
-  }
-  'config-sync:restore-snapshot': { args: [snapshotId: string]; result: ConfigSyncState }
-  'config-sync:reset-cloud-vault': { args: []; result: ConfigSyncState }
-  'hosts:status': { args: []; result: HostsStatus }
-  // Pairs with the host of a pasted link, its progress as `hosts:pairing` under the id.
-  // When `hostId` is given, only a link for that host is accepted, updating its relay and addresses.
-  'hosts:pair': { args: [link: string, hostId: string | null]; result: HostPairStart }
-  // The machines of the user's SSH config Add host may add, read again on each call.
-  'hosts:ssh-config': { args: []; result: SshConfigHosts }
-  // Adds the machine at an SSH address, its progress as `hosts:pairing` under the id; several
-  // run at once.
-  'hosts:add-ssh': { args: [address: SshAddress]; result: HostPairStart }
-  // A key file for an SSH address typed by hand, from the system's file dialog: its path alone.
-  'hosts:choose-key-file': { args: []; result: string | null }
-  'hosts:pair-close': { args: [pairId: number]; result: void }
-  // The account's hosts on the relay that this computer may pair with: paired ones and itself left
-  // out.
-  'hosts:discover': { args: []; result: DiscoveredHosts }
-  // Pairs with a host `hosts:discover` listed, its progress as `hosts:pairing` under the id.
-  // `group`: the batch it is connected to with one code.
-  'hosts:pair-discovered': {
-    args: [relayId: string, options: DiscoveredPairOptions]
-    result: HostPairStart
-  }
-  // This computer's user saw the same code on both screens, or not, which ends the pairing;
-  // `reverse`: once added, let that host use this computer too.
-  'hosts:pair-match': { args: [pairId: number, match: boolean, reverse: boolean]; result: void }
-  // This computer's name on a connected host. Each change answers null once done, else a code
-  // the page words in the user's language.
-  'hosts:rename': { args: [id: string, name: string]; result: 'not_connected' | null }
-  // Local custom display name (alias) for a known host, or null to fall back to its hostname.
-  'hosts:set-display-name': {
-    args: [id: string, name: string | null]
-    result: 'unknown_host' | null
-  }
-  'hosts:set-addresses': {
-    args: [id: string, addresses: DirectAddress[]]
-    result: 'unknown_host' | null
-  }
-  // Per-host relay route preference ('auto', 'own', or 'official').
-  'hosts:set-relay-route': {
-    args: [id: string, route: HostRelayRoute]
-    result: 'unknown_host' | null
-  }
-  // Forgets the host here; nothing changes on it.
-  'hosts:remove': { args: [id: string]; result: 'unknown_host' | null }
-  // Tries the hosts not connected now, without waiting for the next try.
-  'hosts:retry': { args: []; result: void }
-  // Measures latency to all official relay regions and known hosts' own relays on demand.
-  'hosts:measure-relays': { args: []; result: void }
-  // A host added over SSH, from its page, over SSH: installs this computer's version there,
-  // moves it to another address of the same machine, tries it now, or uninstalls Kettu there and
-  // forgets it here.
-  'hosts:update-ssh': { args: [id: string]; result: SshManageResult }
-  'hosts:change-ssh': { args: [id: string, address: SshAddress]; result: SshManageResult }
-  'hosts:reconnect': { args: [id: string]; result: SshManageResult }
-  'hosts:uninstall': { args: [id: string, data: boolean]; result: SshManageResult }
   // The session's agent names the page's pill while a turn uses it.
   'browser:show': {
     args: [sessionId: string, agent: ControlAgent | null, readOnly: boolean]
@@ -847,12 +553,6 @@ export interface IpcInvokeContract {
   'sign-ins:remove': { args: [site: string]; result: void }
   /** The sign-in another browser has for a page's site, when Kettu's browser lacks one. */
   'sign-ins:offer': { args: [url: string]; result: SignInOffer | null }
-  /** This computer as computer use sees it: the driver, and the permissions on macOS. */
-  'computer:status': { args: []; result: ComputerUseStatus }
-  /** Asks macOS for a permission computer use needs, or opens its pane in System Settings. */
-  'computer:request-permission': { args: [kind: ComputerPermissionKind]; result: void }
-  /** The icon of an app a session uses, as a data URL; null when the system has none. */
-  'computer:app-icon': { args: [path: string]; result: string | null }
   /** Read-only probe of macOS Full Disk Access from a fresh child process. */
   'file-access:status': { args: []; result: FileAccessStatus }
   /** Opens macOS System Settings › Privacy & Security › Full Disk Access. */
@@ -919,7 +619,6 @@ export interface IpcInvokeContract {
     result: ExternalExtensionPingResult
   }
   /** Other connected hosts' agents for the menu bar panel, taken from the panel's page alone. */
-  'tray:host-agents': { args: []; result: TrayHostAgents[] }
   /** A switch tile's action in the menu bar panel. */
   'tray:switch': { args: [which: TraySwitch, action: TraySwitchAction]; result: void }
   /** Saves the menu bar panel's customized widgets to settings. */
@@ -956,30 +655,9 @@ export interface IpcEventContract {
   'artifact:navigated': ArtifactNavigatedEvent
   'artifact:selected': ArtifactSelectedEvent
   'artifact:page-error': ArtifactPageErrorEvent
-  'account:changed': AccountStatus
-  'sharing:changed': SharingStatus
-  'ssh-vault:changed': SshVaultSnapshot
-  'remote:changed': RemoteStatus
-  /** 本机活跃回环端口隧道列表或开关状态实时更新。 */
-  'remote:user-forwards-changed': UserForwardsStatus
-  /** 本机流式文件收件箱状态或新文件接收摘要实时更新。 */
-  'remote:inbox-changed': HostInboxStatus
-  /** 内置双向文件/目录传输的实时进度与终态推送。 */
-  'remote:transfer-event': RemoteTransferItem
-  /** 配置 E2EE 云同步状态、待确认门禁、冲突或密钥转交请求实时推送。 */
-  'config-sync:changed': ConfigSyncState
   'island:changed': IslandState
   /** 客户端原生插件（Tier 3）列表、下载进度或运行状态变更推送。 */
   'native-plugins:changed': NativePluginsSnapshot
-  /** Sent only to the page that opened the code. */
-  'remote:pairing': RemotePairingEvent
-  /** Sent to every window: a device of the account asks to be added, or that request ended. */
-  'remote:discovery': DiscoveryRequestEvent
-  /** Sent to every window: the offer to let another client of the account in, or null. */
-  'remote:offer': RemoteOffer | null
-  'hosts:changed': HostsStatus
-  /** Sent only to the page that pasted the link. */
-  'hosts:pairing': HostPairingEvent
   'browser:state': BrowserState
   /** Updated external browser state (tabs, connection, control, private count) for a session. */
   'browser:external-state': ExternalBrowserSessionState
@@ -994,7 +672,6 @@ export interface IpcEventContract {
   /** Captured console errors updated for a session's selected tab. */
   'browser:console-errors': BrowserConsoleErrorsEvent
   /** A session's agent opened a mobile device, which the pane shows if the panel is free. */
-  'devices:opened': { sessionId: string; deviceId: string }
   'terminals:ready': null
   'browser:site-icon': SiteIconEvent
   /** The sites brought from other browsers changed. */
@@ -1004,28 +681,14 @@ export interface IpcEventContract {
   /** To the menu bar panel: it was hidden, so it stops following anything until it shows. */
   'tray:hidden': null
   /** To the menu bar panel: another connected host's agents changed. */
-  'tray:host-agents-changed': TrayHostAgents[]
 }
 
 export type IpcEventChannel = keyof IpcEventContract
-
-export interface HostPairingEvent {
-  pairId: number
-  pairing: HostPairingState
-}
-
-export interface RemotePairingEvent {
-  codeId: number
-  pairing: PairingState
-}
 
 /** Messages the renderer sends to main without waiting for an answer. */
 export interface IpcSendContract {
   'agent-host:connect': []
   'terminal-host:connect': []
-  'device-host:connect': []
-  /** The window's port to the sessions on other hosts, as `host-sessions:port`. */
-  'host-sessions:connect': []
   'perf:interactive': []
   'diagnostics:actions': [actions: ActionReport[]]
   /** The page has no `onConfirmQuit` listener, so main asks with a native dialog instead. */
@@ -1051,7 +714,7 @@ export interface IpcSendContract {
   'tray:resize': [height: number]
 }
 
-/** Payload of `agent-host:reset`, `terminal-host:reset`, and `device-host:reset`. */
+/** Payload of an agent or terminal host reset. */
 export interface HostResetEvent {
   /** The host crashed too often and stays down until the renderer calls `restart()`. */
   failed: boolean
@@ -1065,11 +728,6 @@ export interface PreloadEventContract {
   'agent-host:reset': HostResetEvent
   'terminal-host:port': []
   'terminal-host:reset': HostResetEvent
-  'device-host:port': []
-  'device-host:reset': HostResetEvent
-  'host-sessions:port': []
-  /** remote-host 到渲染窗口的高频远端事件直连端口。 */
-  'host-events:port': []
 }
 
 /** API the preload script exposes to the renderer as `window.kettu`. */
@@ -1191,59 +849,6 @@ export interface KettuApi {
     closeFrame(url: string): Promise<void>
   }
   /** The Kettu account; main holds its tokens and makes every request. */
-  account: {
-    /** What main knows, without the network. */
-    status(): Promise<AccountStatus>
-    /** Reads the account again; a sign-in the service ended comes back signed out, saying why. */
-    check(): Promise<AccountStatus>
-    signIn(): Promise<AccountStatus>
-    cancelSignIn(): Promise<AccountStatus>
-    /** Signs out at the service and forgets the sign-in here. */
-    signOut(): Promise<AccountStatus>
-    /**
-     * The hosted web client's other way out, for a shared computer: asks the hosts to remove this
-     * browser, signs out, and clears all the browser keeps; the page then starts over.
-     */
-    signOutAndClear?(): Promise<void>
-    onChanged(listener: (status: AccountStatus) => void): () => void
-  }
-  /** Publishing artifacts online; main holds the account's token and makes every request. */
-  sharing: {
-    status(): Promise<SharingStatus>
-    /** Reads the Kettu account's pages and storage from the service again. */
-    refresh(): Promise<SharingStatus>
-    /**
-     * Checks the token with Cloudflare and connects the account it reaches; with an account ID, the
-     * one chosen.
-     */
-    connect(token: string, accountId: string | null): Promise<SharingConnectResult>
-    /** Forgets the account and its token; published pages stay as they are. */
-    remove(): Promise<SharingStatus>
-    /**
-     * Publishes to the target, at the level a Kettu page takes; an artifact already published is
-     * updated where it lives.
-     */
-    publish(
-      id: string,
-      version: number,
-      target: SharingTarget,
-      access: ShareAccess,
-    ): Promise<SharingResult>
-    /** Puts the version on the artifact's page, at the same URL. */
-    update(id: string, version: number): Promise<SharingResult>
-    /** Changes who can open a Kettu page, at the same URL. */
-    setAccess(id: string, access: ShareAccess): Promise<SharingResult>
-    /** Draws a Kettu page a new access code. */
-    newCode(id: string): Promise<SharingResult>
-    /** An address that opens the page for its publisher, without its code or a sign-in. */
-    openLink(id: string): Promise<SharingOpenResult>
-    /** How many people look at the artifact's page on Kettu now; null when nobody can say. */
-    visitors(id: string): Promise<number | null>
-    unpublish(id: string): Promise<SharingResult>
-    /** Turns publishing to Kettu on its own on or off, which also answers its one-time notice. */
-    setAuto(enabled: boolean): Promise<SharingResult>
-    onChanged(listener: (status: SharingStatus) => void): () => void
-  }
   /** The Marketplace's keys, which the host keeps apart from its settings and never hands back. */
   marketplace: {
     /**
@@ -1252,174 +857,6 @@ export interface KettuApi {
      */
     setKeys(patch: MarketKeysPatch): Promise<MarketKeyState>
     setAgentEnv(agentId: string, variable: string, value: string | null): Promise<void>
-  }
-  /** Host-local Managed SSH Servers vault, shared credentials, import and audit log. */
-  sshVault: {
-    get(): Promise<SshVaultSnapshot>
-    setEnabled(enabled: boolean): Promise<SshVaultSnapshot>
-    upsertServer(input: SshServerUpsertInput): Promise<ManagedSshServer>
-    bulkUpdateServers(ids: string[], patch: SshBulkUpdatePatch): Promise<SshVaultSnapshot>
-    deleteServers(ids: string[]): Promise<SshVaultSnapshot>
-    trustHostKeys(
-      entries: { serverId: string; algorithm: string; fingerprint: string }[],
-    ): Promise<SshVaultSnapshot>
-    upsertCredential(input: SshCredentialUpsertInput): Promise<SshCredentialMeta>
-    deleteCredential(id: string): Promise<SshVaultSnapshot>
-    discoverConfig(): Promise<
-      { state: 'ok'; candidates: SshImportCandidate[] } | { state: 'failed'; reason: string }
-    >
-    importServers(
-      candidates: SshImportCandidate[],
-      options?: SshBatchImportOptions,
-    ): Promise<{ imported: ManagedSshServer[]; skipped: string[] }>
-    queryAudit(query?: SshAuditQuery): Promise<SshAuditRecord[]>
-    exportAudit(): Promise<string>
-    onChanged(listener: (snapshot: SshVaultSnapshot) => void): () => void
-  }
-  /** Remote access: devices paired with this computer, and pairing more. */
-  remote: {
-    status(): Promise<RemoteStatus>
-    /** Opens a pairing code for this page; null while remote access is not on. */
-    pair(): Promise<number | null>
-    /** Add device closed, which voids its code. */
-    closePairing(codeId: number): Promise<void>
-    /** Adds the device the code paired, under `name`, or rejects it. */
-    answerPairing(codeId: number, add: boolean, name: string): Promise<void>
-    /** Mints a best-effort 8-character short code for a pairing link; null when cloud is off or unreachable. */
-    createShortCode(link: string, expiresAt: number): Promise<ShortPairingCode | null>
-    /** Exchanges a user-entered 8-character short code for its underlying pairing link. */
-    redeemShortCode(code: string): Promise<RedeemShortPairingResult>
-    /** Revokes a minted 8-character short code early (best-effort). */
-    revokeShortCode(code: string): Promise<void>
-    /** The discovery request waiting for the owner's answer, if any. */
-    pendingDiscovery(): Promise<DiscoveryRequestEvent | null>
-    /**
-     * Adds the device of a discovery request, under `name`, or turns it down; `gone` when it was
-     * answered elsewhere first, or ended.
-     */
-    answerDiscovery(requestId: number, add: boolean, name: string): Promise<'gone' | null>
-    onDiscovery(listener: (event: DiscoveryRequestEvent) => void): () => void
-    /**
-     * A device joined the host: a browser hears it from its host, while the desktop app's own
-     * window hears nothing, since main posts a system notification.
-     */
-    onDeviceJoined(listener: (joined: { device: JoinedDevice; via: JoinedVia }) => void): () => void
-    /** Whether to ask about letting another client of the account use this computer. */
-    offer(): Promise<RemoteOffer | null>
-    answerOffer(clientId: string, turnOn: boolean): Promise<void>
-    onOffer(listener: (offer: RemoteOffer | null) => void): () => void
-    /** Null once renamed, else why not. */
-    renameDevice(id: string, name: string): Promise<'not_renamed' | null>
-    /** Removes the device and ends its sessions at once; null once removed, else why not. */
-    removeDevice(id: string): Promise<'not_removed' | null>
-    /** The device's activity of the last 30 days, newest first. */
-    activity(id: string): Promise<DeviceActivity[]>
-    /** Removes every device and gives this computer a new identity. */
-    reset(): Promise<void>
-    /** Tries the direct connections' port again. */
-    retryDirect(): Promise<void>
-    /** Tries every relay again. */
-    retryRelay(): Promise<void>
-    /** Measures latency to every official relay region on the host. */
-    measureRelays(): Promise<void>
-    /**
-     * Checks the owner's own relay and its key, and makes it the one in use once both pass; the
-     * key is written to the host alone and never read back.
-     */
-    useOwnRelay(input: OwnRelayInput): Promise<OwnRelayCheck>
-    /** 读取本机端口隧道开关与当前活跃隧道列表。 */
-    userForwardsStatus(): Promise<UserForwardsStatus>
-    /** 一键断开本机全部活跃端口隧道。 */
-    disconnectAllUserForwards(): Promise<UserForwardsStatus>
-    /** 读取本机文件收件箱目录、磁盘余量与最近接收记录。 */
-    inboxStatus(): Promise<HostInboxStatus>
-    /** 弹出系统目录选择器修改本机文件收件箱目录；取消返回 null。 */
-    chooseInboxDir(): Promise<HostInboxStatus | null>
-    /** 在系统访达/文件管理器中打开本机文件收件箱目录。 */
-    openInboxDir(): Promise<void>
-    /** 探测当前主机本机活跃回环监听端口。 */
-    listHostPorts(): Promise<DiscoveredLoopbackPort[]>
-    /** 从远端主机下载任意文件到本地（桌面端弹出保存框；Web 端直接触发浏览器流式下载）。 */
-    downloadFile(input: DownloadRemoteFileInput): Promise<{ transferId: string } | null>
-    /** 从远端主机将单个目录或多个文件流式打包下载为 ZIP。 */
-    downloadArchive(input: DownloadRemoteArchiveInput): Promise<{ transferId: string } | null>
-    /** 选择本地文件流式上传到远端主机收件箱或指定目录。 */
-    uploadFile(input: UploadRemoteFileInput): Promise<{ transferIds: string[] } | null>
-    /** 取消正在进行的文件/目录传输。 */
-    cancelTransfer(transferId: string): Promise<void>
-    /** 打开本机回环端口 -> 远端主机端口的内置转发隧道（仅桌面端）。 */
-    openTunnel(input: OpenClientTunnelInput): Promise<ClientForwardTunnel>
-    /** 关闭一条内置转发隧道。 */
-    closeTunnel(tunnelId: string): Promise<void>
-    /** 列举当前打开的内置转发隧道。 */
-    listTunnels(hostId?: string): Promise<ClientForwardTunnel[]>
-    /** 探测指定已配对远端主机上的活跃回环监听端口。 */
-    discoverPorts(hostId: string): Promise<DiscoveredLoopbackPort[]>
-    onChanged(listener: (status: RemoteStatus) => void): () => void
-    onUserForwardsChanged(listener: (status: UserForwardsStatus) => void): () => void
-    onInboxChanged(listener: (status: HostInboxStatus) => void): () => void
-    onTransferEvent(listener: (item: RemoteTransferItem) => void): () => void
-    onPairing(listener: (event: RemotePairingEvent) => void): () => void
-  }
-  /** 工作环境配置 E2EE 云同步。 */
-  configSync: ConfigSyncApi
-  /** Other hosts this computer connects to as a device. */
-  hosts: {
-    status(): Promise<HostsStatus>
-    /**
-     * Pairs with the host of a pasted link, unless it is no link or this computer's own. When
-     * `hostId` is given, rejects links belonging to any other host.
-     */
-    pair(link: string, hostId?: string): Promise<HostPairStart>
-    /** The machines of the user's SSH config, resolved by the system's ssh. */
-    sshConfig(): Promise<SshConfigHosts>
-    /** Adds the machine at an SSH address over the system's ssh, unless it is no SSH address. */
-    addSsh(address: SshAddress): Promise<HostPairStart>
-    /** A key file's path from the system's file dialog, or null when none was chosen. */
-    chooseKeyFile(): Promise<string | null>
-    /** Add host closed: a pairing not yet added ends. */
-    closePairing(pairId: number): Promise<void>
-    /** The account's hosts this computer may pair with. */
-    discover(): Promise<DiscoveredHosts>
-    /** Pairs with a host `discover` listed. */
-    pairDiscovered(relayId: string, options?: DiscoveredPairOptions): Promise<HostPairStart>
-    /** Whether the code on both screens is the same; false ends the pairing. */
-    matchPairing(pairId: number, match: boolean, reverse?: boolean): Promise<void>
-    /** Renames this computer on a connected host; null once renamed, else why not. */
-    rename(id: string, name: string): Promise<'not_connected' | null>
-    /** Sets or clears a local display name for a known host; null once saved, else why not. */
-    setDisplayName(id: string, name: string | null): Promise<'unknown_host' | null>
-    setAddresses(id: string, addresses: DirectAddress[]): Promise<'unknown_host' | null>
-    /** Sets the per-host relay route preference ('auto', 'own', or 'official'). */
-    setRelayRoute(id: string, route: HostRelayRoute): Promise<'unknown_host' | null>
-    /** Forgets the host here; nothing changes on it. Null once forgotten, else why not. */
-    remove(id: string): Promise<'unknown_host' | null>
-    /** Tries the hosts not connected now, without waiting for the next try. */
-    retry(): Promise<void>
-    /** Measures latency to all official relay regions and known hosts' own relays. */
-    measureRelays(): Promise<void>
-    /** Installs this computer's version on a host added over SSH, then connects to it again. */
-    updateSsh(id: string): Promise<SshManageResult>
-    /** Reaches a host added over SSH at another address, once it reaches the same daemon there. */
-    changeSsh(id: string, address: SshAddress): Promise<SshManageResult>
-    /** Tries a host added over SSH now; settles once the try did. */
-    reconnect(id: string): Promise<SshManageResult>
-    /** Uninstalls Kettu from a host added over SSH, its data too with `data`, then forgets it. */
-    uninstall(id: string, data: boolean): Promise<SshManageResult>
-    onChanged(listener: (status: HostsStatus) => void): () => void
-    onPairing(listener: (event: HostPairingEvent) => void): () => void
-    /**
-     * A request to a connected host's agent host or terminal host, or an owner's call to its
-     * parent, which rejects as `agents.request` does; one for a host whose first connection is
-     * under way waits for it a while.
-     */
-    request(
-      hostId: string,
-      method: HostMethod | HostAdminMethod | TerminalMethod,
-      params: unknown,
-    ): Promise<unknown>
-    /** Each host's events, and whether its session opened, ended or must be read again. */
-    onSession(listener: (hostId: string, change: HostSessionChange) => void): () => void
   }
   settings: {
     get(): Promise<SettingsFile>
@@ -1599,13 +1036,6 @@ export interface KettuApi {
     ): Promise<ReleaseNotesRange>
     onChanged(listener: (status: UpdateStatus) => void): () => void
   }
-  /** Agents using the desktop apps of this computer. */
-  computer: {
-    status(): Promise<ComputerUseStatus>
-    requestPermission(kind: ComputerPermissionKind): Promise<void>
-    /** The icon of the app at `path`, the bundle on macOS, as a data URL; null when none. */
-    appIcon(path: string): Promise<string | null>
-  }
   /** macOS Full Disk Access status, System Settings deep link, and Kettu.app drag helper. */
   fileAccess: {
     status(): Promise<FileAccessStatus>
@@ -1762,13 +1192,4 @@ export interface KettuApi {
   providers: ProvidersApi
   agentProviders: AgentProvidersApi
   terminals: TerminalsApi
-  /** The mobile devices of this computer, through the device host. */
-  devices: DevicesApi & {
-    onOpened(listener: (event: { sessionId: string; deviceId: string }) => void): () => void
-    /**
-     * Keeps a screenshot or recording of `device` in Downloads. The path it was written to, or
-     * null where the browser saves it and the page never learns where.
-     */
-    saveCapture(device: string, kind: DeviceCaptureKind, data: ArrayBuffer): Promise<string | null>
-  }
 }

@@ -34,13 +34,10 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import { toast } from '@renderer/components/ui/toast'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { Glyph } from '@renderer/features/shell/glyph'
+import { hostOfPath, onHost, samePath } from '@renderer/lib/host-paths'
 import { errorMessage, host } from '@renderer/lib/host'
-import { hostOfPath, onHost } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
 import { refreshFiles } from '@renderer/stores/files'
-import { loadProjectRepositories, refreshGitProject } from '@renderer/stores/git'
-import { findProjectForRepoPath, sameRepoPath } from '@renderer/stores/project-repos'
-import { useProjectsStore } from '@renderer/stores/projects'
 import { Clamp } from '../clamp'
 import { Diff } from '../markdown'
 import { PANEL } from './helpers'
@@ -200,7 +197,6 @@ function TurnUndoDialogBody({
       const total =
         result.revertedFiles.length + result.deletedFiles.length + result.restoredFiles.length
       toast(t('session:undoTurn.applied', { count: total }))
-      refreshGitProject(projectPath)
       refreshFiles(projectPath)
       const hostId = hostOfPath(projectPath)
       for (const root of result.roots ?? []) {
@@ -208,13 +204,10 @@ function TurnUndoDialogBody({
           hostId !== null && hostOfPath(root.rootPath) === null
             ? onHost(hostId, root.rootPath)
             : root.rootPath
-        if (!sameRepoPath(qualified, projectPath)) {
-          refreshGitProject(qualified)
+        if (!samePath(qualified, projectPath)) {
           refreshFiles(qualified)
         }
       }
-      const owner = findProjectForRepoPath(useProjectsStore.getState().projects, projectPath)
-      if (owner) void loadProjectRepositories(owner.path).catch(() => {})
       onApplied?.()
       onClose()
     } catch (err) {
@@ -243,7 +236,7 @@ function TurnUndoDialogBody({
     if (distinctRoots.size >= 2) return true
     if (distinctRoots.size === 1) {
       const only = [...distinctRoots][0]!
-      return !sameRepoPath(only, projectPath)
+      return !samePath(only, projectPath)
     }
     return false
   }, [preview, projectPath])

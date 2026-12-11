@@ -7,10 +7,8 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import JSZip from 'jszip'
 import type { AgentDiagnostics, DiagnosticsBundle, SessionSummary } from '../agent-host'
-import type { DeviceReport } from '../remote/host-admin'
 import {
   rangeBounds,
-  REMOTE_REPORT_MAX_BYTES,
   REPORT_MAX_BYTES,
   reportFileKind,
   type ReportBuildResult,
@@ -422,26 +420,4 @@ export class ReportShelf {
     this.dropped(id as string)
     void fs.rm(kept.file, { force: true }).catch(() => {})
   }
-}
-
-/**
- * A built bundle as the owner's device receives it, read into base64 and kept on the shelf, so the
- * device can have the host submit what it reviewed.
- */
-export async function bundleForDevice(
-  built: ReportBuildResult,
-  request: ReportRequest,
-  shelf: ReportShelf,
-): Promise<DeviceReport> {
-  if (!built.ok) return { ok: false, reason: built.reason }
-  const fail = async (reason: 'too_large' | 'failed'): Promise<DeviceReport> => {
-    await fs.rm(built.file, { force: true }).catch(() => {})
-    return { ok: false, reason }
-  }
-  if (built.size > REMOTE_REPORT_MAX_BYTES) return fail('too_large')
-  const bytes = await fs.readFile(built.file).catch(() => null)
-  if (!bytes) return fail('failed')
-  const ref = shelf.put({ file: built.file, files: built.files, size: built.size, request })
-  if (ref === null) return fail('failed')
-  return { ok: true, zip: bytes.toString('base64'), files: built.files, size: built.size, ref }
 }

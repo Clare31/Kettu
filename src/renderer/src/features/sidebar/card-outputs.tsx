@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { SessionOutputs, SessionSummary } from '@shared/agent-host'
 import type { ArtifactSummary } from '@shared/artifacts'
-import { githubReferenceOf, type GitHubReference } from '@shared/git'
 import { cn } from 'cn'
 import { Skeleton } from '@renderer/components/ui/skeleton'
 import { KIND_ICON } from '@renderer/features/artifacts/kinds'
@@ -11,40 +9,15 @@ import { artifactKind } from '@renderer/features/artifacts/model'
 import { KindSketch } from '@renderer/features/artifacts/sketch'
 import { useThumbnail } from '@renderer/features/artifacts/thumbnails'
 import '@renderer/features/artifacts/artifact-card.css'
-import { ReferenceIcon } from '@renderer/features/git/gh-reference'
-import { referenceTitleOf, useReferenceData } from '@renderer/features/git/gh-reference-data'
-import { sessionLinkProps } from '@renderer/features/session/open-link'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { mediumAgo } from '@renderer/lib/format'
 import { hintArtifactHost } from '@renderer/lib/host'
 import { useNow } from '@renderer/lib/use-now'
 import { artifactListShown, artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
-import { openBoardSection } from '@renderer/stores/board'
-import { loadReference } from '@renderer/stores/git'
 import { hostOfSession } from '@renderer/stores/sessions'
 import { openArtifact } from '@renderer/stores/view'
 
 const TILES = 2
-const ROWS = 3
-
-/**
- * The session's own pull requests, then the references its replies link, latest first, once
- * each.
- */
-function referencesOf(summary: SessionSummary, outputs: SessionOutputs): GitHubReference[] {
-  const refs: GitHubReference[] = []
-  const seen = new Set<string>()
-  for (const url of [...(summary.prs ?? []).map((pr) => pr.url), ...outputs.references]) {
-    const ref = githubReferenceOf(url)
-    const scope = ref?.kind === 'stack' ? 'stack:' : ''
-    const key = ref && `${scope}${ref.owner}/${ref.repo}#${ref.number}`.toLowerCase()
-    if (!ref || !key || seen.has(key)) continue
-    seen.add(key)
-    refs.push(ref)
-  }
-  return refs
-}
-
 const EMPTY_LIVE_ARTIFACTS: Array<
   SessionOutputs['artifacts'][number] & { summary: ArtifactSummary | null }
 > = []
@@ -76,11 +49,6 @@ function useLiveArtifacts(summary: SessionSummary, outputs: SessionOutputs) {
   }, [hasArtifacts, outputs, standing, list])
 }
 
-/**
- * What the session made: its latest artifacts as their pictures, then the pull requests and issues
- * it opened or linked; the start of its last reply when it made neither. Each opens on a click,
- * after `onOpen`, which lets the card close.
- */
 export function CardOutputs({
   summary,
   outputs,
@@ -122,15 +90,12 @@ function Made({
   onOpen?: () => void
 }) {
   const { t } = useTranslation('sidebar')
-  const hostId = hostOfSession(summary)
   const artifacts = useLiveArtifacts(summary, outputs)
-  const refs = useMemo(() => referencesOf(summary, outputs), [summary, outputs])
   const tiles = artifacts.slice(0, TILES)
-  const rows = refs.slice(0, ROWS)
   const reveal = fadeIn
     ? 'motion-safe:animate-[card-outputs-in_var(--duration-base)_var(--ease-standard)_both]'
     : undefined
-  if (tiles.length === 0 && rows.length === 0) {
+  if (tiles.length === 0) {
     const reply = outputs.reply && plain(outputs.reply)
     if (!reply) return null
     return (
@@ -158,35 +123,6 @@ function Made({
             <span className="flex h-[22px] items-center px-0.5 text-small text-tertiary">
               {t('card.moreArtifacts', { count: artifacts.length - tiles.length })}
             </span>
-          )}
-        </div>
-      )}
-      {rows.length > 0 && (
-        <div className="flex flex-col">
-          {rows.map((ref) => (
-            <ReferenceRow
-              key={ref.url}
-              reference={ref}
-              sessionId={summary.id}
-              hostId={hostId}
-              onOpen={onOpen}
-            />
-          ))}
-          {refs.length > rows.length && (
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={() => {
-                onOpen?.()
-                openBoardSection(summary.id, summary.projectPath, 'status', { expandDrawer: true })
-              }}
-              className="-mx-1.5 flex h-6 items-center gap-1 rounded-md px-1.5 pl-[22px] text-left text-small text-tertiary transition-colors duration-(--duration-fast) hover:bg-hover hover:text-primary focus-ring"
-            >
-              <span className="truncate">
-                {t('card.moreReferencesInBoard', { count: refs.length - rows.length })}
-              </span>
-              <Glyph icon={ArrowRight01Icon} size={12} className="shrink-0" />
-            </button>
           )}
         </div>
       )}
@@ -271,42 +207,6 @@ function ArtifactTile({
         )}
       </span>
     </button>
-  )
-}
-
-/**
- * A pull request or issue as the sidebar's list writes one: its state, repo#number and title; a
- * click opens it on GitHub.
- */
-function ReferenceRow({
-  reference,
-  sessionId,
-  hostId,
-  onOpen,
-}: {
-  reference: GitHubReference
-  sessionId: string
-  hostId: string | null
-  onOpen?: () => void
-}) {
-  const { t } = useTranslation('git')
-  const { data } = useReferenceData(reference, hostId)
-  useEffect(() => loadReference(reference, false, hostId), [reference, hostId])
-  const title = referenceTitleOf(data, t)
-  const label =
-    reference.kind === 'stack'
-      ? `${reference.repo} Stack #${reference.number}`
-      : `${reference.repo}#${reference.number}`
-  return (
-    <a
-      {...sessionLinkProps(reference.url, sessionId, { onOpen })}
-      tabIndex={-1}
-      className="-mx-1.5 flex h-6 min-w-0 items-center gap-2 rounded-md px-1.5 text-small no-underline outline-none transition-colors duration-(--duration-fast) hover:bg-hover"
-    >
-      <ReferenceIcon kind={reference.kind} data={data} size={14} />
-      <span className="shrink-0 font-medium text-primary tabular-nums">{label}</span>
-      {title && <span className="min-w-0 truncate text-tertiary">{title}</span>}
-    </a>
   )
 }
 

@@ -81,7 +81,7 @@ import {
   useViewStore,
 } from '@renderer/stores/view'
 import { anchorOf, anchorsOfGroup } from './anchors'
-import { useArtifactHostConnected, useArtifactHostName, useArtifactShares } from './artifact-host'
+import { useArtifactHostConnected, useArtifactHostName } from './artifact-host'
 import { useArtifactWalk } from '@renderer/stores/artifact-walk'
 import { useChangeWalk } from './use-change-walk'
 import { landingPlace, type PlaceAsk } from './change-walk'
@@ -126,13 +126,7 @@ import { useComments } from './use-comments'
 import { useDeck, slideName } from './use-deck'
 import { staticCanvas, useCanvasDoc } from './use-canvas-doc'
 import { clampSize, useDocActions } from './use-doc-actions'
-import {
-  noteAuthor,
-  usePresentAgents,
-  useVisitors,
-  useWriter,
-  type Writer,
-} from './use-present-agents'
+import { noteAuthor, usePresentAgents, useWriter, type Writer } from './use-present-agents'
 import { useVersions, versionNote } from './use-versions'
 import { PageChip } from './page-chip'
 import { canvasContent, useViewerTools, type ToolContent } from './viewer-tools'
@@ -254,8 +248,6 @@ export default function ArtifactViewer(place: ViewerPlace) {
     comparedSlide.current = null
     setViewerState(id, { version: null })
   }, [id, deckSlide])
-  // Publishing takes the account the host keeps, which the daemon has none of.
-  const shares = useArtifactShares(id)
   // Only a desktop host renders a page apart from the window.
   const renders = useHostHas('thumbnails') === true
   const editor = useMemo(() => (url ? new ArtifactEditor(url.slice(0, -1)) : null), [url])
@@ -446,7 +438,6 @@ export default function ArtifactViewer(place: ViewerPlace) {
   const [following, setFollowing] = useState<string | null>(null)
   const agents = usePresentAgents(artifact.presence, summary?.deletedAt != null)
   const writer = useWriter(artifact.presence, summary?.deletedAt != null)
-  const visitors = useVisitors(id)
   const followingNow = following && agents.some((a) => a.sessionId === following) ? following : null
   // Following the agent writing it: the view moves only once the user asks it to, or opens it from
   // a card of the write, and each new place is then brought into sight.
@@ -910,22 +901,7 @@ export default function ArtifactViewer(place: ViewerPlace) {
         rest={<span>{t('viewer.offline.reconnecting')}</span>}
         keepRest
         mark={<span aria-hidden className="k-vs-pulse" />}
-        actions={
-          remoteHost !== null && !isWeb
-            ? [
-                {
-                  label: t('viewer.offline.retryNow'),
-                  quiet: true,
-                  run: () =>
-                    void window.kettu.hosts
-                      .reconnect(remoteHost)
-                      .catch((error: unknown) =>
-                        console.error(`Could not reach ${remoteHost}`, error),
-                      ),
-                },
-              ]
-            : []
-        }
+        actions={[]}
       />
     )
   } else if (states.gone && summary?.deletedAt != null) {
@@ -1257,7 +1233,7 @@ export default function ArtifactViewer(place: ViewerPlace) {
   let layout: 'float' | 'beside' = 'beside'
   let ground: 'dots' | 'plain' = 'plain'
   if (states.error === 'previewOnly') {
-    body = <PreviewOnly id={id} title={title} summary={summary ?? null} />
+    body = <PreviewOnly summary={summary ?? null} />
   } else if (states.error) {
     if (kind === 'canvas' || kind === 'slides') ground = 'dots'
     // The shell stays: the kind's sketch, why, Retry or what else may open, and the agent's repair.
@@ -1903,7 +1879,7 @@ export default function ArtifactViewer(place: ViewerPlace) {
         }
         following={followingNow}
         onFollow={setFollowing}
-        visitors={visitors}
+        visitors={null}
       />
     ) : null,
     presenceItems: showing ? presenceItems : [],
@@ -1913,10 +1889,6 @@ export default function ArtifactViewer(place: ViewerPlace) {
         : null,
     onPresent: showing && !states.gone && (shown?.canvas || (isDeck && deck)) ? present : null,
     onOpenMain: panel ? () => openArtifact(id) : null,
-    share:
-      showing && shown && shares && !states.gone && !states.inTrash
-        ? { id, title, shown: shown.version, head: head ?? shown.version }
-        : null,
     exporting:
       showing && shown && summary && !summary.deletedAt ? (
         <ArtifactExport

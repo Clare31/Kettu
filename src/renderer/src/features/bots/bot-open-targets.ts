@@ -1,10 +1,4 @@
-// Routing for files, folders, diffs, and Git actions opened from a Bot chat where SidePanelArea
-// is not mounted (#4660): workspace files open in the Bot Files inline preview, external local
-// files open in the system default app, and changes open in a matching work session or a clean
-// read-only diff dialog.
-
 import {
-  findBotWorkSessionForRepo,
   normalizeBotWorkspaceRelPath,
   resolveBotFileOpenTarget,
   resolveBotFolderRevealTarget,
@@ -18,21 +12,13 @@ import { errorMessage } from '@renderer/lib/host'
 import { onHost } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import { openBotColumn, openBotDiffPreview, openBotSpaceFile } from '@renderer/stores/bot-panel'
+import { openBotColumn, openBotSpaceFile } from '@renderer/stores/bot-panel'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import {
-  botPanel,
-  openSession,
-  shownPanel,
-  useViewStore,
-  type DocTab,
-  type MainView,
-} from '@renderer/stores/view'
+import { botPanel, shownPanel, useViewStore, type MainView } from '@renderer/stores/view'
 import { useSpaceStore } from './bot-space-store'
 
 export {
-  findBotWorkSessionForRepo,
   normalizeBotWorkspaceRelPath,
   resolveBotFileOpenTarget,
   resolveBotFolderRevealTarget,
@@ -182,33 +168,4 @@ export function revealFolderOnBotPage(
     )
   }
   return resolution
-}
-
-export type BotDiffOpenResolution =
-  | { kind: 'work-session'; sessionId: string; projectPath: string }
-  | { kind: 'diff-sheet'; botId: string }
-
-/**
- * Handles `openDiff(...)` when invoked while viewing a Bot page:
- * - Routes to a matching unarchived Bot work session's full read-only view when available.
- * - Otherwise opens a clean read-only diff sheet inside `BotWorkbench`.
- */
-export function openDiffOnBotPage(
-  botId: string,
-  projectPath: string,
-  tab: Extract<DocTab, { kind: 'diff' }>,
-): BotDiffOpenResolution {
-  const targetRepo = tab.repoPath ?? projectPath
-  const matched = findBotWorkSessionForRepo(
-    botId,
-    targetRepo,
-    useBotsStore.getState().requestsById,
-    useSessionsStore.getState().byId,
-  )
-  if (matched) {
-    openSession(matched.sessionId, matched.projectPath)
-    return { kind: 'work-session', sessionId: matched.sessionId, projectPath: matched.projectPath }
-  }
-  openBotDiffPreview(botId, projectPath, tab)
-  return { kind: 'diff-sheet', botId }
 }

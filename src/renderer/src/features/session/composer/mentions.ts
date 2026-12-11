@@ -6,7 +6,7 @@ import type { ThreadState } from '@shared/thread'
 import { toolStep } from '@renderer/features/session/entries/helpers'
 import { bestPaths } from '@renderer/features/files/paths'
 import { relativePath } from '@renderer/lib/format'
-import { sameRepoPath } from '@renderer/stores/project-repos'
+import { samePath as sameRepoPath } from '@renderer/lib/host-paths'
 import { startsWord } from './trigger'
 
 /** Rows the popover shows at most. */
@@ -341,10 +341,6 @@ export function popoverKey(
     mentionOpen: boolean
     /** The mention popover has rows to choose from. */
     mentionRows: boolean
-    /** The `#` GitHub reference picker is open. */
-    hashOpen?: boolean
-    /** The `#` GitHub reference picker has rows to choose from. */
-    hashRows?: boolean
   },
 ): PopoverKey {
   if (state.composing) return 'block'
@@ -357,11 +353,6 @@ export function popoverKey(
     if (key === 'Tab' && state.mentionRows) return 'choose'
     return 'composer'
   }
-  if (!state.hashOpen) return 'composer'
-  if (key === 'Escape') return 'popover'
-  // With no row to choose, Enter sends as usual and never blocks plain-text input.
-  if (key === 'Enter') return state.hashRows ? 'popover' : 'composer'
-  if (key === 'Tab' && state.hashRows) return 'choose'
   return 'composer'
 }
 

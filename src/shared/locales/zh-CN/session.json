@@ -167,16 +167,6 @@
     "terminal_input": "在终端中输入",
     "terminal_stop": "停止终端",
     "terminal_rename": "重命名终端",
-    "computer_list_apps": "列出应用",
-    "computer_list_windows": "列出窗口",
-    "computer_get_window_state": "读取窗口",
-    "computer_click": "在应用中点击",
-    "computer_type_text": "在应用中输入",
-    "computer_press_key": "在应用中按键",
-    "computer_hotkey": "按快捷键",
-    "computer_scroll": "在应用中滚动",
-    "computer_drag": "在应用中拖动",
-    "computer_invoke_menu": "选择菜单项",
     "list_memories": "列出记忆",
     "read_memory": "读取记忆",
     "remember": "记住",
@@ -205,13 +195,6 @@
     "check_mcp_server": "检查 MCP 服务器",
     "add_mcp_server": "添加 MCP 服务器",
     "switch_mcp_servers": "开关 MCP 服务器",
-    "ssh_list_servers": "列出托管 SSH 服务器",
-    "ssh_request_access": "申请 SSH 访问授权",
-    "ssh_read_file": "读取远程 SSH 文件",
-    "ssh_exec": "执行 SSH 命令",
-    "ssh_list_ports": "探测远程 SSH 端口",
-    "ssh_forward_port": "转发远程 SSH 端口",
-    "ssh_stop_forward": "管理 SSH 端口转发",
     "register_project": "将文件夹添加为项目"
   },
   "agyTool": {
@@ -361,20 +344,6 @@
       "deny": "保留了原名"
     }
   },
-  "computerApp": {
-    "decision": {
-      "session": "本会话内允许",
-      "always": "始终允许 {{app}}",
-      "deny": "不允许"
-    },
-    "answer": {
-      "session": "本次会话已允许",
-      "always": "已始终允许",
-      "deny": "已拒绝",
-      "timeout": "未在限定时间内得到答复"
-    },
-    "where": "读取它的窗口，在后台点击和输入"
-  },
   "projectMcp": {
     "where": "来自项目的 .mcp.json；使用后它们在这台电脑上以你的权限运行。",
     "whereFiles": "来自项目的 {{files}}；使用后它们在这台电脑上以你的权限运行，在那之前这个会话照常工作，不用它们。",
@@ -504,70 +473,8 @@
       }
     }
   },
-  "computerBar": {
-    "waiting": "等你允许使用 <app>{{app}}</app>",
-    "stopping": "正在收回电脑…",
-    "stopLabel": "这一轮不再使用电脑，回合继续"
-  },
-  "computerPane": {
-    "title": "电脑",
-    "live": "实时",
-    "paused": "已暂停",
-    "show": "显示 {{app}}",
-    "showApp": "显示这个应用",
-    "note": "只显示 {{agent}} 在用的窗口，你的其他窗口不在这里。",
-    "idle": "{{agent}} 没在使用电脑",
-    "idleHint": "回合使用电脑时，智能体在用的那个窗口会实时显示在这里。",
-    "noWindow": "{{agent}} 还没打开窗口",
-    "noWindowHint": "它一读取或操作某个窗口，那个窗口就会显示在这里。",
-    "starting": "正在显示窗口…",
-    "hiddenHint": "它被最小化、隐藏了，或在另一个桌面上。显示它之后就能在这里看到。",
-    "failed": "Kettu 无法显示这个窗口",
-    "noPermission": "Kettu 需要屏幕录制权限才能显示窗口",
-    "noPermissionHint": "在系统设置里允许，然后退出并重新打开 Kettu。",
-    "allow": "打开系统设置",
-    "retry": "重试",
-    "elsewhere": "只有在智能体使用其应用的那台电脑上才能显示窗口。"
-  },
-  "computerSetup": {
-    "label": "设置 Computer use",
-    "ask": "{{agent}} 想使用你的电脑，正在等你设置 Computer use。",
-    "wants": "想使用你的电脑",
-    "waiting": "等你设置",
-    "granting": "等你授权",
-    "step": "第 {{n}} 步，共 {{count}} 步",
-    "enable": {
-      "title": "打开 Computer use",
-      "body": "{{agent}} 会在后台读取应用的窗口、点击和输入，只对你在这台电脑上发的消息生效。",
-      "action": "打开",
-      "switch": "Computer use"
-    },
-    "accessibility": {
-      "title": "允许辅助功能",
-      "body": "Kettu 靠它读取窗口、点击和输入。系统设置会打开“辅助功能”，在列表里打开 Kettu 旁边的开关，再回到这里。",
-      "pane": "辅助功能"
-    },
-    "screen-recording": {
-      "title": "允许屏幕录制",
-      "body": "Kettu 靠截图看清窗口里的内容。系统设置会打开“屏幕录制”，在列表里打开 Kettu 旁边的开关，再回到这里。",
-      "pane": "屏幕录制"
-    },
-    "open": "打开系统设置",
-    "openAgain": "再打开系统设置",
-    "inSettings": "在系统设置里等你",
-    "goesOn": "做完会自动继续。",
-    "notNow": "不用了",
-    "elsewhere": "要在{{host}}上完成设置",
-    "elsewhereBody": "开关和系统权限只能在那台电脑的 Kettu 里打开。设置好后，{{agent}} 会自动继续。",
-    "thatComputer": "运行它的那台电脑",
-    "outcome": {
-      "ready": "已设置好 Computer use",
-      "declined": "没有设置 Computer use",
-      "timeout": "没有在限定时间内设置好 Computer use"
-    },
-    "declinedNote": "不用了"
-  },
   "fileAccess": {
+    "step": "第 {{n}} 步，共 {{count}} 步",
     "waitingTag": "等你处理",
     "thisMac": "这台 Mac",
     "away": "请在 {{host}} 上完成：macOS 会在那边弹窗询问。",
@@ -1909,7 +1816,6 @@
       "terminal": "使用你的终端",
       "tab": "使用你的标签页",
       "terminalRename": "给你的终端改名",
-      "app": "使用应用",
       "projectMcp": "启动 MCP 服务器",
       "projectSettings": "用这个项目自己的设置",
       "projectHooks": "运行这个项目设为自动执行的命令",
@@ -2209,150 +2115,8 @@
       "openTask": "打开需求",
       "written": "这个工作流是 {{agent}} 为这次需求写的，已经跑通：",
       "save": "存为我的工作流",
-      "saved": "已在我的工作流中",
-      "publish": "发布到市场",
-      "publishAsked": "{{agent}} 正在先把它改成通用版本，发布前会在卡片里等你确认。"
+      "saved": "已在我的工作流中"
     }
-  },
-  "marketPublish": {
-    "kind": {
-      "skill": "Skill",
-      "plugin": "插件",
-      "mcp-server": "MCP 服务器",
-      "agent-plugin": "插件",
-      "workflow": "工作流"
-    },
-    "visibility": {
-      "public": "所有人",
-      "private": "只有我",
-      "unlisted": "已下架"
-    },
-    "visibilityHint": {
-      "public": "列进市场，登录 Kettu 的人都能看到。",
-      "private": "不列出，只有登录你账号的电脑能装。"
-    },
-    "harness": {
-      "claude-code": "Claude Code",
-      "codex": "Codex"
-    },
-    "everyAgent": "所有智能体",
-    "stepAgents": "所有智能体",
-    "visibleTo": "谁能看到",
-    "asBefore": "和之前一样",
-    "adds": "会加",
-    "addsGroup": {
-      "skills": "Skill",
-      "commands": "命令",
-      "agents": "智能体",
-      "hooks": "Hook",
-      "servers": "MCP 服务器",
-      "roles": "角色",
-      "workflows": "工作流",
-      "themes": "主题",
-      "templates": "模板"
-    },
-    "workflowGroup": {
-      "steps": "步骤",
-      "waits": "等你的步骤",
-      "servers": "点名的 MCP 服务器",
-      "skills": "点名的 Skill"
-    },
-    "stepsBy": "步骤由谁做",
-    "worksWith": "适用于",
-    "runs": "会运行",
-    "changes": "改动",
-    "change": {
-      "added": "新文件",
-      "removed": "已删除"
-    },
-    "uploads": "上传",
-    "filesSize_other": "{{count}} 个文件，{{size}}",
-    "from": "来自 {{folder}}",
-    "viewFiles": "看文件",
-    "hideFiles": "收起文件",
-    "checks": "检查",
-    "noSecrets": "没有密钥",
-    "runsNothing": "安装时不运行任何东西",
-    "withinLimits": "没有超出上限",
-    "title": {
-      "new": "发布到 Kettu 市场？",
-      "version": "发布 {{name}} 的 {{version}}？",
-      "unlist": "把 {{name}} 从 Kettu 市场下架？"
-    },
-    "description": {
-      "new": "点发布之前什么都不上传。以后的新版本还会再问你。",
-      "version_other": "{{count}} 人装着它，他们下次更新时拿到 {{version}}。",
-      "unlist": "它会从市场里去掉。已经装了的人照常能用，也照常收到新版本。"
-    },
-    "notes": "更新说明 · {{agent}} 写的，能改",
-    "notesYours": "更新说明",
-    "notesPlaceholder": "这个版本改了什么",
-    "publisherName": "发布者名",
-    "publisherHint": "这是你第一次发布：你发布的每一项都会写着这个名字。以后能在“已发布”里改。",
-    "handleInvalid": "发布者名是 1 到 32 个小写字母、数字和连字符，开头和结尾是字母或数字。",
-    "publish": "发布",
-    "publishVersion": "发布 {{version}}",
-    "unlist": "下架",
-    "notNow": "以后再说",
-    "keptDraft": "已留成草稿",
-    "heldMeta": "审核通过后才会上架",
-    "heldStays": "{{previous}} 照常在架",
-    "showProblems_other": "显示 {{count}} 个问题",
-    "hideProblems": "收起问题",
-    "outcome": {
-      "publishing": "正在发布 {{name}}…",
-      "unlisting": "正在下架 {{name}}…",
-      "published": "已发布 {{name}} {{version}}",
-      "held": "{{name}} {{version}} 等待审核",
-      "unlisted": "已下架 {{name}}",
-      "failed": "没能发布 {{name}}",
-      "unlistFailed": "没能下架 {{name}}",
-      "later": "没有发布",
-      "expired": "没有及时回答",
-      "ended": "这一轮先结束了",
-      "interrupted": "市场回复之前 Kettu 停止了"
-    },
-    "fromTask": {
-      "label": "改了什么",
-      "same": "步骤和流向与需求跑的一样",
-      "changed": "步骤或流向与需求跑的不同",
-      "compare": "和需求“{{title}}”用的版本对比",
-      "hide": "收起对比"
-    },
-    "showAll": "显示全部",
-    "pluginLeftOut": "不会带上",
-    "script": {
-      "label": "脚本",
-      "noPermissions": "不要任何权限。",
-      "onlyKettu": "带脚本的插件暂时只有 Kettu 自己的发布者能发布。"
-    },
-    "converted": {
-      "label": "转换",
-      "from": "由 {{harness}} 的插件转换而来，原来的文件夹没有改动。",
-      "carried": "带过来的",
-      "count": {
-        "skills_other": "{{count}} 个技能",
-        "servers_other": "{{count}} 个 MCP 服务器",
-        "commands_other": "{{count}} 个命令",
-        "roles_other": "{{count}} 个角色",
-        "workflows_other": "{{count}} 个工作流",
-        "themes_other": "{{count}} 个主题",
-        "templates_other": "{{count}} 个模板"
-      },
-      "nothingLeftOut": "没有落下的。",
-      "leftOut_other": "落下了 {{count}} 项：",
-      "changed": "转换时改动的：",
-      "kind": {
-        "hook": "Hook",
-        "command": "命令",
-        "agent": "智能体",
-        "server": "MCP 服务器",
-        "skill": "Skill",
-        "file": "文件"
-      }
-    },
-    "reviewNoticePublic": "公开发布的条目会先经过自动安全扫描与后台审核，通过后将在 Discover 市场中展示。",
-    "reviewNoticePrivate": "仅自己可见的条目仅供你的 Kettu 账号在已配对电脑间私有同步，不会对外公开。"
   },
   "sideChat": {
     "title": "侧聊",

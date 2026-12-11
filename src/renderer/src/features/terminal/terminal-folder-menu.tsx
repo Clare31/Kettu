@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ArrowDown01Icon, Folder01Icon, GitBranchIcon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Folder01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
   DropdownMenu,
@@ -42,11 +42,7 @@ function FolderMenuItems({
       onClick={() => onPick(option)}
       className="flex items-center gap-2"
     >
-      <PaneIcon
-        icon={option.source === 'discovered' ? GitBranchIcon : Folder01Icon}
-        size={14}
-        className="shrink-0 text-icon"
-      />
+      <PaneIcon icon={Folder01Icon} size={14} className="shrink-0 text-icon" />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className="truncate text-primary">{option.name}</span>

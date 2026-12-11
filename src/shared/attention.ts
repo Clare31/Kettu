@@ -6,8 +6,9 @@ import type { HostToMain } from './host-control'
 import type { AppCommand } from './ipc'
 import { isNotificationSoundScenario, type NotificationSoundScenario } from './notification-sounds'
 import type { PlanLimitNoticeLevel } from './plan-limits'
-import type { HostAttention } from './remote/host-admin'
 import type { SettingsFile } from './settings'
+type WithoutType<T> = T extends unknown ? Omit<T, 'type'> : never
+export type HostAttention = WithoutType<Extract<HostToMain, { type: 'host:attention' }>>
 
 /** Boolean notification toggle keys on `SettingsFile['notifications']`. */
 export type NotificationToggleKey = Exclude<

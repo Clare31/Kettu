@@ -180,13 +180,6 @@
         "gone": "这个新网站的请求已不再等待回答",
         "answered": "这个新网站的请求已经回答过了"
       },
-      "app": {
-        "gone": "这个应用的请求已不再等待回答",
-        "answered": "这个应用的请求已经回答过了"
-      },
-      "setup": {
-        "gone": "这张设置引导卡片已不再等待回答"
-      },
       "fileAccess": {
         "gone": "这个文件访问权限请求已不再等待回答"
       },
@@ -297,10 +290,6 @@
       "next": "可以在输入框中修改。",
       "held": "你的消息没有发送，会留在队列中，点击「继续」后才会发出。"
     },
-    "computerStopped": {
-      "title": "已停止使用电脑",
-      "description": "你发下一条消息后，智能体才能再用。"
-    },
     "fullAccessNotCarried": {
       "title": "没有带上完全访问",
       "description": "这个会话在 Kettu 外面是完全访问。Kettu 不以完全访问接上会话，这里改成了「{{mode}}」。"
@@ -329,8 +318,6 @@
     "terminalAccess": "想使用你的终端「{{terminal}}」",
     "tabAccess": "想使用你的标签页「{{tab}}」",
     "terminalRename": "想把你的终端「{{terminal}}」改名为「{{name}}」",
-    "computerApp": "想使用 {{app}}",
-    "computerSetup": "想使用你的电脑",
     "fileAccess": "需要 macOS 文件访问权限",
     "fileAccessFile": "需要 macOS 权限以访问 {{file}}",
     "controlAsk": {
@@ -592,7 +579,7 @@
     "antigravityInstallNotice": "官方安装程序会把 agy 装到 ~/.local/bin，并在你的 Shell 配置文件里把它加入 PATH。",
     "opencodeInstallNotice": "Kettu 运行的是 OpenCode 2。OpenCode 1 用同一个命令，所以安装前请先卸载用 Homebrew 或 npm 装的 OpenCode 1；用安装脚本装会直接替换它。",
     "geminiAudience": "Gemini CLI 供 Gemini Code Assist Standard 和 Enterprise、Code Assist for GitHub 以及付费的 Gemini API 或 Vertex AI key 使用。自 2026 年 6 月 18 日起，Google 把个人 Google 账号（免费版和 Google AI Pro、Ultra）转到了 Google Antigravity。",
-    "hermesInstallNotice": "官方安装程序会修改你的 Shell 配置文件，将 ~/.local/bin 加入 PATH。安装包含 ACP，会跳过浏览器和 computer-use 组件。",
+    "hermesInstallNotice": "官方安装程序会修改你的 Shell 配置文件，将 ~/.local/bin 加入 PATH。安装包含 ACP，会跳过浏览器和桌面自动化组件。",
     "hint": {
       "node": "请从 nodejs.org 安装 Node.js，然后在设置中点击「重新加载环境」。",
       "uv": "请从 docs.astral.sh/uv 安装 uv，然后在设置中点击「重新加载环境」。",
@@ -876,7 +863,6 @@
         "mcpUnknown": "外部 MCP 工具：{{tool}}",
         "deleteArtifact": "尝试删除 Artifact",
         "terminalInput": "尝试向交互式终端发送输入",
-        "computerControl": "尝试操控本机桌面应用",
         "writeArtifactData": "尝试写入 Artifact 持久化数据"
       }
     },
@@ -1965,7 +1951,6 @@
     "agentNoRequest": "这个智能体不接受这种请求",
     "noFolder": "这个会话没有可以运行命令的文件夹",
     "noArtifactFile": "产物的这个版本里没有文件 {{path}}",
-    "showHere": "“显示应用”只能在这台电脑上使用。",
     "fileAccessHere": "macOS 文件访问权限只能在那台 Mac 上授予。",
     "tooManyRequests": "这台设备等待处理的请求太多了",
     "agentStopping": "智能体正在停止"
@@ -1991,9 +1976,6 @@
     "notOpen": "对话数据库没有打开",
     "searchNotOpen": "搜索索引没有打开",
     "damaged": "对话数据库已损坏：{{reason}}"
-  },
-  "computer": {
-    "cannotShow": "这个应用无法切到前台。"
   },
   "memory": {
     "titleEmpty": "标题不能为空。",

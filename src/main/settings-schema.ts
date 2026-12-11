@@ -15,7 +15,6 @@ import {
   resolveExternalMcpSettings,
   type ExternalMcpSettings,
 } from '@shared/external-mcp'
-import { AUTOFIX_FAILURES_MAX, AUTOFIX_FAILURES_MIN } from '@shared/autofix'
 import { BROWSER_ENGINE_MODES, BROWSER_IDLE_DETACH_MODES } from '@shared/browser'
 import {
   isNotificationSoundPreset,
@@ -36,8 +35,6 @@ import {
   CONVERSATION_WIDTHS,
   DEFAULT_SETTINGS,
   EFFORT_CONTROLS,
-  INBOX_MIN_FREE_BYTES_MAX,
-  INBOX_MIN_FREE_BYTES_MIN,
   AGENT_COLORS,
   isAgentColor,
   nextAgentColor,
@@ -57,14 +54,12 @@ import {
   TOOLBAR_HIDEABLE_ITEMS,
   TOOLBAR_ITEMS,
   type ToolbarItem,
-  isValidInboxMinFreeBytes,
   readSidebarOrder,
   readSidebarPages,
   LIGHT_MODEL_CHARS,
   MAX_LINK_SITES,
   MAX_SESSION_TITLE_CONSTRAINTS_CHARS,
   NEW_SESSION_LISTS,
-  ONBOARDING_STEPS,
   RUNNING_SENDS,
   SIDEBAR_PAGES,
   THOUGHT_EXPAND_MODES,
@@ -74,19 +69,12 @@ import {
   type HostSettings,
   type ListEdit,
   type ProxySettings,
-  type DirectSettings,
-  type OwnRelaySettings,
-  RELAY_CHOICES,
-  type RelayChoice,
-  REMOTE_PREVENT_SLEEP_MODES,
-  type RemotePreventSleep,
   type SettingsFile,
   type SettingsPatch,
   type TerminalSettings,
   USER_FONT_KEYS,
   ZOOM_LEVELS,
 } from '@shared/settings'
-import { isComputerApp, isStopShortcut } from '@shared/computer-use'
 import {
   CUSTOMIZABLE_SHORTCUT_MAP,
   isCustomizableShortcutId,
@@ -115,22 +103,12 @@ import {
 } from '@shared/marketplace'
 import { MAX_MCP_PROJECTS, MAX_TOOLS_OFF, type McpProjects } from '@shared/mcp-insight'
 import { PLUGIN_NAME, pluginItem } from '@shared/plugins'
-import { addressKey, isPort, MAX_OWN_ADDRESSES, parseDirectAddress } from '@shared/remote/address'
-import type { DirectAddress } from '@shared/remote/protocol'
-import { DEVICE_NAME_CHARS, isDeviceName } from '@shared/remote/device'
-import { isRelayPin, ownRelayProblem } from '@shared/remote/own-relay'
 import {
   BOT_GLOBAL_CONCURRENT_MAX,
   BOT_GLOBAL_CONCURRENT_MIN,
   DEFAULT_BOT_GLOBAL_SETTINGS,
 } from '@shared/bots'
-import { MAX_REGIONS } from '@shared/remote/relay'
 import { isTrayWidgetList, readTrayWidgets } from '@shared/tray-widgets'
-import {
-  isRegionId,
-  parseRelayPreference,
-  serializeRelayPreference,
-} from '@shared/remote/relay-regions'
 import { isStartedLimit, STARTED_LIMIT_MAX, STARTED_LIMIT_MIN } from '@shared/started-sessions'
 import { THEME_ID } from '@shared/themes'
 import {
@@ -313,11 +291,6 @@ const isWorkflowCustomModelTiers: Check = (value, path) => {
   return null
 }
 
-const isHostName: Check = (value, path) =>
-  value === null || isDeviceName(value)
-    ? null
-    : `"${path}" must be null or a trimmed name of 1 to ${DEVICE_NAME_CHARS} characters`
-
 const isThemeId: Check = (value, path) =>
   typeof value === 'string' && THEME_ID.test(value) ? null : `"${path}" must be a theme id`
 
@@ -335,11 +308,6 @@ const isTrayIconColorChoice: Check = (value, path) =>
   normalizeTrayIconColor(value) !== null
     ? null
     : `"${path}" must be a valid hex color (#RGB or #RRGGBB)`
-
-const isStopShortcutValue: Check = (value, path) =>
-  isStopShortcut(value)
-    ? null
-    : `"${path}" must be empty or two or more modifiers and a key, such as Control+Alt+Command+.`
 
 /** 校验用户自定义快捷键覆写表：仅接受已知动作 ID 及合法、非系统保留的快捷键字符串。 */
 const isShortcutOverrides: Check = (value, path) => {
@@ -388,22 +356,6 @@ function readShortcutOverrides(raw: unknown, problems: string[]): CustomShortcut
 }
 
 /** The sites the "Always open" choice remembers, each a host mapped to where it opens. */
-/** Apps the user always allows, each once, with an identity the host would make. */
-const MAX_ALLOWED_APPS = 500
-const isComputerApps: Check = (value, path) => {
-  if (!Array.isArray(value) || value.length > MAX_ALLOWED_APPS) {
-    return `"${path}" must list at most ${MAX_ALLOWED_APPS} apps`
-  }
-  const ids = new Set<string>()
-  for (const app of value) {
-    if (!isComputerApp(app) || Object.keys(app).length !== 2 || ids.has(app.id)) {
-      return `"${path}" must list apps as { id, name }, each id once`
-    }
-    ids.add(app.id)
-  }
-  return null
-}
-
 const isLinkSites: Check = (value, path) => {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return `"${path}" must be an object`
@@ -534,46 +486,6 @@ export async function assertSafeScratchRootOnDisk(dir: string | null): Promise<v
   if (!checked.ok) throw new SettingsError(scratchRootErrorMessage(checked.issue))
 }
 
-/** Null, or an absolute path on this computer that has no NUL. */
-function isWorktreeRoot(value: unknown, path: string): string | null {
-  if (value === null) return null
-  return (
-    checkStoredPath(value, path) ??
-    (isAbsolutePath(value as string, process.platform)
-      ? null
-      : `"${path}" must be an absolute path`)
-  )
-}
-
-/** Null（使用默认 `~/Downloads/Kettu Drop`），或不含控制字符与 `..` 路径遍历段的绝对路径。 */
-function isInboxDir(value: unknown, path: string): string | null {
-  if (value === null) return null
-  const storedProblem = checkStoredPath(value, path)
-  if (storedProblem) return storedProblem
-  const text = value as string
-  if (hasControl(text)) return `"${path}" must not contain control characters`
-  if (!isAbsolutePath(text, process.platform)) return `"${path}" must be an absolute path`
-  if (text.split(/[\\/]/).includes('..')) {
-    return `"${path}" must not contain ".." path traversal segments`
-  }
-  return null
-}
-
-function isInboxMinFreeBytes(value: unknown, path: string): string | null {
-  return isValidInboxMinFreeBytes(value)
-    ? null
-    : `"${path}" must be an integer between ${INBOX_MIN_FREE_BYTES_MIN} and ${INBOX_MIN_FREE_BYTES_MAX}`
-}
-
-function isAutoFixMaxFailures(value: unknown, path: string): string | null {
-  return typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= AUTOFIX_FAILURES_MIN &&
-    value <= AUTOFIX_FAILURES_MAX
-    ? null
-    : `"${path}" must be an integer between ${AUTOFIX_FAILURES_MIN} and ${AUTOFIX_FAILURES_MAX}`
-}
-
 const SECTION_FIELDS = {
   general: {
     language: oneOf(...LANGUAGE_SETTINGS),
@@ -655,11 +567,6 @@ const SECTION_FIELDS = {
     badge: isBoolean,
     island: isBoolean,
   },
-  git: {
-    backgroundFetch: isBoolean,
-    worktreeRoot: isWorktreeRoot,
-    autoFixMaxFailures: isAutoFixMaxFailures,
-  },
   updates: {
     automatic: oneOf('download', 'restart', 'notify', 'off'),
     source: oneOf('auto', 'github'),
@@ -700,17 +607,9 @@ const SECTION_FIELDS = {
         : `${path} must be null or an integer between ${BOT_GLOBAL_CONCURRENT_MIN} and ${BOT_GLOBAL_CONCURRENT_MAX}`,
     allowAgentHandoff: isBoolean,
   },
-  computerUse: {
-    enabled: isBoolean,
-    allowedApps: isComputerApps,
-    pauseOnUse: isBoolean,
-    stopShortcut: isStopShortcutValue,
-  },
   shortcuts: {
     overrides: isShortcutOverrides,
   },
-  cloud: { enabled: isBoolean },
-  onboarding: { done: isBoolean, step: oneOf(...ONBOARDING_STEPS) },
 } as const satisfies Record<string, Record<string, Check>>
 
 type FieldSection = keyof typeof SECTION_FIELDS
@@ -1646,170 +1545,6 @@ function checkStartModes(value: unknown, path: string): string | null {
   return null
 }
 
-const ADDRESS_PROBLEM = 'must be a host name or IP address and a port from 1 to 65535'
-
-/** The owner's own direct addresses as a patch sets them: each valid, once, and few enough. */
-function checkOwnAddresses(value: unknown, path: string): string | null {
-  if (!Array.isArray(value)) return `"${path}" must be an array`
-  if (value.length > MAX_OWN_ADDRESSES) {
-    return `"${path}" may hold at most ${MAX_OWN_ADDRESSES} addresses`
-  }
-  const seen = new Set<string>()
-  for (const [index, entry] of value.entries()) {
-    const address = parseDirectAddress(entry)
-    if (!address) return `"${path}[${index}]" ${ADDRESS_PROBLEM}`
-    const extra = Object.keys(entry as object).find((key) => key !== 'host' && key !== 'port')
-    if (extra) return `Unknown setting "${path}[${index}].${extra}"`
-    const key = addressKey(address)
-    if (seen.has(key)) return `"${path}" names an address twice`
-    seen.add(key)
-  }
-  return null
-}
-
-/** A port the owner picks; whether it is free shows only when the remote host listens on it. */
-const isOwnPort: Check = (value, path) =>
-  isPort(value) && value >= 1024 ? null : `"${path}" must be a port from 1024 to 65535`
-
-/** The own relay as kept: an origin the own relay may be at, and a pin or null. */
-const isOwnRelaySettings: Check = (value, path) => {
-  if (value === null) return null
-  if (!isRecord(value)) return `"${path}" must be an object or null`
-  const { url, pin } = value
-  if (typeof url !== 'string' || ownRelayProblem(url) !== null) {
-    return `"${path}.url" must be the origin of a relay of the owner's`
-  }
-  if (pin !== null && !isRelayPin(pin)) return `"${path}.pin" must be a certificate pin or null`
-  return Object.keys(value).every((key) => key === 'url' || key === 'pin')
-    ? null
-    : `"${path}" has unknown fields`
-}
-
-/** The own relay a check passed; saved and enabled without changing the official relay toggle. */
-export function withOwnRelay(current: SettingsFile, own: OwnRelaySettings): SettingsFile {
-  if (isOwnRelaySettings(own, 'ownRelay')) throw new SettingsError(t('settings.ownRelayUnset'))
-  const next = structuredClone(current)
-  next.remote.ownRelay = { url: own.url, pin: own.pin }
-  next.remote.ownRelayEnabled = true
-  holdForRemote(next)
-  return next
-}
-
-/** Maximum number of explicit regional relays a host may select alongside the main relay. */
-const MAX_SELECTED_RELAY_REGIONS = MAX_REGIONS - 1
-
-/** Deduplicates explicit region ids, excludes `'main'`, and normalizes an empty list to `null`. */
-function normalizeRelayRegions(ids: readonly string[]): string[] | null {
-  const unique: string[] = []
-  for (const id of ids) {
-    if (id === 'main' || unique.includes(id)) continue
-    unique.push(id)
-  }
-  return unique.length > 0 ? unique : null
-}
-
-/** Validates `remote.relayRegions`: `null` (automatic) or up to `MAX_REGIONS - 1` valid region ids. */
-function checkRelayRegions(value: unknown, path: string): string | null {
-  if (value === null) return null
-  if (!Array.isArray(value)) return `"${path}" must be null or a list of relay region ids`
-  if (value.length > MAX_REGIONS * 2) {
-    return `"${path}" may hold at most ${MAX_SELECTED_RELAY_REGIONS} relay regions`
-  }
-  const unique = new Set<string>()
-  for (const entry of value) {
-    if (!isRegionId(entry)) return `"${path}" must hold valid relay region ids`
-    if (entry !== 'main') unique.add(entry)
-  }
-  if (unique.size > MAX_SELECTED_RELAY_REGIONS) {
-    return `"${path}" may hold at most ${MAX_SELECTED_RELAY_REGIONS} relay regions`
-  }
-  return null
-}
-
-/** Validates `remote.relayPreference`: `'auto'`, `'official:<id>'`, or `'own:<origin>'`. */
-function checkRelayPreference(value: unknown, path: string): string | null {
-  if (typeof value !== 'string') {
-    return `"${path}" must be "auto", "official:<id>", or "own:<origin>"`
-  }
-  const trimmed = value.trim()
-  if (trimmed === 'auto') return null
-  return parseRelayPreference(trimmed).kind === 'automatic'
-    ? `"${path}" must be "auto", "official:<id>", or "own:<origin>"`
-    : null
-}
-
-/** `remote` in a patch. */
-function checkRemote(value: unknown, problems: string[]): void {
-  if (!isRecord(value)) {
-    problems.push('"remote" must be an object')
-    return
-  }
-  for (const [key, fieldValue] of Object.entries(value)) {
-    if (key === 'relay') {
-      if (typeof fieldValue !== 'boolean' && !RELAY_CHOICES.includes(fieldValue as RelayChoice)) {
-        problems.push('"remote.relay" must be a boolean or "kettu", "own", "off"')
-      }
-    } else if (key === 'relayRegions') {
-      const problem = checkRelayRegions(fieldValue, 'remote.relayRegions')
-      if (problem) problems.push(problem)
-    } else if (key === 'relayPreference') {
-      const problem = checkRelayPreference(fieldValue, 'remote.relayPreference')
-      if (problem) problems.push(problem)
-    } else if (key === 'preventSleep') {
-      const problem = oneOf(...REMOTE_PREVENT_SLEEP_MODES)(fieldValue, 'remote.preventSleep')
-      if (problem) problems.push(problem)
-    } else if (
-      key === 'enabled' ||
-      key === 'name' ||
-      key === 'terminal' ||
-      key === 'autoUpdateSshDaemons' ||
-      key === 'ownRelayEnabled' ||
-      key === 'discoverable' ||
-      key === 'allowUserForwards' ||
-      key === 'allowLanForwards'
-    ) {
-      const problem = (key === 'name' ? isHostName : isBoolean)(fieldValue, `remote.${key}`)
-      if (problem) problems.push(problem)
-    } else if (key === 'inbox') {
-      if (!isRecord(fieldValue)) {
-        problems.push('"remote.inbox" must be an object')
-        continue
-      }
-      for (const [inboxKey, inboxValue] of Object.entries(fieldValue)) {
-        const path = `remote.inbox.${inboxKey}`
-        const problem =
-          inboxKey === 'dir'
-            ? isInboxDir(inboxValue, path)
-            : inboxKey === 'requireConfirm'
-              ? isBoolean(inboxValue, path)
-              : inboxKey === 'minFreeBytes'
-                ? isInboxMinFreeBytes(inboxValue, path)
-                : `Unknown setting "${path}"`
-        if (problem) problems.push(problem)
-      }
-    } else if (key === 'direct') {
-      if (!isRecord(fieldValue)) {
-        problems.push('"remote.direct" must be an object')
-        continue
-      }
-      for (const [directKey, directValue] of Object.entries(fieldValue)) {
-        const path = `remote.direct.${directKey}`
-        const problem =
-          directKey === 'enabled' || directKey === 'web'
-            ? isBoolean(directValue, path)
-            : directKey === 'port'
-              ? isOwnPort(directValue, path)
-              : directKey === 'addresses'
-                ? checkOwnAddresses(directValue, path)
-                : `Unknown setting "${path}"`
-        if (problem) problems.push(problem)
-      }
-    } else {
-      problems.push(`Unknown setting "remote.${key}"`)
-    }
-  }
-}
-
 function normalizeProxy(proxy: ProxySettings): ProxySettings {
   if (proxy.mode === 'environment') return { mode: 'environment' }
   return {
@@ -1920,8 +1655,6 @@ export function validateSettingsPatch(raw: unknown): SettingsPatch {
     } else if (section === 'startModes') {
       const problem = checkStartModes(value, 'startModes')
       if (problem) problems.push(problem)
-    } else if (section === 'remote') {
-      checkRemote(value, problems)
     } else if (section === 'terminal') {
       if (!isRecord(value)) {
         problems.push('"terminal" must be an object')
@@ -1954,34 +1687,6 @@ export function validateSettingsPatch(raw: unknown): SettingsPatch {
   }
   if (problems.length > 0) throw new SettingsError(problems.join('; '))
   return { ...(raw as SettingsPatch), ...checked }
-}
-
-/**
- * Devices reach the computer only while Kettu runs, so remote access keeps it in the background.
- * Without the relay they reach it only directly, so direct connections stay on then; with it they
- * keep the owner's choice, and the hosts hold them on while this computer is not signed in.
- */
-function holdForRemote(settings: SettingsFile): void {
-  if (!settings.remote.enabled) return
-  settings.general.background = true
-  const hasOwn = settings.remote.ownRelayEnabled && settings.remote.ownRelay !== null
-  if (!settings.remote.relay && !hasOwn) settings.remote.direct.enabled = true
-}
-
-/**
- * The direct connections as the remote host applies them: held on while no usable relay is active
- * (official relay requires sign-in; own relay requires both a saved relay and its access key).
- */
-export function effectiveDirect(
-  settings: SettingsFile,
-  signedIn: boolean,
-  hasOwnRelayKey = false,
-): DirectSettings {
-  const { enabled, relay, ownRelayEnabled, ownRelay, direct } = settings.remote
-  const hasOfficial = relay && signedIn
-  const hasOwn = ownRelayEnabled && ownRelay !== null && hasOwnRelayKey
-  const held = enabled && !hasOfficial && !hasOwn
-  return held && !direct.enabled ? { ...direct, enabled: true } : direct
 }
 
 /**
@@ -2171,86 +1876,6 @@ export function mergeSettings(
       next.terminal.ctrlCopyPaste = patch.terminal.ctrlCopyPaste
     }
   }
-  if (patch.remote) {
-    const {
-      enabled,
-      name,
-      direct,
-      terminal,
-      relay,
-      relayRegions,
-      relayPreference,
-      autoUpdateSshDaemons,
-      ownRelayEnabled,
-      discoverable,
-      preventSleep,
-      allowUserForwards,
-      allowLanForwards,
-      inbox,
-    } = patch.remote
-    if (enabled !== undefined) next.remote.enabled = enabled
-    if (name !== undefined) next.remote.name = name
-    if (terminal !== undefined) next.remote.terminal = terminal
-    if (autoUpdateSshDaemons !== undefined) {
-      next.remote.autoUpdateSshDaemons = autoUpdateSshDaemons
-    }
-    if (relay !== undefined) {
-      if (typeof relay === 'boolean') {
-        next.remote.relay = relay
-      } else {
-        // Legacy choice patches from older clients switch between the three modes.
-        if (relay === 'own' && !next.remote.ownRelay) {
-          throw new SettingsError(t('settings.ownRelayUnset'))
-        }
-        next.remote.relay = relay === 'kettu'
-        next.remote.ownRelayEnabled = relay === 'own'
-      }
-    }
-    if (relayRegions !== undefined) {
-      next.remote.relayRegions = relayRegions === null ? null : normalizeRelayRegions(relayRegions)
-    }
-    if (relayPreference !== undefined) {
-      next.remote.relayPreference = serializeRelayPreference(parseRelayPreference(relayPreference))
-    }
-    if (ownRelayEnabled !== undefined) {
-      // Only an own relay that passed its check has an address to turn on.
-      if (ownRelayEnabled && !next.remote.ownRelay) {
-        throw new SettingsError(t('settings.ownRelayUnset'))
-      }
-      next.remote.ownRelayEnabled = ownRelayEnabled
-    }
-    if (discoverable !== undefined) next.remote.discoverable = discoverable
-    if (preventSleep !== undefined) next.remote.preventSleep = preventSleep
-    if (allowUserForwards !== undefined) next.remote.allowUserForwards = allowUserForwards
-    if (allowLanForwards !== undefined) next.remote.allowLanForwards = allowLanForwards
-    if (inbox !== undefined) {
-      if (inbox.dir !== undefined) next.remote.inbox.dir = inbox.dir
-      if (inbox.requireConfirm !== undefined) {
-        next.remote.inbox.requireConfirm = inbox.requireConfirm
-      }
-      if (inbox.minFreeBytes !== undefined) next.remote.inbox.minFreeBytes = inbox.minFreeBytes
-    }
-    if (direct?.enabled !== undefined) next.remote.direct.enabled = direct.enabled
-    if (direct?.web !== undefined) next.remote.direct.web = direct.web
-    if (direct?.port !== undefined) next.remote.direct.port = direct.port
-    if (direct?.addresses) {
-      next.remote.direct.addresses = direct.addresses.map(({ host, port }) => ({ host, port }))
-    }
-  }
-  holdForRemote(next)
-  return next
-}
-
-/**
- * Gives direct connections their port the first time they or remote access are on, since a host
- * not signed in holds them on, from `pick`, and keeps it after; unchanged settings come back as
- * they are.
- */
-export function withDirectPort(current: SettingsFile, pick: () => number): SettingsFile {
-  const { direct, enabled } = current.remote
-  if (!(direct.enabled || enabled) || direct.port !== null) return current
-  const next = structuredClone(current)
-  next.remote.direct.port = pick()
   return next
 }
 
@@ -2444,15 +2069,6 @@ export function withShellPath(current: SettingsFile, shellPath: string): Setting
   return next
 }
 
-/** 设置或清除主机流式文件收件箱自定义目录（null 表示回退默认 `~/Downloads/Kettu Drop`）。 */
-export function withInboxDir(current: SettingsFile, dir: string | null): SettingsFile {
-  const problem = isInboxDir(dir, 'remote.inbox.dir')
-  if (problem) throw new SettingsError(problem)
-  const next = structuredClone(current)
-  next.remote.inbox.dir = dir
-  return next
-}
-
 export interface LoadedSettings {
   settings: SettingsFile
   /** What was wrong with the file; any problem means it is quarantined before it is rewritten. */
@@ -2476,9 +2092,6 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
   const problems: string[] = []
   if (raw.agentRegistrationVersion !== undefined && raw.agentRegistrationVersion !== 1) {
     problems.push('"agentRegistrationVersion" must be 1')
-  }
-  if (raw.remoteDirectVersion !== undefined && raw.remoteDirectVersion !== 1) {
-    problems.push('"remoteDirectVersion" must be 1')
   }
   for (const section of FIELD_SECTIONS) {
     const value = raw[section]
@@ -2623,10 +2236,6 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
     else settings.disabledAgents = readAgentIds(raw.disabledAgents)
   }
   if (raw.startModes !== undefined) settings.startModes = readStartModes(raw.startModes, problems)
-  if (raw.remote !== undefined) {
-    if (!isRecord(raw.remote)) problems.push('"remote" must be an object')
-    else settings.remote = readRemote(raw.remote, problems)
-  }
   if (raw.terminal !== undefined) {
     if (!isRecord(raw.terminal)) problems.push('"terminal" must be an object')
     else {
@@ -2653,7 +2262,6 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
       }
     }
   }
-  holdForRemote(settings)
   return { settings, problems, readOnly: version > SETTINGS_VERSION }
 }
 
@@ -2725,129 +2333,6 @@ function readAddedAgents(list: unknown[], problems: string[]): AddedAgent[] {
     })
   }
   return agents
-}
-
-/** Reads the remote section, keeping each valid value and each valid address of the owner's. */
-function readRemote(raw: Record<string, unknown>, problems: string[]): SettingsFile['remote'] {
-  const remote = structuredClone(DEFAULT_SETTINGS.remote)
-  const read = (value: unknown, path: string, check: Check, keep: () => void): void => {
-    if (value === undefined) return
-    const problem = check(value, path)
-    if (problem) problems.push(problem)
-    else keep()
-  }
-  read(raw.enabled, 'remote.enabled', isBoolean, () => (remote.enabled = raw.enabled as boolean))
-  read(raw.name, 'remote.name', isHostName, () => (remote.name = raw.name as string | null))
-  read(raw.terminal, 'remote.terminal', isBoolean, () => {
-    remote.terminal = raw.terminal as boolean
-  })
-  let legacyChoice: RelayChoice | null = null
-  if (typeof raw.relay === 'boolean') remote.relay = raw.relay
-  else
-    read(raw.relay, 'remote.relay', oneOf(...RELAY_CHOICES), () => {
-      legacyChoice = raw.relay as RelayChoice
-      remote.relay = legacyChoice === 'kettu'
-    })
-  read(raw.relayRegions, 'remote.relayRegions', checkRelayRegions, () => {
-    remote.relayRegions =
-      raw.relayRegions === null ? null : normalizeRelayRegions(raw.relayRegions as string[])
-  })
-  read(raw.relayPreference, 'remote.relayPreference', checkRelayPreference, () => {
-    remote.relayPreference = serializeRelayPreference(parseRelayPreference(raw.relayPreference))
-  })
-  read(raw.autoUpdateSshDaemons, 'remote.autoUpdateSshDaemons', isBoolean, () => {
-    remote.autoUpdateSshDaemons = raw.autoUpdateSshDaemons as boolean
-  })
-  read(raw.ownRelay, 'remote.ownRelay', isOwnRelaySettings, () => {
-    remote.ownRelay = raw.ownRelay as OwnRelaySettings | null
-  })
-  if (raw.ownRelayEnabled !== undefined) {
-    read(raw.ownRelayEnabled, 'remote.ownRelayEnabled', isBoolean, () => {
-      remote.ownRelayEnabled = raw.ownRelayEnabled as boolean
-    })
-  } else if (legacyChoice === 'own') {
-    remote.ownRelayEnabled = true
-  }
-  // Without an address the own relay cannot be used.
-  if (remote.ownRelayEnabled && !remote.ownRelay) remote.ownRelayEnabled = false
-  read(
-    raw.discoverable,
-    'remote.discoverable',
-    isBoolean,
-    () => (remote.discoverable = raw.discoverable as boolean),
-  )
-  read(
-    raw.preventSleep,
-    'remote.preventSleep',
-    oneOf(...REMOTE_PREVENT_SLEEP_MODES),
-    () => (remote.preventSleep = raw.preventSleep as RemotePreventSleep),
-  )
-  read(
-    raw.allowUserForwards,
-    'remote.allowUserForwards',
-    isBoolean,
-    () => (remote.allowUserForwards = raw.allowUserForwards as boolean),
-  )
-  read(
-    raw.allowLanForwards,
-    'remote.allowLanForwards',
-    isBoolean,
-    () => (remote.allowLanForwards = raw.allowLanForwards as boolean),
-  )
-  if (raw.inbox !== undefined) {
-    if (!isRecord(raw.inbox)) {
-      problems.push('"remote.inbox" must be an object')
-    } else {
-      const inbox = raw.inbox
-      read(inbox.dir, 'remote.inbox.dir', isInboxDir, () => {
-        remote.inbox.dir = inbox.dir as string | null
-      })
-      read(inbox.requireConfirm, 'remote.inbox.requireConfirm', isBoolean, () => {
-        remote.inbox.requireConfirm = inbox.requireConfirm as boolean
-      })
-      read(inbox.minFreeBytes, 'remote.inbox.minFreeBytes', isInboxMinFreeBytes, () => {
-        remote.inbox.minFreeBytes = inbox.minFreeBytes as number
-      })
-    }
-  }
-  const direct = raw.direct
-  if (direct === undefined) return remote
-  if (!isRecord(direct)) {
-    problems.push('"remote.direct" must be an object')
-    return remote
-  }
-  read(direct.enabled, 'remote.direct.enabled', isBoolean, () => {
-    remote.direct.enabled = direct.enabled as boolean
-  })
-  read(direct.web, 'remote.direct.web', isBoolean, () => {
-    remote.direct.web = direct.web as boolean
-  })
-  const isStoredPort: Check = (value, path) =>
-    value === null || isPort(value) ? null : `"${path}" must be a port from 1 to 65535 or null`
-  read(direct.port, 'remote.direct.port', isStoredPort, () => {
-    remote.direct.port = direct.port as number | null
-  })
-  if (direct.addresses === undefined) return remote
-  if (!Array.isArray(direct.addresses)) {
-    problems.push('"remote.direct.addresses" must be an array')
-    return remote
-  }
-  const addresses: DirectAddress[] = []
-  const seen = new Set<string>()
-  for (const [index, entry] of direct.addresses.entries()) {
-    const path = `remote.direct.addresses[${index}]`
-    const address = parseDirectAddress(entry)
-    if (!address) problems.push(`"${path}" ${ADDRESS_PROBLEM}`)
-    else if (seen.has(addressKey(address))) problems.push(`"${path}" repeats another address`)
-    else if (addresses.length === MAX_OWN_ADDRESSES) {
-      problems.push(`"${path}" is beyond the ${MAX_OWN_ADDRESSES} addresses kept`)
-    } else {
-      seen.add(addressKey(address))
-      addresses.push(address)
-    }
-  }
-  remote.direct.addresses = addresses
-  return remote
 }
 
 /** Reads a list of agents leniently: an unknown or repeated id is dropped and the rest kept. */
@@ -2955,13 +2440,11 @@ function readStartModes(raw: unknown, problems: string[]): SettingsFile['startMo
 export function hostSettings(settings: SettingsFile, systemLocale: Locale): HostSettings {
   return {
     locale: resolveLocale(settings.general.language, systemLocale),
-    hostName: settings.remote.name?.trim() || null,
     initialSetupDone: settings.initialSetup.done,
     agents: structuredClone(settings.agents),
     addedAgents: structuredClone(settings.addedAgents),
     disabledAgents: [...settings.disabledAgents],
     proxy: structuredClone(settings.proxy),
-    git: { ...settings.git },
     mcp: structuredClone(settings.mcp),
     marketplace: structuredClone(settings.marketplace),
     startModes: { ...settings.startModes },
@@ -2983,21 +2466,8 @@ export function hostSettings(settings: SettingsFile, systemLocale: Locale): Host
     thinkingTranslationModel: structuredClone(settings.general.thinkingTranslationModel),
     scratchRoot: settings.general.scratchRoot,
     defaultAgent: settings.general.defaultAgent,
-    computerUse: structuredClone(settings.computerUse),
-    downloadService: settings.cloud.enabled && settings.updates.source === 'auto',
+    downloadService: settings.updates.source === 'auto',
   }
-}
-
-/** Always allows an app that a session's card allowed, once, keeping the list's order. */
-export function withAllowedComputerApp(current: SettingsFile, app: unknown): SettingsFile {
-  if (!isComputerApp(app)) throw new SettingsError('An allowed app needs an id and a name')
-  const allowed = current.computerUse.allowedApps
-  if (allowed.some((known) => known.id === app.id) || allowed.length >= MAX_ALLOWED_APPS) {
-    return current
-  }
-  const next = structuredClone(current)
-  next.computerUse.allowedApps.push({ id: app.id, name: app.name })
-  return next
 }
 
 // The sections `hostSettings` reads, besides the language.
@@ -3007,7 +2477,6 @@ const HOST_SECTIONS: ReadonlySet<SettingsSection> = new Set([
   'addedAgents',
   'disabledAgents',
   'proxy',
-  'git',
   'mcp',
   'marketplace',
   'startModes',
@@ -3016,10 +2485,7 @@ const HOST_SECTIONS: ReadonlySet<SettingsSection> = new Set([
   'startedSessions',
   'bots',
   'usage',
-  'computerUse',
-  'cloud',
   'updates',
-  'remote',
 ])
 
 /** Whether a change touches what the agent host is sent; a language change is checked apart. */
@@ -3032,27 +2498,18 @@ export function terminalSettings(settings: SettingsFile): TerminalSettings {
     shellPath: settings.terminal.shellPath ?? null,
     fontSize: settings.terminal.fontSize,
     // 已配对设备默认始终允许使用主机终端
-    allowDevices: true,
   }
 }
 
 /** The keys of the file that only mark it, which no section holds. */
-const SETTINGS_MARKERS: ReadonlySet<string> = new Set([
-  'version',
-  'agentRegistrationVersion',
-  'remoteDirectVersion',
-])
+const SETTINGS_MARKERS: ReadonlySet<string> = new Set(['version', 'agentRegistrationVersion'])
 
 function isSection(key: keyof SettingsFile): key is SettingsSection {
   return !SETTINGS_MARKERS.has(key)
 }
 
-export type SettingsSection = Exclude<
-  keyof SettingsFile,
-  'version' | 'agentRegistrationVersion' | 'remoteDirectVersion'
->
+export type SettingsSection = Exclude<keyof SettingsFile, 'version' | 'agentRegistrationVersion'>
 
-/** The sections whose values differ, so each consumer is told only about what it uses. */
 /** The sections whose values differ, so each consumer is told only about what it uses. */
 export function changedSections(before: SettingsFile, after: SettingsFile): Set<SettingsSection> {
   const changed = new Set<SettingsSection>()

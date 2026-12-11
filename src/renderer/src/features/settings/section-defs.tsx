@@ -1,46 +1,32 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   AiBrain01Icon,
   Archive01Icon,
   BubbleChatIcon,
   ComputerTerminal01Icon,
-  GitBranchIcon,
   Globe02Icon,
   InformationCircleIcon,
   Notification01Icon,
   PackageIcon,
   PaintBoardIcon,
   PieChartIcon,
-  ServerStack02Icon,
   Settings02Icon,
-  Share08Icon,
   StackStarIcon,
-  UserCircleIcon,
 } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { AgentStatus } from '@shared/agent-host'
 import type { ArtifactConsentRow } from '@shared/artifact-capabilities'
 import { originLabel } from '@shared/browser'
-import { hostDisplayName } from '@shared/remote/hosts'
 import { USER_FONT_ROLES } from '@shared/settings'
 import type { AgentId, HarnessId } from '@shared/thread'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { programHere } from '@renderer/features/agents/harness-problem'
-import { useCloudOff } from '@renderer/lib/cloud'
-import { basename, mediumAgo } from '@renderer/lib/format'
+import { basename } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
 import { useHostContext, useHostHas } from '@renderer/lib/host-features'
 import { useHostPlatform } from '@renderer/lib/host-platform'
-import {
-  formatShortcut,
-  isHosted,
-  isMac,
-  isRelayPage,
-  isWeb,
-  isWindows,
-  platform,
-} from '@renderer/lib/platform'
+import { formatShortcut, isMac, isWeb, isWindows, platform } from '@renderer/lib/platform'
 import { useAppInfo } from '@renderer/lib/use-app-info'
 import { agentName, awaitsPackage, harnessStatuses, usableAgents } from '@renderer/stores/agents'
 import {
@@ -50,24 +36,11 @@ import {
   BrowserIsolateTabs,
 } from './browser-engine-rows'
 import { BrowserProxyRow } from './browser-proxy-row'
-import { useAccountStore } from '@renderer/stores/account'
-import { artifactListShown, useArtifactsStore } from '@renderer/stores/artifacts'
 import { findProjectForPath, useProjectsStore } from '@renderer/stores/projects'
 import { useSettingsStore } from '@renderer/stores/settings'
-import { loadHosts, useHostsStore } from '@renderer/stores/hosts'
-import { useWebHostStore } from '@renderer/stores/web-host'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { useUpdatesStore } from '@renderer/stores/updates'
-import {
-  openAgentSettings,
-  openHarnessSettings,
-  openSettingsItem,
-  useViewStore,
-} from '@renderer/stores/view'
-import {
-  CheckAllUpdatesButton,
-  FleetUpdateCard,
-} from '@renderer/features/updates/fleet-update-card'
+import { openAgentSettings, openHarnessSettings, useViewStore } from '@renderer/stores/view'
 import { canCustomizeToolbarPin, toolbarRow } from '@renderer/features/shell/toolbar-model'
 import { pageRow } from '@renderer/features/sidebar/sidebar-pages'
 import {
@@ -80,7 +53,6 @@ import {
   JoinWeChat,
   NewIssue,
   NoUpdates,
-  RefreshWebCache,
   UpdateRow,
 } from './about-section'
 import { AppIconTiles } from './app-icon-section'
@@ -108,55 +80,14 @@ import {
   HarnessPage,
 } from './harness-section'
 import { ArchivedSection } from './archived-section'
-import { CloudSwitchRow, OtherConnections } from './cloud-section'
-import { useCloudOffHere } from './use-cloud-off-here'
-import { useGitHubOnly } from './use-github-only'
 import { FontFamily, FontsCard } from './font-family'
 import { ConsentRow, ConsentsState } from './artifacts-section'
-import { GroupNote, PageHeader } from './rows'
+import { GroupNote } from './rows'
 import { BROUGHT_SHOWN, useBroughtSites } from './brought-sites'
 import { BringSignInsRow, BroughtMoreRow, BroughtSiteRow } from './sign-ins-rows'
-import { HostPage } from './host-page'
-import { hostLine, mainRelayOrigin, platformName, webHostLine } from './host-text'
-import {
-  AccountComputerRow,
-  AccountHostRow,
-  AccountHostsActions,
-  AccountHostsState,
-} from './host-account'
-import { useDiscoveredHosts } from './use-discovered'
-import {
-  AddHostButton,
-  AutoUpdateSshDaemonsSwitch,
-  ConnectPhoneButton,
-  HostRow,
-  HostsLoading,
-  HostsNote,
-  OtherAccountHosts,
-  SelfRow,
-} from './hosts-section'
-import { ClientRelayNodesSummary } from './client-relay-nodes'
-import {
-  AutoPublishSwitch,
-  KettuSharingAccount,
-  KettuStorage,
-  NoSharing,
-  PublishedRow,
-  SharingAccount,
-  SharingPending,
-} from './sharing-section'
 import { useLoginItemStatus } from './use-login-item'
 import { environmentText } from './environment-text'
 import { sendKeyDescription } from './send-key-text'
-import {
-  AccountNote,
-  AccountRow,
-  DeviceUsage,
-  PlanName,
-  PointsBalance,
-  StorageUsage,
-  SubscriptionState,
-} from './account-section'
 import type { GroupDef, RowDef, SectionDef } from './model'
 import {
   AllowedSiteRow,
@@ -165,8 +96,6 @@ import {
   AutoCollapseAfterTurn,
   AutoExpandDepthChoice,
   AutoExpandToolsChoice,
-  AutoFixMaxFailures,
-  BackgroundFetch,
   BoardPlacement,
   ClearBrowsingData,
   CloseSidePanelWithLastTab,
@@ -184,8 +113,6 @@ import {
   LightModelChoice,
   SessionTitleConstraintsField,
   ThinkingTranslationModelChoice,
-  GhTool,
-  GitTool,
   Language,
   NewSessionBoard,
   NewSessionListChoice,
@@ -203,10 +130,8 @@ import {
   SidebarHover,
   TerminalCtrlCopyPaste,
   WebLinkPreviews,
-  WebNotificationsNote,
   TextSize,
   ThoughtExpandChoice,
-  WorktreeLocation,
   Zoom,
 } from './sections'
 import { useAllowedSites } from './allowed-sites'
@@ -221,7 +146,6 @@ import {
   SyncLogs,
   TokenUnitChoice,
 } from './usage-section'
-import { BrowserNameField, ForgetHost, OtherWebHosts, WebHostRow } from './web-host-section'
 
 // The sections of the Settings page as data, so search and the match counts read the same rows
 // the page draws.
@@ -234,12 +158,7 @@ export function useGeneralSection(): SectionDef {
   const { t } = useTranslation('settings')
   const input = group('input', t('general.groups.input'))
   const sendKey = useSettingsStore((s) => s.settings.general.sendKey)
-  // Devices reach the computer only while Kettu runs, so remote access holds it on.
-  const remoteOn = useSettingsStore((s) => s.settings.remote.enabled)
-  const sessions = group('sessions', t('general.groups.sessions'), {
-    note: remoteOn && <GroupNote>{t('general.background.lockedByRemote')}</GroupNote>,
-    noteFor: 'background',
-  })
+  const sessions = group('sessions', t('general.groups.sessions'))
   const thread = group('thread', t('general.groups.thread'))
   const autoExpandTools = useSettingsStore((s) => s.settings.thread.autoExpandTools)
   const startup = group('startup', t('general.groups.startup'))
@@ -260,9 +179,6 @@ export function useGeneralSection(): SectionDef {
         ? 'general.trayIcon.nameWindows'
         : 'general.trayIcon.nameLinux',
   )
-  const cloud = group('cloud', t('general.groups.cloud'), {
-    note: <GroupNote>{t('general.cloud.note')}</GroupNote>,
-  })
   const loginItem = useLoginItemStatus()
   const openAtLoginDescription = loginItem
     ? !loginItem.available
@@ -322,13 +238,7 @@ export function useGeneralSection(): SectionDef {
         id: 'background',
         setting: 'general.background',
         group: sessions,
-        render: () => (
-          <GeneralSwitch
-            field="background"
-            label={t('general.background.name')}
-            disabled={remoteOn}
-          />
-        ),
+        render: () => <GeneralSwitch field="background" label={t('general.background.name')} />,
       },
       {
         id: 'outline-summaries',
@@ -388,20 +298,6 @@ export function useGeneralSection(): SectionDef {
         setting: 'general.tray-icon',
         group: tray,
         render: () => <GeneralSwitch field="trayIcon" label={trayIconLabel} />,
-      },
-      {
-        id: 'cloud',
-        setting: 'general.cloud',
-        group: cloud,
-        layout: 'custom',
-        render: () => <CloudSwitchRow />,
-      },
-      {
-        id: 'other-connections',
-        setting: 'general.other-connections',
-        group: cloud,
-        layout: 'block',
-        render: (text) => <OtherConnections text={text} />,
       },
     ],
   }
@@ -672,7 +568,6 @@ export function useNotificationsSection(): SectionDef {
         note: (
           <>
             <GroupNote>{t(isWeb ? 'notifications.footerWeb' : 'notifications.footer')}</GroupNote>
-            {isWeb && <WebNotificationsNote />}
           </>
         ),
       }),
@@ -766,78 +661,6 @@ export function useNotificationsSection(): SectionDef {
     description: t('pages.notifications', onHost),
     icon: Notification01Icon,
     rows,
-  }
-}
-
-export function useAccountSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const status = useAccountStore((s) => s.status)
-  const signedIn = status?.state === 'signed-in' ? status : null
-  const card = group('account', t('account.name'), {
-    unlabeled: true,
-    note: signedIn?.plainText && <GroupNote>{t('account.plainText')}</GroupNote>,
-  })
-  const rows: RowDef[] = [
-    {
-      id: 'account',
-      setting: 'account.account',
-      // Not the email, which search results would show past Hide account.
-      description: signedIn ? null : undefined,
-      group: card,
-      layout: 'custom',
-      render: () => <AccountRow />,
-    },
-  ]
-  const plan = signedIn?.plan
-  const usage = signedIn?.usage
-  if (plan) {
-    rows.push({
-      id: 'plan',
-      setting: 'account.plan',
-      group: card,
-      render: () => <PlanName plan={plan} />,
-    })
-  }
-  if (plan && usage) {
-    rows.push(
-      {
-        id: 'devices',
-        setting: 'account.devices',
-        group: card,
-        render: () => <DeviceUsage plan={plan} usage={usage} />,
-      },
-      {
-        id: 'storage',
-        setting: 'account.storage',
-        group: card,
-        render: () => <StorageUsage plan={plan} usage={usage} />,
-      },
-    )
-  }
-  const points = signedIn?.points
-  if (signedIn && points != null) {
-    rows.push({
-      id: 'points',
-      setting: 'account.points',
-      group: card,
-      render: () => <PointsBalance points={points} url={signedIn.pointsUrl} />,
-    })
-  }
-  if (signedIn && signedIn.subscription !== 'none') {
-    rows.push({
-      id: 'subscription',
-      setting: 'account.subscription',
-      group: card,
-      render: () => <SubscriptionState status={signedIn.subscription} />,
-    })
-  }
-  return {
-    id: 'account',
-    title: t('sections.account'),
-    description: t('pages.account'),
-    icon: UserCircleIcon,
-    rows,
-    footer: <AccountNote />,
   }
 }
 
@@ -1163,49 +986,6 @@ export function useTerminalSection(): SectionDef {
   }
 }
 
-export function useGitSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const tools = group('tools', t('git.groups.tools'))
-  return {
-    id: 'git',
-    title: t('sections.git'),
-    description: t('pages.git'),
-    icon: GitBranchIcon,
-    rows: [
-      {
-        id: 'git',
-        setting: 'git.git',
-        group: tools,
-        render: () => <GitTool />,
-      },
-      {
-        id: 'gh',
-        setting: 'git.gh',
-        group: tools,
-        render: () => <GhTool />,
-      },
-      {
-        id: 'fetch',
-        setting: 'git.fetch',
-        group: group('sync', t('git.groups.sync')),
-        render: () => <BackgroundFetch />,
-      },
-      {
-        id: 'worktree-root',
-        setting: 'git.worktree-root',
-        group: group('worktrees', t('git.groups.worktrees')),
-        render: () => <WorktreeLocation />,
-      },
-      {
-        id: 'autofix-max-failures',
-        setting: 'git.autofix-max-failures',
-        group: group('autofix', t('git.groups.autofix')),
-        render: () => <AutoFixMaxFailures />,
-      },
-    ],
-  }
-}
-
 export function useBrowserSection(): SectionDef {
   const { t } = useTranslation('settings')
   const { sites, error, remove, reload } = useAllowedSites()
@@ -1376,9 +1156,6 @@ export function useAboutSection(): SectionDef {
   const info = useAppInfo()
   // A host whose Kettu Settings cannot update, as the daemon's, says so in the row.
   const updatable = useHostHas('updates')
-  const githubOnly = useGitHubOnly()
-  const cloudOffHere = useCloudOffHere()
-  const web = group('web', t('about.groups.web'))
   const updates = group('updates', t('about.groups.updates'))
   const contact = group('contact', t('about.groups.contact'))
   return {
@@ -1388,16 +1165,6 @@ export function useAboutSection(): SectionDef {
     icon: InformationCircleIcon,
     hero: <AboutHero info={info} />,
     rows: [
-      ...(isWeb
-        ? ([
-            {
-              id: 'web-cache',
-              setting: 'about.web-cache',
-              group: web,
-              render: () => <RefreshWebCache />,
-            },
-          ] satisfies RowDef[])
-        : []),
       {
         id: 'update',
         setting: 'about.update',
@@ -1417,11 +1184,7 @@ export function useAboutSection(): SectionDef {
             {
               id: 'source',
               setting: 'about.source',
-              description: cloudOffHere
-                ? t('about.source.local')
-                : githubOnly
-                  ? t('about.source.githubDetail')
-                  : t('about.source.autoDetail'),
+              description: t('about.source.local'),
               group: updates,
               render: () => <DownloadSource />,
             },
@@ -1465,434 +1228,7 @@ export function useArchivedSection(): SectionDef {
   }
 }
 
-/**
- * Settings > Hosts in the web client, which reaches only the host that served its page: that host,
- * this browser's name on it, and forgetting it here.
- */
-function useWebHostsSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const host = useWebHostStore((s) => s.host)
-  const relayNodes = useWebHostStore((s) => s.relayNodes)
-  const setRelayPreference = useWebHostStore((s) => s.setRelayPreference)
-  const measureRelays = useWebHostStore((s) => s.measureRelays)
-  const name = host?.name ?? ''
-  const online = host?.connection.state === 'online'
-  const showRelayNodes = isHosted && relayNodes !== null && relayNodes.official.length > 0
-  const relayNodesGroup = showRelayNodes
-    ? group('relay-nodes', t('hosts.relayNodes.group'), {
-        note: <GroupNote>{t('hosts.relayNodes.note')}</GroupNote>,
-      })
-    : null
-  return {
-    id: 'hosts',
-    title: t('sections.hosts'),
-    description: t('pages.hostsWeb'),
-    icon: ServerStack02Icon,
-    rows: [
-      {
-        id: 'hosts',
-        setting: 'hosts.hosts',
-        description: t('pages.hostsWeb'),
-        searchOnly: true,
-        render: () => null,
-      },
-      {
-        id: 'host',
-        setting: 'hosts.web-host',
-        item: {
-          name: name || t('sections.hosts'),
-          ...(host ? { description: webHostLine(t, host) } : {}),
-        },
-        group: group('host', t('sections.hosts'), { unlabeled: true }),
-        layout: 'custom',
-        render: () => (host ? <WebHostRow host={host} /> : <HostsLoading />),
-      },
-      ...(showRelayNodes && relayNodesGroup
-        ? ([
-            {
-              id: 'relay-nodes',
-              setting: 'hosts.relay-nodes',
-              group: relayNodesGroup,
-              layout: 'custom' as const,
-              render: () => (
-                <ClientRelayNodesSummary
-                  nodes={relayNodes}
-                  onSelect={(next) => {
-                    setRelayPreference?.(next)
-                  }}
-                  onMeasure={measureRelays ?? undefined}
-                />
-              ),
-            },
-          ] satisfies RowDef[])
-        : []),
-      {
-        id: 'device-name',
-        setting: 'hosts.device-name',
-        description: online
-          ? t('hosts.web.nameDescription', { name })
-          : t('hosts.web.nameOffline', { name }),
-        group: group('self', t('hosts.web.self', { name })),
-        render: () => <BrowserNameField />,
-      },
-      {
-        id: 'forget',
-        setting: 'hosts.forget',
-        params: { name },
-        group: group('forget', t('hosts.web.forget.name', { name }), { unlabeled: true }),
-        render: () => <ForgetHost />,
-      },
-      ...(isHosted || isRelayPage
-        ? ([
-            {
-              id: 'others',
-              setting: 'hosts.others',
-              description: t(
-                isRelayPage ? 'hosts.web.others.descriptionRelay' : 'hosts.web.others.description',
-                { name },
-              ),
-              group: group('others', t('hosts.web.others.name')),
-              layout: 'custom' as const,
-              render: () => <OtherWebHosts />,
-            },
-          ] satisfies RowDef[])
-        : []),
-    ],
-  }
-}
-
-/** Settings > Hosts: the hosts this computer connects to, or in a browser the one it does. */
-export function useHostsSection(): SectionDef {
-  const desktop = useDesktopHostsSection()
-  const web = useWebHostsSection()
-  return isWeb ? web : desktop
-}
-
-function useDesktopHostsSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const active = useViewStore((s) => s.settings.open && s.settings.section === 'hosts')
-  const status = useHostsStore((s) => s.status)
-  const relayPreference = useSettingsStore((s) => s.settings.remote.relayPreference)
-  const discovered = useDiscoveredHosts(active)
-  const cloudOff = useCloudOff()
-  const ownRelayActive = useSettingsStore(
-    (s) => s.settings.remote.ownRelayEnabled && s.settings.remote.ownRelay !== null,
-  )
-  // 仅在切到电脑设置页时读取主机列表与发现列表，避免打开设置即触发系统硬件探测。
-  useEffect(() => {
-    if (!active) return
-    void loadHosts()
-  }, [active])
-  const hosts = status?.hosts
-  const hasRemoteHosts = (hosts?.length ?? 0) > 0
-  const hasSshHosts = (hosts ?? []).some((host) => Boolean(host.ssh))
-  const list = group('hosts', t('hosts.connectedGroup'), {
-    count: status ? 1 + (hosts?.length ?? 0) : undefined,
-    actions: (
-      <>
-        {hasRemoteHosts && <CheckAllUpdatesButton />}
-        <ConnectPhoneButton />
-        <AddHostButton />
-      </>
-    ),
-    note: <HostsNote />,
-  })
-  const rows: RowDef[] = [
-    {
-      id: 'hosts',
-      setting: 'hosts.hosts',
-      searchOnly: true,
-      render: () => null,
-    },
-    {
-      id: 'add-host',
-      setting: 'hosts.add-host',
-      searchOnly: true,
-      render: () => null,
-    },
-    {
-      id: 'this-computer',
-      setting: 'hosts.this-computer',
-      item: {
-        name: status?.self.name ?? t('hosts.self.label'),
-        description: [
-          t('hosts.self.label'),
-          status?.self.systemName && status.self.systemName !== status.self.name
-            ? status.self.systemName
-            : null,
-          status?.self.version ? t('hosts.version', { version: status.self.version }) : null,
-        ]
-          .filter((part): part is string => !!part)
-          .join(' \u00b7 '),
-      },
-      group: list,
-      layout: 'custom',
-      render: () => (status ? <SelfRow self={status.self} /> : <HostsLoading />),
-    },
-    ...(hosts ?? []).map((host): RowDef => ({
-      id: host.id,
-      setting: 'hosts.hosts',
-      item: {
-        name: hostDisplayName(host),
-        description: hostLine(t, host, mainRelayOrigin(status?.relayNodes)),
-      },
-      group: list,
-      layout: 'custom',
-      render: () => <HostRow host={host} />,
-      open: () => openSettingsItem('hosts', host.id),
-    })),
-  ]
-  const folded = status?.otherAccount ?? 0
-  if (folded > 0) {
-    rows.push({
-      id: 'hosts-other-account',
-      setting: 'hosts.hosts',
-      group: list,
-      layout: 'custom',
-      render: () => <OtherAccountHosts count={folded} />,
-    })
-  }
-  if (status && hosts === null) {
-    rows.push({
-      id: 'hosts-loading',
-      setting: 'hosts.hosts',
-      group: list,
-      layout: 'custom',
-      render: () => <HostsLoading />,
-    })
-  }
-  const found = discovered?.state === 'ok' ? discovered.hosts : []
-  const computers = discovered?.state === 'ok' ? (discovered.computers ?? []) : []
-  const accountTotal = found.length + computers.length
-  const account = group('account-hosts', t('hosts.account.group'), {
-    count: accountTotal > 0 ? accountTotal : undefined,
-    actions: <AccountHostsActions signedOut={discovered?.state === 'signed_out'} />,
-    note: <GroupNote>{t('hosts.account.note')}</GroupNote>,
-  })
-  // Placed directly below connected computers so 1-click discovery (account or own relay) is never buried.
-  if (!cloudOff || ownRelayActive) {
-    rows.push(
-      {
-        id: 'account-hosts',
-        setting: 'hosts.account-hosts',
-        group: account,
-        layout: 'custom',
-        searchOnly: accountTotal > 0,
-        render: () => <AccountHostsState discovered={discovered} />,
-      },
-      ...found.map((host): RowDef => ({
-        id: `account-${host.relayId}`,
-        setting: 'hosts.account-hosts',
-        item: { name: host.name, description: platformName(host.platform) },
-        group: account,
-        layout: 'custom',
-        render: () => <AccountHostRow host={host} />,
-      })),
-      ...computers.map((computer): RowDef => ({
-        id: `account-${computer.state}-${computer.name}`,
-        setting: 'hosts.account-hosts',
-        item: {
-          name: computer.name,
-          description: t(
-            computer.state === 'added'
-              ? 'hosts.account.computer.added'
-              : computer.state === 'remote_off'
-                ? 'hosts.account.computer.remoteOff'
-                : 'hosts.state.offline',
-          ),
-        },
-        group: account,
-        layout: 'custom',
-        render: () => <AccountComputerRow computer={computer} />,
-      })),
-    )
-  }
-  const relayNodes = status?.relayNodes
-  if (!cloudOff && relayNodes && relayNodes.official.length > 0) {
-    const relayNodesGroup = group('relay-nodes', t('hosts.relayNodes.group'))
-    rows.push({
-      id: 'relay-nodes',
-      setting: 'hosts.relay-nodes',
-      group: relayNodesGroup,
-      layout: 'custom',
-      render: () => (
-        <ClientRelayNodesSummary
-          nodes={relayNodes}
-          preference={relayPreference}
-          onSelect={async (next) => {
-            await window.kettu.settings.update({ remote: { relayPreference: next } })
-          }}
-          onMeasure={() => window.kettu.hosts.measureRelays()}
-        />
-      ),
-    })
-  }
-  // Only render the SSH daemon auto-update switch when at least one SSH host exists.
-  if (hasSshHosts) {
-    const sshUpdates = group('ssh-updates', t('hosts.sshUpdates.group'))
-    rows.push({
-      id: 'auto-update-ssh-daemons',
-      setting: 'hosts.auto-update-ssh-daemons',
-      group: sshUpdates,
-      render: () => <AutoUpdateSshDaemonsSwitch label={t('hosts.sshUpdates.autoUpdate.name')} />,
-    })
-  }
-  return {
-    id: 'hosts',
-    title: t('sections.hosts'),
-    description: t('pages.hosts'),
-    icon: ServerStack02Icon,
-    hero: (
-      <>
-        <PageHeader id="settings-hosts" title={t('sections.hosts')}>
-          {t('pages.hosts')}
-        </PageHeader>
-        <FleetUpdateCard />
-      </>
-    ),
-    rows,
-    itemPage: (id: string) => <HostPage id={id} />,
-  }
-}
-
-export { useRemoteSection } from './remote-section-def'
-
 /** Each published artifact's title, read while there are published pages to name. */
-function usePublishedTitles(some: boolean): ReadonlyMap<string, string> {
-  useEffect(() => {
-    if (!some) return
-    artifactListShown(true)
-    return () => artifactListShown(false)
-  }, [some])
-  const list = useArtifactsStore((s) => s.list)
-  const deleted = useArtifactsStore((s) => s.deleted)
-  return useMemo(
-    () => new Map([...(deleted ?? []), ...(list ?? [])].map((item) => [item.id, item.title])),
-    [list, deleted],
-  )
-}
-
-export function useSharingSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const active = useViewStore((s) => s.settings.open && s.settings.section === 'sharing')
-  const { hostId, sharing } = useHostScope()
-  const { useSharingStore } = sharing
-  const account = useSharingStore((s) => s.status?.cloudflare ?? null)
-  const kettu = useSharingStore((s) => s.status?.kettu.account ?? null)
-  const pages = useSharingStore(useShallow((s) => s.status?.published ?? []))
-  const blocked = useSharingStore(useShallow((s) => s.status?.auto.blocked ?? []))
-  // 仅在分享设置页激活时请求产物标题列表。
-  const titles = usePublishedTitles(active && hostId === null && pages.length > 0)
-  const shares = useHostHas('sharing')
-  const cloudOff = useCloudOffHere()
-  const base = {
-    id: 'sharing' as const,
-    title: t('sections.sharing'),
-    description: t('pages.sharing'),
-    icon: Share08Icon,
-  }
-  // A host that publishes nothing, as the daemon, says so in place of the account and the pages.
-  if (shares !== true) {
-    return {
-      ...base,
-      rows: [
-        {
-          id: 'cloudflare',
-          setting: 'sharing.cloudflare',
-          description: shares === false ? t('sharing.none.title') : null,
-          searchOnly: true,
-          render: () => null,
-        },
-      ],
-      footer: shares === false ? <NoSharing /> : <SharingPending />,
-    }
-  }
-  const rows: RowDef[] = []
-  // Self-hosted, nothing publishes to Kettu, so only the own Cloudflare account and the pages show.
-  if (!cloudOff) {
-    const kettuGroup = group('kettu', t('sharing.groups.kettu'))
-    const full = blocked.filter((entry) => entry.reason === 'storage_full').length
-    const large = blocked.length - full
-    rows.push(
-      {
-        id: 'kettu',
-        setting: 'sharing.kettu',
-        // Not the email, which search results would show past Hide account.
-        description: kettu ? null : undefined,
-        group: kettuGroup,
-        layout: 'custom',
-        render: () => <KettuSharingAccount />,
-      },
-      {
-        id: 'auto',
-        setting: 'sharing.auto',
-        description: [
-          t('sharing.auto.description'),
-          ...(full > 0 ? [t('sharing.auto.blockedFull', { count: full })] : []),
-          ...(large > 0 ? [t('sharing.auto.blockedLarge', { count: large })] : []),
-        ].join(' '),
-        group: kettuGroup,
-        render: () => <AutoPublishSwitch />,
-      },
-    )
-    if (kettu) {
-      rows.push({
-        id: 'kettu-storage',
-        setting: 'sharing.kettu-storage',
-        group: kettuGroup,
-        render: () => <KettuStorage />,
-      })
-    }
-  }
-  const published: RowDef[] = []
-  if (pages.length > 0) {
-    const list = group('published', t('sharing.groups.published'), { count: pages.length })
-    published.push(
-      ...pages.map((page): RowDef => {
-        const title = titles.get(page.id)
-        return {
-          id: `published-${page.id}`,
-          setting: 'sharing.published',
-          item: {
-            name: title ?? page.url,
-            description: title
-              ? page.url
-              : t('sharing.published.version', {
-                  version: page.version,
-                  ago: mediumAgo(page.publishedAt),
-                }),
-          },
-          group: list,
-          layout: 'custom',
-          render: () => <PublishedRow page={page} title={title} />,
-        }
-      }),
-    )
-  }
-  const cloudflare: RowDef = {
-    id: 'cloudflare',
-    setting: 'sharing.cloudflare',
-    description: account ? `${account.subdomain}.workers.dev` : t('sharing.account.description'),
-    group: group('cloudflare', t('sharing.groups.account')),
-    layout: 'custom',
-    render: () => <SharingAccount />,
-  }
-  if (pages.length === 0) {
-    published.push({
-      id: 'published-empty',
-      setting: 'sharing.published',
-      group: group('published', t('sharing.groups.published')),
-      layout: 'custom',
-      render: () => <p className="ui-ss-empty">{t('sharing.published.empty')}</p>,
-    })
-  }
-  // The pages sit between the Kettu account and Cloudflare; self-hosted, they follow Cloudflare.
-  if (cloudOff) rows.push(cloudflare, ...published)
-  else rows.push(...published, cloudflare)
-  return { ...base, rows }
-}
-
-/** What the user allowed the artifacts' pages on the host, read again whenever it changes. */
 function useConsents() {
   const { request } = useHostScope()
   const active = useViewStore((s) => s.settings.open && s.settings.section === 'artifacts')

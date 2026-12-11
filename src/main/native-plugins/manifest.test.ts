@@ -232,7 +232,7 @@ describe('双线路路由与清单拉取回退', () => {
 
     const res = await fetchSignedReleaseManifest({
       kettuVersion: '0.1.51',
-      route: { downloadSource: 'auto', cloudEnabled: true },
+      route: { downloadSource: 'auto' },
       keys: [keys.rawPublicKey],
       fetcher,
     })
@@ -243,24 +243,16 @@ describe('双线路路由与清单拉取回退', () => {
     expect(requested[1]).toContain('github.com')
   })
 
-  it('仅 GitHub 模式或本地模式绝不请求 download.kettu.sh', () => {
+  it('仅 GitHub 模式不使用下载镜像', () => {
     const githubOnly = resolveManifestUrls('0.1.51', {
       downloadSource: 'github',
-      cloudEnabled: true,
     })
     expect(githubOnly.map((item) => item.source)).toEqual(['github'])
     expect(githubOnly[0]!.url).toContain('github.com')
 
-    const localMode = resolveManifestUrls('0.1.51', {
-      downloadSource: 'auto',
-      cloudEnabled: false,
-    })
-    expect(localMode.map((item) => item.source)).toEqual(['github'])
-
     const entry = makeEntry(Buffer.from('bin', 'utf8'))
     const binaryUrls = resolveBinaryUrls(entry, {
-      downloadSource: 'auto',
-      cloudEnabled: false,
+      downloadSource: 'github',
     })
     expect(binaryUrls.map((item) => item.source)).toEqual(['github'])
   })
@@ -281,7 +273,7 @@ describe('双线路路由与清单拉取回退', () => {
     await expect(
       fetchSignedReleaseManifest({
         kettuVersion: '0.1.51',
-        route: { downloadSource: 'github', cloudEnabled: true },
+        route: { downloadSource: 'github' },
         keys: [trusted.rawPublicKey],
         fetcher,
       }),
@@ -309,7 +301,7 @@ describe('原子下载、SHA-256 校验、权限设置与版本回滚', () => {
 
     const installed = await installNativePluginBinary(entry, {
       baseDir,
-      route: { downloadSource: 'auto', cloudEnabled: true },
+      route: { downloadSource: 'auto' },
       appVersion: '0.1.51',
       platform: 'darwin',
       keys: [keys.rawPublicKey],
@@ -345,7 +337,7 @@ describe('原子下载、SHA-256 校验、权限设置与版本回滚', () => {
     await expect(
       installNativePluginBinary(entry, {
         baseDir,
-        route: { downloadSource: 'auto', cloudEnabled: true },
+        route: { downloadSource: 'auto' },
         appVersion: '0.1.51',
         platform: 'darwin',
         fetcher,
@@ -371,7 +363,7 @@ describe('原子下载、SHA-256 校验、权限设置与版本回滚', () => {
 
     const installed = await installNativePluginBinary(entry, {
       baseDir,
-      route: { downloadSource: 'auto', cloudEnabled: true },
+      route: { downloadSource: 'auto' },
       appVersion: '0.1.51',
       platform: 'darwin',
       fetcher,
@@ -394,7 +386,7 @@ describe('原子下载、SHA-256 校验、权限设置与版本回滚', () => {
     const installWith = (entry: NativePluginManifestEntry, bytes: Buffer, keepPrev?: string) =>
       installNativePluginBinary(entry, {
         baseDir,
-        route: { downloadSource: 'github', cloudEnabled: true },
+        route: { downloadSource: 'github' },
         appVersion: entry.version,
         platform: 'darwin',
         keepPreviousVersion: keepPrev ?? null,

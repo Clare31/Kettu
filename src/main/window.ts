@@ -60,40 +60,7 @@ export function markPanel(window: BrowserWindow): void {
 /** Whether `contents` is the menu bar panel's page. */
 export function isPanel(contents: WebContents): boolean {
   const window = BrowserWindow.fromWebContents(contents)
-  return window !== null && panels.has(window) && !computerOverlays.has(window)
-}
-
-// Computer use's windows over the desktop: never the one to talk to, and none of the app's.
-const computerOverlays = new WeakSet<BrowserWindow>()
-let creatingOverlay = false
-
-/**
- * Creates one of computer use's windows over the desktop. Each is a panel to the rest of the app,
- * and the hooks every new window gets, which run while it is being created, can tell it apart.
- */
-export function createOverlayWindow(
-  options: Electron.BrowserWindowConstructorOptions,
-): BrowserWindow {
-  creatingOverlay = true
-  try {
-    const window = new BrowserWindow(options)
-    computerOverlays.add(window)
-    panels.add(window)
-    return window
-  } finally {
-    creatingOverlay = false
-  }
-}
-
-/** Whether `window` is one of computer use's windows, or one being created. */
-export function isOverlayWindow(window: BrowserWindow): boolean {
-  return creatingOverlay || computerOverlays.has(window)
-}
-
-/** Whether `contents` is the page of one of computer use's windows. */
-export function isComputerOverlay(contents: WebContents): boolean {
-  const window = BrowserWindow.fromWebContents(contents)
-  return window !== null && computerOverlays.has(window)
+  return window !== null && panels.has(window)
 }
 
 // 无可见主窗口时按需承载后台内置浏览器的隐藏宿主窗口：不计入 appWindows，不抢焦点也不展示在任务栏

@@ -684,8 +684,6 @@
     "levelLabel": "{{name}} 的级别",
     "remove": "移除",
     "folderKind": "文件夹",
-    "wholeComputer": "整台电脑",
-    "wholeComputerHint": "包括以后加的项目",
     "sshKind": "SSH 服务器",
     "production": "生产",
     "highRisk": "高危命令每次都来问你",

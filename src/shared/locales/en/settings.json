@@ -24,7 +24,6 @@
     "hosts": "Hosts",
     "devices": "Mobile devices",
     "ssh-servers": "SSH servers",
-    "computer-use": "Computer use",
     "system-permissions": "System permissions"
   },
   "page": {
@@ -1071,17 +1070,6 @@
     }
   },
   "computer": {
-    "groups": {
-      "use": "Computer use",
-      "permissions": "This computer",
-      "permissions_web": "{{host}}",
-      "permissionsRemote": "Host",
-      "allowedApps": "Always allowed"
-    },
-    "state": {
-      "on": "On",
-      "off": "Off"
-    },
     "tunnels": {
       "group": "Port tunnels",
       "description": "Only 127.0.0.1 and ::1 loopback ports are reachable—no LAN pivoting. Up to 64 concurrent tunnels per device, reclaimed after 10 minutes idle.",
@@ -1156,83 +1144,6 @@
         "verified": "SHA-256 verified",
         "openDir": "Open folder"
       }
-    },
-    "readOnly": {
-      "note": "Computer use settings and permissions can only be changed on {{host}}.",
-      "noteGeneric": "Computer use settings and permissions can only be changed on that computer."
-    },
-    "none": {
-      "title": "Computer use needs the desktop app",
-      "body": "Kettu’s desktop app drives desktop apps, and {{host}} runs Kettu without it.",
-      "bodyGeneric": "Kettu’s desktop app drives desktop apps, and this host runs Kettu without it."
-    },
-    "older": {
-      "title": "Computer use state is not available",
-      "body": "Update Kettu on {{host}} to view its Computer use status, permissions and allowed apps here.",
-      "bodyGeneric": "Update Kettu on this host to view its Computer use status, permissions and allowed apps here."
-    },
-    "enabled": {
-      "name": "Let agents use this computer",
-      "name_web": "Let agents use {{host}}",
-      "description": "Agents read the windows of your apps and click and type in them, in the background, for turns you send from this computer. Each app asks you before its first use in a session.",
-      "description_web": "Agents read the windows of apps on {{host}} and click and type in them, in the background, for turns sent from {{host}}. Each app asks before its first use in a session.",
-      "keywords": "computer use desktop apps screen mouse keyboard accessibility automation"
-    },
-    "pauseOnUse": {
-      "name": "Pause when you use the same app",
-      "description": "Your click or key in the app an agent uses takes it over, and the agent waits; Hand back lets it go on.",
-      "keywords": "pause take over click same app computer use"
-    },
-    "stopShortcut": {
-      "name": "Stop from anywhere",
-      "description": "Stops using the computer from any app, also while Kettu is in the background, where a label shows at the top of the screen.",
-      "keywords": "shortcut hotkey keyboard global stop computer use",
-      "change": "Change the shortcut",
-      "recording": "Press the new shortcut",
-      "reset": "Reset",
-      "invalidMac": "Use two or more of Control, Option, Command and Shift with a key.",
-      "invalid": "Use two or more of Ctrl, Alt and Shift with a key."
-    },
-    "blocked": "Password managers, terminals, system settings, browsers and Kettu itself are never used. Web pages open in Kettu’s browser.",
-    "noDriver": "This build carries no Cua Driver, so agents cannot use the computer. In a development checkout, run pnpm fetch:cua-driver.",
-    "accessibility": {
-      "name": "Accessibility",
-      "description": "Lets Kettu read apps’ windows and click and type in them."
-    },
-    "screenRecording": {
-      "name": "Screen Recording",
-      "description": "Lets Kettu take screenshots of apps’ windows."
-    },
-    "permission": {
-      "granted": "Allowed",
-      "denied": "Denied",
-      "notAllowed": "Not allowed",
-      "unknown": "Unknown",
-      "ask": "Allow…",
-      "open": "Open System Settings",
-      "none": "Nothing to allow",
-      "unavailable": "Could not read permissions from {{host}}.",
-      "unavailableGeneric": "Could not read permissions from this host.",
-      "note": "macOS asks for these for Kettu. If screenshots still fail after allowing Screen Recording, quit and reopen Kettu."
-    },
-    "windows": {
-      "name": "Windows",
-      "description": "Needs no permission. Windows of apps run as administrator cannot be used, and most actions in Electron apps bring the window to the front."
-    },
-    "desktop": {
-      "name": "Desktop",
-      "unknown": "Unknown desktop",
-      "x11": "{{desktop}} on X11: apps can be read and driven, most actions in the foreground.",
-      "gnome": "{{desktop}} on Wayland: screenshots ask you first, and input needs Cua’s GNOME helper.",
-      "kde": "{{desktop}} on Wayland: apps can be read but not driven yet.",
-      "wayland": "{{desktop}} on Wayland: screenshots ask you first, and some input may not work.",
-      "none": "No graphical desktop was found for Kettu."
-    },
-    "allowedApps": {
-      "none": "No apps yet",
-      "description": "Apps you always allow from a session’s card show here.",
-      "keywords": "always allowed apps computer use",
-      "remove": "Remove"
     }
   },
   "advanced": {
@@ -2216,8 +2127,6 @@
     "hostsWeb": "The computer this page connects to. Its sessions, projects and agents stay on it; here is only how this browser reaches it.",
     "devices": "Simulators and phones agents may use without asking.",
     "ssh-servers": "Host-local SSH inventory with isolated credentials, host-key pinning, and per-session approval cards.",
-    "computer-use": "Lets agents read and drive the desktop apps of this computer, one app and one session at a time.",
-    "computer-use_web": "Lets agents read and drive the desktop apps on {{host}}, one app and one session at a time.",
     "system-permissions": "What macOS lets Kettu do on this Mac. Agents and terminals in Kettu get the same.",
     "system-permissions_web": "What macOS lets Kettu do on {{host}}. Agents and terminals in Kettu get the same."
   },
@@ -3143,6 +3052,7 @@
     "pair": {
       "title": "Add device",
       "titleFor": "Add device to {{host}}",
+      "codeLabel": "Pairing code {{code}}",
       "scan": "Scan this code with Kettu on an iPhone, iPad, Android phone, or HarmonyOS device.",
       "otherComputer": "Or enter the 8-character code or paste the link in the app or Settings › Computers › Add computer.",
       "shortCodeLabel": "8-character pairing code {{code}}",
@@ -3805,7 +3715,6 @@
     },
     "warning": {
       "cloud": "Kettu’s account, relay, push, sharing to Kettu and problem reports go on or off with it.",
-      "computer": "Agents will be able to read and operate the apps on this computer.",
       "passwords": "Agents will be able to type passwords and codes into terminals, pages and devices.",
       "agentOff": "A turned-off agent stops its running turns and starts no more sessions.",
       "startMode": "New sessions of this agent will start in this mode without asking.",
@@ -4704,8 +4613,7 @@
       "unsupported": "That key is not supported here. Avoid the Windows/Super key or IME input.",
       "unsupportedMac": "That key is not supported here. Finish IME input before recording.",
       "conflictCustom": "Conflicts with “{{name}}”. Change it first or pick another shortcut.",
-      "conflictBuiltin": "Conflicts with built-in shortcut “{{name}}”. Pick another shortcut.",
-      "conflictStopShortcut": "Conflicts with the Computer use emergency stop shortcut."
+      "conflictBuiltin": "Conflicts with built-in shortcut “{{name}}”. Pick another shortcut."
     }
   },
   "systemPermissions": {
@@ -4717,14 +4625,6 @@
       "name": "Full Disk Access",
       "description": "Open other apps’ data, Mail, Messages and protected folders when an agent reads them.",
       "keywords": "full disk access privacy tcc protected files mail messages containers"
-    },
-    "accessibility": {
-      "name": "Accessibility",
-      "description": "Computer use: click and type in apps."
-    },
-    "screenRecording": {
-      "name": "Screen Recording",
-      "description": "Computer use: see app windows."
     }
   }
 }

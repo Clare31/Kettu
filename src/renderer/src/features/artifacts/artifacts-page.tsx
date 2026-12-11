@@ -102,8 +102,6 @@ import {
   type ImportFailure,
 } from '@renderer/stores/artifacts'
 import { useProjectsStore } from '@renderer/stores/projects'
-import { isProjectRepository } from '@renderer/stores/project-repos'
-import { localSharing } from '@renderer/stores/sharing'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import {
   ONLINE_HOSTS,
@@ -113,7 +111,6 @@ import {
   useViewStore,
 } from '@renderer/stores/view'
 import { TurnDots } from '@renderer/features/session/turn-dots'
-import { artifactSharing, isArtifactPublishedNow } from './artifact-host'
 import { ArtifactCard, CardSkeleton } from './artifact-card'
 import type { OpenAt } from './artifact-tile'
 import { askForArtifact } from './ask'
@@ -183,7 +180,6 @@ function toBatchTarget(artifact: ArtifactSummary): BatchArtifactTarget {
     id: artifact.id,
     title: artifact.title,
     versions: artifact.version,
-    published: isArtifactPublishedNow(artifact.id),
   }
 }
 
@@ -216,14 +212,6 @@ function VersionTime({ artifact }: { artifact: ArtifactSummary }) {
     <span>
       {t('card.when', { version: artifact.version, time: longAgo(artifact.updatedAt, now) })}
     </span>
-  )
-}
-
-/** Published so that someone else can open it, by its code or its link. */
-function isPublished(id: string): boolean {
-  const pages = artifactSharing(id).useSharingStore.getState().status?.published ?? []
-  return pages.some(
-    (page) => page.id === id && (page.access === 'public' || page.access === 'code'),
   )
 }
 
@@ -289,12 +277,7 @@ export default function ArtifactsPage({ deleted }: { deleted: boolean }) {
   const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null)
   const [batchBusy, setBatchBusy] = useState(false)
   const wantsReplies = statusFilter.includes('reply')
-  const wantsPublished = statusFilter.includes('published')
-  // 仅当启用“待回复”或“已发布”状态筛选时才订阅全量映射，避免卡片逐个拉取评论数触发整页级联重渲染。
   const replies = useWaitingCounts(wantsReplies)
-  const published = localSharing.useSharingStore((s) =>
-    wantsPublished ? s.status?.published : undefined,
-  )
   const shortcutsRef = useRef({
     selecting: false,
     exitSelectMode: () => {},
@@ -419,14 +402,8 @@ export default function ArtifactsPage({ deleted }: { deleted: boolean }) {
   const hasStatus = useMemo(
     () =>
       (artifact: ArtifactSummary, status: ArtifactStatus): boolean =>
-        status === 'updated'
-          ? isUnseen(artifact)
-          : status === 'reply'
-            ? (replies.get(artifact.id) ?? 0) > 0
-            : isPublished(artifact.id),
-    // Published pages are read when the filter runs; this keeps it in step with them.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [replies, published],
+        status === 'updated' ? isUnseen(artifact) : (replies.get(artifact.id) ?? 0) > 0,
+    [replies],
   )
   // The search's count is out of what the other filters keep.
   const filtered = useMemo(
@@ -612,14 +589,6 @@ export default function ArtifactsPage({ deleted }: { deleted: boolean }) {
   const handleBatchSoftDelete = async () => {
     if (selectedLiveArtifacts.length === 0 || batchBusy || away) return
     const targets = selectedLiveArtifacts.map(toBatchTarget)
-    if (targets.some((item) => item.published)) {
-      askArtifactDialog({
-        kind: 'deleteBatch',
-        items: targets,
-        onDone: (succeededIds) => afterBatchRemoved(succeededIds, targets.length),
-      })
-      return
-    }
     setBatchBusy(true)
     try {
       const result = await runBatchSoftDelete(targets)
@@ -1643,7 +1612,7 @@ function GroupHeader({
   let label: string
   let where: string | null = null
   if (of.kind === 'project') {
-    mark = <ProjectMark icon={of.icon} repo={isProjectRepository(of)} folderSize={18} />
+    mark = <ProjectMark icon={of.icon} folderSize={18} />
     label = of.name
   } else if (of.kind === 'no-project') {
     mark = <Icon icon={NO_PROJECT_ICON} size={16} />
@@ -1985,11 +1954,7 @@ function ImportMenu({
                       key={project.path}
                       onClick={() => void importArtifact(project.path, kind)}
                     >
-                      <ProjectMark
-                        icon={project.icon}
-                        repo={isProjectRepository(project)}
-                        folderSize={17}
-                      />
+                      <ProjectMark icon={project.icon} folderSize={17} />
                       <span className="truncate">{project.name}</span>
                     </DropdownMenuItem>
                   ))}

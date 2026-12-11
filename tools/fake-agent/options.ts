@@ -38,8 +38,6 @@ export const SCENARIOS = [
   'tables',
   'open-site',
   'browser',
-  'device',
-  'computer',
   'approvals',
   'content',
   'media',
@@ -148,14 +146,6 @@ export const SCENARIO_DESCRIPTIONS: Record<ScenarioName, { description: string; 
   browser: {
     description: "Calls Kettu's browser tools in turn, calling again while the user has the page",
     hint: '<browser_* tool> [arguments as JSON] [; wait <ms> ; ...]',
-  },
-  device: {
-    description: 'Calls one of the device tools with JSON arguments and reports its answer',
-    hint: '<tool> <json arguments>',
-  },
-  computer: {
-    description: "Calls Kettu's computer use tools in turn and says what they answered",
-    hint: '<computer_* tool> [arguments as JSON] [; wait <ms> ; ...]',
   },
   approvals: {
     description: 'A command of two steps, then an edit with its diff, each asking first',

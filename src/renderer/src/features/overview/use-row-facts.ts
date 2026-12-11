@@ -8,7 +8,6 @@ import { toast } from '@renderer/components/ui/toast'
 import { openBotChat } from '@renderer/features/bots/open-bot-chat'
 import { openActiveRun } from '@renderer/features/routines/actions'
 import { backgroundText, hasNamedBackground } from '@renderer/features/sidebar/row-status'
-import { sessionPullRequests } from '@renderer/features/sidebar/session-prs'
 import { useOutputs } from '@renderer/features/sidebar/use-outputs'
 import { stepTitle, stepWord, workflowTitle } from '@renderer/features/tasks/model'
 import { basename } from '@renderer/lib/format'
@@ -37,9 +36,7 @@ import {
 
 export { formatOverviewSourceLabel }
 
-export type RowOutput =
-  | { kind: 'artifact'; id: string; title: string }
-  | { kind: 'pr'; url: string; number: number; sessionId?: string | null }
+export type RowOutput = { kind: 'artifact'; id: string; title: string }
 
 export interface RowFacts {
   title: string
@@ -161,14 +158,6 @@ export function useRowFacts(row: OverviewRow): RowFacts {
       const steps = planSteps(read, row.state)
       const front = frontStep(steps)
       const outputs: RowOutput[] = [
-        ...(summary
-          ? sessionPullRequests(summary).map((pr): RowOutput => ({
-              kind: 'pr',
-              url: pr.url,
-              number: pr.number,
-              sessionId: summary.id,
-            }))
-          : []),
         ...(read?.artifacts ?? []).map((artifact): RowOutput => ({
           kind: 'artifact',
           id: artifact.id,
@@ -211,12 +200,6 @@ export function useRowFacts(row: OverviewRow): RowFacts {
     const steps = planSteps(read, row.state)
     const front = frontStep(steps)
     const outputs: RowOutput[] = [
-      ...sessionPullRequests(summary).map((pr): RowOutput => ({
-        kind: 'pr',
-        url: pr.url,
-        number: pr.number,
-        sessionId: summary.id,
-      })),
       ...(read?.artifacts ?? []).map((artifact): RowOutput => ({
         kind: 'artifact',
         id: artifact.id,

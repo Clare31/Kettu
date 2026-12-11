@@ -1,7 +1,3 @@
-// Tier 3 客户端原生插件的共享数据模型：
-// 描述本机桌面端按需装卸的原生程序（如 macOS 灵动岛、后续的 Mobile Devices / Computer Use
-// 以及社区签名原生插件），涵盖清单条目、Ed25519 签名发版清单、安装态、运行态与聚合记录。
-
 import type { Platform } from './platform'
 
 /** 首个官方 Tier 3 客户端原生插件：macOS 灵动岛（Dynamic Island）。 */
