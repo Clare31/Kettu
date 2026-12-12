@@ -1,0 +1,93 @@
+/* Source: https://uiarc.dev/r/badge.json */
+.badge {
+  --badge-tone: var(--text-secondary);
+  --badge-tint: 10%;
+  --badge-ink: 84%;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: clip;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--badge-tone) var(--badge-tint), var(--bg-surface));
+  color: color-mix(in oklab, var(--badge-tone) var(--badge-ink), var(--text-primary));
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-base) var(--ease-out-quart),
+    color var(--duration-base) var(--ease-out-quart);
+}
+
+.neutral {
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.info {
+  --badge-tone: var(--attention);
+}
+
+.success {
+  --badge-tone: var(--success);
+}
+
+.warning {
+  --badge-tone: var(--warning);
+  --badge-ink: 76%;
+}
+
+.danger {
+  --badge-tone: var(--danger);
+}
+
+:global(:root[data-theme='dark']) .badge,
+:global(.dark) .badge {
+  --badge-tint: 12%;
+  --badge-ink: 94%;
+}
+
+.sm {
+  min-height: calc(var(--spacing) * 5);
+  padding-inline: calc(var(--spacing) * 1.25);
+  font-size: var(--text-caption);
+}
+
+.md {
+  min-height: calc(var(--spacing) * 6);
+  padding-inline: calc(var(--spacing) * 2.5);
+  font-size: var(--text-small);
+}
+
+.lg {
+  min-height: calc(var(--spacing) * 7);
+  padding-inline: calc(var(--spacing) * 3);
+  font-size: var(--text-row);
+}
+
+.pill {
+  border-radius: 9999px;
+}
+
+.label {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.text {
+  grid-area: 1 / 1;
+}
+
+.text[aria-hidden='true'] {
+  position: absolute;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge {
+    transition-duration: var(--duration-fast);
+  }
+}

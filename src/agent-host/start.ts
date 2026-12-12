@@ -136,6 +136,11 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           ),
         )
         break
+      case 'ashare-result':
+        if (Number.isSafeInteger(message.callId) && typeof message.answer?.ok === 'boolean') {
+          withCreatedHost((h) => h.ashareResult(message.callId, message.answer))
+        }
+        break
       case 'settings-result':
         if (
           Number.isSafeInteger(message.callId) &&

@@ -1,4 +1,5 @@
 import type { RuntimeAnswer } from './artifact-capabilities'
+import type { AshareToolAnswer, AshareToolCall } from './ashare-stocks'
 import type { ArtifactImportResult } from './artifacts'
 import type { ArtifactExportFormat, ArtifactTypeInfo, ExportedFile } from './artifact-types'
 import type { SheetResults } from './artifact-sheet'
@@ -119,6 +120,7 @@ export type MainToHost =
   | { type: 'open-browser-result'; callId: number; ok: boolean }
   | { type: 'proxy-result'; callId: number; proxy: string | null }
   | { type: 'settings-result'; callId: number; answer: SettingsCallAnswer }
+  | { type: 'ashare-result'; callId: number; answer: AshareToolAnswer }
   | { type: 'plugin-secret-result'; callId: number; error: string | null }
   | { type: 'bot-webhook-secret-result'; callId: number; error: string | null }
   | { type: 'bot-channel-secret-result'; callId: number; error: string | null }
@@ -365,6 +367,7 @@ export type HostToMain =
     }
   | { type: 'host:provider-key'; callId: number; providerId: string; value: string | null }
   | { type: 'host:settings-call'; callId: number; call: SettingsCall }
+  | { type: 'host:ashare-call'; callId: number; call: AshareToolCall }
   | { type: 'host:service-port'; port: number | null; externalPort?: number | null }
   | { type: 'host:plugin-host'; run: boolean }
   | { type: 'host:plugin-themes' }

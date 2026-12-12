@@ -15,6 +15,7 @@ import {
   type ArtifactImportResult,
 } from '@shared/artifacts'
 import type { AttachmentGrant } from '@shared/attachments'
+import type { AshareStocksChangeEvent } from '@shared/ashare-stocks'
 import {
   isOriginDecision,
   type BrowserCallAnswer,
@@ -57,6 +58,7 @@ import threadWorkerPath from '../agent-host/threads/worker?modulePath'
 import usageWorkerPath from '../agent-host/usage/worker?modulePath'
 import { processControl, stopTrees, type ProcessId } from '../agent-host/process-tree'
 import { ContentCache } from './artifacts/content-cache'
+import { runAshareToolCall } from './ashare-actions'
 import { copyProtectedAttachmentInMain, fullDiskAccessStatus, pickAndCopyFile } from './file-access'
 import { saveFileAccessReopen } from '../agent-host/file-access/reopen'
 import { GrantRequests } from './grant-requests'
@@ -150,6 +152,7 @@ export interface AgentHostDeps {
   reopenForFileAccess?: () => boolean
   /** An agent's settings tool reads or changes the settings. */
   settingsCall?: (call: unknown) => SettingsCallAnswer
+  broadcastAshareChange?: (event: AshareStocksChangeEvent) => void
   /** Keeps a plugin's secret in the key store, or clears it; null once the store holds it. */
   installMcp?(entries: McpInstallEntry[]): Promise<string | null>
   /** Makes the key store's backup key if it has none: null once it is there, else why not. */
@@ -1062,6 +1065,17 @@ export class AgentHost {
             ? run(message.providerId, message.value)
             : Promise.resolve('This build keeps no API keys for model providers.')
         ).then((error) => this.host.post({ type: 'provider-key-result', callId, error }))
+        break
+      }
+      case 'host:ashare-call': {
+        const { callId, call } = message
+        if (!Number.isSafeInteger(callId)) break
+        void runAshareToolCall({
+          userDataDir: app.getPath('userData'),
+          documentsDir: app.getPath('documents'),
+          call,
+          broadcast: (event) => this.deps.broadcastAshareChange?.(event),
+        }).then((answer) => this.host.post({ type: 'ashare-result', callId, answer }))
         break
       }
       case 'host:settings-call': {

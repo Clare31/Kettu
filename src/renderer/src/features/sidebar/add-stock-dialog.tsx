@@ -2,7 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   isValidTradeDate,
+  parseConceptInputText,
   parseStockCode,
+  STOCK_ROLE_PRESETS,
   STOCK_STATUSES,
   todayTradeDate,
   type StockProjectMeta,
@@ -20,7 +22,7 @@ import {
 import { Input } from '@renderer/components/ui/input'
 import { toast } from '@renderer/components/ui/toast'
 import { errorMessage } from '@renderer/lib/host'
-import { useStocksStore } from '@renderer/stores/stocks'
+import { stockConceptsForSector, stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
 
 export function AddStockDialog() {
   const adding = useStocksStore((state) => state.addDialogOpen)
@@ -64,7 +66,12 @@ function StockForm({
   const [code, setCode] = useState(meta?.code ?? '')
   const [name, setName] = useState(meta?.name ?? '')
   const [status, setStatus] = useState<StockStatus>(meta?.status ?? 'watching')
-  const [sector, setSector] = useState(meta?.sector ?? defaultSector ?? '')
+  const currentSector = meta ? stockSectorKey(meta) : ''
+  const [sector, setSector] = useState(meta ? currentSector : (defaultSector ?? ''))
+  const originalConceptsText = meta?.concepts?.join('、') ?? ''
+  const [conceptsText, setConceptsText] = useState(originalConceptsText)
+  const [roleText, setRoleText] = useState(meta?.currentRole?.role ?? '')
+  const [roleReason, setRoleReason] = useState(meta?.currentRole?.reason ?? '')
   const [note, setNote] = useState(meta?.note ?? '')
   const [createdDate, setCreatedDate] = useState(meta?.createdDate ?? todayTradeDate())
   const [querying, setQuerying] = useState(false)
@@ -74,6 +81,15 @@ function StockForm({
   const queryVersion = useRef(0)
   const currentCode = useRef(code)
   const parsed = parseStockCode(code)
+  const nextSector = sector.trim()
+  const trimmedRole = roleText.trim()
+  const roleTheme = nextSector || meta?.currentRole?.theme || ''
+  const roleNeedsSector = Boolean(trimmedRole && !roleTheme)
+  const concepts = (
+    conceptsText === originalConceptsText
+      ? (meta?.concepts ?? [])
+      : parseConceptInputText(conceptsText)
+  ).filter((concept) => concept !== nextSector)
   useEffect(() => {
     const version = ++queryVersion.current
     const parsedCode = parseStockCode(code)
@@ -100,17 +116,33 @@ function StockForm({
   }, [code, path])
 
   const valid =
-    (path !== null || parsed !== null) && name.trim().length > 0 && isValidTradeDate(createdDate)
+    (path !== null || parsed !== null) &&
+    name.trim().length > 0 &&
+    isValidTradeDate(createdDate) &&
+    !roleNeedsSector
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!valid || saving) return
     setSaving(true)
     setError(null)
+    const currentRole = trimmedRole
+      ? {
+          theme: roleTheme,
+          role: trimmedRole,
+          ...(roleReason.trim() ? { reason: roleReason.trim() } : {}),
+        }
+      : undefined
     try {
       if (path) {
-        await useStocksStore
-          .getState()
-          .updateStock(path, { name, status, createdDate, sector, note })
+        await useStocksStore.getState().updateStock(path, {
+          name,
+          status,
+          createdDate,
+          ...(nextSector !== currentSector ? { sector } : {}),
+          concepts: stockConceptsForSector(concepts, nextSector, currentSector),
+          note,
+          ...(currentRole ? { currentRole } : meta?.currentRole ? { currentRole: null } : {}),
+        })
       } else {
         await useStocksStore.getState().createStock({
           kind: 'stock',
@@ -119,7 +151,9 @@ function StockForm({
           status,
           createdDate,
           sector,
+          ...(concepts.length ? { concepts } : {}),
           note,
+          ...(currentRole ? { currentRole } : {}),
         })
       }
       toast(t(path ? 'stock.updated' : 'stock.created'), undefined, { tone: 'success' })
@@ -212,15 +246,73 @@ function StockForm({
           />
         </label>
         {meta?.kind !== 'market' && (
-          <label className="grid gap-1 text-small" htmlFor={`${id}-sector`}>
-            {t('stock.form.sector')}
-            <Input
-              id={`${id}-sector`}
-              value={sector}
-              maxLength={40}
-              onChange={(event) => setSector(event.target.value)}
-            />
-          </label>
+          <>
+            <label className="grid gap-1 text-small" htmlFor={`${id}-sector`}>
+              {t('stock.form.sector')}
+              <Input
+                id={`${id}-sector`}
+                value={sector}
+                maxLength={40}
+                onChange={(event) => setSector(event.target.value)}
+              />
+            </label>
+            <label className="grid gap-1 text-small" htmlFor={`${id}-concepts`}>
+              {t('stock.form.concepts')}
+              <Input
+                id={`${id}-concepts`}
+                value={conceptsText}
+                placeholder={t('stock.form.conceptsPlaceholder')}
+                onChange={(event) => setConceptsText(event.target.value)}
+              />
+              {concepts.length > 0 && (
+                <span className="flex flex-wrap gap-1">
+                  {concepts.map((concept) => (
+                    <span key={concept} className="kettu-stock-concept-pill" title={concept}>
+                      <span className="truncate">{concept}</span>
+                    </span>
+                  ))}
+                </span>
+              )}
+            </label>
+            <div className="grid gap-1 text-small">
+              <label htmlFor={`${id}-role`}>{t('stock.form.role')}</label>
+              <div className="flex flex-wrap gap-1" role="group" aria-label={t('stock.form.role')}>
+                {STOCK_ROLE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset}
+                    type="button"
+                    size="xs"
+                    variant={trimmedRole === preset ? 'secondary' : 'ghost'}
+                    aria-pressed={trimmedRole === preset}
+                    onClick={() => setRoleText(trimmedRole === preset ? '' : preset)}
+                  >
+                    {preset}
+                  </Button>
+                ))}
+              </div>
+              <Input
+                id={`${id}-role`}
+                maxLength={40}
+                value={roleText}
+                placeholder={t('stock.form.rolePlaceholder')}
+                onChange={(event) => setRoleText(event.target.value)}
+              />
+              {roleNeedsSector && (
+                <span className="text-caption text-(--danger)">
+                  {t('stock.form.roleNeedsSector')}
+                </span>
+              )}
+              {trimmedRole && (
+                <Input
+                  maxLength={300}
+                  value={roleReason}
+                  aria-label={t('stock.form.roleReasonPlaceholder')}
+                  placeholder={t('stock.form.roleReasonPlaceholder')}
+                  onChange={(event) => setRoleReason(event.target.value)}
+                />
+              )}
+            </div>
+          </>
         )}
         <label className="grid gap-1 text-small" htmlFor={`${id}-note`}>
           {t('stock.form.note')}

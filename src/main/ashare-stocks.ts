@@ -6,21 +6,29 @@ import {
   readFile,
   realpath,
   rename,
+  rm,
   unlink,
   writeFile,
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   compareStockProjects,
   isStockSessionPhase,
   isStockStatus,
   isValidTradeDate,
+  MAX_CUSTOM_SECTORS,
+  MAX_PINNED_SECTORS,
+  normalizeSectorName,
+  parseSectorNames,
   parseStockCode,
+  parseStockConcepts,
   parseStockRole,
   parseStockTradePlan,
+  parseStockTradePlanInput,
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
+  stockSessionKey as sessionKey,
   todayTradeDate,
   type ChooseStocksRootResult,
   type CreateStockProjectInput,
@@ -33,6 +41,7 @@ import {
   type StockRoleScope,
   type StocksRootInfo,
   type StockTradePlan,
+  type StockUpsertItemInput,
   type SyncStockChatInput,
   type UpdateStockProjectPatch,
 } from '@shared/ashare-stocks'
@@ -124,23 +133,117 @@ function writeJson(path: string, data: unknown): Promise<void> {
   return writeAtomically(path, `${JSON.stringify(data, null, 2)}\n`)
 }
 
-async function mutate<T>(path: unknown, run: (folder: string) => Promise<T>): Promise<T> {
-  const safePath = stockPathArg(path)
-  const resolved = resolve(safePath)
-  const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved
+async function serialize<T>(path: string, run: () => Promise<T>): Promise<T> {
+  const key = process.platform === 'win32' ? path.toLowerCase() : path
   const next = Promise.resolve(mutations.get(key))
     .catch(() => {})
-    .then(async () => {
-      const folder = await directory(safePath)
-      await assertFile(join(folder, STOCK_META_FILE))
-      return run(folder)
-    })
+    .then(run)
   mutations.set(key, next)
   try {
     return await next
   } finally {
     if (mutations.get(key) === next) mutations.delete(key)
   }
+}
+
+async function mutate<T>(path: unknown, run: (folder: string) => Promise<T>): Promise<T> {
+  const safePath = stockPathArg(path)
+  return serialize(safePath, async () => {
+    const folder = await directory(safePath)
+    await assertFile(join(folder, STOCK_META_FILE))
+    return run(folder)
+  })
+}
+
+interface StocksConfig {
+  version: 1
+  rootPath?: string
+  pinnedSectors?: string[]
+  customSectors?: string[]
+}
+
+async function readConfig(file: string): Promise<StocksConfig> {
+  const config: StocksConfig = { version: 1 }
+  if (!(await assertFile(file))) return config
+  const text = await readFile(file, 'utf8')
+  try {
+    const record = recordOf(JSON.parse(text))
+    if (record.version !== 1) return config
+    if (record.rootPath !== undefined) config.rootPath = stockPathArg(record.rootPath)
+    if (record.pinnedSectors !== undefined)
+      config.pinnedSectors = parseSectorNames(record.pinnedSectors)
+    if (record.customSectors !== undefined)
+      config.customSectors = parseSectorNames(record.customSectors, MAX_CUSTOM_SECTORS)
+  } catch {
+    return config
+  }
+  return config
+}
+
+async function updateConfig(userDataDir: string, change: (config: StocksConfig) => void) {
+  const file = join(await directory(userDataDir, true), CONFIG_FILE)
+  return serialize(file, async () => {
+    const config = await readConfig(file)
+    change(config)
+    await writeJson(file, config)
+    return config
+  })
+}
+
+export async function getPinnedSectors(userDataDir: string): Promise<string[]> {
+  const config = await readConfig(join(stockPathArg(userDataDir), CONFIG_FILE))
+  return config.pinnedSectors ?? []
+}
+
+export async function updatePinnedSectors(
+  userDataDir: string,
+  patch: { pin?: string[]; unpin?: string[] },
+): Promise<string[]> {
+  const { pin = [], unpin = [] } = recordOf(patch, ['pin', 'unpin'])
+  const added = parseSectorNames(pin)
+  const removed = parseSectorNames(unpin)
+  const result = await updateConfig(userDataDir, (config) => {
+    const sectors = new Set(config.pinnedSectors)
+    for (const name of removed) sectors.delete(name)
+    for (const name of added) sectors.add(name)
+    if (sectors.size > MAX_PINNED_SECTORS) throw new Error('Too many pinned sectors')
+    config.pinnedSectors = [...sectors]
+  })
+  return result.pinnedSectors ?? []
+}
+
+export async function setSectorPinned(
+  userDataDir: string,
+  sector: string,
+  pinned: boolean,
+): Promise<string[]> {
+  if (typeof pinned !== 'boolean') throw new Error('Invalid pinned state')
+  return updatePinnedSectors(userDataDir, pinned ? { pin: [sector] } : { unpin: [sector] })
+}
+
+export async function getCustomSectors(userDataDir: string): Promise<string[]> {
+  const config = await readConfig(join(stockPathArg(userDataDir), CONFIG_FILE))
+  return config.customSectors ?? []
+}
+
+export async function addCustomSector(userDataDir: string, sector: string): Promise<string[]> {
+  const name = normalizeSectorName(sector)
+  if (!name) throw new Error('Invalid stock sector')
+  const result = await updateConfig(userDataDir, (config) => {
+    const sectors = new Set(config.customSectors).add(name)
+    if (sectors.size > MAX_CUSTOM_SECTORS) throw new Error('Too many custom sectors')
+    config.customSectors = [...sectors]
+  })
+  return result.customSectors ?? []
+}
+
+export async function removeCustomSector(userDataDir: string, sector: string): Promise<string[]> {
+  const name = normalizeSectorName(sector)
+  if (!name) throw new Error('Invalid stock sector')
+  const result = await updateConfig(userDataDir, (config) => {
+    config.customSectors = (config.customSectors ?? []).filter((value) => value !== name)
+  })
+  return result.customSectors ?? []
 }
 
 export async function getStocksRoot(
@@ -153,10 +256,8 @@ export async function getStocksRoot(
   )
   const config = join(stockPathArg(userDataDir), CONFIG_FILE)
   try {
-    if (await assertFile(config)) {
-      const record = recordOf(JSON.parse(await readFile(config, 'utf8')))
-      if (record.version === 1) return { rootPath: stockPathArg(record.rootPath), isDefault: false }
-    }
+    const { rootPath } = await readConfig(config)
+    if (rootPath) return { rootPath, isDefault: false }
   } catch {
     return { rootPath: fallback, isDefault: true }
   }
@@ -172,24 +273,24 @@ export async function setStocksRoot(
   chosenPath: unknown,
 ): Promise<ChooseStocksRootResult> {
   const rootPath = await ensureStocksRootDir(stockPathArg(chosenPath))
-  const configDir = await directory(userDataDir, true)
-  await writeJson(join(configDir, CONFIG_FILE), { version: 1, rootPath })
+  await updateConfig(userDataDir, (config) => {
+    config.rootPath = rootPath
+  })
   return { rootPath, discovered: await scanStocksRoot(rootPath) }
 }
 
-function sessionKey(raw: unknown): string {
-  if (
-    typeof raw !== 'string' ||
-    !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}$/.test(raw) ||
-    Object.hasOwn(Object.prototype, raw)
-  ) {
-    throw new Error('Invalid stock session ID')
-  }
-  return raw
-}
-
 export function parseCreateStockProjectInput(raw: unknown): CreateStockProjectInput {
-  const record = recordOf(raw, ['kind', 'code', 'name', 'status', 'createdDate', 'sector', 'note'])
+  const record = recordOf(raw, [
+    'kind',
+    'code',
+    'name',
+    'status',
+    'createdDate',
+    'sector',
+    'concepts',
+    'note',
+    'currentRole',
+  ])
   if (record.kind !== 'stock' && record.kind !== 'market')
     throw new Error('Invalid stock project kind')
   if (!isStockStatus(record.status)) throw new Error('Invalid stock status')
@@ -202,7 +303,15 @@ export function parseCreateStockProjectInput(raw: unknown): CreateStockProjectIn
     throw new Error('Invalid stock code')
   }
   const sector = cleanText(record.sector, 40)
+  const concepts =
+    record.concepts === undefined
+      ? []
+      : parseStockConcepts(record.concepts).filter((concept) => concept !== sector)
   const note = cleanText(record.note, 300)
+  if (record.currentRole !== undefined && record.kind !== 'stock')
+    throw new Error('Stock roles require a stock workspace')
+  const currentRole =
+    record.currentRole === undefined ? undefined : parseStockRole(record.currentRole)
   return {
     kind: record.kind,
     code: parsed?.code ?? 'MARKET',
@@ -210,7 +319,9 @@ export function parseCreateStockProjectInput(raw: unknown): CreateStockProjectIn
     status: record.status,
     createdDate: record.createdDate,
     ...(sector ? { sector } : {}),
+    ...(concepts.length ? { concepts } : {}),
     ...(note ? { note } : {}),
+    ...(currentRole ? { currentRole } : {}),
   }
 }
 
@@ -225,7 +336,9 @@ export function parseStockProjectMeta(raw: unknown): StockProjectMeta | null {
       status: record.status,
       createdDate: record.createdDate,
       sector: record.sector,
+      concepts: record.concepts,
       note: record.note,
+      currentRole: record.currentRole,
     })
     const parsed = input.kind === 'stock' ? parseStockCode(record.code) : null
     if (record.symbol !== (parsed?.symbol ?? null) || record.code !== (parsed?.code ?? 'MARKET'))
@@ -236,7 +349,6 @@ export function parseStockProjectMeta(raw: unknown): StockProjectMeta | null {
       code: parsed?.code ?? 'MARKET',
       symbol: parsed?.symbol ?? null,
     }
-    if (record.currentRole !== undefined) meta.currentRole = parseStockRole(record.currentRole)
     if (record.roleSnapshots !== undefined) {
       const snapshots = recordOf(record.roleSnapshots)
       if (Object.keys(snapshots).length > 1_000) return null
@@ -332,6 +444,7 @@ async function createWorkspace(
       code: parsed?.code ?? 'MARKET',
       symbol: parsed?.symbol ?? null,
     }
+    omitPrimaryConcept(meta)
     await directory(join(path, 'chats'), true)
     await writeJson(join(path, STOCK_META_FILE), meta)
     return { path, meta }
@@ -345,6 +458,72 @@ export async function createStockProject(
   const input = parseCreateStockProjectInput(rawInput)
   const code = input.kind === 'stock' ? parseStockCode(input.code)!.code : 'MARKET'
   return createWorkspace(rootPath, input, `${code}-${segment(input.name) || code}`)
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+export async function deleteStockProject(rootPath: string, projectPath: unknown): Promise<void> {
+  const safePath = stockPathArg(projectPath)
+  await serialize(safePath, async () => {
+    const stat = await statIfExists(safePath)
+    if (!stat) return
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error('Expected a stock directory')
+    }
+    if (!(await statIfExists(rootPath))) {
+      throw new Error('Stock workspace must be directly inside the stocks root')
+    }
+    const root = await directory(rootPath)
+    const folder = await realpath(safePath)
+    if (samePath(folder, root) || !samePath(dirname(folder), root)) {
+      throw new Error('Stock workspace must be directly inside the stocks root')
+    }
+    const meta = await readMeta(folder)
+    if (!meta || meta.kind !== 'stock') {
+      throw new Error('Only stock archive workspaces can be deleted')
+    }
+    await rm(folder, { recursive: true, force: true })
+  })
+}
+
+export async function upsertStockArchive(
+  rootPath: string,
+  input: StockUpsertItemInput,
+  lookup: (code: string) => Promise<StockLookupResult | null> = lookupStockByCode,
+): Promise<CreateStockProjectResult & { created: boolean }> {
+  const { code, ...fields } = recordOf(input, [
+    'code',
+    'name',
+    'sector',
+    'concepts',
+    'status',
+    'note',
+  ])
+  const parsed = parseStockCode(code)
+  if (!parsed) throw new Error('Invalid stock code')
+  const patch = parseUpdateStockProjectPatch(fields)
+  const root = await ensureStocksRootDir(rootPath)
+  return serialize(`upsert:${root}:${parsed.code}`, async () => {
+    const existing = (await scanStocksRoot(root)).find(({ meta }) => meta.code === parsed.code)
+    if (existing) {
+      const meta = await updateStockMeta(existing.path, patch)
+      return { path: existing.path, meta, created: false }
+    }
+    const name = patch.name ?? (await lookup(parsed.code))?.name ?? parsed.code
+    const result = await createStockProject(root, {
+      kind: 'stock',
+      code: parsed.code,
+      name,
+      status: patch.status ?? 'watching',
+      createdDate: todayTradeDate(),
+      sector: patch.sector,
+      concepts: patch.concepts,
+      note: patch.note,
+    })
+    return { ...result, created: true }
+  })
 }
 
 export async function ensureMarketWorkspace(rootPath: string): Promise<CreateStockProjectResult> {
@@ -370,13 +549,24 @@ export async function ensureMarketWorkspace(rootPath: string): Promise<CreateSto
 }
 
 export function parseUpdateStockProjectPatch(raw: unknown): UpdateStockProjectPatch {
-  const record = recordOf(raw, ['name', 'status', 'createdDate', 'sector', 'note'])
+  const record = recordOf(raw, [
+    'name',
+    'status',
+    'createdDate',
+    'sector',
+    'concepts',
+    'note',
+    'currentRole',
+  ])
   const patch: UpdateStockProjectPatch = {}
+  if (Object.hasOwn(record, 'currentRole'))
+    patch.currentRole = record.currentRole === null ? null : parseStockRole(record.currentRole)
   if (Object.hasOwn(record, 'name')) patch.name = cleanText(record.name, 60, true)
   if (Object.hasOwn(record, 'sector')) {
     if (typeof record.sector !== 'string') throw new Error('Invalid stock sector')
     patch.sector = cleanText(record.sector, 40)
   }
+  if (record.concepts !== undefined) patch.concepts = parseStockConcepts(record.concepts)
   if (Object.hasOwn(record, 'note')) {
     if (typeof record.note !== 'string') throw new Error('Invalid stock note')
     patch.note = cleanText(record.note, 300)
@@ -392,15 +582,35 @@ export function parseUpdateStockProjectPatch(raw: unknown): UpdateStockProjectPa
   return patch
 }
 
+function omitPrimaryConcept(meta: StockProjectMeta): void {
+  const concepts = meta.concepts?.filter((concept) => concept !== meta.sector)
+  if (concepts?.length) meta.concepts = concepts
+  else delete meta.concepts
+}
+
 export async function updateStockMeta(
   projectPath: unknown,
   rawPatch: unknown,
 ): Promise<StockProjectMeta> {
   const patch = parseUpdateStockProjectPatch(rawPatch)
   return mutate(projectPath, async (folder) => {
-    const meta = { ...(await requireMeta(folder)), ...patch }
+    const { currentRole, ...fields } = patch
+    const meta = { ...(await requireMeta(folder)), ...fields }
+    if (currentRole && meta.kind !== 'stock')
+      throw new Error('Stock roles require a stock workspace')
+    if (currentRole === null) delete meta.currentRole
+    else if (currentRole) meta.currentRole = currentRole
     if (!meta.sector) delete meta.sector
     if (!meta.note) delete meta.note
+    if (patch.sector !== undefined || patch.concepts !== undefined) omitPrimaryConcept(meta)
+    if (
+      patch.sector !== undefined &&
+      meta.sector &&
+      meta.currentRole &&
+      meta.currentRole.theme !== meta.sector
+    ) {
+      meta.currentRole = { ...meta.currentRole, theme: meta.sector }
+    }
     await writeJson(join(folder, STOCK_META_FILE), meta)
     return meta
   })
@@ -499,19 +709,7 @@ export async function syncStockChat(rawInput: unknown): Promise<string> {
   })
 }
 
-export function parseStockTradePlanInput(raw: unknown): StockTradePlan {
-  const record = recordOf(raw, [
-    'tradeDate',
-    'buyTrigger',
-    'stopLossTrigger',
-    'supportLevel',
-    'resistanceLevel',
-    'positionLimit',
-    'invalidation',
-    'notes',
-  ])
-  return parseStockTradePlan({ ...record, version: 1, updatedAt: Date.now() })
-}
+export { parseStockTradePlanInput }
 
 async function readPlan(folder: string): Promise<StockTradePlan | null> {
   await requireMeta(folder)
@@ -588,7 +786,7 @@ interface RoleUndo {
   sessionId: string | null
   current?: StockRole
   snapshot?: StockRole
-  written: StockRole
+  written?: StockRole
 }
 
 const roleUndos = new Map<string, RoleUndo>()
@@ -622,7 +820,7 @@ export async function updateStockRole(
   if (!['stock', 'session', 'both'].includes(scope) || (scope !== 'stock' && !sessionId))
     throw new Error('Invalid role scope')
   if (sessionId !== null) sessionKey(sessionId)
-  const role = parseStockRole(rawRole)
+  const role = rawRole === null ? undefined : parseStockRole(rawRole)
   return mutate(projectPath, async (folder) => {
     const meta = await requireMeta(folder)
     if (meta.kind !== 'stock') throw new Error('Stock roles require a stock workspace')
@@ -660,7 +858,7 @@ export async function undoStockRole(undoId: string): Promise<StockProjectMeta> {
     if (roleUndos.get(undoId) !== prior) throw new Error('This role change can no longer be undone')
     const meta = await requireMeta(folder)
     const same = (role: StockRole | undefined) =>
-      JSON.stringify(role ?? null) === JSON.stringify(prior.written)
+      JSON.stringify(role) === JSON.stringify(prior.written)
     if (
       (prior.scope !== 'session' && !same(meta.currentRole)) ||
       (prior.scope !== 'stock' && prior.sessionId && !same(meta.roleSnapshots?.[prior.sessionId]))

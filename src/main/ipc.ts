@@ -42,9 +42,13 @@ import { isTraySwitch, isTraySwitchAction, isTrayTarget, isTrayWidgetList } from
 import type { AgentFolders } from './agent-folders'
 import type { AgentHost } from './agent-host'
 import {
+  addCustomSector,
   createStockProject,
   deleteStockPlan,
+  deleteStockProject,
   ensureMarketWorkspace,
+  getCustomSectors,
+  getPinnedSectors,
   getStocksRoot,
   lookupStockByCode,
   parseCreateStockProjectInput,
@@ -53,11 +57,14 @@ import {
   parseUpdateStockProjectPatch,
   readStockMetaBatch,
   readStockPlanBatch,
+  removeCustomSector,
   scanStocksRoot,
+  setSectorPinned,
   setStocksRoot,
   stockPathArg,
   stockPathsArg,
   syncStockChat,
+  undoStockRole,
   updateStockMeta,
   writeStockPlan,
 } from './ashare-stocks'
@@ -512,6 +519,29 @@ export function notificationSoundPresetArg(value: unknown): NotificationSoundPre
 export function registerAshareStocksIpc(): void {
   const root = () => getStocksRoot(app.getPath('userData'), app.getPath('documents'))
   handle('ashare-stocks:get-root', 0, root)
+  handle('ashare-stocks:get-pinned-sectors', 0, () => getPinnedSectors(app.getPath('userData')))
+  handle('ashare-stocks:set-sector-pinned', 2, (_, sector, pinned) => {
+    if (typeof sector !== 'string' || typeof pinned !== 'boolean')
+      throw new Error('Invalid sector or pinned state')
+    return setSectorPinned(app.getPath('userData'), sector, pinned)
+  })
+  handle('ashare-stocks:get-custom-sectors', 0, () => getCustomSectors(app.getPath('userData')))
+  handle('ashare-stocks:add-custom-sector', 1, (_, sector) => {
+    if (typeof sector !== 'string') throw new Error('Invalid stock sector')
+    return addCustomSector(app.getPath('userData'), sector)
+  })
+  handle('ashare-stocks:remove-custom-sector', 1, (_, sector) => {
+    if (typeof sector !== 'string') throw new Error('Invalid stock sector')
+    return removeCustomSector(app.getPath('userData'), sector)
+  })
+  handle('ashare-stocks:undo-role', 1, (_, undoId) => {
+    if (
+      typeof undoId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(undoId)
+    )
+      throw new Error('Invalid role undo ID')
+    return undoStockRole(undoId)
+  })
   handle('ashare-stocks:choose-root', 0, async ({ window }) => {
     const options: Electron.OpenDialogOptions = {
       title: '选择股票档案根目录',
@@ -532,6 +562,9 @@ export function registerAshareStocksIpc(): void {
     const input = parseCreateStockProjectInput(raw)
     return createStockProject((await root()).rootPath, input)
   })
+  handle('ashare-stocks:delete', 1, async (_, path) =>
+    deleteStockProject((await root()).rootPath, stockPathArg(path)),
+  )
   handle('ashare-stocks:read-meta-batch', 1, (_, paths) => readStockMetaBatch(stockPathsArg(paths)))
   handle('ashare-stocks:update-meta', 2, (_, path, patch) =>
     updateStockMeta(stockPathArg(path), parseUpdateStockProjectPatch(patch)),

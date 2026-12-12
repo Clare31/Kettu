@@ -7,6 +7,8 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { PluginTools } from '../plugin-runtime/tools'
+import type { AshareToolCall } from '@shared/ashare-stocks'
+import { ASHARE_TOOL_NAMES } from '../ashare/tools'
 import { SUGGEST_MARKER_PROMPT, SUGGEST_PROMPT, SUGGEST_TOOL } from '../next-message'
 import { PLAN_PROMPT, PLAN_TOOL } from '../plan-tool'
 import {
@@ -26,8 +28,13 @@ import {
 
 const services: ArtifactService[] = []
 
-async function started(): Promise<ArtifactService> {
-  const deps = { log: () => {}, plan: {}, sessions: {} } as unknown as ArtifactServiceDeps
+async function started(ashareCall?: ArtifactServiceDeps['ashareCall']): Promise<ArtifactService> {
+  const deps = {
+    log: () => {},
+    plan: {},
+    sessions: {},
+    ashareCall,
+  } as unknown as ArtifactServiceDeps
   const service = new ArtifactService(deps)
   services.push(service)
   await service.start()
@@ -88,6 +95,11 @@ describe('the servers a session attaches with', () => {
       'read_session_history',
       'send_message',
       'stop_session',
+      'read_stock_archives',
+      'upsert_stock_archives',
+      'set_hot_sectors',
+      'set_stock_research_role',
+      'save_stock_trade_plan',
       'list_workflows',
       'suggest_workflow',
       'create_workflow',
@@ -216,6 +228,87 @@ async function viaGateway(service: ArtifactService, args: unknown): Promise<Call
 
 const texts = (result: CallToolResult): string =>
   result.content.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
+
+describe('A-share MCP tools', () => {
+  it('dispatches all five directly with the calling project and session', async () => {
+    const calls: AshareToolCall[] = []
+    const service = await started(async (call) => {
+      calls.push(call)
+      return { ok: true, data: { kind: call.kind } }
+    })
+    const inputs = [
+      ['read_stock_archives', { code: '600519' }],
+      ['upsert_stock_archives', { items: [{ code: '600519', status: 'watching' }] }],
+      ['set_hot_sectors', { pin: ['消费'] }],
+      ['set_stock_research_role', { role: null, scope: 'session' }],
+      ['save_stock_trade_plan', { clear: true, code: 'MARKET' }],
+    ] as const
+    const summaries = service.toolSummaries()
+    for (const [name, args] of inputs) {
+      const summary = summaries.find((tool) => tool.name === name)
+      expect(summary).toMatchObject({ group: 'sessions', asks: false })
+      expect(summary?.tiered).toBeFalsy()
+      const result = await rpc<CallToolResult>(service, 'tools/call', { name, arguments: args })
+      expect(result.structuredContent).toEqual({ kind: name })
+    }
+    expect(calls.map(({ kind }) => kind)).toEqual(ASHARE_TOOL_NAMES)
+    expect(calls[3]).toMatchObject({ projectPath: '/repo', sessionId: 's1', role: null })
+    expect(calls[4]).toMatchObject({ projectPath: '/repo', clear: true, code: 'MARKET' })
+  })
+
+  it('blocks invalid payloads and caller overrides before reaching main', async () => {
+    const calls: AshareToolCall[] = []
+    const service = await started(async (call) => {
+      calls.push(call)
+      return { ok: false, error: 'Archive not found' }
+    })
+    for (const [name, args] of [
+      ['read_stock_archives', { kind: 'set_hot_sectors' }],
+      ['read_stock_archives', { status: 'invalid' }],
+      ['upsert_stock_archives', { items: [{ code: '600519', extra: true }] }],
+      ['upsert_stock_archives', { items: Array(21).fill({ code: '600519' }) }],
+      ['set_hot_sectors', { pin: ['消费'], unpin: [' 消费 '] }],
+      ['set_stock_research_role', { scope: 'both', role: null, sessionId: 'other' }],
+      ['set_stock_research_role', { scope: 'stock', role: {} }],
+      ['save_stock_trade_plan', { projectPath: '/other', clear: true }],
+      ['save_stock_trade_plan', { clear: true, plan: {} }],
+      ['save_stock_trade_plan', { plan: { tradeDate: '2026-02-30' } }],
+    ]) {
+      const result = await rpc<CallToolResult>(service, 'tools/call', { name, arguments: args })
+      expect(result.isError).toBe(true)
+    }
+    expect(calls).toEqual([])
+    const result = await rpc<CallToolResult>(service, 'tools/call', { name: 'read_stock_archives' })
+    expect(result.isError).toBe(true)
+    expect(texts(result)).toBe('Archive not found')
+
+    const { tools } = await rpc<{
+      tools: { name: string; inputSchema: Record<string, unknown> }[]
+    }>(service, 'tools/list', {})
+    for (const name of ASHARE_TOOL_NAMES) {
+      const schema = tools.find((tool) => tool.name === name)?.inputSchema
+      expect(schema?.type).toBe('object')
+      expect(schema).not.toHaveProperty('oneOf')
+      expect(schema).not.toHaveProperty('not')
+      expect(schema).not.toHaveProperty('minProperties')
+    }
+
+    const wrongKeys = await rpc<CallToolResult>(service, 'tools/call', {
+      name: 'save_stock_trade_plan',
+      arguments: { code: '600519', buyTrigger: 'x', sellTrigger: 'y' },
+    })
+    expect(wrongKeys.isError).toBe(true)
+    expect(texts(wrongKeys)).toContain('buyTrigger, sellTrigger')
+    expect(texts(wrongKeys)).toContain('allowed: code, clear, plan')
+
+    const emptyCall = await rpc<CallToolResult>(service, 'tools/call', {
+      name: 'save_stock_trade_plan',
+      arguments: {},
+    })
+    expect(emptyCall.isError).toBe(true)
+    expect(texts(emptyCall)).toContain('Expected plan object')
+  })
+})
 
 const INITIALIZE = {
   protocolVersion: '2025-06-18',
@@ -487,6 +580,7 @@ describe('an agent given the tiered list', () => {
     const tools = await listed(service)
     const names = tools.map((tool) => tool.name)
     for (const name of HELD) expect(names).not.toContain(name)
+    for (const name of ASHARE_TOOL_NAMES) expect(names).toContain(name)
     expect(names).toContain('create_artifact')
     expect(names.some((name) => name.startsWith('terminal_'))).toBe(false)
     const gateway = tools.find((tool) => tool.name === GATEWAY_TOOL)!

@@ -7,15 +7,86 @@ import {
   isStockSessionPhase,
   isStockStatus,
   isValidTradeDate,
+  MAX_STOCK_CONCEPTS,
   nextTradeDate,
+  normalizeSectorName,
+  parseConceptInputText,
   parseStockCode,
+  parseStockConcepts,
   parseStockRole,
   parseStockTradePlan,
   STOCK_STATUSES,
   todayTradeDate,
   tradeDateFromEpoch,
+  validateAshareToolCall,
   type StockProjectMeta,
 } from './ashare-stocks'
+
+describe('sector names', () => {
+  it('trims names and rejects empty, oversized and control-containing values', () => {
+    expect(normalizeSectorName(' 商业航天 ')).toBe('商业航天')
+    expect(normalizeSectorName('股'.repeat(40))).toBe('股'.repeat(40))
+    for (const raw of [
+      null,
+      1,
+      [],
+      '',
+      '   ',
+      '股'.repeat(41),
+      '\n消费',
+      '消\0费',
+      '消费\x7f',
+      '\x85',
+    ]) {
+      expect(normalizeSectorName(raw)).toBeNull()
+    }
+  })
+})
+
+describe('stock concepts', () => {
+  const concepts = Array.from({ length: MAX_STOCK_CONCEPTS }, (_, index) => `概念${index + 1}`)
+
+  it('normalizes and deduplicates structured tags and rejects invalid inputs and overflow', () => {
+    expect(parseStockConcepts([' 家电 ', '国企改革', '家电'])).toEqual(['家电', '国企改革'])
+    expect(parseStockConcepts([])).toEqual([])
+    expect(parseStockConcepts(concepts)).toEqual(concepts)
+    for (const raw of [
+      '家电',
+      [42],
+      [' '],
+      ['家\0电'],
+      ['家电\x7f'],
+      ['股'.repeat(41)],
+      [...concepts, '额外'],
+    ]) {
+      expect(() => parseStockConcepts(raw)).toThrow()
+    }
+  })
+
+  it('splits form text on separators, skips invalid tokens, and caps unique tags in order', () => {
+    expect(
+      parseConceptInputText(' 家电,国企改革，新能源、家电;汽车\n消费\r新零售\t传媒 军工 '),
+    ).toEqual(['家电', '国企改革', '新能源', '汽车', '消费', '新零售', '传媒', '军工'])
+    expect(
+      parseConceptInputText(
+        ['坏\0项', '股'.repeat(41), ...concepts, concepts[0], '额外'].join(' '),
+      ),
+    ).toEqual(concepts)
+    expect(parseConceptInputText(' 、 ; ')).toEqual([])
+  })
+
+  it('validates MCP upsert tags and preserves an explicit clear', () => {
+    const call = (concepts: unknown) =>
+      validateAshareToolCall({
+        kind: 'upsert_stock_archives',
+        items: [{ code: '600519', concepts }],
+      })
+    expect(call([' 消费 ', '消费'])).toMatchObject({ items: [{ concepts: ['消费'] }] })
+    expect(call([])).toMatchObject({ items: [{ concepts: [] }] })
+    expect(() => call(['消\0费'])).toThrow(/Invalid stock sector/)
+    expect(() => call([...concepts, '额外'])).toThrow(/Invalid sector list/)
+  })
+})
 
 describe('stock codes', () => {
   it.each([

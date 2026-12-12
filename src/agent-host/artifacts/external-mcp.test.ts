@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { EXTERNAL_MCP_STARTER } from '@shared/external-mcp'
+import { ASHARE_TOOL_NAMES } from '../ashare/tools'
 import { MemoryTools, type MemoryToolsDeps } from '../memory/tools'
 import { ArtifactTools, type ArtifactToolsDeps } from './tools'
 import {
@@ -222,6 +223,7 @@ describe('外部 MCP 双通道服务（Streamable HTTP + stdio 桥接）', () =>
 
     const { tools } = await client.listTools()
     const names = new Set(tools.map((tool) => tool.name))
+    for (const name of ASHARE_TOOL_NAMES) expect(names.has(name)).toBe(true)
     expect(names.has('start_session')).toBe(true)
     expect(names.has('send_message')).toBe(true)
     expect(names.has('create_artifact')).toBe(true)

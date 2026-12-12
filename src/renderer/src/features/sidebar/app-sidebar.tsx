@@ -14,7 +14,7 @@ import type {
   Project,
   SessionSortMode,
 } from '@shared/agent-host'
-import { stockDisplayName, useStocksStore } from '@renderer/stores/stocks'
+import { stockDisplayName, stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
 import { newSession } from '@renderer/app/actions'
 import { retryHostState } from '@renderer/app/bootstrap'
 import {
@@ -117,6 +117,7 @@ import { SessionRow } from './session-row'
 import { SortableGroup, SortableList } from './sortable-list'
 import { TaskRow } from './task-row'
 import { AddStockDialog } from './add-stock-dialog'
+import { AddSectorDialog } from './add-sector-dialog'
 import { StockArchiveSection } from './stock-archive-section'
 import { StockPlanDialog, StockPlanTrigger } from './stock-plan-dialog'
 import { StockStatusBadge } from './stock-status-badge'
@@ -258,6 +259,7 @@ export function SidebarList() {
         )}
       </div>
       <AddStockDialog />
+      <AddSectorDialog />
       <StockPlanDialog />
       {importing && (
         <ImportSessionsDialog
@@ -453,6 +455,14 @@ function ProjectGroup({
   const stockMeta = useStocksStore((state) =>
     project ? state.metaByPath[project.path] : undefined,
   )
+  const stockSector = stockMeta ? stockSectorKey(stockMeta) : ''
+  const otherConcepts =
+    stockMeta?.kind === 'stock'
+      ? (stockMeta.concepts ?? []).filter((concept) => concept !== stockSector)
+      : []
+  const conceptsTooltip = otherConcepts.length
+    ? t('stock.conceptsTooltip', { concepts: otherConcepts.join(' · ') })
+    : null
   const name = stockMeta ? stockDisplayName(stockMeta) : (project?.name ?? t('project.noProject'))
   const allProjects = useProjectsStore((s) => s.projects)
   const visibleProjects = useMemo(() => activeProjects(allProjects), [allProjects])
@@ -618,14 +628,19 @@ function ProjectGroup({
         <span className="kettu-stock-role-pill" title={stockMeta.currentRole.reason}>
           <span className="truncate">{stockMeta.currentRole.role}</span>
         </span>
-      ) : (
-        stockMeta?.status === 'closed' &&
-        stockMeta.sector && (
-          <span className="kettu-stock-role-pill" title={stockMeta.sector}>
-            <span className="truncate">{stockMeta.sector}</span>
+      ) : stockMeta?.status === 'closed' && stockMeta.sector ? (
+        <span className="kettu-stock-role-pill" title={stockMeta.sector}>
+          <span className="truncate">{stockMeta.sector}</span>
+        </span>
+      ) : conceptsTooltip ? (
+        <span className="kettu-stock-concept-pill" title={conceptsTooltip}>
+          <span className="truncate">
+            {otherConcepts.length === 1
+              ? otherConcepts[0]
+              : `${otherConcepts[0]} +${otherConcepts.length - 1}`}
           </span>
-        )
-      )}
+        </span>
+      ) : null}
       {stockMeta && project && <StockPlanTrigger path={project.path} />}
       {project?.missing && (
         <span className="shrink-0 text-[12px] text-(--faint)">{t('project.missing')}</span>
@@ -651,12 +666,28 @@ function ProjectGroup({
     <TooltipContent side="right" className="max-w-sm">
       <span className="flex flex-col gap-1">
         {stockMeta?.symbol && (
-          <span className="font-mono text-caption">
+          <span className="font-mono text-caption font-medium text-tooltip-fg">
             {stockMeta.symbol}
-            {stockMeta.sector ? ` · ${stockMeta.sector}` : ''}
+            {stockSector ? ` · ${stockSector}` : ''}
           </span>
         )}
-        <span className="font-mono break-all">
+        {stockMeta?.currentRole && (
+          <span className="text-caption text-tooltip-fg">
+            {t('stock.roleTooltip', { role: stockMeta.currentRole.role })}
+            {stockMeta.currentRole.reason ? ` · ${stockMeta.currentRole.reason}` : ''}
+          </span>
+        )}
+        {otherConcepts.length > 0 && (
+          <span className="kettu-tooltip-concept-list text-caption text-tooltip-fg">
+            <span className="font-medium text-tooltip-fg">{t('stock.conceptsLabel')}：</span>
+            {otherConcepts.map((concept) => (
+              <span key={concept} className="kettu-tooltip-concept-chip">
+                {concept}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="font-mono break-all opacity-70">
           {folders.length > 1 ? (
             <span className="flex flex-col gap-0.5">
               {folders.map((folder) => (

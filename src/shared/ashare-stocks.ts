@@ -1,7 +1,12 @@
 export const MARKET_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const STOCK_META_FILE = '.kettu-stock.json'
 export const STOCK_PLAN_FILE = 'plan-latest.json'
+export const MAX_PINNED_SECTORS = 50
+export const MAX_CUSTOM_SECTORS = 100
+export const MAX_STOCK_CONCEPTS = 10
+export const MAX_STOCK_UPSERT_ITEMS = 20
 export const STOCK_STATUSES = ['holding', 'watching', 'tracking', 'closed'] as const
+export const STOCK_ROLE_PRESETS = ['总龙头', '情绪先锋', '中军', '补涨', '套利'] as const
 export type StockStatus = (typeof STOCK_STATUSES)[number]
 export const STOCK_STATUS_ORDER: Record<StockStatus, number> = {
   holding: 0,
@@ -23,9 +28,53 @@ export interface StockRole {
 export type StockRoleScope = 'stock' | 'session' | 'both'
 export const STOCK_ROLE_LIMITS = { theme: 40, role: 40, reason: 300 } as const
 
-function recordOf(raw: unknown): Record<string, unknown> {
+function recordOf(raw: unknown, keys?: readonly string[]): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid record')
+  if (keys) {
+    const unexpected = Object.keys(raw).filter((key) => !keys.includes(key))
+    if (unexpected.length) {
+      const publicKeys = keys.filter(
+        (key) => key !== 'kind' && key !== 'projectPath' && key !== 'sessionId',
+      )
+      throw new Error(
+        `Unexpected stock field: ${unexpected.join(', ')} (allowed: ${publicKeys.join(', ')})`,
+      )
+    }
+  }
   return raw as Record<string, unknown>
+}
+
+export function normalizeSectorName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const name = raw.trim()
+  if (!name || name.length > 40) return null
+  for (const char of raw) {
+    const code = char.charCodeAt(0)
+    if (code < 32 || (code >= 127 && code <= 159)) return null
+  }
+  return name
+}
+
+export function parseSectorNames(raw: unknown, max = MAX_PINNED_SECTORS): string[] {
+  if (!Array.isArray(raw) || raw.length > max) throw new Error('Invalid sector list')
+  return Array.from(
+    new Set(
+      Array.from(raw, (value) => {
+        const name = normalizeSectorName(value)
+        if (!name) throw new Error('Invalid stock sector')
+        return name
+      }),
+    ),
+  )
+}
+
+export function parseStockConcepts(raw: unknown): string[] {
+  return parseSectorNames(raw, MAX_STOCK_CONCEPTS)
+}
+
+export function parseConceptInputText(raw: string): string[] {
+  const names = raw.split(/[,，、;\s]+/u).map(normalizeSectorName)
+  return [...new Set(names.filter((name) => name !== null))].slice(0, MAX_STOCK_CONCEPTS)
 }
 
 function textOf(raw: unknown, limit: number, multiline = false): string {
@@ -70,7 +119,7 @@ export interface StockTradePlan {
 
 export type StockTradePlanInput = Omit<StockTradePlan, 'version' | 'updatedAt'>
 
-const PLAN_TEXT_LIMITS = {
+export const PLAN_TEXT_LIMITS = {
   buyTrigger: 400,
   stopLossTrigger: 400,
   supportLevel: 80,
@@ -79,6 +128,11 @@ const PLAN_TEXT_LIMITS = {
   invalidation: 400,
   notes: 1_500,
 } as const
+
+export function parseStockTradePlanInput(raw: unknown): StockTradePlan {
+  const record = recordOf(raw, ['tradeDate', ...Object.keys(PLAN_TEXT_LIMITS)])
+  return parseStockTradePlan({ ...record, version: 1, updatedAt: Date.now() })
+}
 
 export function parseStockTradePlan(raw: unknown): StockTradePlan {
   const record = recordOf(raw)
@@ -132,6 +186,7 @@ export interface StockProjectMeta {
   status: StockStatus
   createdDate: string
   sector?: string
+  concepts?: string[]
   note?: string
   currentRole?: StockRole
   roleSnapshots?: Record<string, StockRole>
@@ -144,7 +199,9 @@ export interface CreateStockProjectInput {
   status: StockStatus
   createdDate: string
   sector?: string
+  concepts?: string[]
   note?: string
+  currentRole?: StockRole
 }
 
 export interface UpdateStockProjectPatch {
@@ -152,7 +209,162 @@ export interface UpdateStockProjectPatch {
   status?: StockStatus
   createdDate?: string
   sector?: string
+  concepts?: string[]
   note?: string
+  currentRole?: StockRole | null
+}
+
+export interface StockUpsertItemInput {
+  code: string
+  name?: string
+  sector?: string
+  concepts?: string[]
+  status?: StockStatus
+  note?: string
+}
+
+export type AshareToolCall =
+  | { kind: 'read_stock_archives'; code?: string; sector?: string; status?: StockStatus }
+  | { kind: 'upsert_stock_archives'; items: StockUpsertItemInput[]; pinSectors?: string[] }
+  | { kind: 'set_hot_sectors'; pin?: string[]; unpin?: string[] }
+  | {
+      kind: 'set_stock_research_role'
+      projectPath: string
+      sessionId: string
+      code?: string
+      scope: StockRoleScope
+      role: StockRole | null
+    }
+  | {
+      kind: 'save_stock_trade_plan'
+      projectPath: string
+      code?: string
+      clear?: boolean
+      plan?: StockTradePlanInput
+    }
+
+export type AshareToolAnswer = { ok: true; data: unknown } | { ok: false; error: string }
+
+export interface AshareStocksChangeEvent {
+  kind: 'archive' | 'hot-sectors' | 'role' | 'plan'
+  summary: string
+  addedPaths?: string[]
+  undoId?: string
+}
+
+export function stockSessionKey(raw: unknown): string {
+  if (
+    typeof raw !== 'string' ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,199}$/.test(raw) ||
+    Object.hasOwn(Object.prototype, raw)
+  ) {
+    throw new Error('Invalid stock session ID')
+  }
+  return raw
+}
+
+function toolCode(raw: unknown): string {
+  const parsed = parseStockCode(raw)
+  if (!parsed || raw !== parsed.code) throw new Error('Expected a six-digit stock code')
+  return parsed.code
+}
+
+function stockFilters(record: Record<string, unknown>) {
+  const { status, sector } = record
+  if (status !== undefined && !isStockStatus(status)) throw new Error('Invalid stock status')
+  const name = normalizeSectorName(sector)
+  if (sector !== undefined && !name) throw new Error('Invalid stock sector')
+  return { ...(status ? { status } : {}), ...(name ? { sector: name } : {}) }
+}
+
+export function validateAshareToolCall(raw: unknown): AshareToolCall {
+  const record = recordOf(raw)
+  const { kind, code, projectPath } = record
+  switch (kind) {
+    case 'read_stock_archives':
+      recordOf(raw, ['kind', 'code', 'sector', 'status'])
+      return {
+        kind,
+        ...(code === undefined ? {} : { code: toolCode(code) }),
+        ...stockFilters(record),
+      }
+    case 'upsert_stock_archives': {
+      recordOf(raw, ['kind', 'items', 'pinSectors'])
+      if (
+        !Array.isArray(record.items) ||
+        !record.items.length ||
+        record.items.length > MAX_STOCK_UPSERT_ITEMS
+      )
+        throw new Error('Expected 1 to 20 stock items')
+      const items = Array.from(record.items, (item) => {
+        const entry = recordOf(item, ['code', 'name', 'sector', 'concepts', 'status', 'note'])
+        const name = textOf(entry.name, 60)
+        if (entry.name !== undefined && !name) throw new Error('Invalid stock name')
+        return {
+          code: toolCode(entry.code),
+          ...stockFilters(entry),
+          ...(name ? { name } : {}),
+          ...(entry.concepts !== undefined ? { concepts: parseStockConcepts(entry.concepts) } : {}),
+          ...(entry.note !== undefined ? { note: textOf(entry.note, 300) } : {}),
+        }
+      })
+      return {
+        kind,
+        items,
+        ...(record.pinSectors !== undefined
+          ? { pinSectors: parseSectorNames(record.pinSectors) }
+          : {}),
+      }
+    }
+    case 'set_hot_sectors': {
+      recordOf(raw, ['kind', 'pin', 'unpin'])
+      const pin = record.pin === undefined ? [] : parseSectorNames(record.pin)
+      const unpin = record.unpin === undefined ? [] : parseSectorNames(record.unpin)
+      if ((!pin.length && !unpin.length) || pin.some((sector) => unpin.includes(sector)))
+        throw new Error('Expected distinct sectors to pin or unpin')
+      return { kind, pin, unpin }
+    }
+    case 'set_stock_research_role':
+    case 'save_stock_trade_plan': {
+      if (
+        typeof projectPath !== 'string' ||
+        projectPath.length > 4096 ||
+        projectPath.includes('\0')
+      )
+        throw new Error('Invalid stock project path')
+      const target =
+        code === undefined
+          ? {}
+          : { code: kind === 'save_stock_trade_plan' && code === 'MARKET' ? code : toolCode(code) }
+      if (kind === 'set_stock_research_role') {
+        recordOf(raw, ['kind', 'projectPath', 'sessionId', 'code', 'scope', 'role'])
+        const { scope, role } = record
+        if (scope !== 'stock' && scope !== 'session' && scope !== 'both')
+          throw new Error('Invalid role scope')
+        return {
+          kind,
+          projectPath,
+          ...target,
+          sessionId: stockSessionKey(record.sessionId),
+          scope,
+          role: role === null ? null : parseStockRole(role),
+        }
+      }
+      recordOf(raw, ['kind', 'projectPath', 'code', 'clear', 'plan'])
+      const { clear, plan } = record
+      if (clear === true && plan === undefined) return { kind, projectPath, ...target, clear }
+      if (clear !== undefined && clear !== false) throw new Error('Invalid plan action')
+      if (plan === undefined) {
+        throw new Error(
+          'Expected plan object ({ tradeDate, buyTrigger, stopLossTrigger, ... }) or clear: true',
+        )
+      }
+      parseStockTradePlanInput(plan)
+      return { kind, projectPath, ...target, plan: plan as StockTradePlanInput }
+    }
+    default:
+      throw new Error('Unknown A-share tool')
+  }
 }
 
 export interface CreateStockProjectResult {

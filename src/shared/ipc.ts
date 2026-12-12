@@ -1,5 +1,6 @@
 import type { AgentsApi } from './agent-host'
 import type {
+  AshareStocksChangeEvent,
   ChooseStocksRootResult,
   CreateStockProjectInput,
   CreateStockProjectResult,
@@ -267,6 +268,12 @@ export interface PageRect {
 /** Request/response contract of every `ipcRenderer.invoke` channel, keyed by channel name. */
 export interface IpcInvokeContract {
   'ashare-stocks:get-root': { args: []; result: StocksRootInfo }
+  'ashare-stocks:get-pinned-sectors': { args: []; result: string[] }
+  'ashare-stocks:set-sector-pinned': { args: [sector: string, pinned: boolean]; result: string[] }
+  'ashare-stocks:get-custom-sectors': { args: []; result: string[] }
+  'ashare-stocks:add-custom-sector': { args: [sector: string]; result: string[] }
+  'ashare-stocks:remove-custom-sector': { args: [sector: string]; result: string[] }
+  'ashare-stocks:undo-role': { args: [undoId: string]; result: StockProjectMeta }
   'ashare-stocks:choose-root': { args: []; result: ChooseStocksRootResult | null }
   'ashare-stocks:scan-root': { args: []; result: DiscoveredStockProject[] }
   'ashare-stocks:ensure-market': { args: []; result: CreateStockProjectResult }
@@ -274,6 +281,7 @@ export interface IpcInvokeContract {
     args: [input: CreateStockProjectInput]
     result: CreateStockProjectResult
   }
+  'ashare-stocks:delete': { args: [projectPath: string]; result: void }
   'ashare-stocks:read-meta-batch': {
     args: [paths: string[]]
     result: Record<string, StockProjectMeta>
@@ -617,6 +625,7 @@ export type IpcInvokeResult<C extends IpcInvokeChannel> = IpcInvokeContract[C]['
 
 /** Events main sends to the renderer, keyed by channel name. */
 export interface IpcEventContract {
+  'ashare-stocks:changed': AshareStocksChangeEvent
   'settings:changed': SettingsFile
   'themes:changed': ThemesState
   'app:confirm-quit': QuitRequest
@@ -725,10 +734,18 @@ export interface KettuApi {
   systemLocale: Locale
   ashareStocks: {
     getRoot(): Promise<StocksRootInfo>
+    getPinnedSectors(): Promise<string[]>
+    setSectorPinned(sector: string, pinned: boolean): Promise<string[]>
+    getCustomSectors(): Promise<string[]>
+    addCustomSector(sector: string): Promise<string[]>
+    removeCustomSector(sector: string): Promise<string[]>
+    undoRole(undoId: string): Promise<StockProjectMeta>
+    onChanged(listener: (event: AshareStocksChangeEvent) => void): () => void
     chooseRoot(): Promise<ChooseStocksRootResult | null>
     scanRoot(): Promise<DiscoveredStockProject[]>
     ensureMarket(): Promise<CreateStockProjectResult>
     create(input: CreateStockProjectInput): Promise<CreateStockProjectResult>
+    delete(projectPath: string): Promise<void>
     readMetaBatch(paths: string[]): Promise<Record<string, StockProjectMeta>>
     updateMeta(projectPath: string, patch: UpdateStockProjectPatch): Promise<StockProjectMeta>
     syncChat(input: SyncStockChatInput): Promise<string>

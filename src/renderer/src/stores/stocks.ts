@@ -4,12 +4,13 @@ import {
   inferBeijingSessionPhase,
   isStockSessionPhase,
   isValidTradeDate,
+  MAX_STOCK_CONCEPTS,
   todayTradeDate,
   tradeDateFromEpoch,
+  type AshareStocksChangeEvent,
   type ChooseStocksRootResult,
   type CreateStockProjectInput,
   type CreateStockProjectResult,
-  type DiscoveredStockProject,
   type SessionDateMeta,
   type StockLookupResult,
   type StockProjectMeta,
@@ -18,8 +19,10 @@ import {
   type StockTradePlanInput,
   type UpdateStockProjectPatch,
 } from '@shared/ashare-stocks'
+import { toast } from '@renderer/components/ui/toast'
 import { errorMessage } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
+import { i18n } from '@renderer/lib/i18n'
 import { readJson, writeJson } from '@renderer/lib/storage'
 import { useProjectsStore } from './projects'
 
@@ -27,6 +30,24 @@ const SESSION_DATES_KEY = 'kettu:stock-session-dates:v1'
 const COLLAPSED_SECTORS_KEY = 'kettu:stock-collapsed-sectors:v1'
 let refreshVersion = 0
 let initializing: Promise<void> | null = null
+let pinQueue = Promise.resolve()
+
+function queuePinUpdate(run: () => Promise<void>): Promise<void> {
+  const next = pinQueue.then(run)
+  pinQueue = next.catch(() => {})
+  return next
+}
+
+async function readSectors() {
+  const api = window.kettu.ashareStocks
+  const [pinnedSectors, customSectors] = await Promise.all([
+    api.getPinnedSectors(),
+    api.getCustomSectors(),
+  ])
+  return { pinnedSectors, customSectors }
+}
+
+type AddSectorMode = 'hot' | 'regular'
 
 interface StocksStore {
   rootInfo: StocksRootInfo | null
@@ -34,17 +55,22 @@ interface StocksStore {
   error: string | null
   metaByPath: Record<string, StockProjectMeta>
   planByPath: Record<string, StockTradePlan>
+  pinnedSectors: string[]
+  customSectors: string[]
   sessionDates: Record<string, SessionDateMeta>
   collapsedSectors: Record<string, boolean>
   closedExpanded: boolean
   addDialogOpen: boolean
   addDefaultSector: string | null
+  addSectorDialogMode: AddSectorMode | null
   editingPath: string | null
   planDialogPath: string | null
   initStocks(): Promise<void>
   refreshForProjects(paths: string[]): Promise<void>
   createStock(input: CreateStockProjectInput): Promise<CreateStockProjectResult>
+  deleteStock(path: string): Promise<void>
   updateStock(path: string, patch: UpdateStockProjectPatch): Promise<StockProjectMeta>
+  switchStockSector(path: string, nextSector: string): Promise<StockProjectMeta>
   savePlan(path: string, input: StockTradePlanInput): Promise<StockTradePlan>
   deletePlan(path: string): Promise<void>
   lookupCode(code: string): Promise<StockLookupResult | null>
@@ -54,9 +80,16 @@ interface StocksStore {
   openAddDialog(defaultSector?: string): void
   openEditDialog(path: string): void
   closeStockDialog(): void
+  openAddSectorDialog(mode: AddSectorMode): void
+  closeAddSectorDialog(): void
+  addSector(sector: string, mode: AddSectorMode): Promise<void>
+  removeEmptySector(sector: string): Promise<void>
   openPlanDialog(path: string): void
   closePlanDialog(): void
   toggleSectorCollapsed(sectorKey: string): void
+  toggleSectorPinned(sector: string): Promise<void>
+  undoRole(undoId: string): Promise<void>
+  applyExternalChange(event: AshareStocksChangeEvent): Promise<void>
   toggleClosedExpanded(): void
 }
 
@@ -85,8 +118,8 @@ function savedCollapsedSectors(): Record<string, boolean> {
   )
 }
 
-async function registerProjects(discovered: readonly DiscoveredStockProject[]): Promise<void> {
-  for (const { path } of discovered) {
+async function registerProjects(paths: readonly string[]): Promise<void> {
+  for (const path of paths) {
     if (useProjectsStore.getState().projects.some((project) => project.path === path)) continue
     await useProjectsStore
       .getState()
@@ -108,11 +141,14 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   error: null,
   metaByPath: {},
   planByPath: {},
+  pinnedSectors: [],
+  customSectors: [],
   sessionDates: savedSessionDates(),
   collapsedSectors: savedCollapsedSectors(),
   closedExpanded: false,
   addDialogOpen: false,
   addDefaultSector: null,
+  addSectorDialogMode: null,
   editingPath: null,
   planDialogPath: null,
   initStocks() {
@@ -120,11 +156,14 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     initializing = (async () => {
       try {
         const api = window.kettu.ashareStocks
-        const rootInfo = await api.getRoot()
+        const [rootInfo] = await Promise.all([
+          api.getRoot(),
+          queuePinUpdate(async () => set(await readSectors())),
+        ])
         set({ rootInfo, error: null })
         const market = await api.ensureMarket()
         const discovered = await api.scanRoot()
-        await registerProjects([market, ...discovered])
+        await registerProjects([market, ...discovered].map(({ path }) => path))
         await get().refreshForProjects(localPaths())
       } catch (error) {
         set({ error: errorMessage(error) })
@@ -161,11 +200,33 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     set((state) => ({ metaByPath: { ...state.metaByPath, [result.path]: result.meta } }))
     return result
   },
+  async deleteStock(path) {
+    await window.kettu.ashareStocks.delete(path)
+    ++refreshVersion
+    set((state) => {
+      const metaByPath = { ...state.metaByPath }
+      const planByPath = { ...state.planByPath }
+      delete metaByPath[path]
+      delete planByPath[path]
+      return {
+        metaByPath,
+        planByPath,
+        editingPath: state.editingPath === path ? null : state.editingPath,
+        planDialogPath: state.planDialogPath === path ? null : state.planDialogPath,
+      }
+    })
+  },
   async updateStock(path, patch) {
     const meta = await window.kettu.ashareStocks.updateMeta(path, patch)
     ++refreshVersion
     set((state) => ({ metaByPath: { ...state.metaByPath, [path]: meta } }))
     return meta
+  },
+  switchStockSector(path, nextSector) {
+    const meta = get().metaByPath[path]
+    const currentSector = meta ? stockSectorKey(meta) : ''
+    const concepts = stockConceptsForSector(meta?.concepts ?? [], nextSector.trim(), currentSector)
+    return get().updateStock(path, { sector: nextSector, concepts })
   },
   async savePlan(path, input) {
     const plan = await window.kettu.ashareStocks.writePlan(path, input)
@@ -188,7 +249,7 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     if (!result) return null
     set({ rootInfo: { rootPath: result.rootPath, isDefault: false } })
     const market = await window.kettu.ashareStocks.ensureMarket()
-    await registerProjects([market, ...result.discovered])
+    await registerProjects([market, ...result.discovered].map(({ path }) => path))
     await get().refreshForProjects(localPaths())
     return result
   },
@@ -220,14 +281,92 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   openEditDialog: (path) =>
     set({ addDialogOpen: false, addDefaultSector: null, editingPath: path }),
   closeStockDialog: () => set({ addDialogOpen: false, addDefaultSector: null, editingPath: null }),
+  openAddSectorDialog: (mode) => set({ addSectorDialogMode: mode }),
+  closeAddSectorDialog: () => set({ addSectorDialogMode: null }),
+  addSector(sector, mode) {
+    return queuePinUpdate(async () => {
+      const api = window.kettu.ashareStocks
+      if (mode === 'hot') set({ pinnedSectors: await api.setSectorPinned(sector, true) })
+      else set({ customSectors: await api.addCustomSector(sector) })
+    })
+  },
+  removeEmptySector(sector) {
+    return queuePinUpdate(async () => {
+      const { pinnedSectors, customSectors } = get()
+      const api = window.kettu.ashareStocks
+      try {
+        if (customSectors.includes(sector))
+          set({ customSectors: await api.removeCustomSector(sector) })
+        if (pinnedSectors.includes(sector))
+          set({ pinnedSectors: await api.setSectorPinned(sector, false) })
+      } catch (error) {
+        toast(i18n.t('sidebar:stock.removeSectorFailed'), undefined, {
+          tone: 'warning',
+          description: errorMessage(error),
+        })
+      }
+    })
+  },
   openPlanDialog: (path) => set({ planDialogPath: path }),
   closePlanDialog: () => set({ planDialogPath: null }),
   toggleSectorCollapsed(sectorKey) {
-    const collapsedSectors = { ...get().collapsedSectors }
-    if (collapsedSectors[sectorKey]) delete collapsedSectors[sectorKey]
-    else collapsedSectors[sectorKey] = true
+    const collapsedSectors = { ...get().collapsedSectors, [sectorKey]: true }
+    if (Object.hasOwn(get().collapsedSectors, sectorKey)) delete collapsedSectors[sectorKey]
     writeJson(COLLAPSED_SECTORS_KEY, collapsedSectors)
     set({ collapsedSectors })
+  },
+  toggleSectorPinned(sector) {
+    return queuePinUpdate(async () => {
+      const { pinnedSectors } = get()
+      const nextPinned = !pinnedSectors.includes(sector)
+      set({
+        pinnedSectors: nextPinned
+          ? [...pinnedSectors, sector]
+          : pinnedSectors.filter((name) => name !== sector),
+      })
+      try {
+        const persisted = await window.kettu.ashareStocks.setSectorPinned(sector, nextPinned)
+        set({ pinnedSectors: persisted })
+      } catch (error) {
+        set({ pinnedSectors })
+        toast(i18n.t('sidebar:stock.pinFailed'), undefined, {
+          tone: 'warning',
+          description: errorMessage(error),
+        })
+      }
+    })
+  },
+  async undoRole(undoId) {
+    try {
+      await window.kettu.ashareStocks.undoRole(undoId)
+    } catch (error) {
+      toast(i18n.t('sidebar:stock.undoFailed'), undefined, {
+        tone: 'warning',
+        description: errorMessage(error),
+      })
+      return
+    }
+    await get()
+      .refreshForProjects(localPaths())
+      .catch((error: unknown) => {
+        set({ error: errorMessage(error) })
+      })
+    toast(i18n.t('sidebar:stock.roleUndone'))
+  },
+  async applyExternalChange({ addedPaths, summary, undoId }) {
+    if (addedPaths?.length) await registerProjects(addedPaths)
+    const refreshed = await Promise.allSettled([
+      queuePinUpdate(async () => set(await readSectors())),
+      get().refreshForProjects(localPaths()),
+    ])
+    toast(
+      summary,
+      undoId
+        ? { label: i18n.t('sidebar:stock.undo'), onClick: () => void get().undoRole(undoId) }
+        : undefined,
+    )
+    const failed = refreshed.find((result) => result.status === 'rejected')
+    if (failed) set({ error: errorMessage(failed.reason) })
   },
   toggleClosedExpanded: () => set((state) => ({ closedExpanded: !state.closedExpanded })),
 }))
@@ -238,6 +377,18 @@ export function stockDisplayName(meta: StockProjectMeta): string {
 
 export function stockSectorKey(meta: StockProjectMeta): string {
   return (meta.currentRole?.theme || meta.sector || '').trim()
+}
+
+export function stockConceptsForSector(
+  concepts: readonly string[],
+  sector: string,
+  previousSector: string,
+): string[] {
+  const candidates = previousSector ? [previousSector, ...concepts] : concepts
+  return [...new Set(candidates.filter((concept) => concept !== sector))].slice(
+    0,
+    MAX_STOCK_CONCEPTS,
+  )
 }
 
 export function formatStockSessionTitle(rawTitle: string, meta: StockProjectMeta): string {

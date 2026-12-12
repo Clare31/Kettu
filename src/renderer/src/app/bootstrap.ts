@@ -508,6 +508,9 @@ function showFront(again = false): void {
 }
 
 let wasDisconnected = false
+let unsubscribeStockChanges: (() => void) | undefined
+
+import.meta.hot?.dispose(() => unsubscribeStockChanges?.())
 
 /**
  * Starts loading what the shell shows; resolves once the settings and the themes are in, or
@@ -519,6 +522,10 @@ export function bootstrap(): Promise<unknown> {
   // Platform styles, such as the Windows scrollbars, key off these.
   document.documentElement.dataset.platform = platform
   document.documentElement.dataset.client = window.kettu.client
+  unsubscribeStockChanges?.()
+  unsubscribeStockChanges = window.kettu.ashareStocks?.onChanged((event) => {
+    void useStocksStore.getState().applyExternalChange(event)
+  })
   const agents = window.kettu.agents
   agents.onEvent((event) => onHostEvent(event))
   agents.onConnection((state) => {

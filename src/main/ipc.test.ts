@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { app, dialog, type IpcMainEvent, type WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { STOCK_PLAN_FILE } from '@shared/ashare-stocks'
+import { updateStockRole } from './ashare-stocks'
 
 // Each sender's window, a fresh one for any sender not listed.
 const windows = vi.hoisted(() => new WeakMap<object, object>())
@@ -387,10 +388,17 @@ describe('ashare stock IPC', () => {
   let base: string
   const channels = [
     ['get-root', 0],
+    ['get-pinned-sectors', 0],
+    ['set-sector-pinned', 2],
+    ['get-custom-sectors', 0],
+    ['add-custom-sector', 1],
+    ['remove-custom-sector', 1],
+    ['undo-role', 1],
     ['choose-root', 0],
     ['scan-root', 0],
     ['ensure-market', 0],
     ['create', 1],
+    ['delete', 1],
     ['read-meta-batch', 1],
     ['update-meta', 2],
     ['sync-chat', 1],
@@ -453,6 +461,44 @@ describe('ashare stock IPC', () => {
       ).rejects.toThrow(/Rejected/)
     },
   )
+
+  it('rejects malformed roles through update-meta', async () => {
+    const { path } = (await call('create', input)) as { path: string }
+    for (const currentRole of [{}, { theme: '', role: '中军' }, { theme: '消费', role: '' }]) {
+      await expect(call('update-meta', path, { currentRole })).rejects.toThrow()
+    }
+  })
+
+  it('validates pin changes and accepts a role undo ID only once', async () => {
+    expect(await call('get-pinned-sectors')).toEqual([])
+    expect(await call('set-sector-pinned', ' 消费 ', true)).toEqual(['消费'])
+    for (const sector of [null, [], '', '消费\n', '股'.repeat(41)]) {
+      await expect(call('set-sector-pinned', sector, true)).rejects.toThrow()
+    }
+    await expect(call('set-sector-pinned', '消费', 'false')).rejects.toThrow()
+    expect(await call('get-pinned-sectors')).toEqual(['消费'])
+    expect(await call('set-sector-pinned', '消费', false)).toEqual([])
+    for (const id of [null, [], 'bad-id', '../escape']) {
+      await expect(call('undo-role', id)).rejects.toThrow(/Invalid/)
+    }
+    const { path, meta } = (await call('create', input)) as { path: string; meta: unknown }
+    const { undoId } = await updateStockRole(path, { theme: '消费', role: '核心' }, 'stock')
+    expect(await call('undo-role', undoId)).toEqual(meta)
+    await expect(call('undo-role', undoId)).rejects.toThrow(/no longer/)
+  })
+
+  it('adds, reads, and removes custom sectors and rejects invalid arguments', async () => {
+    expect(await call('get-custom-sectors')).toEqual([])
+    expect(await call('add-custom-sector', ' 半导体 ')).toEqual(['半导体'])
+    expect(await call('get-custom-sectors')).toEqual(['半导体'])
+    for (const channel of ['add-custom-sector', 'remove-custom-sector']) {
+      for (const bad of [undefined, null, [], 42, '', '消费\n', '股'.repeat(41)]) {
+        await expect(call(channel, bad)).rejects.toThrow(/Invalid stock sector/)
+      }
+    }
+    expect(await call('remove-custom-sector', ' 半导体 ')).toEqual([])
+    expect(await call('get-custom-sectors')).toEqual([])
+  })
 
   it('handles root selection, persistence, market creation, metadata, chat, and plan storage', async () => {
     expect(await call('get-root')).toEqual({
@@ -524,6 +570,13 @@ describe('ashare stock IPC', () => {
     await expect(call('write-plan', base, { ...plan, tradeDate: '2026-02-29' })).rejects.toThrow()
     await expect(call('write-plan', base, { ...plan, version: 1 })).rejects.toThrow(/Unexpected/)
     await expect(call('delete-plan', 'relative')).rejects.toThrow(/absolute/)
+    await expect(call('delete', 'relative')).rejects.toThrow(/absolute/)
+    await expect(call('delete', base)).rejects.toThrow(/directly inside/)
+    const created = (await call('create', input)) as { path: string }
+    const market = (await call('ensure-market')) as { path: string }
+    await expect(call('delete', market.path)).rejects.toThrow(/Only stock archive/)
+    await call('delete', created.path)
+    expect(await call('scan-root')).toEqual([market])
     for (const code of [undefined, null, 600519, {}, 'a'.repeat(33), '600519\0'])
       await expect(call('lookup-code', code)).rejects.toThrow()
     vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: ['relative'] })

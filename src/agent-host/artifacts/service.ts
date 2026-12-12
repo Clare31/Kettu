@@ -31,6 +31,8 @@ import type { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import type { BrowserCallAnswer, BrowserCallRequest } from '@shared/browser'
+import type { AshareToolAnswer, AshareToolCall } from '@shared/ashare-stocks'
+import { ASHARE_TOOL_NAMES, ASHARE_TOOLS, parseAshareToolCall } from '../ashare/tools'
 import type { McpServer } from '../connection'
 import {
   BRIDGE_AGENT_HEADER,
@@ -205,6 +207,7 @@ const SERVICE_TOOLS: Tool[] = [
   ...TOOLS,
   ...DATA_TOOLS,
   ...SESSION_TOOLS,
+  ...ASHARE_TOOLS,
   ...PLAN_TOOLS,
   ...BROWSER_TOOLS,
 ]
@@ -222,6 +225,7 @@ const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
   (
     [
       [SESSION_TOOLS, 'sessions'],
+      [ASHARE_TOOLS, 'sessions'],
       [PLAN_TOOLS, 'plan'],
       [SUGGEST_TOOLS, 'sessions'],
       [TOOLS, 'artifacts'],
@@ -347,6 +351,7 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   wrote?(sessionId: string, write: ArtifactWrite): void
   /** Runs a browser tool call of `caller`'s on main; without it every `browser_*` call fails. */
   browserCall?(request: BrowserCallRequest, caller: string): Promise<BrowserCallAnswer>
+  ashareCall?(call: AshareToolCall): Promise<AshareToolAnswer>
   /** How a browser tab the user opened is allowed for the agent. */
   browserAccess?: BrowserAccessDeps
   /** The session whose browser a call drives: a subagent's use the session it runs under. */
@@ -570,6 +575,7 @@ function entry(
         ...SKILL_TOOL_NAMES,
         ...MEMORY_TOOL_NAMES,
         ...SESSION_TOOLS.map((tool) => tool.name),
+        ...ASHARE_TOOL_NAMES,
         ...WORKFLOW_TOOL_NAMES,
         ...SETTINGS_TOOL_NAMES,
         ...ROUTINE_TOOL_NAMES,
@@ -2436,6 +2442,17 @@ export class ArtifactService {
       }
     }
     if (this.skillTools && isSkillToolName(name)) return this.skillTools.call(caller, name, input)
+    if (ASHARE_TOOL_NAMES.includes(name)) {
+      try {
+        const call = parseAshareToolCall(name, input, caller)
+        if (!this.deps.ashareCall) throw new Error('Stock archives are unavailable')
+        const answer = await this.deps.ashareCall(call)
+        if (!answer.ok) return { isError: true, content: [{ type: 'text', text: answer.error }] }
+        return { content: [], structuredContent: answer.data as Record<string, unknown> }
+      } catch (error) {
+        return { isError: true, content: [{ type: 'text', text: (error as Error).message }] }
+      }
+    }
     if (isSessionToolName(name)) {
       try {
         return await this.sessionTools.call(caller, name, input)

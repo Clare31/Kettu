@@ -26,6 +26,7 @@ import type {
   McpStatus,
 } from '@shared/agent-host'
 import { OWNER } from '@shared/artifact-comments'
+import type { AshareToolAnswer, AshareToolCall } from '@shared/ashare-stocks'
 import { redactLogText, writeLog } from '@shared/log/process-log'
 import {
   carryOf,
@@ -778,6 +779,8 @@ export class AgentHost {
   /** Settings calls awaiting main's or the daemon's answer. */
   private readonly settingsCalls = new Map<number, (answer: SettingsCallAnswer) => void>()
   private nextSettingsCall = 1
+  private readonly ashareCalls = new Map<number, (answer: AshareToolAnswer) => void>()
+  private nextAshareCall = 1
   /** The settings tools of Kettu's MCP service. */
   private readonly settingsTools: SettingsTools
   private readonly routineTools: RoutineTools
@@ -1690,6 +1693,7 @@ export class AgentHost {
     })
     this.artifactService = new ArtifactService({
       platform,
+      ashareCall: (call) => this.ashareCall(call),
       workflow: {
         library: this.workflowLibrary,
         report: (sessionId, input, options) => this.tasks.report(sessionId, input, options),
@@ -4252,6 +4256,23 @@ export class AgentHost {
     if (!resolve) return
     this.proxyCalls.delete(callId)
     resolve(proxy)
+  }
+
+  private ashareCall(call: AshareToolCall): Promise<AshareToolAnswer> {
+    if (!this.options.isDesktopApp)
+      return Promise.resolve({ ok: false, error: 'Stock archives require the desktop app.' })
+    const callId = this.nextAshareCall++
+    return new Promise((resolve) => {
+      this.ashareCalls.set(callId, resolve)
+      this.options.send({ type: 'host:ashare-call', callId, call })
+    })
+  }
+
+  ashareResult(callId: number, answer: AshareToolAnswer): void {
+    const resolve = this.ashareCalls.get(callId)
+    if (!resolve) return
+    this.ashareCalls.delete(callId)
+    resolve(answer)
   }
 
   /** Reads or changes the settings through main or the daemon, which keep the file. */

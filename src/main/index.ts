@@ -713,6 +713,7 @@ async function start(): Promise<void> {
         undefined,
         request.allowTab,
       ),
+    broadcastAshareChange: (event) => broadcast('ashare-stocks:changed', event),
     settingsCall: (call) =>
       answerSettingsCall(call, {
         settings,

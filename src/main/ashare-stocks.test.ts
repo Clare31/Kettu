@@ -12,16 +12,25 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  MAX_CUSTOM_SECTORS,
+  MAX_PINNED_SECTORS,
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
+  type AshareStocksChangeEvent,
+  type AshareToolCall,
   type CreateStockProjectInput,
   type SyncStockChatInput,
 } from '@shared/ashare-stocks'
+import { runAshareToolCall } from './ashare-actions'
 import {
+  addCustomSector,
   createStockProject,
   deleteStockPlan,
+  deleteStockProject,
   ensureMarketWorkspace,
   ensureStocksRootDir,
+  getCustomSectors,
+  getPinnedSectors,
   getStocksRoot,
   lookupStockByCode,
   parseStockProjectMeta,
@@ -30,12 +39,16 @@ import {
   readStockMetaBatch,
   readStockPlan,
   readStockPlanBatch,
+  removeCustomSector,
   scanStocksRoot,
+  setSectorPinned,
   setStocksRoot,
   syncStockChat,
   undoStockRole,
+  updatePinnedSectors,
   updateStockMeta,
   updateStockRole,
+  upsertStockArchive,
   writeStockPlan,
 } from './ashare-stocks'
 
@@ -128,6 +141,27 @@ describe('stock roots and workspaces', () => {
     })
   })
 
+  it('creates, changes and clears manual roles and rejects them on market workspaces', async () => {
+    const created = await createStockProject(root, { ...stock, sector: '消费', currentRole: role })
+    expect((await readStockMeta(created.path))?.currentRole).toEqual(role)
+    const changed = { theme: '消费', role: '空间龙' }
+    expect((await updateStockMeta(created.path, { currentRole: changed })).currentRole).toEqual(
+      changed,
+    )
+    expect((await readStockMeta(created.path))?.currentRole).toEqual(changed)
+    expect(await updateStockMeta(created.path, { currentRole: null })).not.toHaveProperty(
+      'currentRole',
+    )
+    expect(await readStockMeta(created.path)).not.toHaveProperty('currentRole')
+    const market = await ensureMarketWorkspace(root)
+    await expect(updateStockMeta(market.path, { currentRole: role })).rejects.toThrow(
+      /stock workspace/,
+    )
+    await expect(
+      createStockProject(root, { ...stock, kind: 'market', code: 'MARKET', currentRole: role }),
+    ).rejects.toThrow(/stock workspace/)
+  })
+
   it('sorts market, holding, watching, tracking, closed, and then code; skips invalid directories and symlinks', async () => {
     const closed = await createStockProject(root, { ...stock, status: 'closed' })
     const tracking = await createStockProject(root, {
@@ -176,6 +210,36 @@ describe('stock roots and workspaces', () => {
     await expect(updateStockMeta(path, { createdDate: '2026-02-29' })).rejects.toThrow(/date/)
   })
 
+  it('persists secondary concepts and moves the current role with the primary sector', async () => {
+    const { path, meta } = await createStockProject(root, {
+      ...stock,
+      sector: '消费',
+      concepts: [' 消费 ', ' 白酒 ', '白酒', '国企改革'],
+    })
+    expect(meta.concepts).toEqual(['白酒', '国企改革'])
+    expect(await readStockMeta(path)).toEqual(meta)
+    await updateStockRole(path, role, 'both', 'session-1')
+    const chat = join(path, 'chats', 'session-1.md')
+    await writeFile(chat, 'Existing conversation')
+    const moved = await updateStockMeta(path, {
+      sector: '白酒',
+      concepts: ['消费', '白酒', '国企改革'],
+    })
+    expect(moved).toMatchObject({
+      sector: '白酒',
+      concepts: ['消费', '国企改革'],
+      currentRole: { ...role, theme: '白酒' },
+      roleSnapshots: { 'session-1': role },
+    })
+    expect(await readStockMeta(path)).toEqual(moved)
+    expect(await readFile(chat, 'utf8')).toBe('Existing conversation')
+    expect((await updateStockMeta(path, { sector: '消费' })).concepts).toEqual(['国企改革'])
+    expect(await updateStockMeta(path, { concepts: [] })).not.toHaveProperty('concepts')
+    expect(JSON.parse(await readFile(join(path, STOCK_META_FILE), 'utf8'))).not.toHaveProperty(
+      'concepts',
+    )
+  })
+
   it('rejects malformed metadata and inputs', async () => {
     const { meta } = await createStockProject(root, stock)
     for (const raw of [
@@ -184,6 +248,7 @@ describe('stock roots and workspaces', () => {
       { ...meta, version: 2 },
       { ...meta, symbol: '600519.SZ' },
       { ...meta, name: '\0' },
+      { ...meta, concepts: ['消\0费'] },
       { ...meta, currentRole: {} },
       { ...meta, roleSnapshots: { constructor: role } },
     ]) {
@@ -194,12 +259,314 @@ describe('stock roots and workspaces', () => {
       { ...stock, name: '' },
       { ...stock, name: 'a'.repeat(61) },
       { ...stock, sector: 'a'.repeat(41) },
+      { ...stock, concepts: '消费' },
       { ...stock, extra: true },
     ]) {
       await expect(createStockProject(root, input)).rejects.toThrow()
     }
     await expect(readStockMetaBatch(Array(501).fill(root))).rejects.toThrow(/500/)
     await expect(readStockMetaBatch(['relative'])).rejects.toThrow(/absolute/)
+  })
+
+  it('deletes only genuine stock folders directly inside the archive root', async () => {
+    const created = await createStockProject(root, stock)
+    const market = await ensureMarketWorkspace(root)
+    const plain = join(root, 'not-a-stock')
+    await mkdir(plain, { recursive: true })
+    const outside = await createStockProject(join(base, 'other-root'), {
+      ...stock,
+      code: '000001',
+      name: '平安银行',
+    })
+    const link = join(root, 'linked-stock')
+    await symlink(created.path, link)
+
+    await expect(deleteStockProject(root, root)).rejects.toThrow(/directly inside/)
+    await expect(deleteStockProject(root, join(created.path, 'chats'))).rejects.toThrow(
+      /directly inside/,
+    )
+    await expect(deleteStockProject(root, outside.path)).rejects.toThrow(/directly inside/)
+    await expect(deleteStockProject(root, link)).rejects.toThrow(/directory/)
+    await expect(deleteStockProject(root, market.path)).rejects.toThrow(/Only stock archive/)
+    await expect(deleteStockProject(root, plain)).rejects.toThrow(/Only stock archive/)
+
+    await deleteStockProject(root, created.path)
+    expect(await scanStocksRoot(root)).toEqual([market])
+    await expect(deleteStockProject(root, created.path)).resolves.toBeUndefined()
+    expect(await readStockMeta(outside.path)).not.toBeNull()
+  })
+})
+
+describe('pinned sector storage', () => {
+  it('preserves order, deduplicates, and merges concurrent root and pin changes', async () => {
+    const data = join(base, 'data')
+    expect(await getPinnedSectors(data)).toEqual([])
+    expect(await setSectorPinned(data, ' 消费 ', true)).toEqual(['消费'])
+    expect((await getStocksRoot(data, base)).isDefault).toBe(true)
+    await Promise.all([
+      setStocksRoot(data, root),
+      setSectorPinned(data, '商业航天', true),
+      setSectorPinned(data, '消费', true),
+    ])
+    expect(await getPinnedSectors(data)).toEqual(['消费', '商业航天'])
+    expect(
+      await updatePinnedSectors(data, {
+        pin: ['商业航天', '银行', ' 银行 '],
+        unpin: ['消费'],
+      }),
+    ).toEqual(['商业航天', '银行'])
+    expect(await setSectorPinned(data, '商业航天', false)).toEqual(['银行'])
+    expect(await getStocksRoot(data)).toEqual({ rootPath: root, isDefault: false })
+    expect(JSON.parse(await readFile(join(data, 'ashare-stocks-config.json'), 'utf8'))).toEqual({
+      version: 1,
+      rootPath: root,
+      pinnedSectors: ['银行'],
+    })
+  })
+
+  it('rejects invalid names and overflow without losing the previous list', async () => {
+    const pin = Array.from({ length: MAX_PINNED_SECTORS }, (_, index) => String(index))
+    expect(await updatePinnedSectors(base, { pin })).toEqual(pin)
+    await expect(setSectorPinned(base, '消费', true)).rejects.toThrow(/Too many/)
+    await expect(updatePinnedSectors(base, { unpin: ['\n'] })).rejects.toThrow()
+    expect(await getPinnedSectors(base)).toEqual(pin)
+    expect(await updatePinnedSectors(base, { pin: ['消费'], unpin: ['0'] })).toEqual([
+      ...pin.slice(1),
+      '消费',
+    ])
+  })
+})
+
+describe('custom sector storage', () => {
+  it('persists normalized names in order and preserves the root, pins, and stock archives', async () => {
+    const data = join(base, 'data')
+    expect(await getCustomSectors(data)).toEqual([])
+    await setStocksRoot(data, root)
+    await setSectorPinned(data, '消费', true)
+    const { path } = await createStockProject(root, { ...stock, sector: '消费' })
+    const metadata = await readFile(join(path, STOCK_META_FILE), 'utf8')
+    expect(await addCustomSector(data, ' 消费 ')).toEqual(['消费'])
+    await Promise.all([addCustomSector(data, '银行'), addCustomSector(data, '消费')])
+    expect(await getCustomSectors(data)).toEqual(['消费', '银行'])
+    expect(await removeCustomSector(data, ' 消费 ')).toEqual(['银行'])
+    expect(await getCustomSectors(data)).toEqual(['银行'])
+    expect(JSON.parse(await readFile(join(data, 'ashare-stocks-config.json'), 'utf8'))).toEqual({
+      version: 1,
+      rootPath: root,
+      pinnedSectors: ['消费'],
+      customSectors: ['银行'],
+    })
+    expect(await readFile(join(path, STOCK_META_FILE), 'utf8')).toBe(metadata)
+  })
+
+  it('accepts 100 sectors, rejects overflow and invalid names, and frees capacity on removal', async () => {
+    const data = join(base, 'data')
+    const sectors = Array.from({ length: MAX_CUSTOM_SECTORS }, (_, index) => String(index))
+    await mkdir(data)
+    await writeFile(
+      join(data, 'ashare-stocks-config.json'),
+      JSON.stringify({ version: 1, customSectors: sectors }),
+    )
+    expect(await getCustomSectors(data)).toEqual(sectors)
+    expect(await addCustomSector(data, ' 0 ')).toEqual(sectors)
+    await expect(addCustomSector(data, '消费')).rejects.toThrow(/Too many/)
+    for (const name of ['', '消费\n', '股'.repeat(41)]) {
+      await expect(addCustomSector(data, name)).rejects.toThrow(/Invalid stock sector/)
+      await expect(removeCustomSector(data, name)).rejects.toThrow(/Invalid stock sector/)
+    }
+    expect(await getCustomSectors(data)).toEqual(sectors)
+    expect(await removeCustomSector(data, '0')).toEqual(sectors.slice(1))
+    expect(await addCustomSector(data, '消费')).toEqual([...sectors.slice(1), '消费'])
+  })
+})
+
+describe('stock archive upserts', () => {
+  it('creates, updates, and clears secondary concepts at the same archive path', async () => {
+    const created = await upsertStockArchive(root, {
+      code: stock.code,
+      name: stock.name,
+      sector: '消费',
+      concepts: ['消费', '白酒'],
+    })
+    expect(created.meta.concepts).toEqual(['白酒'])
+    const updated = await upsertStockArchive(root, { code: stock.code, concepts: [' 国企改革 '] })
+    expect(updated).toMatchObject({ path: created.path, meta: { concepts: ['国企改革'] } })
+    await upsertStockArchive(root, { code: stock.code, status: 'holding' })
+    expect((await readStockMeta(created.path))?.concepts).toEqual(['国企改革'])
+    const cleared = await upsertStockArchive(root, { code: stock.code, concepts: [] })
+    expect(cleared.meta).not.toHaveProperty('concepts')
+  })
+
+  it('looks up new names once and updates metadata at the original path', async () => {
+    const created = await upsertStockArchive(root, { code: '600519.SH' }, async (code) => {
+      expect(code).toBe(stock.code)
+      return { code, name: stock.name, exchange: 'SH', symbol: '600519.SH' }
+    })
+    expect(created).toMatchObject({
+      created: true,
+      meta: { code: stock.code, name: stock.name, status: 'watching' },
+    })
+    const patch = { name: stock.code, sector: '消费', status: 'holding', note: '复盘' } as const
+    const updated = await upsertStockArchive(root, { code: stock.code, ...patch })
+    expect(updated).toMatchObject({ created: false, path: created.path, meta: patch })
+    const again = await upsertStockArchive(root, { code: stock.code, note: '' }, async () => {
+      throw new Error('Unexpected lookup')
+    })
+    expect(again.meta.note).toBeUndefined()
+    expect(again.meta.status).toBe('holding')
+    expect(await scanStocksRoot(root)).toHaveLength(1)
+    await expect(upsertStockArchive(root, { code: '600519.SZ' })).rejects.toThrow(/code/)
+  })
+
+  it('falls back to the code offline and serializes concurrent inserts by code', async () => {
+    const offline = await upsertStockArchive(root, { code: stock.code }, async () => null)
+    expect(offline.meta.name).toBe(stock.code)
+    const results = await Promise.all(
+      ['000001', '平安银行'].map((name) => upsertStockArchive(root, { code: '000001', name })),
+    )
+    expect(results.filter((result) => result.created)).toHaveLength(1)
+    expect(results[0]!.path).toBe(results[1]!.path)
+  })
+})
+
+describe('A-share tool storage and broadcasts', () => {
+  const events: AshareStocksChangeEvent[] = []
+  const run = (call: AshareToolCall) =>
+    runAshareToolCall({
+      userDataDir: join(base, 'data'),
+      documentsDir: base,
+      call,
+      broadcast: (event) => events.push(event),
+    })
+
+  beforeEach(async () => {
+    events.length = 0
+    await setStocksRoot(join(base, 'data'), root)
+  })
+
+  it('broadcasts only newly created paths and reads matching stocks with their roles and plans', async () => {
+    const { path } = await createStockProject(root, stock)
+    const added = join(root, '000001-平安银行')
+    expect(
+      await run({
+        kind: 'upsert_stock_archives',
+        items: [
+          { code: stock.code, sector: '消费', concepts: ['白酒', '国企改革'] },
+          { code: '000001', name: '平安银行' },
+        ],
+        pinSectors: ['消费'],
+      }),
+    ).toMatchObject({ ok: true, data: { pinnedSectors: ['消费'] } })
+    expect(events).toEqual([
+      { kind: 'archive', addedPaths: [added], summary: '已更新短线档案（新增 1 只，更新 1 只）' },
+    ])
+    expect(await run({ kind: 'set_hot_sectors', pin: ['银行'], unpin: ['消费'] })).toEqual({
+      ok: true,
+      data: { pinnedSectors: ['银行'] },
+    })
+    expect(events[1]).toMatchObject({
+      kind: 'hot-sectors',
+      summary: expect.stringContaining('银行'),
+    })
+    const currentRole = { ...role, theme: '高端消费' }
+    await updateStockRole(path, currentRole, 'stock')
+    await writeStockPlan(path, plan)
+    await addCustomSector(join(base, 'data'), '半导体')
+    expect(
+      await run({
+        kind: 'read_stock_archives',
+        code: stock.code,
+        sector: '白酒',
+        status: 'watching',
+      }),
+    ).toMatchObject({
+      ok: true,
+      data: {
+        market: { code: 'MARKET' },
+        pinnedSectors: ['银行'],
+        customSectors: ['半导体'],
+        stocks: [
+          {
+            code: stock.code,
+            path,
+            status: 'watching',
+            sector: '消费',
+            concepts: ['白酒', '国企改革'],
+            currentRole,
+            tradePlan: plan,
+          },
+        ],
+      },
+    })
+    for (const sector of ['消费', '高端消费']) {
+      expect(await run({ kind: 'read_stock_archives', sector })).toMatchObject({
+        data: { stocks: [{ code: stock.code, concepts: ['白酒', '国企改革'] }] },
+      })
+    }
+    expect(await run({ kind: 'read_stock_archives', code: '000001' })).toMatchObject({
+      data: { stocks: [{ code: '000001', concepts: [] }] },
+    })
+    for (const filter of [{ status: 'closed' as const }, { sector: '银行', code: stock.code }]) {
+      expect(await run({ kind: 'read_stock_archives', ...filter })).toMatchObject({
+        data: { stocks: [] },
+      })
+    }
+    expect(events).toHaveLength(2)
+  })
+
+  it('sets and clears roles by code or current workspace with single-use undo IDs', async () => {
+    const { path } = await createStockProject(root, stock)
+    const target = { kind: 'set_stock_research_role', sessionId: 's1', scope: 'both' } as const
+    expect(await run({ ...target, projectPath: base, code: stock.code, role })).toMatchObject({
+      ok: true,
+    })
+    expect(events[0]).toMatchObject({
+      kind: 'role',
+      summary: '已更新贵州茅台身位：核心',
+      undoId: expect.any(String),
+    })
+    expect(await readStockMeta(path)).toMatchObject({
+      currentRole: role,
+      roleSnapshots: { s1: role },
+    })
+    expect(await run({ ...target, projectPath: path, role: null })).toMatchObject({ ok: true })
+    expect((await readStockMeta(path))?.currentRole).toBeUndefined()
+    expect(await undoStockRole(events[1]!.undoId!)).toMatchObject({
+      currentRole: role,
+      roleSnapshots: { s1: role },
+    })
+    await expect(undoStockRole(events[1]!.undoId!)).rejects.toThrow()
+    expect(await run({ ...target, projectPath: base, role })).toMatchObject({ ok: false })
+    expect(events).toHaveLength(2)
+  })
+
+  it('saves and deletes stock and market plans, broadcasting each write', async () => {
+    const { path } = await createStockProject(root, stock)
+    const call = { kind: 'save_stock_trade_plan', projectPath: path } as const
+    expect(await run({ ...call, plan })).toMatchObject({ ok: true })
+    expect(await readStockPlan(path)).toMatchObject(plan)
+    expect(await run({ ...call, code: stock.code, clear: true })).toMatchObject({ ok: true })
+    expect(await readStockPlan(path)).toBeNull()
+    expect(await run({ ...call, code: 'MARKET', plan })).toMatchObject({ ok: true })
+    expect(await run({ kind: 'read_stock_archives' })).toMatchObject({
+      data: { market: { tradePlan: plan } },
+    })
+    expect(await run({ ...call, code: 'MARKET', clear: true })).toMatchObject({ ok: true })
+    expect(events.map(({ kind }) => kind)).toEqual(['plan', 'plan', 'plan', 'plan'])
+    expect(events[0]!.summary).toContain(stock.name)
+  })
+
+  it('rejects malformed batches and invalid targets before writes', async () => {
+    const item = { code: stock.code, name: stock.name }
+    for (const items of [[], Array(21).fill(item), [item, { code: 'invalid' }]]) {
+      expect(await run({ kind: 'upsert_stock_archives', items })).toMatchObject({ ok: false })
+    }
+    expect(await run({ kind: 'set_hot_sectors', pin: [' '] })).toMatchObject({ ok: false })
+    expect(
+      await run({ kind: 'save_stock_trade_plan', projectPath: base, code: stock.code, plan }),
+    ).toMatchObject({ ok: false })
+    expect(await scanStocksRoot(root)).toEqual([])
+    expect(events).toEqual([])
   })
 })
 
