@@ -5,10 +5,9 @@ import { openOverviewDecision } from '@renderer/features/overview/use-overview'
 import { recordAction, watchNavigation } from '@renderer/lib/action-log'
 import { confirmDebugRestart } from '@renderer/stores/debug'
 import { showQuitHint } from '@renderer/stores/quit-hint'
-import { openReport } from '@renderer/stores/report'
 import { revealMessage } from '@renderer/stores/reveal'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import { askUpdateList, checkForUpdates } from '@renderer/stores/updates'
+import { askUpdateList } from '@renderer/stores/updates'
 import { useTasksStore } from '@renderer/stores/tasks'
 import {
   openArtifacts,
@@ -55,7 +54,6 @@ export function useAppCommands(): void {
             } else {
               openSettings((command.section as SettingsSection | undefined) ?? null)
             }
-            if (command.section === 'about') void checkForUpdates()
             break
           case 'toggle-sidebar':
             toggleSidebar()
@@ -122,17 +120,6 @@ export function useAppCommands(): void {
             break
           case 'window-shown':
             setWindowHidden(false)
-            break
-          case 'report-problem':
-            void openReport(
-              command.span
-                ? {
-                    origin: 'recording',
-                    range: { kind: 'span', ...command.span },
-                    extras: ['verbose'],
-                  }
-                : {},
-            )
             break
         }
       }),

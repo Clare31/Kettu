@@ -8,7 +8,7 @@ import { Button } from '@renderer/components/ui/button'
 import { toast } from '@renderer/components/ui/toast'
 import { limitPhrase, resetTime } from '@renderer/lib/format'
 import { errorMessage, host } from '@renderer/lib/host'
-import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
+import { useSessionsStore } from '@renderer/stores/sessions'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { FailedActions } from '../session-states'
 
@@ -20,7 +20,6 @@ import { FailedActions } from '../session-states'
 export function FailedTurnActions({
   sessionId,
   entryId,
-  error,
 }: {
   sessionId: string
   entryId: string
@@ -28,11 +27,6 @@ export function FailedTurnActions({
   error: string
 }) {
   const content = useThreadsStore((s) => failedTurnRetryContent(s.replicas[sessionId], entryId))
-  const agentId = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.agentId)
-  const hostId = useSessionsStore((s) => {
-    const summary = s.byId[sessionId]
-    return summary ? hostOfSession(summary) : null
-  })
   const [retrying, setRetrying] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   if (!content) return null
@@ -47,14 +41,7 @@ export function FailedTurnActions({
   }
   return (
     <>
-      <FailedActions
-        className="col-start-2 mt-2"
-        onRetry={retry}
-        retrying={retrying}
-        report={{ hostId, sessionId, ...(agentId ? { agentId } : {}) }}
-        origin="turn"
-        error={error}
-      />
+      <FailedActions className="col-start-2 mt-2" onRetry={retry} retrying={retrying} />
       {failed && <p className="col-start-2 mt-1 text-small text-danger">{failed}</p>}
     </>
   )

@@ -13,7 +13,7 @@ import {
   type SideQuestion,
 } from './connection'
 import { LocalizedError } from './localized-error'
-import type { HiddenRuntime } from './reports'
+import type { HiddenRuntime } from './agent-reports'
 
 /** An answer's text at most, as stored and sent to clients. */
 export const SIDE_ANSWER_CHARS = 100_000

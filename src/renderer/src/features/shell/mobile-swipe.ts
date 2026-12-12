@@ -4,8 +4,7 @@
  *
  * The gesture only commits on `touchend` after horizontal displacement exceeds the
  * threshold and clearly dominates vertical movement, stepping at most one panel at a
- * time. Edge starts, multi-touch, text selection, overlays, horizontally scrollable
- * containers, editors, terminals, and interactive canvases/iframes are all ignored.
+ * time. Edge starts, multi-touch, text selection, overlays and horizontal scrollers are ignored.
  */
 
 /** Minimum distance from the left/right viewport edges so browser edge-back gestures stay untouched. */
@@ -120,14 +119,9 @@ const EXEMPT_TAGS = new Set([
 
 const EXEMPT_CLASSES = [
   'cm-editor',
-  'xterm',
-  'kp-tscreen',
-  'kp-tscreen__xterm',
-  'files-diff',
   'avs-content',
   'react-flow',
   'kp-resizer',
-  'kp-split-handle',
   'ui-as-cmd',
   'ui-as-popover',
   'ui-as-menu',
@@ -226,8 +220,6 @@ function isExemptElement(el: SwipeElementLike): boolean {
   if (editable !== null && editable.toLowerCase() !== 'false') return true
 
   if (
-    el.hasAttribute('data-code-editor') ||
-    el.hasAttribute('data-terminal') ||
     el.hasAttribute('data-diffs') ||
     el.hasAttribute('data-separator') ||
     el.hasAttribute('data-settings-dialog')
@@ -324,7 +316,7 @@ export interface TargetExemptionOptions {
 }
 
 /**
- * Returns true when a touch starting on `target` belongs to an editor, terminal,
+ * Returns true when a touch starting on `target` belongs to an editor,
  * horizontally scrollable region, interactive canvas/iframe, diff block, or overlay.
  */
 export function shouldIgnoreSwipeTarget(

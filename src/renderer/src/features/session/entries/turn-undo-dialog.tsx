@@ -34,10 +34,9 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import { toast } from '@renderer/components/ui/toast'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { Glyph } from '@renderer/features/shell/glyph'
-import { hostOfPath, onHost, samePath } from '@renderer/lib/host-paths'
+import { samePath } from '@renderer/lib/host-paths'
 import { errorMessage, host } from '@renderer/lib/host'
 import { cn } from '@renderer/lib/utils'
-import { refreshFiles } from '@renderer/stores/files'
 import { Clamp } from '../clamp'
 import { Diff } from '../markdown'
 import { PANEL } from './helpers'
@@ -197,17 +196,6 @@ function TurnUndoDialogBody({
       const total =
         result.revertedFiles.length + result.deletedFiles.length + result.restoredFiles.length
       toast(t('session:undoTurn.applied', { count: total }))
-      refreshFiles(projectPath)
-      const hostId = hostOfPath(projectPath)
-      for (const root of result.roots ?? []) {
-        const qualified =
-          hostId !== null && hostOfPath(root.rootPath) === null
-            ? onHost(hostId, root.rootPath)
-            : root.rootPath
-        if (!samePath(qualified, projectPath)) {
-          refreshFiles(qualified)
-        }
-      }
       onApplied?.()
       onClose()
     } catch (err) {

@@ -1,25 +1,13 @@
-import {
-  Fragment,
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, type ReactNode } from 'react'
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
   ArrowTurnBackwardIcon,
   ArrowUp01Icon,
-  ComputerTerminal01Icon,
   Cursor02Icon,
   Globe02Icon,
   Key01Icon,
-  KeyboardIcon,
   Layers01Icon,
-  LockPasswordIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -36,18 +24,10 @@ import { errorMessage } from '@renderer/lib/host'
 import { isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { useSeconds } from '@renderer/lib/use-now'
-import { cn } from '@renderer/lib/utils'
 import { openBotBrowser } from '@renderer/stores/bot-panel'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import {
-  handBackTerminal,
-  orderTerminals,
-  revealTerminal,
-  takeOverTerminal,
-  useTerminalsStore,
-} from '@renderer/stores/terminals'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
   focusPane,
@@ -60,16 +40,9 @@ import {
 import {
   buildDockEntries,
   formatBackgroundDisplay,
-  formatGroupPreview,
-  isDockGroupEntry,
-  reconcilePopoverState,
   selectScheduleHint,
   type BackgroundWork,
   type DockEntry,
-  type DockGroupEntry,
-  type DockGroupItem,
-  type DockGroupKind,
-  type DockPopoverMode,
   type DockSwarmInput,
   type ScheduleHint,
 } from './live-dock-model'
@@ -177,47 +150,8 @@ interface DockHandlers {
   onBrowserHandBack: () => void
   onBrowserDone: () => void
   onOpenBrowser?: () => void
-  onTerminalTakeOver: (id: string) => void
-  onTerminalHandBack: (id: string) => void
-  onTerminalPassword: (id: string) => void
   onOpenBoard?: () => void
   onOpenSwarm: () => void
-}
-
-function GroupSubList({ entry, handlers }: { entry: DockGroupEntry; handlers: DockHandlers }) {
-  const { t } = useTranslation('control')
-  const takeOver = (item: DockGroupItem) => handlers.onTerminalTakeOver(item.id)
-
-  return (
-    <div className="ks-sublist" data-group-list={entry.groupKind} role="list">
-      {entry.items.map((item) => (
-        <div
-          key={item.id}
-          role="listitem"
-          className="ks-subitem"
-          data-item-id={item.id}
-          data-acting={item.acting ? '' : undefined}
-        >
-          <span className="ks-subitem__dot" aria-hidden />
-          <span
-            className={cn('ks-subitem__name', entry.groupKind === 'terminals' && 'font-mono')}
-            title={item.name}
-            dir="auto"
-          >
-            {item.name}
-          </span>
-          <button
-            type="button"
-            className="ks-tray-btn ks-tray-btn--quiet"
-            onClick={() => takeOver(item)}
-          >
-            <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" aria-hidden />
-            {t('actions.takeOver')}
-          </button>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 function DockEntryRow({
@@ -226,8 +160,6 @@ function DockEntryRow({
   more,
   error,
   item,
-  groupExpanded,
-  onToggleGroup,
 }: {
   entry: DockEntry
   handlers: DockHandlers
@@ -237,12 +169,9 @@ function DockEntryRow({
   error?: string | null
   /** A row of the open list rather than the one at rest. */
   item?: boolean
-  groupExpanded?: boolean
-  onToggleGroup?: () => void
 }) {
   const { t: tControl } = useTranslation('control')
   const { t: tSession } = useTranslation('session')
-  const { t: tTerminal } = useTranslation('terminal')
   const { t: tBots } = useTranslation('bots')
   const swarmShortcut = useFormattedShortcut('toggleSwarm')
   const textId = useId()
@@ -273,99 +202,12 @@ function DockEntryRow({
     )
   }
 
-  if (isDockGroupEntry(entry)) {
-    const preview = formatGroupPreview(tControl, entry.items)
-    const count = entry.items.length
-    const titleKey = 'dock.groupTerminals'
-    const icon = ComputerTerminal01Icon
-    const inner = (
-      <>
-        <span className="ks-row__mark" aria-hidden>
-          <HugeiconsIcon icon={icon} strokeWidth={1.9} className="size-3.75" />
-        </span>
-        {error ? (
-          <span role="alert" className="ks-row__text ks-row__error" title={error}>
-            {error}
-          </span>
-        ) : (
-          <span className="ks-row__text" title={preview}>
-            <Trans t={tControl} i18nKey={titleKey} values={{ count }} components={{ b }} />
-            <i aria-hidden>·</i>
-            <span className="ks-row__sub font-mono">{preview}</span>
-          </span>
-        )}
-      </>
-    )
-    if (more) {
-      return (
-        <div
-          className="ks-row"
-          data-entry-key={entry.key}
-          data-priority={entry.priority}
-          data-tone={entry.tone}
-          data-group={entry.groupKind}
-        >
-          {inner}
-          <div className="ks-row__end">{more}</div>
-        </div>
-      )
-    }
-    return (
-      <button
-        type="button"
-        className="ks-row"
-        data-entry-key={entry.key}
-        data-priority={entry.priority}
-        data-tone={entry.tone}
-        data-group={entry.groupKind}
-        data-item={item ? '' : undefined}
-        aria-expanded={groupExpanded === true}
-        onClick={onToggleGroup}
-      >
-        {inner}
-        <span className="ks-row__end" aria-hidden>
-          <span className="ks-row__count">{count}</span>
-          <HugeiconsIcon
-            icon={ArrowDown01Icon}
-            strokeWidth={2}
-            className="ks-row__chev size-3.5"
-            data-open={groupExpanded ? '' : undefined}
-          />
-        </span>
-      </button>
-    )
-  }
-
   let mark: ReactNode
   let text: ReactNode
   let title: string
   let actions: ReactNode = null
 
   switch (entry.kind) {
-    case 'terminal-password':
-      mark = <HugeiconsIcon icon={LockPasswordIcon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.name
-      text = (
-        <Trans
-          t={tTerminal}
-          i18nKey="password.label"
-          values={{ agent: agentName, terminal: entry.name }}
-          components={{ b }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--amber"
-          aria-describedby={textId}
-          onClick={() => handlers.onTerminalPassword(entry.id)}
-        >
-          <HugeiconsIcon icon={KeyboardIcon} strokeWidth={1.9} className="size-3.5" aria-hidden />
-          {tTerminal('password.go')}
-        </button>
-      )
-      break
-
     case 'browser-asks':
       mark = <HugeiconsIcon icon={Key01Icon} strokeWidth={1.9} className="size-3.5" />
       title = entry.ask.target ?? tControl('target.browser')
@@ -400,22 +242,6 @@ function DockEntryRow({
       )
       break
 
-    case 'terminal-asks':
-      mark = <HugeiconsIcon icon={Key01Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.ask.target ?? entry.name
-      text = <AskText ask={entry.ask} agentName={agentName} fallback={entry.name} />
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--amber"
-          aria-describedby={textId}
-          onClick={() => handlers.onTerminalHandBack(entry.id)}
-        >
-          {tControl('actions.done')}
-        </button>
-      )
-      break
-
     case 'browser-you': {
       const held = tControl('held.tab')
       mark = <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" />
@@ -447,35 +273,6 @@ function DockEntryRow({
       break
     }
 
-    case 'terminal-you':
-      mark = <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.name
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey="label.you"
-          values={{ agent: agentName, held: entry.name }}
-          components={{ b, i: <i aria-hidden /> }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--ink"
-          aria-describedby={textId}
-          onClick={() => handlers.onTerminalHandBack(entry.id)}
-        >
-          <HugeiconsIcon
-            icon={ArrowTurnBackwardIcon}
-            strokeWidth={1.9}
-            className="size-3.5"
-            aria-hidden
-          />
-          {tControl('actions.handBack')}
-        </button>
-      )
-      break
-
     case 'browser-agent': {
       const target = tControl('target.browser')
       mark = <HugeiconsIcon icon={Globe02Icon} strokeWidth={1.9} className="size-3.5" />
@@ -501,30 +298,6 @@ function DockEntryRow({
       )
       break
     }
-
-    case 'terminal-agent':
-      mark = <HugeiconsIcon icon={ComputerTerminal01Icon} strokeWidth={1.9} className="size-3.5" />
-      title = entry.name
-      text = (
-        <Trans
-          t={tControl}
-          i18nKey="label.agent"
-          values={{ agent: agentName, target: entry.name }}
-          components={{ b }}
-        />
-      )
-      actions = (
-        <button
-          type="button"
-          className="ks-tray-btn ks-tray-btn--quiet"
-          aria-describedby={textId}
-          onClick={() => handlers.onTerminalTakeOver(entry.id)}
-        >
-          <HugeiconsIcon icon={Cursor02Icon} strokeWidth={1.9} className="size-3.5" aria-hidden />
-          {tControl('actions.takeOver')}
-        </button>
-      )
-      break
 
     case 'swarm': {
       const info = entry.swarm
@@ -618,7 +391,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   sessionId: string
   agentId: AgentId
   hostId: string | null
-  /** Whether browser, device and terminal controls may render (user session, online, unarchived). */
   showSurfaces: boolean
   /** Whether active background work may render (hidden when the floating board is already open). */
   showBackground: boolean
@@ -633,10 +405,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   const { t: tSession } = useTranslation('session')
   const pane = usePane()
 
-  const [groups, setGroups] = useState<ReadonlySet<DockGroupKind>>(() => new Set())
-  // Groups opened in the list fold again once it closes.
-  if (!open && groups.size > 0) setGroups(new Set())
-
   const agent = useControlAgent(agentId, hostId)
   const projects = useProjectsStore((s) => s.projects)
   const swarm = useSwarmContext(sessionId)
@@ -650,18 +418,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
 
   const browser = useBrowserStore((s) =>
     showSurfaces ? activeBrowserControl(s.bySession[sessionId]) : null,
-  )
-  const rawTerminals = useTerminalsStore(
-    useShallow((s) => {
-      if (!showSurfaces) return []
-      const active = Object.values(s.byId).filter(
-        (terminal) =>
-          !terminal.stale &&
-          (terminal.owner?.sessionId ?? terminal.sessionId) === sessionId &&
-          (terminal.control.kind !== 'idle' || terminal.waiting === 'password'),
-      )
-      return orderTerminals(active, s.order[sessionId])
-    }),
   )
   const background = useSessionsStore(
     useShallow((s): BackgroundWork | null => {
@@ -685,17 +441,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
         ? selectScheduleHint(s.replicas[sessionId]?.state?.session.background)
         : { fireAt: null, cron: null },
     ),
-  )
-
-  const terminals = useMemo(
-    () =>
-      rawTerminals.map((terminal) => ({
-        id: terminal.id,
-        name: terminal.name ?? (terminal.title || terminal.shell),
-        control: terminal.control,
-        waiting: terminal.waiting,
-      })),
-    [rawTerminals],
   )
 
   const dockSwarm = useMemo<DockSwarmInput | null>(() => {
@@ -735,26 +480,16 @@ export const SessionLiveDock = memo(function SessionLiveDock({
     () =>
       buildDockEntries({
         browser,
-        terminals,
         background,
         hasAgent: agent !== null,
         swarm: dockSwarm,
       }),
-    [browser, terminals, background, agent, dockSwarm],
+    [browser, background, agent, dockSwarm],
   )
 
   const primary = entries[0] ?? null
-  const rest = entries.slice(1)
-  // Opening shows the rest, or a lone group's members; with neither there is nothing to open.
-  const requested: DockPopoverMode = !open
-    ? null
-    : rest.length > 0
-      ? 'rest'
-      : isDockGroupEntry(primary)
-        ? 'primary-group'
-        : null
-  const mode = reconcilePopoverState(requested, groups, entries).mode
-  const shownOpen = mode !== null
+  const canOpen = entries.length > 1
+  const shownOpen = open && canOpen
 
   useEffect(() => {
     if (open && !shownOpen) onOpenChange(false)
@@ -810,12 +545,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
             },
           }
         : {}),
-      onTerminalTakeOver: (id) => takeOverTerminal(id),
-      onTerminalHandBack: (id) => handBackTerminal(id),
-      onTerminalPassword: (id) => {
-        close()
-        revealTerminal(id)
-      },
       ...(sidePanelAvailable ? { onOpenBoard: openBoard } : {}),
       onOpenSwarm: openSwarm,
     }),
@@ -836,7 +565,6 @@ export const SessionLiveDock = memo(function SessionLiveDock({
   if (!primary) return null
 
   if (!shownOpen) {
-    const canOpen = rest.length > 0 || isDockGroupEntry(primary)
     const more = canOpen ? (
       <button
         type="button"
@@ -844,7 +572,7 @@ export const SessionLiveDock = memo(function SessionLiveDock({
         aria-expanded={false}
         onClick={() => onOpenChange(true)}
       >
-        {rest.length > 0 ? tControl('dock.more', { count: rest.length }) : tControl('dock.showAll')}
+        {tControl('dock.more', { count: entries.length - 1 })}
         <HugeiconsIcon icon={ArrowUp01Icon} strokeWidth={2} className="size-3" aria-hidden />
       </button>
     ) : undefined
@@ -855,17 +583,7 @@ export const SessionLiveDock = memo(function SessionLiveDock({
     )
   }
 
-  const count = entries.reduce(
-    (sum, entry) => sum + (isDockGroupEntry(entry) ? entry.items.length : 1),
-    0,
-  )
-  const toggleGroup = (kind: DockGroupKind) =>
-    setGroups((prev) => {
-      const next = new Set(prev)
-      if (next.has(kind)) next.delete(kind)
-      else next.add(kind)
-      return next
-    })
+  const count = entries.length
 
   return (
     <div
@@ -902,28 +620,9 @@ export const SessionLiveDock = memo(function SessionLiveDock({
           </button>
         </div>
       </div>
-      {entries.map((entry) => {
-        if (!isDockGroupEntry(entry)) {
-          return <DockEntryRow key={entry.key} entry={entry} handlers={handlers} item />
-        }
-        const expanded = mode === 'primary-group' || groups.has(entry.groupKind)
-        return (
-          <Fragment key={entry.key}>
-            <DockEntryRow
-              entry={entry}
-              handlers={handlers}
-              item
-              groupExpanded={expanded}
-              onToggleGroup={
-                mode === 'primary-group'
-                  ? () => onOpenChange(false)
-                  : () => toggleGroup(entry.groupKind)
-              }
-            />
-            {expanded && <GroupSubList entry={entry} handlers={handlers} />}
-          </Fragment>
-        )
-      })}
+      {entries.map((entry) => (
+        <DockEntryRow key={entry.key} entry={entry} handlers={handlers} item />
+      ))}
     </div>
   )
 })

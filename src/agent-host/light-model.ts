@@ -7,7 +7,7 @@ import type { AgentId } from '@shared/thread'
 import { translate, type HostKey } from './i18n'
 import { LocalizedError } from './localized-error'
 import type { ModelPick } from './outline-titles'
-import type { HiddenRuntime } from './reports'
+import type { HiddenRuntime } from './agent-reports'
 import { answersForOthers } from './side-chat'
 
 export interface LightTarget {

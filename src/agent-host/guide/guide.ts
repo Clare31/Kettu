@@ -6,7 +6,6 @@ import { createHash } from 'node:crypto'
 import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { BUILTIN_SKILL_GROUP, type KettuBuiltinGroup } from '@shared/kettu-builtin'
 import { PLAN_TOOL } from '../plan-tool'
-import { REPORT_TOOL } from '../report-tool'
 import { SERVICE_NAME } from '../service-name'
 import { LIST_SKILLS } from '../marketplace/skill-tools'
 import { GATEWAY_TOOL, type ToolListing } from '../tool-gateway'
@@ -74,7 +73,6 @@ const TOPIC_TO_GROUP: Readonly<Record<GuideTopic, KettuBuiltinGroup>> = {
   sessions: 'sessions',
   workflows: 'workflows',
   browser: 'browser',
-  terminals: 'terminal',
   marketplace: 'marketplace',
   settings: 'settings',
   routines: 'routines',
@@ -209,10 +207,7 @@ export function guidePrompt(
     ])
   }
   // 浏览器 / 移动设备 / 终端 / 桌面操作合并为同一紧凑子句，动态剔除已关闭或环境不可用项。
-  const surfacePairs: [string, GuideTopic][] = [
-    ["Kettu's browser", 'browser'],
-    ['a terminal', 'terminals'],
-  ]
+  const surfacePairs: [string, GuideTopic][] = [["Kettu's browser", 'browser']]
   const activeSurfaces = surfacePairs.filter(([, topic]) => topicVisible(topic))
   if (activeSurfaces.length > 0) {
     uses.push([
@@ -302,7 +297,7 @@ export interface InstructionsFor {
  * The instructions of Kettu's MCP server: the rules that always hold first, since a harness may
  * keep only the start, then a line for each group of tools saying when to use it and what to read.
  * An agent that loads Kettu's skills gets the rules alone, with the line on artifacts, whose skill
- * does not say to make one unasked, and the one on problem reports, which has no skill.
+ * does not say to make one unasked.
  */
 export function serviceInstructions(
   flags: GuideFlags,
@@ -310,7 +305,6 @@ export function serviceInstructions(
   { skills = false, tiered = false }: InstructionsFor = {},
 ): string {
   const artifactsOn = isGuideGroupEnabled('artifacts', flags)
-  const reportsOn = isGuideGroupEnabled('reports', flags)
   const planOn = plan && isGuideGroupEnabled('plan', flags)
   const rules =
     'Kettu is the desktop app the user watches this session in, and these are its tools. Always: ' +
@@ -325,10 +319,6 @@ export function serviceInstructions(
     'Artifacts: show the user what they should look at or use, such as a report, a comparison of ' +
     'options, a design draft, a prototype, a document or a slide deck, with create_artifact ' +
     "rather than a long reply, without being asked; never for the project's own files."
-  const problems =
-    `Problems: ${REPORT_TOOL} drafts a report for the Kettu team, only for problems with Kettu ` +
-    "itself, never for bugs in the user's project, your model provider's limits or your own " +
-    'mistakes; the user sends it.'
   const fileAccess =
     'macOS file access: on macOS, when reading, listing or writing a path fails with "Operation ' +
     'not permitted", call request_file_access instead of asking the user to paste the file.'
@@ -345,7 +335,6 @@ export function serviceInstructions(
       ...(artifactsOn ? [artifacts] : []),
       ...(onDemandParts ? [`Use the tools for ${onDemandParts} only when the user asks.`] : []),
       ...reach,
-      ...(reportsOn ? [problems] : []),
     ].join('\n')
   }
   const hasGuideTopics = guideTopics(flags).length > 0
@@ -396,12 +385,6 @@ export function serviceInstructions(
             'check it without being asked. Topic browser.',
         ]
       : []),
-    ...(isGuideGroupEnabled('terminal', flags)
-      ? [
-          'Terminals: terminal_run runs servers, long or password commands visibly (not one-shot ' +
-            'shell calls; reuse or close with terminal_stop). Topic terminals.',
-        ]
-      : []),
     ...(isGuideGroupEnabled('memory', flags)
       ? [
           'Memory: Kettu keeps memory across sessions and agents; the session starts with its ' +
@@ -445,7 +428,6 @@ export function serviceInstructions(
         ]
       : []),
     ...reach,
-    ...(reportsOn ? [problems] : []),
   ]
   return lines.join('\n')
 }
@@ -459,7 +441,6 @@ const GUIDE_TOPIC_DESC: ReadonlyArray<readonly [GuideTopic, string]> = [
   ['sessions', 'sessions (handing work to another session or agent)'],
   ['workflows', 'workflows'],
   ['browser', 'browser'],
-  ['terminals', 'terminals'],
   ['marketplace', 'marketplace (publishing)'],
   ['settings', "settings (Kettu's settings)"],
   ['routines', 'routines (scheduled prompts)'],

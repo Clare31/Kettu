@@ -5,7 +5,6 @@
     "appearance": "Appearance",
     "shortcuts": "Shortcuts",
     "agents": "Agents",
-    "terminal": "Terminal",
     "git": "Git",
     "notifications": "Notifications",
     "account": "Account",
@@ -577,7 +576,6 @@
         "new-session": "New session",
         "overview": "Overview",
         "all-history": "History",
-        "terminal": "Terminal",
         "settings": "Settings"
       }
     },
@@ -638,40 +636,10 @@
       },
       "code": {
         "name": "Code font",
-        "description": "Code blocks, inline code, diffs, the editor, and the terminal unless it has a font of its own. Primary lists monospace fonts only.",
+        "description": "Code blocks, inline code, diffs and the editor. Primary lists monospace fonts only.",
         "cjkName": "Code Chinese font",
         "cjkDescription": "Optional Chinese font for code blocks, inline code, diffs and the editor. Follows the primary code font; leave blank for the system Chinese font."
       }
-    }
-  },
-  "terminal": {
-    "shell": {
-      "name": "Shell",
-      "description": "Your login shell, or a program you pick.",
-      "descriptionWindows": "pwsh when it is installed, else Windows PowerShell; or a program you pick.",
-      "loginShell": "Login shell",
-      "reset": "Reset",
-      "choose": "Choose…"
-    },
-    "fontFamily": {
-      "name": "Font",
-      "description": "A font installed on this computer, such as a Nerd Font for prompt icons. The code font fills in what it lacks.",
-      "keywords": "font family typeface nerd font monospace icons",
-      "default": "Code font"
-    },
-    "fontSize": {
-      "name": "Font size",
-      "description": "In pixels."
-    },
-    "ctrlCopyPaste": {
-      "name": "Use Ctrl+C / Ctrl+V to copy and paste",
-      "description": "Copy selection with Ctrl+C (still sends interrupt when nothing is selected) and paste with Ctrl+V.",
-      "keywords": "ctrl+c ctrl+v ctrl+shift+c ctrl+shift+v copy paste clipboard shortcut keybinding terminal"
-    },
-    "groups": {
-      "shell": "Shell",
-      "display": "Display",
-      "shortcuts": "Shortcuts"
     }
   },
   "git": {
@@ -1492,7 +1460,7 @@
     "harness": "Harness",
     "signInRow": "Sign-in",
     "signInRowHint": "The harness signs in itself, in a terminal; Kettu never sees the credentials.",
-    "signInAgain": "Sign in again in terminal",
+    "signInAgain": "Copy sign-in command",
     "antigravity": {
       "addDescription": "Each agent gets its own isolated directory, sign-in state and quota.",
       "addFooterGuarantee": "File isolation · 0600 · zero outbound API calls",
@@ -1531,7 +1499,7 @@
       "signInHintKeychain": "Sign in inside Kettu to update this computer's default Antigravity keyring sign-in.",
       "terminalRow": "Isolated terminal command",
       "terminalRowHint": "Run agy in an external terminal scoped strictly to this account's folder and file token.",
-      "openTerminalButton": "Open terminal",
+      "openTerminalButton": "Copy command",
       "removeSafeHint": "Safety guard: any shared ~/.gemini/config symlink is unlinked before trashing, leaving your local config and system keyring untouched.",
       "loginDialog": {
         "title": "Connect Google account · {{name}}",
@@ -1555,7 +1523,7 @@
         "codeRecognized": "Callback recognized",
         "submit": "Complete sign-in",
         "fallbackToggle": "Manual terminal command",
-        "openInTerminal": "Run in terminal",
+        "openInTerminal": "Copy command",
         "shellPosix": "macOS / Linux",
         "shellPowerShell": "PowerShell",
         "shellCmd": "CMD",
@@ -1738,8 +1706,8 @@
         "balancesStaleNoTime": "Showing the last balances; a refresh failed."
       }
     },
-    "signInCopied": "No project is open, so the sign-in command was copied.",
-    "signInCopyFailed": "No project is open and the sign-in command could not be copied.",
+    "signInCopied": "Command copied. Run it in your terminal.",
+    "signInCopyFailed": "Could not copy the command.",
     "idle": {
       "group": "Idle sessions",
       "keywords": "idle release memory process prompt cache Claude Code",
@@ -2099,14 +2067,13 @@
     "general": "Language, how you type, and what new sessions and launches do.",
     "conversation": "Board layout and conversation workspace preferences.",
     "appearance": "Theme, color mode, zoom and text size. Changes apply at once.",
-    "shortcuts": "Customize keyboard shortcuts for frequent actions. Recording pauses global shortcuts, and terminal or form inputs are isolated automatically.",
+    "shortcuts": "Customize keyboard shortcuts for frequent actions. Recording pauses global shortcuts, and form inputs are isolated automatically.",
     "notifications": "How Kettu reaches you when an agent needs you or finishes.",
     "notifications_web": "How this page reaches you when an agent on {{host}} needs you or finishes.",
     "account": "Your Kettu account, storage quota, and official cloud services.",
     "sync": "End-to-end encrypted workspace sync across official Kettu Cloud, your own self-hosted relay, or storage plugins; keys stay on your own devices.",
     "agents": "An agent runs on a harness with one account and configuration. Kettu adds one for each harness it finds on first start and for each one you install in Kettu; add any other you want to use.",
     "agents_web": "An agent on {{host}} runs there on a harness with one account and configuration. Kettu adds one there for each harness it finds when {{host}} first starts and for each one you install on it; add any other you want to use.",
-    "terminal": "Which shell the side panel’s terminal runs, and how it looks.",
     "git": "The top bar’s branch and changes, pull requests and their checks all come from these two tools.",
     "advanced": "Network proxy, diagnostics and the data Kettu keeps on this computer.",
     "advanced_web": "Network proxy, diagnostics and the data Kettu keeps on {{host}}.",
@@ -4535,8 +4502,7 @@
     "groups": {
       "general": "General",
       "sessions": "Sessions",
-      "composer": "Composer",
-      "terminal": "Terminal"
+      "composer": "Composer"
     },
     "items": {
       "newSession": {
@@ -4594,14 +4560,9 @@
       "sideChat": {
         "name": "Toggle side chat",
         "description": "Open, focus or collapse the side chat rail."
-      },
-      "toggleTerminal": {
-        "name": "Show or hide terminal",
-        "description": "Toggle the built-in terminal for the current workspace."
       }
     },
     "builtin": {
-      "filesSearch": "Find file in workspace",
       "devTools": "Toggle browser DevTools",
       "newBrowserTab": "New browser tab"
     },

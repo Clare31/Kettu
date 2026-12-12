@@ -57,7 +57,6 @@
     "gitChanges_other": "{{count}} 个未提交修改",
     "contextDetail": "{{percent}}%（{{used}} / {{cap}}）",
     "openGit": "打开 Git",
-    "openTerminal": "打开终端",
     "copyPath": "复制路径",
     "pathCopied": "已复制"
   },
@@ -151,7 +150,6 @@
     "copyCommand": "复制命令",
     "copied": "已复制",
     "openTitle": "打开 {{title}}",
-    "openTerminal": "在终端面板打开",
     "logs": "运行记录",
     "logsHint": "查看当前会话全部命令运行记录与完整日志",
     "fullLog": "完整运行记录",

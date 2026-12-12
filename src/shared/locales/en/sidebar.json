@@ -131,7 +131,6 @@
       "pinNoProject": "Pin",
       "unpinNoProject": "Unpin",
       "sortBy": "Sort by",
-      "openInTerminal": "Open in terminal",
       "showIn": "Show in {{name}}",
       "showArchived": "Show archived",
       "worktreeSettings": "Worktree settings…",
@@ -365,12 +364,9 @@
     "forkFromHere": "Fork from here",
     "runItWith": "Run it with",
     "moreOptions": "More options…",
-    "openInEditor": "Open in editor",
     "findingEditors": "Finding editors…",
     "noEditors": "No editors found",
     "chooseApp": "Choose app…",
-    "openTerminal": "Open terminal here",
-    "closeTerminals": "Close all terminals",
     "copyResume": "Copy resume command",
     "copiedResume": "Copied the resume command",
     "copySessionId": "Copy session ID",
@@ -426,8 +422,7 @@
     "subagent": "Sub-agent",
     "scheduled_one": "{{count}} scheduled job",
     "scheduled_other": "{{count}} scheduled jobs",
-    "background": "Background work",
-    "terminal": "Terminal"
+    "background": "Background work"
   },
   "import": {
     "title": "Import sessions into {{project}}",

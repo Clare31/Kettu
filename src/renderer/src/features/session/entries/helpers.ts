@@ -17,7 +17,6 @@ import { errorCode, host } from '@renderer/lib/host'
 import { i18n } from '@renderer/lib/i18n'
 import { usePluginRefsStore } from '@renderer/stores/plugin-refs'
 import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
-import { useTerminalsStore } from '@renderer/stores/terminals'
 import { nameHints } from '../project-names'
 import { agyLabel, type AgentSessionName } from './agy-tools'
 import { mcpLabel, type CallNames } from './mcp-tools'
@@ -55,10 +54,6 @@ const CALL_NAMES: CallNames = {
   session: (id) => {
     const summary = useSessionsStore.getState().byId[id]
     return summary ? sessionTitle(summary) : null
-  },
-  terminal: (id) => {
-    const terminal = useTerminalsStore.getState().byId[id]
-    return terminal ? (terminal.name ?? (terminal.title || terminal.shell)) : null
   },
   plugin: (tool) => {
     for (const sources of Object.values(usePluginRefsStore.getState().byHost)) {

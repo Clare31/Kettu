@@ -30,7 +30,6 @@ import { BotWorkRequestEntry } from './bot-work-request-entry'
 import { BotChannelReplyEntry } from './bot-channel-reply-entry'
 import { SettingsChangeEntry } from './settings-change-entry'
 import { MemoryEntry } from './memory-entry'
-import { ProblemReportEntry } from './problem-report-entry'
 import { ProjectHooksEntry } from './project-hooks-entry'
 import { ProjectMcpEntry } from './project-mcp-entry'
 import { FileAccessEntry } from './file-access-entry'
@@ -99,7 +98,7 @@ export const Entry = memo(function Entry({
     case 'project_hooks':
       return <ProjectHooksEntry {...props} agentName={agentName} />
     case 'problem_report':
-      return <ProblemReportEntry {...props} agentName={agentName} />
+      return null
     case 'memory':
       return <MemoryEntry {...props} agentName={agentName} />
     case 'settings_change':

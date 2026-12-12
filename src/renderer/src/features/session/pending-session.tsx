@@ -61,12 +61,7 @@ export function PendingSessionView({ pending }: { pending: PendingSession }) {
   if (error?.code === 'auth_required') {
     body = (
       <ColumnScroller className="flex items-center justify-center">
-        <SignIn
-          agentId={pending.agentId}
-          hostId={hostId}
-          panel={pending.projectPath ? newSessionPanel(pending.projectPath) : null}
-          onRetry={retry}
-        />
+        <SignIn agentId={pending.agentId} hostId={hostId} onRetry={retry} />
       </ColumnScroller>
     )
   } else if (error && movedTo && status?.movedAccounts?.refused) {
@@ -103,10 +98,6 @@ export function PendingSessionView({ pending }: { pending: PendingSession }) {
                 fromHarness && <HarnessPageButton status={fromHarness} hostId={hostId} />
               )
             }
-            report={{
-              hostId,
-              agentId: pending.agentId,
-            }}
           />
         </div>
       </ColumnScroller>

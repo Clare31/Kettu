@@ -124,9 +124,29 @@ describe('local settings persistence', () => {
     source.general.language = 'en'
     await save(source)
     const file = (await SettingsStore.load(dir)).get()
-    for (const key of ['marketplace', 'mcp', 'browser', 'bots', 'workflow', 'terminal'] as const) {
+    for (const key of ['marketplace', 'mcp', 'browser', 'bots', 'workflow'] as const) {
       expect(file[key]).toEqual(source[key])
     }
+  })
+
+  it('ignores legacy terminal settings on reload', async () => {
+    const legacy = { version: 1, terminal: { fontSize: 13 } }
+    const parsed = parseSettingsFile(legacy)
+    expect(parsed.problems).toEqual([])
+    expect(parsed.readOnly).toBe(false)
+    expect(parsed.settings).not.toHaveProperty('terminal')
+    await save(legacy)
+    expect((await SettingsStore.load(dir)).get()).not.toHaveProperty('terminal')
+  })
+
+  it('ignores legacy app update settings on reload', async () => {
+    const legacy = { version: 1, updates: { automatic: true } }
+    const parsed = parseSettingsFile(legacy)
+    expect(parsed.problems).toEqual([])
+    expect(parsed.readOnly).toBe(false)
+    expect(parsed.settings).not.toHaveProperty('updates')
+    await save(legacy)
+    expect((await SettingsStore.load(dir)).get()).not.toHaveProperty('updates')
   })
 
   it('ignores unknown persisted keys while validating known settings', () => {
@@ -134,6 +154,12 @@ describe('local settings persistence', () => {
       version: 1,
       remote: { enabled: true },
       onboarding: { done: false, step: 'welcome' },
+      shortcuts: { overrides: { toggleTerminal: 'Alt+T' } },
+      appearance: {
+        toolbarLeft: ['terminal', 'search'],
+        toolbarRight: ['settings', 'terminal'],
+        toolbarHidden: ['terminal', 'history'],
+      },
       general: { language: 'en' },
     })
     expect(parsed.problems).toEqual([])
@@ -141,6 +167,15 @@ describe('local settings persistence', () => {
     expect(parsed.settings.general.language).toBe('en')
     expect(parsed.settings).not.toHaveProperty('remote')
     expect(parsed.settings).not.toHaveProperty('onboarding')
+    expect(parsed.settings.shortcuts.overrides).not.toHaveProperty('toggleTerminal')
+    const { toolbarLeft, toolbarRight, toolbarHidden } = parsed.settings.appearance
+    expect(toolbarLeft).toEqual(['search'])
+    expect(toolbarRight[0]).toBe('settings')
+    expect(toolbarHidden).toContain('history')
+    expect([...toolbarLeft, ...toolbarRight, ...toolbarHidden]).not.toContain('terminal')
+    expect(() =>
+      validateSettingsPatch({ appearance: { toolbarLeft, toolbarRight, toolbarHidden } }),
+    ).not.toThrow()
     expect(() => validateSettingsPatch({ appearance: { theme: 'invalid' } })).toThrow()
   })
 })

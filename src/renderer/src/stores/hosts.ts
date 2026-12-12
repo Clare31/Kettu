@@ -5,7 +5,7 @@ export interface OtherHost {
   name: string
   platform: Platform
   version?: string
-  connection: { state: 'online' | 'connecting' | 'offline' | 'stopped'; terminal?: boolean }
+  connection: { state: 'online' | 'connecting' | 'offline' | 'stopped' }
   lastOnlineAt: number | null
 }
 interface HostsStore {
@@ -29,6 +29,4 @@ export const shownHosts: (
   _filter: string | null,
   _order?: readonly string[],
 ) => (string | null)[] = () => [null]
-export const allowsTerminal: (_hostId: string | null) => boolean = () => true
-export const useTerminalAllowed: (_projectPath: string) => boolean = () => true
 export const useLocalHostLabel = (fallback: string): string => fallback

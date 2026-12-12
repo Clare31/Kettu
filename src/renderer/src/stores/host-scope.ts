@@ -20,13 +20,6 @@ export interface ScopeApi {
   restart(process: 'agent' | 'terminal'): Promise<void>
   fileAccessStatus: KettuApi['fileAccess']['status']
   diagnostics: {
-    startRecording(): Promise<
-      NonNullable<ReturnType<typeof useLocalDiagnosticsStore.getState>['status']>
-    >
-    stopRecording(): Promise<{
-      status: NonNullable<ReturnType<typeof useLocalDiagnosticsStore.getState>['status']>
-      span: null
-    }>
     clearVerbose: KettuApi['diagnostics']['clearVerbose']
     restartNormally(): Promise<void>
   }
@@ -44,18 +37,9 @@ export const LOCAL_SCOPE = {
     },
     showItem: (path) => window.kettu.shell.showItem(path),
     getInfo: () => window.kettu.app.getInfo(),
-    restart: (process) =>
-      process === 'agent' ? window.kettu.agents.restart() : window.kettu.terminals.restart(),
+    restart: (process) => (process === 'agent' ? window.kettu.agents.restart() : Promise.resolve()),
     fileAccessStatus: () => window.kettu.fileAccess.status(),
     diagnostics: {
-      startRecording: async () => {
-        await window.kettu.report.record(true)
-        return useLocalDiagnosticsStore.getState().status!
-      },
-      stopRecording: async () => {
-        await window.kettu.report.record(false)
-        return { status: useLocalDiagnosticsStore.getState().status!, span: null }
-      },
       clearVerbose: () => window.kettu.diagnostics.clearVerbose(),
       restartNormally: () => window.kettu.debug.restart(false),
     },

@@ -31,18 +31,13 @@ import { useMobilePanelSwipe } from '@renderer/features/shell/use-mobile-swipe'
 import { QuitConfirm } from '@renderer/features/updates/quit-confirm'
 import { CommandConfirmDialog } from '@renderer/features/updates/command-confirm'
 import { useInstallWindow } from '@renderer/features/settings/harness-install'
-import { ReleaseNotesDialog } from '@renderer/features/updates/release-notes-dialog'
-import { UpdateDialog } from '@renderer/features/updates/update-dialog'
 import { SidebarList, SidebarNotices } from '@renderer/features/sidebar/app-sidebar'
 import { useLocalShellFooter } from '@renderer/features/sidebar/local-shell-footer'
 import { SidebarHeadActions } from '@renderer/features/sidebar/sidebar-head-actions'
 import { useSidebarNav } from '@renderer/features/sidebar/sidebar-nav'
 import { ArchiveConfirmDialog } from '@renderer/features/sidebar/archive-confirm'
-import { CloseAllTerminalsDialog } from '@renderer/features/terminal/close-all-terminals'
 import { SearchDialog } from '@renderer/features/search/search-dialog'
-import { ReportDialog } from '@renderer/features/report/report-dialog'
 import { SignInsDialog } from '@renderer/features/browser/sign-ins-dialog'
-import { useReportNotices } from '@renderer/features/report/report-notices'
 import { hasBand, isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import {
@@ -75,7 +70,6 @@ export function App() {
   useAppCommands()
   useAttentionNotices()
   useActionLog()
-  useReportNotices()
   useMobileHistory()
 
   return (
@@ -106,8 +100,6 @@ export function App() {
         </div>
         <LaunchCover />
         <QuitConfirm />
-        <UpdateDialog />
-        <ReleaseNotesDialog />
         <CommandConfirmDialog />
         {installMounted && (
           <Suspense fallback={null}>
@@ -121,8 +113,6 @@ export function App() {
         <ShortcutsDialog />
         <SearchDialog />
         <ArchiveConfirmDialog />
-        <CloseAllTerminalsDialog />
-        <ReportDialog />
         {/* Kettu's browser, which sign-ins are brought into, runs in the desktop app alone. */}
         {!isWeb && <SignInsDialog />}
         <LinkConfirmHost />

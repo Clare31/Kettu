@@ -26,7 +26,6 @@ async function createService(
     appVersion: '0.1.56',
     log: () => {},
     plan: { set: () => true },
-    report: { add: () => 'added' },
     sessions: {
       info: () => null,
       list: () => [],
@@ -72,13 +71,6 @@ async function createService(
       ask: async () => 'deny' as const,
       alwaysAllowed: () => false,
       allowAlways: () => {},
-    },
-    terminals: {
-      call: async () => ({ result: { kind: 'list' as const, terminals: [] } }),
-      agentOf: () => 'claude-code' as const,
-      accessOf: () => ({ planning: false, fullAccess: false }),
-      ask: async () => 'deny' as const,
-      used: () => {},
     },
     settings: { call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) },
     routines: { call: async () => ({ content: [{ type: 'text', text: 'ok' }] }) },
@@ -230,12 +222,11 @@ describe('外部 MCP 双通道服务（Streamable HTTP + stdio 桥接）', () =>
 
     const { tools } = await client.listTools()
     const names = new Set(tools.map((tool) => tool.name))
-    // 应包含编排、产物、浏览器、设备、终端、技能与只读查询
     expect(names.has('start_session')).toBe(true)
     expect(names.has('send_message')).toBe(true)
     expect(names.has('create_artifact')).toBe(true)
     expect(names.has('browser_navigate')).toBe(true)
-    expect(names.has('terminal_run')).toBe(true)
+    expect([...names].some((name) => name.startsWith('terminal_'))).toBe(false)
     expect(names.has('list_skills')).toBe(true)
     expect(names.has('find_settings')).toBe(true)
     expect(names.has('set_plan')).toBe(false)

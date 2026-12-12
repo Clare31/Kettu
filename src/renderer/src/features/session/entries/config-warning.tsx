@@ -1,4 +1,4 @@
-import { memo, type MouseEvent } from 'react'
+import { memo } from 'react'
 import { Alert02Icon, File01Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
@@ -8,9 +8,8 @@ import { Badge } from '@renderer/components/ui/badge'
 import { Button, buttonVariants } from '@renderer/components/ui/button'
 import { openFileInDefaultApp } from '@renderer/features/files/operations'
 import { CopyButton } from '@renderer/components/ui/copy-button'
-import { isMod, isWeb } from '@renderer/lib/platform'
+import { isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
-import { openFile } from '@renderer/stores/files'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { ConfirmedLink } from '../link-confirm'
 import { sessionLinkProps } from '../open-link'
@@ -28,20 +27,7 @@ const IMPACT_BADGE_VARIANT = {
   invalid: 'error',
 } as const
 
-function triggerSourceOpen(
-  action: ConfigWarningSourceAction,
-  event: Pick<MouseEvent<HTMLElement>, 'metaKey' | 'ctrlKey'>,
-): void {
-  if (action.filesPane) {
-    if (action.localFile && isMod(event)) {
-      openFileInDefaultApp(action.localFile)
-      return
-    }
-    openFile(action.filesPane.projectPath, action.filesPane.relativePath, action.filesPane.line, {
-      preview: true,
-    })
-    return
-  }
+function triggerSourceOpen(action: ConfigWarningSourceAction): void {
   if (action.localFile) {
     openFileInDefaultApp(action.localFile)
   }
@@ -121,15 +107,9 @@ export const ConfigWarningEntry = memo(function ConfigWarningEntry({
                 {action.location}
               </span>
               {resolved.length > 1 && action.primary !== null && (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={(event) => triggerSourceOpen(action, event)}
-                >
+                <Button variant="outline" size="xs" onClick={() => triggerSourceOpen(action)}>
                   <HugeiconsIcon icon={File01Icon} strokeWidth={1.9} aria-hidden />
-                  {action.primary === 'files-pane'
-                    ? t('thread.configWarning.viewShort')
-                    : t('thread.configWarning.openShort')}
+                  {t('thread.configWarning.openShort')}
                 </Button>
               )}
               <CopyButton text={source.path} label={t('thread.configWarning.copyPath')} />
@@ -153,12 +133,10 @@ export const ConfigWarningEntry = memo(function ConfigWarningEntry({
             variant="outline"
             size="xs"
             data-config-action="open-file"
-            onClick={(event) => triggerSourceOpen(singleSource.action, event)}
+            onClick={() => triggerSourceOpen(singleSource.action)}
           >
             <HugeiconsIcon icon={File01Icon} strokeWidth={1.9} aria-hidden />
-            {singleSource.action.primary === 'files-pane'
-              ? t('thread.configWarning.viewInFiles')
-              : t('thread.configWarning.openConfig')}
+            {t('thread.configWarning.openConfig')}
           </Button>
         )}
         <a

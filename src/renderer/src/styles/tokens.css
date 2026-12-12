@@ -623,7 +623,6 @@
   --context-6: #a3aab3;
   --context-7: #c5cad1;
 
-  /* Terminal, read by xterm.js: sixteen colors toned to read on white. */
   --ansi-black: #222222;
   --ansi-red: #c4352b;
   --ansi-green: #16a34a;
@@ -649,17 +648,11 @@
   --elevation-page: 0 0 0 1px var(--border-default), var(--elevation-page-drop);
   --elevation-page-lift: 0 0 0 1px var(--border-strong);
 
-  /* panes: the side panel's terminal, browser, devices and files. The terminal's prompt colors
-     above, the fox that marks an agent at work there, the running and changed marks. */
-  --terminal-selection-tint: rgb(242 88 27 / 22%);
-  --terminal-selection-inactive: rgb(0 0 0 / 10%);
-  --terminal-scrollbar: rgb(0 0 0 / 16%);
-  --terminal-scrollbar-hover: rgb(0 0 0 / 32%);
-  --terminal-scrollbar-active: rgb(0 0 0 / 46%);
-  --terminal-match: #fde68a;
-  --terminal-match-fg: #1c1917;
-  --terminal-match-active: #f2581b;
-  --terminal-match-active-fg: #ffffff;
+  --board-match: #fde68a;
+  --board-match-fg: #1c1917;
+  --board-match-active: #f2581b;
+  --board-match-active-fg: #ffffff;
+
   --pane-fox: var(--send);
   /* An icon at rest in a pane's head and the session's pane buttons, as affectUI's shell draws it. */
   --pane-muted: rgb(0 0 0 / 52%);
@@ -740,12 +733,6 @@
   --settings-notify-drop: 0 8px 24px -10px rgb(0 0 0 / 25%);
   --settings-warn-bg: rgb(217 119 6 / 10%);
   --settings-warn-ink: #b45309;
-  --settings-term-bg: #17181c;
-  --settings-term-ink: #e6e6e6;
-  --settings-term-faint: #8a8a8a;
-  --settings-term-path: #7fa8e8;
-  --settings-term-branch: #c79bf2;
-  --settings-term-ok: #5bb98a;
   /* pages: Routines, Usage and Artifacts on affectUI. A routine waiting for approval in amber:
      its text, its dot and halo, and its notice's tint and edge. */
   --tone-amber: #b45309;
@@ -1238,16 +1225,12 @@
     --elevation-page: 0 0 0 1px var(--border-default), var(--elevation-page-drop);
     --elevation-page-lift: 0 0 0 1px var(--border-strong);
 
+    --board-match: #5c4814;
+    --board-match-fg: #fef3c7;
+    --board-match-active: #ff6a2b;
+    --board-match-active-fg: #111113;
+
     /* panes */
-    --terminal-selection-tint: rgb(242 88 27 / 22%);
-    --terminal-selection-inactive: rgb(255 255 255 / 12%);
-    --terminal-scrollbar: rgb(255 255 255 / 18%);
-    --terminal-scrollbar-hover: rgb(255 255 255 / 34%);
-    --terminal-scrollbar-active: rgb(255 255 255 / 48%);
-    --terminal-match: #5c4814;
-    --terminal-match-fg: #fef3c7;
-    --terminal-match-active: #ff6a2b;
-    --terminal-match-active-fg: #111113;
     --pane-fox: var(--send);
     --pane-muted: rgb(255 255 255 / 54%);
     --pane-live: #22a06b;
@@ -1316,12 +1299,6 @@
     --settings-notify-drop: 0 8px 24px -10px rgb(0 0 0 / 50%);
     --settings-warn-bg: rgb(251 191 36 / 12%);
     --settings-warn-ink: #fbbf24;
-    --settings-term-bg: #17181c;
-    --settings-term-ink: #e6e6e6;
-    --settings-term-faint: #8a8a8a;
-    --settings-term-path: #7fa8e8;
-    --settings-term-branch: #c79bf2;
-    --settings-term-ok: #5bb98a;
     /* pages: Routines, Usage and Artifacts on affectUI. */
     --tone-amber: #fbbf24;
     --tone-amber-dot: #f59e0b;
@@ -1779,16 +1756,12 @@
   --elevation-page: 0 0 0 1px var(--border-default), var(--elevation-page-drop);
   --elevation-page-lift: 0 0 0 1px var(--border-strong);
 
+  --board-match: #5c4814;
+  --board-match-fg: #fef3c7;
+  --board-match-active: #ff6a2b;
+  --board-match-active-fg: #111113;
+
   /* panes */
-  --terminal-selection-tint: rgb(242 88 27 / 22%);
-  --terminal-selection-inactive: rgb(255 255 255 / 12%);
-  --terminal-scrollbar: rgb(255 255 255 / 18%);
-  --terminal-scrollbar-hover: rgb(255 255 255 / 34%);
-  --terminal-scrollbar-active: rgb(255 255 255 / 48%);
-  --terminal-match: #5c4814;
-  --terminal-match-fg: #fef3c7;
-  --terminal-match-active: #ff6a2b;
-  --terminal-match-active-fg: #111113;
   --pane-fox: var(--send);
   --pane-muted: rgb(255 255 255 / 54%);
   --pane-live: #22a06b;
@@ -1857,12 +1830,6 @@
   --settings-notify-drop: 0 8px 24px -10px rgb(0 0 0 / 50%);
   --settings-warn-bg: rgb(251 191 36 / 12%);
   --settings-warn-ink: #fbbf24;
-  --settings-term-bg: #17181c;
-  --settings-term-ink: #e6e6e6;
-  --settings-term-faint: #8a8a8a;
-  --settings-term-path: #7fa8e8;
-  --settings-term-branch: #c79bf2;
-  --settings-term-ok: #5bb98a;
   /* pages: Routines, Usage and Artifacts on affectUI. */
   --tone-amber: #fbbf24;
   --tone-amber-dot: #f59e0b;
@@ -1964,7 +1931,7 @@
    the areas' tokens that the built-in theme draws in values of their own take the theme's instead:
    the steps of ink become its text colors, the hairlines its borders, the fills its surfaces and
    the blue accent its on color. Tokens defined from the theme's above follow it already. Shadows'
-   drops, a phone's bezel, the terminal drawn in Settings and Ultracode's violet keep their values. */
+   drops, a phone's bezel, and Ultracode's violet keep their values. */
 :root[data-installed-theme],
 [data-installed-theme] [data-theme] {
   --fill-ink: var(--text-primary);
@@ -1992,7 +1959,6 @@
   --diagram-edge: var(--border-strong);
   --diagram-label-bg: var(--bg-app);
 
-  --terminal-selection-tint: var(--selection);
   --pane-muted: var(--icon-default);
   --pane-live: var(--success);
   --pane-tab-hover: var(--bg-hover);
@@ -2290,13 +2256,6 @@
   --context-hatch: repeating-linear-gradient(135deg, var(--context-7) 0 2px, transparent 2px 4px);
   /* The tile after the themes in Settings › Appearance, which offers more: faint diagonal lines. */
   --tile-hatch: repeating-linear-gradient(135deg, transparent 0 6px, var(--bg-hover) 6px 7px);
-
-  /* panes: the terminal's screen, on the pane's sheet, in the primary ink with the fox's cursor
-     and selection. */
-  --terminal-background: var(--bg-app);
-  --terminal-foreground: var(--text-primary);
-  --terminal-cursor: var(--pane-fox);
-  --terminal-selection: var(--terminal-selection-tint);
 
   /* The primary button's gradients, from their stops, so a theme sets them as colors. */
   --primary-gradient: linear-gradient(180deg, var(--primary-from), var(--primary-to));

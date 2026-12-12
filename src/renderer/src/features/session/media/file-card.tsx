@@ -131,8 +131,8 @@ export function MediaFileCard({
           {show && (
             <FileCardButton
               label={
-                show.inFiles
-                  ? t('media.showInFiles')
+                show.defaultApp
+                  ? t('media.openWithDefault')
                   : t('media.showIn', { name: fileManagerName() })
               }
               onClick={() => run(show.show)}

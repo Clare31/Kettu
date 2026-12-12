@@ -1,8 +1,3 @@
-// The terminals, browser tabs and devices of a session's side panel that a message can mention,
-// from the stores that hold each. Browser tabs prefer this desktop window's own live tabs and fall
-// back to tabs reported to the session's agent host so web and remote desktop clients can list and
-// reference pages seamlessly.
-
 import { useEffect, useMemo } from 'react'
 import type { BrowserTab, SessionBrowserTab } from '@shared/browser'
 import { useBrowserStore } from '@renderer/stores/browser'
@@ -11,7 +6,6 @@ import {
   loadSessionBrowserTabs,
   useSessionBrowserTabsStore,
 } from '@renderer/stores/session-browser-tabs'
-import { mentionTerminalsOf, useTerminalsStore } from '@renderer/stores/terminals'
 import { panelSession } from '@renderer/stores/view'
 import { surfaceMention, type MentionItem, type MentionSurfaces } from './chips'
 
@@ -95,11 +89,9 @@ export function matchBrowserTabMentions(
   return rows
 }
 
-/** What a panel's session can mention now: its session's, or New session's terminals alone. */
 export function mentionSurfacesOf(panel: string | null): MentionSurfaces {
   const sessionId = panel ? panelSession(panel) : null
   return {
-    terminal: mentionTerminalsOf(useTerminalsStore.getState().byId, panel),
     page: pagesOf(sessionId),
   }
 }
@@ -107,7 +99,6 @@ export function mentionSurfacesOf(panel: string | null): MentionSurfaces {
 /** `mentionSurfacesOf` as a hook, which changes only when what it lists changes. */
 export function useMentionSurfaces(panel: string | null): MentionSurfaces {
   const sessionId = panel ? panelSession(panel) : null
-  const terminals = useTerminalsStore((s) => JSON.stringify(mentionTerminalsOf(s.byId, panel)))
   const localPages = useBrowserStore((s) =>
     JSON.stringify(
       sessionId
@@ -133,10 +124,9 @@ export function useMentionSurfaces(panel: string | null): MentionSurfaces {
     const items = (json: string) =>
       (JSON.parse(json) as [string, string][]).map(([id, name]) => ({ id, name }))
     return {
-      terminal: JSON.parse(terminals) as MentionItem[],
       page: items(hasLocalPages ? localPages : reportedPages),
     }
-  }, [terminals, hasLocalPages, localPages, reportedPages])
+  }, [hasLocalPages, localPages, reportedPages])
 }
 
 const NO_TAB_ROWS: BrowserTabMentionRow[] = []

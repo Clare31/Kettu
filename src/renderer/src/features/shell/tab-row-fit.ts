@@ -222,7 +222,6 @@ export function createTabRowFitController(
 }
 
 /**
- * Shared tab-row fit hook used by both the side panel tab bar and the bottom terminal dock.
  * Re-measures natural widths only when the tab signature, typography, zoom, or locale changes.
  */
 export function useTabRowFit(signature: string): {

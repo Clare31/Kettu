@@ -3,7 +3,6 @@ import {
   Archive01Icon,
   ArrowMoveDownRightIcon,
   Cancel01Icon,
-  CancelCircleIcon,
   ComputerTerminal01Icon,
   Copy01Icon,
   Delete02Icon,
@@ -63,7 +62,6 @@ import {
   DropdownMenuSubTrigger,
 } from '@renderer/components/ui/dropdown-menu'
 import { toast } from '@renderer/components/ui/toast'
-import { OpenInEditorMenu } from '@renderer/features/files/open-in-editor-menu'
 import { isLocalProject } from '@renderer/features/files/operations'
 import { modelName } from '@renderer/features/session/conversation-markdown'
 import { exportConversation } from '@renderer/features/session/export-conversation'
@@ -83,7 +81,6 @@ import {
   usableAgents,
   useAgentsStore,
 } from '@renderer/stores/agents'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { clearSelection } from '@renderer/stores/session-selection'
 import {
   hostOfSession,
@@ -100,13 +97,7 @@ import {
 } from '@renderer/features/split/layout'
 import { usePane } from '@renderer/features/split/pane-context'
 import { splitSize } from '@renderer/features/split/session-drag-model'
-import {
-  openInSplit,
-  openNewSubSession,
-  openSession,
-  toggleTerminal,
-  useViewStore,
-} from '@renderer/stores/view'
+import { openInSplit, openNewSubSession, openSession, useViewStore } from '@renderer/stores/view'
 import {
   ACCELERATORS,
   isAccidentalMenuStop,
@@ -131,11 +122,6 @@ import { markReturning } from './row-exit'
 import { SubagentsMenu } from './subagents-menu'
 import { listedSubagents } from './subagents'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import {
-  refreshSessionTerminals,
-  requestCloseAllTerminals,
-} from '@renderer/features/terminal/close-all-terminals-model'
-import { terminalsOf, useTerminalsStore } from '@renderer/stores/terminals'
 
 /** An accelerator as the menu shows it: macOS's symbols, or the key names elsewhere. */
 function shortcutLabel(shortcut: string): string {
@@ -249,7 +235,6 @@ export function SessionMenuItems({
   const inFront = useInFront(summary.id)
   // A session a pane shows already, in view or folded, has no Open in split view.
   const inSplit = useViewStore((s) => !!paneWithSession(s.layout, summary.id))
-  const terminal = useTerminalAllowed(summary.projectPath)
   const unread = summary.attention === 'unread'
   const running = isRunning(summary)
   // Only this computer's folders open in its file manager and its editors.
@@ -257,7 +242,6 @@ export function SessionMenuItems({
   const resume = resumeCommand(summary, hostPath(sessionFolder(summary)))
   const { id } = summary
   const regeneratingTitle = useSessionsStore((s) => Boolean(s.regeneratingTitles?.[id]))
-  const terminalCount = useTerminalsStore((s) => (terminal ? terminalsOf(s.byId, id).length : 0))
   const subSessions = useListedSubSessions([id])
   const showFinished = useViewStore((s) => s.showFinishedSubagents)
   const listed = subagents ? listedSubagents(subagents, showFinished) : []
@@ -269,10 +253,6 @@ export function SessionMenuItems({
       openedAtRef.current = null
     }
   }, [])
-
-  useEffect(() => {
-    if (terminal) void refreshSessionTerminals(summary.projectPath)
-  }, [terminal, summary.projectPath])
 
   const item = (name: SessionMenuItem) => {
     const accelerator = ACCELERATORS[name]
@@ -438,8 +418,6 @@ export function SessionMenuItems({
         )
       case 'openInSplit':
         return <OpenInSplit summary={summary} key={name} />
-      case 'openInEditor':
-        return <OpenInEditorMenu key={name} path={sessionFolder(summary)} />
       case 'showInFolder':
         return (
           <DropdownMenuItem
@@ -450,28 +428,6 @@ export function SessionMenuItems({
             <MenuGlyph icon={FolderOpenIcon} />
             {t('row.showIn', { name: fileManagerName() })}
             {shortcut}
-          </DropdownMenuItem>
-        )
-      case 'openTerminal':
-        return (
-          <DropdownMenuItem key={name} {...props} onClick={() => toggleTerminal(summary.id, true)}>
-            <MenuGlyph icon={ComputerTerminal01Icon} />
-            {t('row.openTerminal')}
-            {shortcut}
-          </DropdownMenuItem>
-        )
-      case 'closeTerminals':
-        return (
-          <DropdownMenuItem
-            key={name}
-            {...props}
-            onClick={() => void requestCloseAllTerminals(id, { notify: true })}
-          >
-            <MenuGlyph icon={CancelCircleIcon} />
-            <span className="min-w-0 flex-1 truncate">{t('row.closeTerminals')}</span>
-            <span className="shrink-0 pl-4 text-hint text-tertiary tabular-nums">
-              {terminalCount}
-            </span>
           </DropdownMenuItem>
         )
       case 'copyResume':
@@ -595,8 +551,6 @@ export function SessionMenuItems({
     shown: inSplit,
     place,
     local,
-    terminal,
-    hasTerminals: terminalCount > 0,
     resume: resume !== null,
     rename: onRename !== undefined,
     subagents: listed.length > 0,

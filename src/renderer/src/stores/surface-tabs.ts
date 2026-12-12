@@ -1,5 +1,4 @@
 import {
-  closeBottomTerminal,
   docKey,
   isDocKind,
   leaveEmptySidePanel,
@@ -11,13 +10,12 @@ import {
   type SingleTab,
 } from './view'
 
-export type SurfaceKind = 'terminal' | 'browser'
+export type SurfaceKind = 'browser'
 
-/** A tab's kind: one of the three, a file, diff or artifact, or a kind a session has one of. */
 export type TabKind = SurfaceKind | DocKind | SingleTab
 
 export function isSurfaceKind(pane: SidePane | null | undefined): pane is SurfaceKind {
-  return pane === 'terminal' || pane === 'browser'
+  return pane === 'browser'
 }
 
 /** A tab's place in the row: its kind and its id within that kind, empty for a kind of one. */
@@ -99,8 +97,6 @@ export function moveSurfaceTab(
 
 /**
  * Decides what the side panel should show when `item` is closed from `items`:
- * - `'keep'`: another tab stays selected (closing an unselected tab, or one side of a split
- *   terminal whose other side remains open).
  * - `{ select: T }`: hand the panel to the nearest unselected neighbor (after `item`, else before).
  * - `'empty'`: `item` was the last open tab, so collapse the panel or fall back to `'surfaces'`.
  */
@@ -124,10 +120,6 @@ export function nextAfterClose<T extends { key: string; selected: boolean }>(
  */
 export function foldSurface(panel: string, kind: SurfaceKind): void {
   const view = useViewStore.getState()
-  if (kind === 'terminal' && view.terminalPlacement === 'bottom') {
-    closeBottomTerminal(panel)
-    return
-  }
   if (view.sidePane[panel] !== kind) return
   const order = view.sideOrder[panel] ?? []
   const last = order.findLastIndex((key) => kindOfKey(key) === kind)

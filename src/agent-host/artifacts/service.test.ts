@@ -66,17 +66,11 @@ describe('the servers a session attaches with', () => {
       'read_artifact_type',
       'read_comments',
       'read_artifact_data',
-      // A terminal of the user's asks them in Kettu's own card before these reach it.
-      'terminal_list',
-      'terminal_read',
-      'terminal_wait',
-      'terminal_rename',
       'browser_snapshot',
       'browser_take_screenshot',
       'browser_wait_for',
       'browser_console_messages',
       'browser_network_requests',
-      'report_problem',
       'list_memories',
       'read_memory',
       'remember',
@@ -158,9 +152,8 @@ describe('the servers a session attaches with', () => {
       'browser_ask_user',
       'browser_tabs',
       'browser_resize',
-      'terminal_stop',
     ]
-    const guarded = ['delete_artifact', 'write_artifact_data', 'terminal_run', 'terminal_input']
+    const guarded = ['delete_artifact', 'write_artifact_data']
     for (const server of [
       ...service.servers('s1', '/repo'),
       ...service.folderServers(process, '/repo', 's2'),
@@ -495,7 +488,7 @@ describe('an agent given the tiered list', () => {
     const names = tools.map((tool) => tool.name)
     for (const name of HELD) expect(names).not.toContain(name)
     expect(names).toContain('create_artifact')
-    expect(names).toContain('terminal_run')
+    expect(names.some((name) => name.startsWith('terminal_'))).toBe(false)
     const gateway = tools.find((tool) => tool.name === GATEWAY_TOOL)!
     for (const name of HELD) expect(gateway.description).toContain(name)
     const all = service.toolSummaries().map((tool) => tool.name)
@@ -508,7 +501,7 @@ describe('an agent given the tiered list', () => {
     expect(texts(ran)).toBe('ran create_routine')
     const described = await viaTiered(service, { tool: 'change_settings' })
     expect(texts(described)).toContain('Arguments of change_settings (JSON Schema): {')
-    for (const tool of ['terminal_run', 'create_artifact']) {
+    for (const tool of ['read_artifact', 'create_artifact']) {
       const refused = await viaTiered(service, { tool, arguments: {} })
       expect(refused.isError).toBe(true)
       expect(texts(refused)).toContain(`${tool} is in your function list: call it directly.`)
@@ -645,11 +638,11 @@ describe('an agent that drops tools past a budget of its own', () => {
     const service = await everythingOn()
     const result = await viaGateway(service, {
       tool: 'read_kettu_guide',
-      arguments: { topic: 'terminals' },
+      arguments: { topic: 'browser' },
     })
     expect(result.isError).toBeUndefined()
-    expect(texts(result)).toContain('### terminal_run')
-    expect(texts(result)).toContain('Arguments of terminal_run (JSON Schema): {')
+    expect(texts(result)).toContain('### browser_navigate')
+    expect(texts(result)).toContain('Arguments of browser_navigate (JSON Schema): {')
     // The harness may drop a core tool too, so the topic gives its arguments as well.
     const artifacts = await viaGateway(service, {
       tool: 'read_kettu_guide',
@@ -660,7 +653,7 @@ describe('an agent that drops tools past a budget of its own', () => {
 
     const direct = await rpc<CallToolResult>(service, 'tools/call', {
       name: 'read_kettu_guide',
-      arguments: { topic: 'terminals' },
+      arguments: { topic: 'browser' },
     })
     expect(texts(direct)).not.toContain(GATEWAY_TOOL)
   })
@@ -1161,7 +1154,6 @@ describe('MCP tool exposure by session role', () => {
       sessionOf: () => null,
       subagentCall: () => false,
       plan: { set: async () => {} },
-      report: { add: async () => ({ id: 'r1' }) },
       sessions: {
         info: (id: string) => {
           const role = infoById[id]
@@ -1285,7 +1277,6 @@ describe('workflow report_step MCP deadline, AbortSignal propagation, and sessio
       sessionOf: () => null,
       subagentCall: () => false,
       plan: { set: async () => {} },
-      report: { add: async () => ({ id: 'r1' }) },
       sessions: {},
       reportStepTimeoutMs: 60,
       workflow: {
@@ -1630,8 +1621,6 @@ describe('workflow step report_step exposure across FolderGrant, gateway/tiered,
       )
       expect(texts(guide.result!)).toContain('### report_step')
 
-      // 权限边界校验：同目录普通会话既不能直接调也不能经 call_kettu_tool 调 report_step；
-      // 步骤会话也不能绕过权限边界经 call_kettu_tool 调非收起工具（如 terminal_run）；子代理也不能调 report_step。
       const userBlockedGateway = await postJsonRpc<CallToolResult>(
         stepSrv.url,
         headersOf(stepSrv),
@@ -1645,18 +1634,18 @@ describe('workflow step report_step exposure across FolderGrant, gateway/tiered,
       expect(userBlockedGateway.result?.isError).toBe(true)
       expect(texts(userBlockedGateway.result!)).toContain('not a Kettu tool this session can use')
 
-      const stepBlockedTerminal = await postJsonRpc<CallToolResult>(
+      const stepBlockedArtifact = await postJsonRpc<CallToolResult>(
         stepSrv.url,
         headersOf(stepSrv),
         'tools/call',
         {
           name: GATEWAY_TOOL,
-          arguments: { tool: 'terminal_run', arguments: {} },
+          arguments: { tool: 'create_artifact', arguments: {} },
           _meta: { [SESSION_META_KEY]: 'oc-step' },
         },
       )
-      expect(stepBlockedTerminal.result?.isError).toBe(true)
-      expect(texts(stepBlockedTerminal.result!)).toContain('call it directly')
+      expect(stepBlockedArtifact.result?.isError).toBe(true)
+      expect(texts(stepBlockedArtifact.result!)).toContain('call it directly')
 
       const subagentBlocked = await postJsonRpc<CallToolResult>(
         stepSrv.url,
@@ -1860,8 +1849,8 @@ describe('workflow step report_step exposure across FolderGrant, gateway/tiered,
 
 describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () => {
   it('按能力组与单工具裁剪 tools/list、autoAllow、网关与系统提示词，并在 tools/call 硬拦截', async () => {
-    let filter: { disabledGroups?: ('terminal' | 'plan' | 'genui')[]; disabledTools?: string[] } = {
-      disabledGroups: ['terminal', 'plan', 'genui'],
+    let filter: { disabledGroups?: ('plan' | 'genui')[]; disabledTools?: string[] } = {
+      disabledGroups: ['plan', 'genui'],
       disabledTools: ['browser_navigate'],
     }
     const deps = {
@@ -1883,7 +1872,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     // 1. tools/list 剔除被禁用的整组工具与单工具
     const { tools } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
     const names = tools.map((tool) => tool.name)
-    expect(names).not.toContain('terminal_list')
+    expect(names.some((name) => name.startsWith('terminal_'))).toBe(false)
     expect(names).not.toContain('set_plan')
     expect(names).not.toContain('render_ui')
     expect(names).not.toContain('browser_navigate')
@@ -1891,10 +1880,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
 
     // 2. toolSummaries 仍返回全量主机工具并附带 bytes/off/alwaysLoad/core/locked 元数据
     const summaries = service.toolSummaries()
-    expect(summaries.find((t) => t.name === 'terminal_list')).toMatchObject({
-      group: 'terminal',
-      off: true,
-    })
+    expect(summaries.some((tool) => tool.name.startsWith('terminal_'))).toBe(false)
     expect(summaries.find((t) => t.name === 'browser_navigate')).toMatchObject({
       group: 'browser',
       off: true,
@@ -1919,14 +1905,13 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
       expect(server.prompt).not.toContain('browser_navigate')
       expect(server.prompt).not.toContain('kettu-terminals')
       expect(server.prompt).not.toContain('kettu-genui')
-      expect(server.autoAllow).not.toContain('terminal_list')
       expect(server.autoAllow).not.toContain('set_plan')
       expect(server.autoAllow).not.toContain('render_ui')
     }
 
     // 4. 硬拦截对已关闭工具的直接调用
     const blocked = await rpc<CallToolResult>(service, 'tools/call', {
-      name: 'terminal_list',
+      name: 'set_plan',
       arguments: {},
     })
     expect(blocked.isError).toBe(true)
@@ -1935,7 +1920,7 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     // 5. 动态恢复配置后立即放行
     filter = {}
     const { tools: restored } = await rpc<{ tools: Tool[] }>(service, 'tools/list', {})
-    expect(restored.map((t) => t.name)).toContain('terminal_list')
+    expect(restored.map((t) => t.name)).toContain('set_plan')
     expect(restored.map((t) => t.name)).toContain('render_ui')
   })
 

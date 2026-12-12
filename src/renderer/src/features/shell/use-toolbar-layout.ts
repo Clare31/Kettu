@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { ToolbarItem } from '@shared/settings'
+import { isToolbarItem, type ToolbarItem } from '@shared/settings'
 import { isWeb } from '@renderer/lib/platform'
 import {
   computeToolbarFold,
@@ -230,7 +230,8 @@ export function useToolbarLayout(frame: RefObject<HTMLDivElement | null>): void 
         active: true,
       })
 
-      const foldChanged = !sameItems(store.folded, result.folded)
+      const folded = result.folded.filter(isToolbarItem)
+      const foldChanged = !sameItems(store.folded, folded)
       // Changing folded buttons inside toolsObserver's own callback resizes .ui-as-corner__tools at
       // the current broadcast depth and triggers a ResizeObserver loop error; defer only that rare
       // path while sideObserver (shallower depth) and layout effects still fold before paint.
@@ -242,7 +243,7 @@ export function useToolbarLayout(frame: RefObject<HTMLDivElement | null>): void 
       previousFoldedRef.current = result.foldedCount
       const nextState: Partial<{ folded: readonly ToolbarItem[]; cornerControlsWidth: number }> = {}
       if (foldChanged) {
-        nextState.folded = result.folded
+        nextState.folded = folded
       }
       // Keep cornerControlsWidth warm while unfolded so collapsing starts with zero shift.
       if (result.foldedCount === 0 && store.folded.length === 0) {

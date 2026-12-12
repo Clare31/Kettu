@@ -13,14 +13,9 @@ type KettuTool = keyof (typeof session)['kettuTool']
 
 /**
  * Where a call's target comes from: an argument as written, a path shown from the project's
- * folder, a list of words, or the session or terminal an id names, by its name.
+ * folder, a list of words, or the session an id names, by its name.
  */
-type Target =
-  | string
-  | { path: string }
-  | { list: string; separator: string }
-  | { session: string }
-  | { terminal: string }
+type Target = string | { path: string } | { list: string; separator: string } | { session: string }
 
 // Each tool's target, the first of its arguments the call gives. What the agent types is left out,
 // since it may be a password.
@@ -56,7 +51,6 @@ const TARGETS = {
   request_decision: ['title'],
   request_file_access: [],
   set_plan: [],
-  report_problem: ['title'],
   browser_navigate: ['url'],
   browser_navigate_back: [],
   browser_reload: [],
@@ -96,11 +90,11 @@ const TARGETS = {
   device_set_permission: ['app'],
   terminal_list: [],
   terminal_run: ['command'],
-  terminal_read: [{ terminal: 'terminalId' }],
-  terminal_wait: [{ terminal: 'terminalId' }],
-  terminal_input: [{ terminal: 'terminalId' }],
-  terminal_stop: [{ terminal: 'terminalId' }],
-  terminal_rename: ['name', { terminal: 'terminalId' }],
+  terminal_read: [],
+  terminal_wait: [],
+  terminal_input: [],
+  terminal_stop: [],
+  terminal_rename: ['name'],
   list_memories: ['query'],
   read_memory: ['id'],
   remember: ['title'],
@@ -137,7 +131,6 @@ const known = (tool: string): tool is KettuTool => Object.hasOwn(TARGETS, tool)
 /** The names of what an id stands for, where the window knows it. */
 export interface CallNames {
   session(id: string): string | null
-  terminal(id: string): string | null
   /** The title of the plugin that gives a tool, by the tool's name on Kettu's MCP service. */
   plugin(tool: string): string | null
 }
@@ -185,9 +178,8 @@ function targetOf(
     const parts = list.map(words).filter((part) => part !== null)
     return parts.length > 0 ? parts.join(target.separator) : null
   }
-  const id = words(args['session' in target ? target.session : target.terminal])
-  if (!id || !names) return null
-  return 'session' in target ? names.session(id) : names.terminal(id)
+  const id = words(args[target.session])
+  return id && names ? names.session(id) : null
 }
 
 /**

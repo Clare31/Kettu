@@ -7,25 +7,13 @@ import type { BrowserOriginAnswer, BrowserOriginDecision, SessionBrowserTab } fr
 import type { ControlOutcome } from './control'
 import type { ExternalMcpStatus } from './external-mcp'
 import type { FileAccessCopiedFile, FileAccessMode, FileAccessStatus } from './file-access'
-import type { Locale } from './locale'
 import type { McpInstallEntry } from './mcp-discovery'
 import type { MediaGrantRecord } from './media'
 import type { NotificationSoundScenario } from './notification-sounds'
 import type { Platform } from './platform'
 import type { PlanLimitNoticeLevel } from './plan-limits'
-import type { ReportBuildResult, ReportRequest } from './report'
-import type {
-  HostSettings,
-  ProxySettings,
-  SettingsFile,
-  SettingsPatch,
-  TerminalSettings,
-} from './settings'
-import type { TerminalCall, TerminalCallAnswer } from './terminal-agent'
+import type { HostSettings, SettingsFile, SettingsPatch } from './settings'
 import type { AgentId, HarnessId } from './thread'
-import type { UpdateResumeSession } from './update-resume'
-
-export type { ReportBuildResult }
 
 export interface BusySession {
   sessionId: string
@@ -100,16 +88,6 @@ export type MainToHost =
   | { type: 'mcp-backup-key-result'; callId: number; error: string | null }
   | { type: 'host:busy-request'; requestId: number }
   | { type: 'host:external-mcp-status-request'; requestId: number; rotateToken?: boolean }
-  | { type: 'host:update-resume-request'; requestId: number }
-  | {
-      type: 'host:report-request'
-      requestId: number
-      request: ReportRequest
-      parent: Record<string, unknown>
-      settings: SettingsFile | null
-      crashDir: string | null
-      screenshot: string | null
-    }
   | { type: 'host:grant'; requestId: number; grants: AttachmentGrant[] }
   | { type: 'host:artifact-content-request'; requestId: number; id: string; version: number | null }
   | { type: 'host:artifact-list-request'; requestId: number }
@@ -136,7 +114,6 @@ export type MainToHost =
   | { type: 'host:log-level'; level: 'debug' | 'info'; verbose: boolean }
   | { type: 'host:permission-answer'; sessionId: string; requestId: string; optionId: string }
   | { type: 'browser-result'; callId: number; result?: unknown; error?: unknown }
-  | { type: 'terminal-result'; callId: number; answer: TerminalCallAnswer }
   | { type: 'trash-result'; callId: number; error: string | null }
   | { type: 'reveal-path-result'; callId: number; ok: boolean }
   | { type: 'open-browser-result'; callId: number; ok: boolean }
@@ -152,7 +129,6 @@ export type MainToHost =
   | { type: 'host:browser-handed-back'; sessionId: string; durationMs: number }
   | { type: 'host:browser-tabs'; sessionId: string; tabs: SessionBrowserTab[] }
   | { type: 'host:browser-tabs-sync'; sessions: Record<string, SessionBrowserTab[]> }
-  | { type: 'host:terminal-handed-back'; sessionId: string; durationMs: number }
   | { type: 'host:plugin-port' }
   | { type: 'host:window-pace'; windowId: number; paceMs: number }
   | {
@@ -292,10 +268,8 @@ export type HostToMain =
   | { type: 'host:ready' }
   | { type: 'host:first-start'; harnesses: HarnessId[] }
   | { type: 'host:agent-processes'; processes: AgentProcess[] }
-  | { type: 'host:projects'; paths: string[] }
   | { type: 'host:artifacts-changed' }
   | { type: 'host:sessions-ended'; sessionIds: string[] }
-  | { type: 'host:auth-commands'; commands: string[] }
   | {
       type: 'host:attention'
       sessionId: string
@@ -346,8 +320,6 @@ export type HostToMain =
   | { type: 'host:bot-work-working'; working: boolean }
   | { type: 'host:busy'; requestId: number; sessions: BusySession[] }
   | { type: 'host:external-mcp-status'; requestId: number; status: ExternalMcpStatus }
-  | { type: 'host:update-resume'; requestId: number; sessions: UpdateResumeSession[] }
-  | { type: 'host:report'; requestId: number; result: ReportBuildResult }
   | { type: 'host:granted'; requestId: number }
   | { type: 'host:artifact-content'; requestId: number; result: ArtifactContentResult }
   | { type: 'host:artifact-list'; requestId: number; result: ArtifactListResult }
@@ -373,8 +345,6 @@ export type HostToMain =
     }
   | { type: 'host:browser-turn-ended'; sessionId: string }
   | { type: 'host:browser-ask-answer'; sessionId: string; outcome: ControlOutcome }
-  | { type: 'host:terminal-call'; callId: number; call: TerminalCall }
-  | { type: 'host:terminal-turn-ended'; sessionId: string }
   | { type: 'host:trash-call'; callId: number; paths: string[] }
   | { type: 'host:reveal-path'; callId: number; path: string; isDirectory: boolean }
   | { type: 'host:open-browser'; callId: number; url: string }
@@ -429,33 +399,3 @@ export type HostToMain =
       source: 'tool' | 'fallback'
     }
   | { type: 'host:stopped' }
-
-export type MainToTerminalHost =
-  | {
-      type: 'terminal-host:init'
-      platform: Platform
-      appVersion: string
-      locale: Locale
-      settings: TerminalSettings
-      proxy?: ProxySettings
-      projects: string[]
-      authCommands: string[]
-    }
-  | { type: 'terminal-host:connect'; windowId: number }
-  | { type: 'terminal-host:settings'; settings: TerminalSettings }
-  | { type: 'terminal-host:proxy'; proxy: ProxySettings }
-  | { type: 'terminal-host:locale'; locale: Locale }
-  | { type: 'terminal-host:projects'; paths: string[] }
-  | { type: 'terminal-host:sessions-ended'; sessionIds: string[] }
-  | { type: 'terminal-host:auth-commands'; commands: string[] }
-  | { type: 'terminal-host:busy-request'; requestId: number; excludePids?: number[] }
-  | { type: 'terminal-host:call'; callId: number; call: TerminalCall }
-  | { type: 'terminal-host:turn-ended'; sessionId: string | null }
-  | { type: 'terminal-host:shutdown' }
-
-export type TerminalHostToMain =
-  | { type: 'terminal-host:ready' }
-  | { type: 'terminal-host:busy'; requestId: number; terminals: BusyTerminal[] }
-  | { type: 'terminal-host:answer'; callId: number; answer: TerminalCallAnswer }
-  | { type: 'terminal-host:handed-back'; sessionId: string; durationMs: number }
-  | { type: 'terminal-host:stopped' }

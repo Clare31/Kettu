@@ -66,7 +66,6 @@ const SECTIONS: readonly SettingsSection[] = [
   'usage',
   'archived',
   'artifacts',
-  'terminal',
   'advanced',
   'about',
 ]

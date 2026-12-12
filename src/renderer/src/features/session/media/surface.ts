@@ -1,5 +1,3 @@
-import { isSvgFile } from '@renderer/stores/files'
-
 /** The surface an image is drawn on: the white page an SVG is drawn for, or the checkerboard. */
 export type ImageSurface = 'canvas' | 'checker'
 
@@ -14,7 +12,7 @@ export function imageSurface({
   path?: string
   mimeType?: string
 }): ImageSurface {
-  return (path !== undefined && isSvgFile(path)) || mimeType === 'image/svg+xml'
+  return (path !== undefined && /\.svg$/i.test(path)) || mimeType === 'image/svg+xml'
     ? 'canvas'
     : 'checker'
 }

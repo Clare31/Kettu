@@ -1,13 +1,11 @@
 import type { RunningWork } from '@shared/agent-host'
 import type { AgentId } from '@shared/thread'
-import { terminalsAtStake } from '@renderer/app/actions'
 import { hostAt, sessionHost } from '@renderer/lib/host'
 import { sessionTitle } from '@renderer/stores/sessions'
 
 export type WorkKind =
-  'turn' | 'waiting' | 'command' | 'task' | 'subagent' | 'scheduled' | 'background' | 'terminal'
+  'turn' | 'waiting' | 'command' | 'task' | 'subagent' | 'scheduled' | 'background'
 
-/** One thing ending a session's agent or its terminals would stop, as a confirmation lists it. */
 export interface WorkItem {
   key: string
   kind: WorkKind
@@ -65,25 +63,7 @@ export function workItems(work: RunningWork, background = false): WorkItem[] {
   ]
 }
 
-/**
- * What archiving or deleting these sessions would stop: their agents' running work, then the
- * commands of their terminals, which end with them.
- */
 export async function workAtStake(sessionIds: readonly string[]): Promise<WorkItem[]> {
-  const [work, terminals] = await Promise.all([
-    runningWorkOf(sessionIds),
-    terminalsAtStake(sessionIds),
-  ])
-  return [
-    ...work.flatMap((item) => workItems(item)),
-    ...terminals.map((terminal): WorkItem => ({
-      key: `terminal:${terminal.id}`,
-      kind: 'terminal',
-      name: terminal.name ?? terminal.title,
-      count: 0,
-      agentId: null,
-      hostId: null,
-      sessionId: terminal.sessionId,
-    })),
-  ]
+  const work = await runningWorkOf(sessionIds)
+  return work.flatMap((item) => workItems(item))
 }

@@ -1,5 +1,4 @@
 import type { McpInstallEntry } from '@shared/mcp-discovery'
-import type { TerminalCall, TerminalCallAnswer } from '@shared/terminal-agent'
 import { isAbsolute, join } from 'node:path'
 import { app, MessageChannelMain, shell, type MessagePortMain, type WebContents } from 'electron'
 import {
@@ -48,9 +47,7 @@ import {
   type NotificationSoundScenario,
 } from '@shared/notification-sounds'
 import { electronNodeRuntime } from '@shared/node-runtime'
-import { reportBuildResult, type ReportBuildResult } from '@shared/report'
 import type { HostSettings } from '@shared/settings'
-import { isUpdateResumeSession, type UpdateResumeSession } from '@shared/update-resume'
 import agentHostPath from '../agent-host/index?modulePath'
 // The host's own bundle is built without electron-vite's worker plugin, so main builds this one.
 import clineHostPath from '../agent-host/cline/cline-host?modulePath'
@@ -66,7 +63,6 @@ import { GrantRequests } from './grant-requests'
 import type { MarketKeysPush } from './market-keys'
 import { t } from './i18n'
 import { createLogger } from './log'
-import { updaterUserAgent } from './update-sources'
 import { UtilityHost, type UtilityHostEvent, type UtilityHostState } from './utility-host'
 
 const log = createLogger('agent-host')
@@ -178,11 +174,9 @@ export interface AgentHostDeps {
   onSeen?(sessionId: string): void
   onBadge(count: number): void
   onBusy(counts: BusyCounts): void
-  onProjects(paths: string[]): void
   /** An artifact was made, changed, deleted or restored. */
   onArtifactsChanged?(): void
   onSessionsEnded(sessionIds: string[]): void
-  onAuthCommands(commands: string[]): void
   /** A file the host granted, for the media scheme to serve. */
   onMediaGrant(grant: MediaGrantRecord): void
   /** A session's grants are gone, or every grant for null, as when the host stopped. */
@@ -204,14 +198,10 @@ export interface AgentHostDeps {
   /** An agent's device tool call, run by the device host. Set after construction, like `browser`. */
   /** Starts the plugin host when a plugin's script needs it, and stops it when none does. */
   pluginHost?: (run: boolean) => void
-  /** Runs an agent's terminal call on the terminal host. */
-  terminal?: (call: TerminalCall) => Promise<TerminalCallAnswer>
   /** A window's or device's answer to the new origin a page of main's asked for. */
   onOriginDecided?(sessionId: string, requestId: number, decision: BrowserOriginDecision): void
   /** The last running turn that used a page of main's ended. */
   onBrowserTurnEnded?(sessionId: string): void
-  /** The turn of a session whose agent acted on a device ended. */
-  onTerminalTurnEnded?(sessionId: string): void
   /** Done or Skip on the card of a step the agent asked for on a page of main's. */
   onBrowserAskAnswer?(sessionId: string, outcome: ControlOutcome): void
 }
@@ -230,8 +220,6 @@ const IMPORT_TIMEOUT_MS = 10_000
 const LIST_TIMEOUT_MS = 10_000
 /** How long an export may take the host, which converts a whole version. */
 const EXPORT_TIMEOUT_MS = 120_000
-// Reading two days of logs and packing them can take a while on a busy computer.
-const REPORT_TIMEOUT_MS = 120_000
 const MAX_FORMAT = 1_000
 const MAX_ARTIFACTS = 1_000_000
 
@@ -430,19 +418,12 @@ export class AgentHost {
   private agentProcesses: ProcessId[] = []
   private readonly busyRequests = new Map<number, (sessions: BusySession[]) => void>()
   private nextBusyId = 1
-  private readonly updateResumeRequests = new Map<
-    number,
-    (sessions: UpdateResumeSession[]) => void
-  >()
-  private nextUpdateResumeId = 1
   /** 等待 agent-host 回复的云同步快照读取请求。 */
   /** 等待 agent-host 回复的云同步落盘应用请求。 */
   /** 等待 agent-host 回复的插件云同步后端调用请求。 */
   /** 最近一次由 agent-host 同步上来的插件同步后端列表与权限快照。 */
   private pluginPermissions: Record<string, string[]> = {}
   private pluginTitles: Record<string, string> = {}
-  private readonly reportRequests = new Map<number, (result: ReportBuildResult) => void>()
-  private nextReportId = 1
   private readonly grants = new GrantRequests(
     GRANT_TIMEOUT_MS,
     () => new Error(t('attachments.hostDown')),
@@ -486,7 +467,7 @@ export class AgentHost {
           ? join(process.resourcesPath, 'helpers', mcpBridgeFile(process.platform))
           : join(app.getAppPath(), 'out', 'helpers', mcpBridgeFile(process.platform)),
         settings: deps.settings(),
-        userAgent: updaterUserAgent(app.getVersion(), process.platform, process.arch),
+        userAgent: `Kettu/${app.getVersion()} (${process.platform}; ${process.arch})`,
         canResolveSystemProxy: deps.resolveSystemProxy !== undefined,
         hasMainBrowser: true,
         isDesktopApp: true,
@@ -639,30 +620,6 @@ export class AgentHost {
     })
   }
 
-  /**
-   * Running user sessions that would be interrupted by an immediate update restart, or none if the
-   * host is unavailable or does not answer within `timeoutMs`.
-   */
-  updateResumeSessions(timeoutMs: number): Promise<UpdateResumeSession[]> {
-    if (this.host.state !== 'ready') return Promise.resolve([])
-    const requestId = this.nextUpdateResumeId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.updateResumeRequests.delete(requestId)
-        log.warn(`No update-resume answer within ${timeoutMs} ms`)
-        resolve([])
-      }, timeoutMs)
-      this.updateResumeRequests.set(requestId, (sessions) => {
-        clearTimeout(timer)
-        resolve(sessions)
-      })
-      if (!this.host.post({ type: 'host:update-resume-request', requestId })) {
-        this.updateResumeRequests.get(requestId)?.([])
-        this.updateResumeRequests.delete(requestId)
-      }
-    })
-  }
-
   /** 向 agent-host 请求读取 5 个托管同步域的当前快照；未就绪或超时返回 null（优雅降级）。 */
 
   /** 将云同步变更下发给 agent-host 的 5 个真实 Store 落盘并刷新 UI；未就绪或超时返回 null。 */
@@ -682,34 +639,6 @@ export class AgentHost {
   }
 
   /** 经 agent-host 调用指定第三方同步后端插件的 `sync.*` 事件处理器。 */
-
-  /** A problem report's bundle, which the host writes into its data folder. */
-  report(
-    params: Omit<Extract<MainToHost, { type: 'host:report-request' }>, 'type' | 'requestId'>,
-  ): Promise<ReportBuildResult> {
-    const down: ReportBuildResult = {
-      ok: false,
-      reason: 'failed',
-      message: 'The agent host is down',
-    }
-    if (this.host.state !== 'ready') return Promise.resolve(down)
-    const requestId = this.nextReportId++
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.reportRequests.delete(requestId)
-        log.warn(`No report within ${REPORT_TIMEOUT_MS} ms`)
-        resolve({ ok: false, reason: 'failed', message: 'The agent host did not answer in time' })
-      }, REPORT_TIMEOUT_MS)
-      this.reportRequests.set(requestId, (result) => {
-        clearTimeout(timer)
-        resolve(result)
-      })
-      if (!this.host.post({ type: 'host:report-request', requestId, ...params })) {
-        this.reportRequests.get(requestId)?.(down)
-        this.reportRequests.delete(requestId)
-      }
-    })
-  }
 
   /**
    * Hands the host the paths behind attachment grants and waits until it holds them, so the
@@ -809,15 +738,6 @@ export class AgentHost {
   /** Hands the host its port to the plugin host; false while the host is not running. */
   pluginPort(port: MessagePortMain): boolean {
     return this.host.post({ type: 'host:plugin-port' }, [port])
-  }
-
-  /** `host:terminal-handed-back`: the user handed a terminal back; the thread says for how long. */
-  terminalHandedBack(sessionId: string, durationMs: number): void {
-    this.host.post({
-      type: 'host:terminal-handed-back',
-      sessionId,
-      durationMs: Math.max(0, Math.round(durationMs)),
-    })
   }
 
   /** `host:browser-handed-back`: the user handed the page back; the thread says for how long. */
@@ -1155,20 +1075,6 @@ export class AgentHost {
         })
         break
       }
-      case 'host:terminal-call': {
-        const { callId, call } = message
-        if (!Number.isSafeInteger(callId) || typeof call !== 'object' || call === null) break
-        const run = this.deps.terminal
-        void (
-          run
-            ? run(call)
-            : Promise.resolve<TerminalCallAnswer>({
-                error: { code: 'unavailable', message: 'This build has no terminal host.' },
-              })
-        ).then((answer) => this.host.post({ type: 'terminal-result', callId, answer }))
-        break
-      }
-
       case 'host:agent-processes':
         if (Array.isArray(message.processes)) {
           this.agentProcesses = message.processes.flatMap((entry) =>
@@ -1177,9 +1083,6 @@ export class AgentHost {
               : [],
           )
         }
-        break
-      case 'host:projects':
-        if (isStringList(message.paths)) this.deps.onProjects(message.paths)
         break
       case 'host:market-oauth':
         this.deps.onMarketOAuth?.(message.serverId, message.state)
@@ -1193,9 +1096,6 @@ export class AgentHost {
         break
       case 'host:sessions-ended':
         if (isStringList(message.sessionIds)) this.deps.onSessionsEnded(message.sessionIds)
-        break
-      case 'host:auth-commands':
-        if (isStringList(message.commands)) this.deps.onAuthCommands(message.commands)
         break
       case 'host:attention':
         this.deps.onAttention(message)
@@ -1237,25 +1137,9 @@ export class AgentHost {
         resolve(Array.isArray(message.sessions) ? message.sessions.filter(isBusySession) : [])
         break
       }
-      case 'host:update-resume': {
-        const resolve = this.updateResumeRequests.get(message.requestId)
-        if (!resolve) break
-        this.updateResumeRequests.delete(message.requestId)
-        resolve(
-          Array.isArray(message.sessions) ? message.sessions.filter(isUpdateResumeSession) : [],
-        )
-        break
-      }
       case 'host:granted':
         this.grants.answered(message.requestId)
         break
-      case 'host:report': {
-        const resolve = this.reportRequests.get(message.requestId)
-        if (!resolve) break
-        this.reportRequests.delete(message.requestId)
-        resolve(reportBuildResult(message.result))
-        break
-      }
       case 'host:artifact-content': {
         const resolve = this.contentRequests.get(message.requestId)
         if (!resolve) break
@@ -1313,11 +1197,6 @@ export class AgentHost {
         }
         break
       }
-      case 'host:terminal-turn-ended':
-        if (typeof message.sessionId === 'string') {
-          this.deps.onTerminalTurnEnded?.(message.sessionId)
-        }
-        break
       case 'host:browser-turn-ended':
         if (typeof message.sessionId === 'string') this.deps.onBrowserTurnEnded?.(message.sessionId)
         break
@@ -1394,8 +1273,6 @@ export class AgentHost {
     this.deps.pluginHost?.(false)
     for (const resolve of this.busyRequests.values()) resolve([])
     this.busyRequests.clear()
-    for (const resolve of this.updateResumeRequests.values()) resolve([])
-    this.updateResumeRequests.clear()
     const hadPluginState = Object.keys(this.pluginPermissions).length > 0
     this.pluginPermissions = {}
     this.pluginTitles = {}

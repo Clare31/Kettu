@@ -1,16 +1,10 @@
 import { join } from 'node:path'
 import { JsonFileWriter, quarantineFile, readJsonFile } from './json-file'
 import { createLogger } from './log'
-import type { SignedSourceList } from './update-sources'
 
 const log = createLogger('app-state')
 
 export interface AppState {
-  lastRunVersion: string | null // the version that ran last, to tell a launch after an update
-  dismissedUpdate: string | null // the version whose update notice was dismissed
-  updateAfterMove: string | null // the version Update moved the app to /Applications for
-  notifiedUpdate: string | null // the version the island or a notification announced, once
-  updateSources: SignedSourceList | null // the latest source list, checked again when read
   askedClients: string[] // the account's clients already asked about turning remote access on for
 }
 
@@ -18,44 +12,11 @@ interface AppStateFile extends AppState {
   version: 1
 }
 
-function signedList(value: unknown): SignedSourceList | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { payload, signature } = value as Record<string, unknown>
-  return typeof payload === 'string' && typeof signature === 'string'
-    ? { payload, signature }
-    : null
-}
-
 function parseAppState(raw: unknown): AppState | null {
   if (typeof raw !== 'object' || raw === null) return null
-  // Files written before updateAfterMove, updateSources or notifiedUpdate existed lack them.
-  const {
-    version,
-    lastRunVersion,
-    dismissedUpdate,
-    updateAfterMove = null,
-    updateSources = null,
-    notifiedUpdate = null,
-    askedClients = [],
-  } = raw as Record<string, unknown>
-  const optionalString = (value: unknown): value is string | null =>
-    value === null || (typeof value === 'string' && value.length <= 256)
-  if (
-    version !== 1 ||
-    !optionalString(lastRunVersion) ||
-    !optionalString(dismissedUpdate) ||
-    !optionalString(updateAfterMove) ||
-    !optionalString(notifiedUpdate)
-  ) {
-    return null
-  }
-  // A kept list that no longer reads is only dropped: the next check fetches it again.
+  const { version, askedClients = [] } = raw as Record<string, unknown>
+  if (version !== 1) return null
   return {
-    lastRunVersion,
-    dismissedUpdate,
-    updateAfterMove,
-    updateSources: signedList(updateSources),
-    notifiedUpdate,
     askedClients: clientIds(askedClients),
   }
 }
@@ -80,11 +41,6 @@ export class AppStateStore {
   static async load(userDataPath: string): Promise<AppStateStore> {
     const path = join(userDataPath, 'app-state.json')
     const empty: AppState = {
-      lastRunVersion: null,
-      dismissedUpdate: null,
-      updateAfterMove: null,
-      updateSources: null,
-      notifiedUpdate: null,
       askedClients: [],
     }
     const read = await readJsonFile(path)
@@ -107,14 +63,7 @@ export class AppStateStore {
 
   update(changes: Partial<AppState>): void {
     const next = { ...this.state, ...changes }
-    if (
-      next.lastRunVersion === this.state.lastRunVersion &&
-      next.dismissedUpdate === this.state.dismissedUpdate &&
-      next.updateAfterMove === this.state.updateAfterMove &&
-      next.updateSources === this.state.updateSources &&
-      next.notifiedUpdate === this.state.notifiedUpdate &&
-      next.askedClients === this.state.askedClients
-    ) {
+    if (next.askedClients === this.state.askedClients) {
       return
     }
     this.state = { ...next, askedClients: next.askedClients.slice(-MAX_ASKED) }

@@ -1,7 +1,3 @@
-// A face installed on this computer, picked from a searchable menu: the terminal's, and the
-// interface's, replies' and code's in Appearance (each with an optional Chinese font). Where the
-// window cannot list fonts, a name typed into the search is used as it is.
-
 import { useRef, useState } from 'react'
 import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
 import { ArrowDown01Icon } from '@hugeicons/core-free-icons'
@@ -23,7 +19,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from '@renderer/components/ui/combobox'
-import { listInstalledFonts, type FontList } from '@renderer/features/terminal/local-fonts'
+import { listInstalledFonts, type FontList } from './local-fonts'
 import { cn } from '@renderer/lib/utils'
 import { useHostScope } from '@renderer/stores/host-scope'
 import { ControlError, LoadingDots } from './controls'
@@ -39,25 +35,6 @@ interface FontChoice {
   id: string | null
   label: string
   custom?: boolean
-}
-
-/** The terminal's face, over the code font. */
-export function FontFamily({ label }: { label: string }) {
-  const { t } = useTranslation('settings')
-  const { useSettingsStore } = useHostScope()
-  const family = useSettingsStore((s) => s.settings.terminal.fontFamily) ?? null
-  const [apply, error] = useApply()
-  return (
-    <FontPicker
-      label={label}
-      family={family}
-      defaultLabel={t('terminal.fontFamily.default')}
-      monospace
-      fallback="var(--font-mono)"
-      error={error}
-      onPick={(id) => apply({ terminal: { fontFamily: id } })}
-    />
-  )
 }
 
 const ROLE_FALLBACK: Record<UserFontRole, string> = {

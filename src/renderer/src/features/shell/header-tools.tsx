@@ -50,10 +50,6 @@ import {
 } from './top-bar-layout'
 import { createShellResizeDeferrer } from './shell-resize'
 
-/**
- * 会话顶栏右侧工具区：常驻看板和文件快捷按钮，分屏时显示关闭窗格按钮，
- * 面板收起时最右为侧边面板开关（展开后该开关移至面板标签行最右以保持同坐标）。
- */
 export function HeaderTools({
   panel,
   summary,
@@ -112,7 +108,7 @@ export function HeaderTools({
 
 /** 顶栏快捷按钮定义，对应侧边面板中的常用标签。 */
 interface Tool {
-  id: 'swarm' | 'board' | 'files'
+  id: 'swarm' | 'board'
   /** 悬停提示文案，必要时附带运行与待处理摘要。 */
   label: string
   icon: IconSvgElement
@@ -162,7 +158,6 @@ function useToolSlots(ref: RefObject<HTMLElement | null>, fixedSlots: number): n
   return slots
 }
 
-/** 顶栏快捷按钮列表：依次为看板和文件。 */
 function useBarTools({
   panel,
   sessionId,
@@ -236,13 +231,6 @@ function useBarTools({
       onSelect: select('board'),
     })
   }
-  tools.push({
-    id: 'files',
-    label: t('headerTools.files'),
-    icon: SURFACE_ICON.files,
-    open: shownPane === 'files',
-    onSelect: select('files'),
-  })
   return tools
 }
 

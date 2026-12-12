@@ -71,7 +71,6 @@ import {
   type ProxySettings,
   type SettingsFile,
   type SettingsPatch,
-  type TerminalSettings,
   USER_FONT_KEYS,
   ZOOM_LEVELS,
 } from '@shared/settings'
@@ -340,6 +339,7 @@ function readShortcutOverrides(raw: unknown, problems: string[]): CustomShortcut
   }
   const result: CustomShortcutOverrides = {}
   for (const [id, value] of Object.entries(raw)) {
+    if (id === 'toggleTerminal') continue
     if (!isCustomizableShortcutId(id)) {
       problems.push(`"shortcuts.overrides" names an unknown shortcut "${id}"`)
       continue
@@ -567,10 +567,6 @@ const SECTION_FIELDS = {
     badge: isBoolean,
     island: isBoolean,
   },
-  updates: {
-    automatic: oneOf('download', 'restart', 'notify', 'off'),
-    source: oneOf('auto', 'github'),
-  },
   privacy: { hideAccount: isBoolean },
   diagnostics: { verboseUntil: isVerboseUntil },
   usage: {
@@ -615,7 +611,6 @@ const SECTION_FIELDS = {
 type FieldSection = keyof typeof SECTION_FIELDS
 
 const FIELD_SECTIONS = Object.keys(SECTION_FIELDS) as FieldSection[]
-const FONT_SIZES = [12, 13, 14] as const
 const MAX_PATH_LENGTH = 4096
 const MAX_URL_LENGTH = 2048
 const MAX_NO_PROXY_LENGTH = 4096
@@ -1655,32 +1650,6 @@ export function validateSettingsPatch(raw: unknown): SettingsPatch {
     } else if (section === 'startModes') {
       const problem = checkStartModes(value, 'startModes')
       if (problem) problems.push(problem)
-    } else if (section === 'terminal') {
-      if (!isRecord(value)) {
-        problems.push('"terminal" must be an object')
-        continue
-      }
-      for (const [key, fieldValue] of Object.entries(value)) {
-        if (key === 'fontSize') {
-          const problem = oneOf(...FONT_SIZES)(fieldValue, 'terminal.fontSize')
-          if (problem) problems.push(problem)
-        } else if (key === 'fontFamily') {
-          const problem =
-            fieldValue === null ? null : checkFontFamily(fieldValue, 'terminal.fontFamily')
-          if (problem) problems.push(problem)
-        } else if (key === 'shellPath') {
-          if (fieldValue !== null) {
-            problems.push(
-              '"terminal.shellPath" can only be cleared with null; choose a program in the dialog',
-            )
-          }
-        } else if (key === 'ctrlCopyPaste') {
-          const problem = isBoolean(fieldValue, 'terminal.ctrlCopyPaste')
-          if (problem) problems.push(problem)
-        } else {
-          problems.push(`Unknown setting "terminal.${key}"`)
-        }
-      }
     } else {
       problems.push(`Unknown setting "${section}"`)
     }
@@ -1863,17 +1832,6 @@ export function mergeSettings(
       if (change?.autoUpdate === true) delete entry.autoUpdate
       if (Object.keys(entry).length > 0) next.agents[harnessId] = entry
       else delete next.agents[harnessId]
-    }
-  }
-  if (patch.terminal) {
-    if (patch.terminal.fontSize !== undefined) next.terminal.fontSize = patch.terminal.fontSize
-    if (patch.terminal.fontFamily === null) delete next.terminal.fontFamily
-    else if (patch.terminal.fontFamily !== undefined) {
-      next.terminal.fontFamily = patch.terminal.fontFamily
-    }
-    if (patch.terminal.shellPath === null) delete next.terminal.shellPath
-    if (patch.terminal.ctrlCopyPaste !== undefined) {
-      next.terminal.ctrlCopyPaste = patch.terminal.ctrlCopyPaste
     }
   }
   return next
@@ -2063,12 +2021,6 @@ export function withMovedAgent(
   return next
 }
 
-export function withShellPath(current: SettingsFile, shellPath: string): SettingsFile {
-  const next = structuredClone(current)
-  next.terminal.shellPath = shellPath
-  return next
-}
-
 export interface LoadedSettings {
   settings: SettingsFile
   /** What was wrong with the file; any problem means it is quarantined before it is rewritten. */
@@ -2236,32 +2188,6 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
     else settings.disabledAgents = readAgentIds(raw.disabledAgents)
   }
   if (raw.startModes !== undefined) settings.startModes = readStartModes(raw.startModes, problems)
-  if (raw.terminal !== undefined) {
-    if (!isRecord(raw.terminal)) problems.push('"terminal" must be an object')
-    else {
-      const { fontSize, fontFamily, shellPath, ctrlCopyPaste } = raw.terminal
-      if (fontSize !== undefined) {
-        const problem = oneOf(...FONT_SIZES)(fontSize, 'terminal.fontSize')
-        if (problem) problems.push(problem)
-        else settings.terminal.fontSize = fontSize as SettingsFile['terminal']['fontSize']
-      }
-      if (fontFamily !== undefined) {
-        const problem = checkFontFamily(fontFamily, 'terminal.fontFamily')
-        if (problem) problems.push(problem)
-        else settings.terminal.fontFamily = fontFamily as string
-      }
-      if (shellPath !== undefined) {
-        const problem = checkStoredPath(shellPath, 'terminal.shellPath')
-        if (problem) problems.push(problem)
-        else settings.terminal.shellPath = shellPath as string
-      }
-      if (ctrlCopyPaste !== undefined) {
-        const problem = isBoolean(ctrlCopyPaste, 'terminal.ctrlCopyPaste')
-        if (problem) problems.push(problem)
-        else settings.terminal.ctrlCopyPaste = ctrlCopyPaste as boolean
-      }
-    }
-  }
   return { settings, problems, readOnly: version > SETTINGS_VERSION }
 }
 
@@ -2466,7 +2392,7 @@ export function hostSettings(settings: SettingsFile, systemLocale: Locale): Host
     thinkingTranslationModel: structuredClone(settings.general.thinkingTranslationModel),
     scratchRoot: settings.general.scratchRoot,
     defaultAgent: settings.general.defaultAgent,
-    downloadService: settings.updates.source === 'auto',
+    downloadService: true,
   }
 }
 
@@ -2485,20 +2411,11 @@ const HOST_SECTIONS: ReadonlySet<SettingsSection> = new Set([
   'startedSessions',
   'bots',
   'usage',
-  'updates',
 ])
 
 /** Whether a change touches what the agent host is sent; a language change is checked apart. */
 export function reachesHost(changed: ReadonlySet<SettingsSection>): boolean {
   return [...changed].some((section) => HOST_SECTIONS.has(section))
-}
-
-export function terminalSettings(settings: SettingsFile): TerminalSettings {
-  return {
-    shellPath: settings.terminal.shellPath ?? null,
-    fontSize: settings.terminal.fontSize,
-    // 已配对设备默认始终允许使用主机终端
-  }
 }
 
 /** The keys of the file that only mark it, which no section holds. */

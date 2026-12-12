@@ -13,14 +13,6 @@ import {
   type GuideFlags,
   type GuideTopic,
 } from '../guide/guide'
-import {
-  isTerminalToolName,
-  TERMINAL_AUTO_MODE_TOOLS,
-  TERMINAL_READ_TOOLS,
-  TERMINAL_TOOLS,
-  TerminalTools,
-  type TerminalToolDeps,
-} from '../terminals/tools'
 import { addLogSecret } from '@shared/log/process-log'
 import {
   DEFAULT_EXTERNAL_MCP_SETTINGS,
@@ -167,13 +159,6 @@ import {
 import { pathKey } from '../paths'
 import type { Platform } from '@shared/platform'
 import {
-  isReportToolName,
-  REPORT_TOOL,
-  REPORT_TOOLS,
-  ReportTools,
-  type ReportToolsDeps,
-} from '../report-tool'
-import {
   ENTRY_MEMORY_TOOLS,
   isMemoryToolName,
   MEMORY_TOOL_NAMES,
@@ -221,9 +206,7 @@ const SERVICE_TOOLS: Tool[] = [
   ...DATA_TOOLS,
   ...SESSION_TOOLS,
   ...PLAN_TOOLS,
-  ...REPORT_TOOLS,
   ...BROWSER_TOOLS,
-  ...TERMINAL_TOOLS,
 ]
 
 /** 协议基础设施工具：随上层功能开关或剩余主题自动显隐，不接受用户手动禁用以免破坏基础能力。 */
@@ -247,9 +230,7 @@ const TOOL_GROUPS: ReadonlyMap<string, McpToolGroup> = new Map(
       [DECISION_TOOLS, 'sessions'],
       [FILE_ACCESS_TOOLS, 'sessions'],
       [BROWSER_TOOLS, 'browser'],
-      [TERMINAL_TOOLS, 'terminal'],
       [MEMORY_TOOLS, 'memory'],
-      [REPORT_TOOLS, 'reports'],
       [WORKFLOW_TOOLS, 'workflows'],
       [SETTINGS_TOOLS, 'settings'],
       [ROUTINE_TOOLS, 'routines'],
@@ -277,7 +258,6 @@ const TOPIC_GROUPS: Partial<Record<GuideTopic, McpToolGroup>> = {
   sessions: 'sessions',
   workflows: 'workflows',
   browser: 'browser',
-  terminals: 'terminal',
   marketplace: 'marketplace',
   settings: 'settings',
   routines: 'routines',
@@ -303,7 +283,6 @@ const EXTERNAL_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   ...ASKING_TOOLS,
   PLAN_TOOL,
   SUGGEST_TOOL,
-  REPORT_TOOL,
   ...GENUI_TOOL_NAMES,
   ...DECISION_TOOL_NAMES,
   'open_settings',
@@ -324,7 +303,7 @@ const EXTERNAL_HTTP_SESSIONS_LIMIT = 32
 function externalInstructions(flags: GuideFlags): string {
   const notes = [
     'You are connected to Kettu over its local external MCP server.',
-    'You can orchestrate coding agents on this computer and paired hosts (list_targets, list_agents, start_session, send_message, get_session, read_session_history, list_sessions, stop_session, rename_session, archive_session, unarchive_session), read/write artifacts and project memory, and use the built-in browser and terminals when available.',
+    'You can orchestrate coding agents on this computer and paired hosts (list_targets, list_agents, start_session, send_message, get_session, read_session_history, list_sessions, stop_session, rename_session, archive_session, unarchive_session), read/write artifacts and project memory, and use the built-in browser when available.',
     'Ownership boundary: send_message, stop_session, rename_session, archive_session, and unarchive_session apply only to sessions started through external MCP — never to existing user sessions.',
     'External MCP callers do not receive push completion callbacks; poll progress with get_session or read_session_history.',
     'Call read_kettu_guide with a topic name before using specialized tools.',
@@ -380,8 +359,6 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   data?: ArtifactData
   /** Where the plan tool writes. */
   plan: PlanToolsDeps
-  /** Where the problem report tool adds its drafts. */
-  report: ReportToolsDeps
   /**
    * Where the next-message tool keeps a turn's suggestion, which only the sessions that suggest by
    * it are listed; without it none is.
@@ -391,8 +368,7 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   memory?: MemoryToolsDeps
   /** Whether the agent's session `id` is a subagent that runs under a session of its own. */
   subagentCall?(process: AgentProcess, id: string): boolean
-  /** The terminal host behind the `terminal_*` tools; without it every call fails. */
-  terminals?: Omit<TerminalToolDeps, 'sessionOf' | 'folderOf'>
+  agentPasswords?(): boolean
   /** The workflow tools; without them the service lists none. */
   workflow?: WorkflowToolsDeps
   /** 工作流卡片工具在服务端完成执行后的通知，供宿主在 ACP 省略输出时补齐卡片元数据。 */
@@ -588,9 +564,7 @@ function entry(
         ...(suggestMode === 'marker' ? [] : [SUGGEST_TOOL]),
         ...ARTIFACT_READ_TOOLS,
         ...DATA_READ_TOOLS,
-        ...TERMINAL_READ_TOOLS,
         ...BROWSER_READ_TOOLS,
-        REPORT_TOOL,
         GUIDE_TOOL,
         FIND_TOOL,
         ...SKILL_TOOL_NAMES,
@@ -608,11 +582,7 @@ function entry(
         ...(tiered ? [GATEWAY_TOOL] : []),
       ].filter(keep),
       // 仅在 Auto 权限模式下自动放行的可回滚内置工具（不可逆删除、高危终端命令、桌面点击/键入与插件工具仍需确认）。
-      autoModeAllow: [
-        ...ARTIFACT_AUTO_MODE_TOOLS,
-        ...BROWSER_AUTO_MODE_TOOLS,
-        ...TERMINAL_AUTO_MODE_TOOLS,
-      ].filter(keep),
+      autoModeAllow: [...ARTIFACT_AUTO_MODE_TOOLS, ...BROWSER_AUTO_MODE_TOOLS].filter(keep),
       prompt,
       secret: true,
     },
@@ -671,11 +641,9 @@ export class ArtifactService {
   private readonly tools: ArtifactTools
   private readonly sessionTools: SessionTools
   private readonly planTools: PlanTools
-  private readonly reportTools: ReportTools
   private readonly suggestTools: SuggestTools | null
   private readonly memoryTools: MemoryTools | null
   private readonly browserTools: BrowserTools
-  private readonly terminalTools: TerminalTools | null
   private readonly dataTools: DataTools | null
   private readonly workflowTools: WorkflowTools | null
   private readonly skillTools: SkillTools | null
@@ -691,7 +659,6 @@ export class ArtifactService {
     this.dataTools = deps.data ? new DataTools({ data: deps.data }) : null
     this.sessionTools = new SessionTools(deps.sessions)
     this.planTools = new PlanTools(deps.plan)
-    this.reportTools = new ReportTools(deps.report)
     this.suggestTools = deps.suggest ? new SuggestTools(deps.suggest) : null
     this.memoryTools = deps.memory ? new MemoryTools(deps.memory) : null
     this.workflowTools = deps.workflow ? new WorkflowTools(deps.workflow) : null
@@ -713,19 +680,6 @@ export class ArtifactService {
         this.externalContexts.get(sessionId)?.project ?? deps.sessionProject?.(sessionId) ?? '',
       ...(deps.browserAccess ? { access: deps.browserAccess } : {}),
     })
-    const terminals = deps.terminals
-    this.terminalTools = terminals
-      ? new TerminalTools({
-          ...terminals,
-          sessionOf: (sessionId) => deps.browserSession?.(sessionId) ?? sessionId,
-          folderOf: (sessionId) =>
-            this.externalContexts.get(sessionId)?.folder ||
-            this.externalContexts.get(sessionId)?.project ||
-            deps.sessionFolder?.(sessionId) ||
-            deps.sessionProject?.(sessionId) ||
-            null,
-        })
-      : null
   }
 
   /** `host:browser-waiting`: the call waits on a new origin, so its own limit grows to that wait. */
@@ -920,8 +874,7 @@ export class ArtifactService {
       ...(this.deps.mcp ? MCP_TOOLS : []),
       ...(this.deps.bots ? BOT_TOOLS : []),
     ]
-    const base = this.terminalTools?.listed(raw) ?? raw
-    return base.filter((tool) => !EXTERNAL_EXCLUDED_TOOLS.has(tool.name))
+    return raw.filter((tool) => !EXTERNAL_EXCLUDED_TOOLS.has(tool.name))
   }
 
   /**
@@ -1051,7 +1004,7 @@ export class ArtifactService {
   /** 计算当前实际关闭的内置能力组集合（含显式整组关闭以及组内工具已被单工具项全关的分组）。 */
   private effectiveDisabledGroups(): KettuBuiltinGroup[] {
     const filter = this.deps.builtinFilter?.()
-    const explicit = new Set<KettuBuiltinGroup>(filter?.disabledGroups ?? [])
+    const explicit = new Set<KettuBuiltinGroup>(['terminal', ...(filter?.disabledGroups ?? [])])
     if (filter?.disabledTools?.length) {
       const disabledTools = new Set(filter.disabledTools)
       const byGroup = new Map<KettuBuiltinGroup, string[]>()
@@ -1082,7 +1035,7 @@ export class ArtifactService {
       suggest: this.workflowTools?.suggests ?? false,
       workflows: this.workflowTools?.enabled ?? true,
       memory: this.memoryOn,
-      passwords: this.deps.terminals?.passwords?.() === true,
+      passwords: this.deps.agentPasswords?.() === true,
       ...(disabledGroups.length > 0 ? { disabledGroups } : {}),
       ...(disabledSkills && disabledSkills.length > 0 ? { disabledSkills } : {}),
       ...(browserNavigateOff ? { browserNavigateOff: true } : {}),
@@ -1226,8 +1179,7 @@ export class ArtifactService {
         : folderSessions !== null &&
           [...folderSessions].some((id) => this.skillTools?.listed(id) === true)
       : this.skillTools
-    const base = this.terminalTools?.listed(this.serviceTools) ?? this.serviceTools
-    const filteredBase = base.flatMap((tool) => {
+    const filteredBase = this.serviceTools.flatMap((tool) => {
       if (!isSessionToolName(tool.name)) return [tool]
       const own = roleSessionTools.get(tool.name)
       return own ? [own] : []
@@ -2550,17 +2502,6 @@ export class ArtifactService {
     if (this.suggestTools && isSuggestToolName(name)) {
       return this.suggestTools.call(caller, name, input)
     }
-    if (isReportToolName(name)) {
-      try {
-        return this.reportTools.call(caller, name, input)
-      } catch (error) {
-        this.deps.log('error', `${REPORT_TOOL} failed: ${(error as Error).message}`)
-        throw new McpError(
-          ErrorCode.InternalError,
-          `${REPORT_TOOL} failed: ${(error as Error).message}`,
-        )
-      }
-    }
     if (this.memoryTools && isMemoryToolName(name)) {
       // While memory is off they are not listed, and a call answers that it is off.
       try {
@@ -2659,17 +2600,6 @@ export class ArtifactService {
     if (isBrowserToolName(name)) {
       try {
         return await this.browserTools.call(caller, name, input)
-      } catch (error) {
-        this.deps.log('error', `${name} failed: ${(error as Error).message}`)
-        throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)
-      }
-    }
-    if (isTerminalToolName(name)) {
-      if (!this.terminalTools) {
-        throw new McpError(ErrorCode.InternalError, `${name} is not available on this host`)
-      }
-      try {
-        return await this.terminalTools.call(caller, name, input)
       } catch (error) {
         this.deps.log('error', `${name} failed: ${(error as Error).message}`)
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)

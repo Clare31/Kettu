@@ -71,7 +71,6 @@
     "gitChanges_other": "{{count}} uncommitted changes",
     "contextDetail": "{{percent}}% ({{used}} / {{cap}})",
     "openGit": "Open Git",
-    "openTerminal": "Terminal",
     "copyPath": "Copy path",
     "pathCopied": "Copied"
   },
@@ -167,7 +166,6 @@
     "copyCommand": "Copy command",
     "copied": "Copied",
     "openTitle": "Open {{title}}",
-    "openTerminal": "Open in Terminal",
     "logs": "Logs",
     "logsHint": "Inspect all command run logs in this session",
     "fullLog": "Full log",

@@ -3,14 +3,12 @@ import {
   AlertCircleIcon,
   Archive01Icon,
   ArrowUp02Icon,
-  Bug01Icon,
   Download04Icon,
   RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import type { AgentStatus, Project } from '@shared/agent-host'
-import type { ReportOrigin } from '@shared/report'
 import type { AgentId, UserContent } from '@shared/thread'
 import { unarchiveProject, unarchiveSession } from '@renderer/app/actions'
 import { Button } from '@renderer/components/ui/button'
@@ -27,7 +25,6 @@ import { errorMessage } from '@renderer/lib/host'
 import { cn } from '@renderer/lib/utils'
 import { agentName, agentsOn, useAgentsStore } from '@renderer/stores/agents'
 import type { OtherHost } from '@renderer/stores/hosts'
-import { openReport } from '@renderer/stores/report'
 import { contentAttachments } from './composer/attachments'
 import { SentAttachments, UserContentView } from './entries/user-content'
 import { TurnDots } from './turn-dots'
@@ -341,15 +338,12 @@ export function FailedState({
   message,
   detail,
   onRetry,
-  report,
   action,
 }: {
   title: string
   message: string
   detail?: string
   onRetry?: () => void
-  /** What the report carries of where it failed, and the host it failed on. */
-  report?: { hostId: string | null; sessionId?: string; agentId?: AgentId }
   /** The button that fixes it, before Retry. */
   action?: ReactNode
 }) {
@@ -380,13 +374,7 @@ export function FailedState({
           {detail}
         </pre>
       )}
-      <FailedActions
-        className="pl-6"
-        onRetry={onRetry}
-        report={report}
-        error={detail ? `${message}\n${detail}` : message}
-        action={action}
-      />
+      <FailedActions className="pl-6" onRetry={onRetry} action={action} />
     </div>
   )
 }
@@ -395,18 +383,11 @@ export function FailedState({
 export function FailedActions({
   onRetry,
   retrying = false,
-  report,
-  origin = 'error',
-  error,
   className,
   action,
 }: {
   onRetry?: () => void
   retrying?: boolean
-  report?: { hostId: string | null; sessionId?: string; agentId?: AgentId }
-  /** What failed, which the report's description starts from. */
-  origin?: ReportOrigin
-  error: string
   className?: string
   /** The button that fixes it, which comes first in Retry's place as the main action. */
   action?: ReactNode
@@ -435,24 +416,6 @@ export function FailedActions({
           {t('common:actions.retry')}
         </Button>
       )}
-      <Button
-        variant="outline"
-        size="compact"
-        onClick={() =>
-          void openReport({
-            hostId: report?.hostId ?? null,
-            origin,
-            context: {
-              sessionId: report?.sessionId ?? null,
-              agentId: report?.agentId ?? null,
-              error,
-            },
-          })
-        }
-      >
-        <HugeiconsIcon icon={Bug01Icon} strokeWidth={1.9} aria-hidden data-icon="inline-start" />
-        {t('failed.reportProblem')}
-      </Button>
     </div>
   )
 }

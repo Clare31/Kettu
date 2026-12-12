@@ -194,11 +194,6 @@
     "silent": "The agent host did not answer in time",
     "exited": "The agent host exited"
   },
-  "terminalHost": {
-    "stopped": "The terminal host stopped",
-    "silent": "The terminal did not answer in time",
-    "notRunning": "The terminal host is not running"
-  },
   "deviceHost": {
     "stopped": "The device host stopped",
     "silent": "The device did not answer in time",

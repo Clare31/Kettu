@@ -2,7 +2,6 @@
   "headerTools": {
     "swarm": "Swarm",
     "board": "Board",
-    "files": "Files",
     "closePane": "Close pane",
     "leaveSession": "Leave session",
     "sideChatNews": "New answer"
@@ -58,14 +57,10 @@
     "addFiles": "Add files or photos",
     "addMenu": "Open the + menu",
     "stashPrompt": "Stash current prompt",
-    "toggleTerminal": "Show or hide the terminal",
-    "newTerminal": "New terminal",
-    "askSelection": "Ask about the selection",
     "groups": {
       "general": "General",
       "sessions": "Sessions",
-      "composer": "Composer",
-      "terminal": "Terminal"
+      "composer": "Composer"
     },
     "sideChat": "Open, focus or hide the side chat"
   },
@@ -92,7 +87,6 @@
       "new-session": "New session",
       "overview": "Overview",
       "all-history": "History",
-      "terminal": "Terminal",
       "settings": "Settings"
     }
   },
@@ -140,7 +134,6 @@
     "add": "Open in the side panel",
     "recording": "Recording",
     "kinds": {
-      "terminal": "Terminals",
       "browser": "Pages",
       "devices": "Devices",
       "panes": "Panels"
@@ -150,10 +143,8 @@
       "text": "Everything open beside the session sits in one row of tabs. What the agent opens shows here too."
     },
     "list": {
-      "terminal": "Terminal",
       "browser": "Page",
       "devices": "Mobile device",
-      "files": "Files",
       "git": "Git",
       "gitGraph": "Branch graph",
       "board": "Board",
@@ -166,7 +157,6 @@
       "open": "Opened",
       "live": "In use",
       "off": {
-        "terminal": "Off on this computer",
         "firstMessage": "After the first message",
         "webBrowser": "Desktop app only",
         "noDevices": "Needs Xcode or Android SDK",

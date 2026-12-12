@@ -1,8 +1,6 @@
 import { useEffect } from 'react'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { useBackLayersStore } from '@renderer/stores/back-layers'
-import { allowsTerminal, useHostsStore } from '@renderer/stores/hosts'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
@@ -35,7 +33,6 @@ function readMobileLayers(): MobileLayer[] {
         sessions: useSessionsStore.getState().byId,
         tasks: useTasksStore.getState().summaries,
         sidePane: view.sidePane,
-        terminalAllowed: (path) => allowsTerminal(hostOfPath(path)),
       })
     : null
   const viewer = useViewerStore.getState()
@@ -86,7 +83,6 @@ export function useMobileHistory(): void {
       useProjectsStore.subscribe(onChange),
       useSessionsStore.subscribe(onChange),
       useTasksStore.subscribe(onChange),
-      useHostsStore.subscribe(onChange),
       useViewerStore.subscribe(onChange),
       useBackLayersStore.subscribe(onChange),
     ]

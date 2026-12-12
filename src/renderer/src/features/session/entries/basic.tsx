@@ -16,7 +16,6 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { RoutineRef } from '@shared/routines'
 import { parseGenUiActionNotice } from '@shared/genui'
-import { parseReplyRunNotice } from '@shared/terminal-agent'
 import { isKettuDividerEvent, parseAgyInlineWarning, sessionReportFrom } from '@shared/thread'
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import {
@@ -48,12 +47,10 @@ import { ConfigWarningEntry } from './config-warning'
 import { CutTurnEnd } from './cut-turn'
 import { FailedTurnActions, LimitContinueLine } from './failed-turn'
 import { OutOfCreditEnd } from './out-of-credit'
-import { UpdateResumeBlockedNotice } from './update-resume-notice'
 import { splitLinks } from './text-links'
 import { AttachedNote } from './attached-note'
 import { ChannelSource } from './channel-source'
 import { UserActions } from './message-actions'
-import { ReplyRunChip } from './reply-run-chip'
 import { GenUiActionRow } from '../genui/genui-action-row'
 import { SentCommandNote } from './sent-command'
 import { HandoffResultCard } from './handoff-cards'
@@ -98,8 +95,7 @@ export const UserEntry = memo(function UserEntry({
   const rest = entry.content.filter((c) => c.type !== 'ref' || c.ref.kind !== 'attachment')
   const only = rest.length === 1 ? rest[0] : undefined
   const command = rest.flatMap((c) => (c.type === 'text' && c.command ? [c.command] : []))[0]
-  const runNotice = only?.type === 'text' ? parseReplyRunNotice(only.text) : null
-  const genuiNotice = !runNotice && only?.type === 'text' ? parseGenUiActionNotice(only.text) : null
+  const genuiNotice = only?.type === 'text' ? parseGenUiActionNotice(only.text) : null
   // Kettu's report of a turn another session ended is an event, not a message.
   const report = sessionReportFrom(entry)
   if (report?.handoff) {
@@ -164,12 +160,8 @@ export const UserEntry = memo(function UserEntry({
         ) : genuiNotice ? (
           <GenUiActionRow notice={genuiNotice} />
         ) : (
-          <div className="ks-user__bubble" data-run-notice={runNotice ? '' : undefined}>
-            {runNotice ? (
-              <ReplyRunChip terminalId={runNotice.terminalId} command={runNotice.command} />
-            ) : (
-              <UserContentView content={rest} sessionId={sessionId} entryId={entryId} />
-            )}
+          <div className="ks-user__bubble">
+            <UserContentView content={rest} sessionId={sessionId} entryId={entryId} />
           </div>
         ))}
       {command && !externalInput && <SentCommandNote command={command} />}
@@ -388,17 +380,7 @@ export const NoticeEntry = memo(function NoticeEntry({
       <OutOfCreditEnd title={entry.title} description={entry.description} className={animation} />
     )
   }
-  if (entry.cause === 'update_resume_blocked') {
-    return (
-      <UpdateResumeBlockedNotice
-        sessionId={sessionId}
-        entryId={entryId}
-        title={entry.title}
-        description={entry.description}
-        className={animation}
-      />
-    )
-  }
+  if (entry.cause === 'update_resume_blocked') return null
   if (entry.configWarning) {
     return (
       <ConfigWarningEntry

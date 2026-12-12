@@ -1,9 +1,9 @@
-import { useDeferredValue, useEffect, useMemo } from 'react'
+import { useDeferredValue, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { topLevelWorkspaceEntries } from '@shared/mention-menu'
 import type { ThreadState } from '@shared/thread'
 import { resolveWorkspaceRoots } from '@renderer/features/files/multi-root'
-import { loadFiles, useFilesStore, watchFiles, type ProjectFiles } from '@renderer/stores/files'
+import { useProjectFileLists, type ProjectFiles } from '@renderer/features/files/file-refs'
 import { samePath as sameRepoPath } from '@renderer/lib/host-paths'
 import { useProjectsStore } from '@renderer/stores/projects'
 import { useThreadsStore } from '@renderer/stores/threads'
@@ -72,21 +72,8 @@ export function useMentionList(
   const rootsKey = roots.map((r) => r.path).join('\0')
   const active = query !== null && projectPath !== null
 
-  useEffect(() => {
-    if (!active) return
-    const paths = rootsKey ? rootsKey.split('\0') : [projectPath]
-    const stops = paths.map((path) => {
-      const stop = watchFiles(path)
-      void loadFiles(path)
-      return stop
-    })
-    return () => {
-      for (const stop of stops) stop()
-    }
-  }, [active, projectPath, rootsKey])
-
-  const files = useFilesStore((s) => (active ? s.byProject[projectPath] : undefined))
-  const byProject = useFilesStore((s) => (active && multiRoot ? s.byProject : undefined))
+  const byProject = useProjectFileLists(active ? rootsKey || projectPath : '')
+  const files = active ? byProject[projectPath] : undefined
   // Matching tens of thousands of paths can trail the typing rather than hold it up; the rows
   // shown are always those of the query they were matched for.
   const typed = useDeferredValue(query)

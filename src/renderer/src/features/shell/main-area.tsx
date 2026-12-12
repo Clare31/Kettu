@@ -5,16 +5,12 @@ import { useNarrowWindow, usePhoneWindow } from '@renderer/features/shell/narrow
 import { SHEET } from '@renderer/features/shell/sheet'
 import { SidePanelArea } from '@renderer/features/shell/side-panel-area'
 import { SplitView } from '@renderer/features/split/split-view'
-import { focusedPane } from '@renderer/features/split/layout'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { cn } from '@renderer/lib/utils'
-import { allowsTerminal, useHostsStore } from '@renderer/stores/hosts'
 import { activeProjects, useProjectsStore } from '@renderer/stores/projects'
 import { openBotChat } from '@renderer/features/bots/open-bot-chat'
 import {
   openNewSession,
   paneProjectPath,
-  panelOf,
   resolveSplitSidePanel,
   sessionsShown,
   taskPanel,
@@ -88,22 +84,16 @@ function MainAreaContent() {
   const selected = useViewStore((s) => s.projectPath)
   const main = useViewStore((s) => s.main)
   const layout = useViewStore((s) => s.layout)
-  const focused = focusedPane(layout).view
-  const focusedFolder = useSessionFolder(focused.kind === 'session' ? focused.sessionId : null)
   const narrow = useNarrowWindow()
   const phone = usePhoneWindow()
   const compactPane = phone || narrow
-  // Re-evaluate retained split side panels when remote host terminal permissions change.
-  const hostsStatus = useHostsStore((s) => s.status)
   const sidePane = useViewStore((s) => s.sidePane)
   const sideTabs = useViewStore((s) => s.sideTabs)
   // 仅在普通会话分屏视图下订阅 botPagePanel，避免 Bot 页挂载/切换话题写入 botPagePanel 时级联重渲 MainAreaContent。
   const botPagePanel = useViewStore((s) => (sessionsShown(s.main) ? s.botPagePanel : null))
-  const terminalPlacement = useViewStore((s) => s.terminalPlacement)
   const boardPlacement = useViewStore((s) => s.boardPlacement)
   const retainedSidePanel = useViewStore((s) => s.retainedSidePanel)
   const resolvedPanel = useMemo(() => {
-    void hostsStatus
     return resolveSplitSidePanel(
       {
         layout,
@@ -111,26 +101,22 @@ function MainAreaContent() {
         sidePane,
         sideTabs,
         botPagePanel,
-        terminalPlacement,
         boardPlacement,
         retainedSidePanel,
       },
       {
         projects,
-        terminalAllowed: (path) => allowsTerminal(hostOfPath(path)),
         isBotMain: (panel) => useSessionsStore.getState().byId[panel]?.origin === 'bot_main',
         compact: compactPane,
         phone,
       },
     )
   }, [
-    hostsStatus,
     layout,
     selected,
     sidePane,
     sideTabs,
     botPagePanel,
-    terminalPlacement,
     boardPlacement,
     retainedSidePanel,
     projects,
@@ -305,11 +291,8 @@ function MainAreaContent() {
   // stays open when focus moves to a pane without one. The area stays around the split even when
   // New session has No project, so the panes do not mount again as focus moves.
   const panel = resolvedPanel.panel
-  const focusedPanel = panelOf(focused, selected, projects)
   const fallbackPath = selected || activeProjects(projects)[0]?.path || null
   const panelPath = panelFolder || paneProjectPath(panelView, selected, projects) || fallbackPath
-  const focusedPanelPath =
-    focusedFolder || paneProjectPath(focused, selected, projects) || fallbackPath
   if (!panelPath) {
     return (
       <PageSheet>
@@ -318,12 +301,7 @@ function MainAreaContent() {
     )
   }
   return (
-    <SidePanelArea
-      projectPath={panelPath}
-      panel={panel}
-      focusedProjectPath={focusedPanelPath}
-      focusedPanel={focusedPanel}
-    >
+    <SidePanelArea projectPath={panelPath} panel={panel}>
       <SplitView />
     </SidePanelArea>
   )

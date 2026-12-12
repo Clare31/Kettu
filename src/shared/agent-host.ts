@@ -181,7 +181,6 @@ import type {
   MemoryScope,
 } from './memory'
 import type { PortConnectionState } from './port-rpc'
-import type { ReportOrigin } from './report'
 export interface PathCompletion {
   folder: string
   entries: { name: string; kind: 'folder' | 'file'; executable: boolean; repo?: boolean }[]
@@ -234,7 +233,6 @@ import type {
   QueuedComments,
   ProjectHooksDecision,
   ProjectMcpDecision,
-  ProblemReportOutcome,
   QuestionAnswer,
   RemoteDelegationOutcome,
   RemoteDelegationPhase,
@@ -1603,20 +1601,6 @@ export interface HostContract {
   'agents.setPinnedModels': { params: { agentId: AgentId; models: string[] }; result: void }
   // The agents the lightweight tasks' model may be pinned to; older hosts lack it.
   'agents.lightAgents': { params: void; result: { agents: LightAgent[] } }
-  // A draft of a problem report's description, written by the agent the report is about, else the
-  // one new sessions start with, from where the report was opened, the error and the host's recent
-  // warnings, with the name of the agent that wrote it; a null draft when there is neither an error nor a
-  // recent record to write from. `language` is the tag the user reads.
-  'agents.draftReport': {
-    params: {
-      origin: ReportOrigin | null
-      sessionId: string | null
-      agentId: AgentId | null
-      error: string | null
-      language: string
-    }
-    result: { draft: string | null; agent: string | null }
-  }
   // For Marketplace › Installed: Kettu's own server and each agent's own file.
   // Neither starts an agent, and neither reads an agent's configuration file.
   'mcp.status': { params: void; result: McpStatus }
@@ -3143,12 +3127,6 @@ export interface HostContract {
     params: { sessionId: string; entryId: string; decision: ProjectHooksDecision }
     result: void
   }
-  // What became of a problem report the agent drafted, from the window or device that sent, saved
-  // or dropped it; the first answer counts.
-  'sessions.answerReport': {
-    params: { sessionId: string; entryId: string; outcome: ProblemReportOutcome }
-    result: void
-  }
   // The answer to an agent's proposed write to global memory, from the window or device that gave
   // it first; `remember` writes it.
   'sessions.answerMemory': {
@@ -3362,7 +3340,6 @@ export const HOST_METHODS = [
   'agents.pinModel',
   'agents.setPinnedModels',
   'agents.lightAgents',
-  'agents.draftReport',
   'mcp.status',
   'mcp.retry',
   'mcp.rotateExternalToken',
@@ -3743,7 +3720,6 @@ export const HOST_METHODS = [
   'terminals.revokeAccess',
   'sessions.answerProjectMcp',
   'sessions.answerProjectHooks',
-  'sessions.answerReport',
   'sessions.answerMemory',
   'sessions.answerBotTargetAccess',
   'sessions.undoMemory',

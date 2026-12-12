@@ -115,13 +115,7 @@ import { PresenceFaces } from './presence-faces'
 import { CanvasPresent } from './canvas-present'
 import { canvasSheets } from './canvas-sheets'
 import { PreviewOnly } from './preview-only'
-import {
-  canvasPageName,
-  reportMissing,
-  useArtifact,
-  useArtifactStates,
-  useListsRead,
-} from './use-artifact'
+import { canvasPageName, useArtifact, useArtifactStates, useListsRead } from './use-artifact'
 import { useComments } from './use-comments'
 import { useDeck, slideName } from './use-deck'
 import { staticCanvas, useCanvasDoc } from './use-canvas-doc'
@@ -1278,18 +1272,13 @@ export default function ArtifactViewer(place: ViewerPlace) {
         }
       >
         {missing ? (
-          <>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setViewerState(id, { right: 'history' })}
-            >
-              {t('menu.versionHistory')}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => reportMissing(id, picked)}>
-              {t('viewer.reportProblem')}
-            </Button>
-          </>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setViewerState(id, { right: 'history' })}
+          >
+            {t('menu.versionHistory')}
+          </Button>
         ) : (
           states.error !== 'notFound' && (
             <Button size="sm" onClick={artifact.retry}>

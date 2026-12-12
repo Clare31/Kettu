@@ -50,20 +50,11 @@ import type {
 } from './signins'
 import type { AgentProvidersApi } from './agent-providers'
 import type { ProvidersApi } from './providers'
-import type { TerminalsApi } from './terminal-host'
-import type { PreparedReport, ReportFileView, ReportRequest, ReportSubmitResult } from './report'
 import type { CatalogInstallResult, CatalogState, ThemeInstallResult, ThemesState } from './themes'
 import type { IslandState } from './island'
 import type { NativePluginId, NativePluginRecord, NativePluginsSnapshot } from './native-plugins'
 import type { AgentId, HarnessId } from './thread'
 import type { TraySwitch, TraySwitchAction, TrayTarget, TrayWidgetItem } from './tray'
-import type {
-  ReleaseNotes,
-  ReleaseNotesRange,
-  ReleaseNotesRangeRequestOptions,
-  ReleaseNotesRequestOptions,
-  UpdateStatus,
-} from './updates'
 
 /** Optional configuration passed when creating an added agent. */
 export interface AddAgentOptions {
@@ -80,16 +71,6 @@ export interface AppInfo {
   logsPath?: string
   isPackaged: boolean
 }
-
-/** Steps to reproduce being recorded, in Unix milliseconds. */
-export interface ReportRecording {
-  startedAt: number
-  endsAt: number
-}
-
-/** A bundle prepared, or why not: too large for the range and extras chosen, or failed. */
-export type ReportPrepareResult =
-  { ok: true; report: PreparedReport } | { ok: false; reason: 'too_large' | 'failed' }
 
 /** Something the user did in a window, for the log: ids, counts and switches, never text. */
 export interface ActionReport {
@@ -187,8 +168,6 @@ export type AppCommand =
   | { kind: 'quit-hint'; countdown: { expiresAt: number; duration: number } | null }
   /** Cmd+W: the page closes the part used last, else the shown session, else the window. */
   | { kind: 'close'; browser?: true }
-  /** Report a problem, from the Help menu or the end of a recording, with its span then. */
-  | { kind: 'report-problem'; span?: { from: number; to: number } }
   /** 主窗口因关闭隐藏、隐藏、最小化或 macOS 应用隐藏而不可见，当前页会话不计为前台已读。 */
   | { kind: 'window-hidden' }
   /** 主窗口恢复可见，重新上报当前前台会话。 */
@@ -324,7 +303,6 @@ export interface IpcInvokeContract {
   }
   // `trash`: move the folder Kettu made for the agent to the trash.
   'settings:remove-agent': { args: [agentId: AgentId, trash: boolean]; result: void }
-  'dialog:choose-shell': { args: []; result: string | null }
   // `title`: the session's, which names the file; the path written, false when cancelled.
   'dialog:export-conversation': { args: [title: string, markdown: string]; result: string | false }
   // `name`: suggested file stem; `format`: csv or json; the path written, false when cancelled.
@@ -352,20 +330,6 @@ export interface IpcInvokeContract {
   'debug:get': { args: []; result: DebugStatus }
   // true restarts in debug mode, false normally; through the quit flow, which may ask first.
   'debug:restart': { args: [debug: boolean]; result: void }
-  // A problem report: the window's screenshot first, then this computer's bundle or one another
-  // host sent, its files to view, and saving or dropping it.
-  'report:capture': { args: []; result: void }
-  'report:prepare': { args: [request: ReportRequest]; result: ReportPrepareResult }
-  'report:adopt': { args: [zip: string]; result: ReportPrepareResult }
-  'report:view': { args: [id: string, path: string]; result: ReportFileView }
-  'report:save': { args: [id: string]; result: string | null }
-  'report:discard': { args: [id: string]; result: void }
-  'report:submit': { args: [id: string]; result: ReportSubmitResult }
-  'report:recording': { args: []; result: ReportRecording | null }
-  'report:record': { args: [on: boolean]; result: ReportRecording | null }
-  // When the last run ended unexpectedly, until the notice of it is dismissed.
-  'report:crash-notice': { args: []; result: number | null }
-  'report:dismiss-crash-notice': { args: []; result: void }
   'shell:show-data-folder': { args: []; result: void }
   'shell:show-item': { args: [path: string]; result: void }
   'shell:open-file': { args: [path: string]; result: void }
@@ -393,27 +357,7 @@ export interface IpcInvokeContract {
     result: NativePluginRecord
   }
   'native-plugins:restart': { args: [id: NativePluginId]; result: NativePluginRecord }
-  'update:get-status': { args: []; result: UpdateStatus }
-  'update:check': { args: []; result: UpdateStatus }
-  'update:download': { args: []; result: void }
-  'update:cancel': { args: []; result: void }
-  'update:restart': { args: []; result: void }
-  'update:running-work': { args: []; result: RunningWork }
-  'update:restart-confirmed': { args: []; result: void }
-  'update:restart-when-idle': { args: []; result: void }
-  'update:cancel-restart-when-idle': { args: []; result: void }
-  'update:dismiss': { args: []; result: void }
-  'update:release-notes': {
-    args: [version: string, options?: ReleaseNotesRequestOptions]
-    result: ReleaseNotes
-  }
-  'update:release-notes-range': {
-    args: [version: string, options?: ReleaseNotesRangeRequestOptions]
-    result: ReleaseNotesRange
-  }
   'agent-host:restart': { args: []; result: void }
-  'terminal-host:restart': { args: []; result: void }
-  'terminal-host:running': { args: []; result: boolean }
   'artifact:open': { args: [id: string]; result: ArtifactOpenResult }
   'artifact:close': { args: [url: string]; result: void }
   /** Registers an isolated Tier-2 GenUI HTML document bound to the calling window and returns its URL. */
@@ -635,7 +579,6 @@ export type IpcInvokeResult<C extends IpcInvokeChannel> = IpcInvokeContract[C]['
 export interface IpcEventContract {
   'settings:changed': SettingsFile
   'themes:changed': ThemesState
-  'update:changed': UpdateStatus
   'app:confirm-quit': QuitRequest
   /** Dismisses an open quit confirmation dialog when resolved remotely or cancelled by main. */
   'app:confirm-quit-resolved': number
@@ -647,7 +590,6 @@ export interface IpcEventContract {
   'window:fullscreen': boolean
   /** The window gained or lost the system's focus. */
   'window:focus': boolean
-  'report:recording-changed': ReportRecording | null
   'app:shortcut': ForwardedKey
   'artifact:blocked': ArtifactBlockedEvent
   'artifact:stopped': ArtifactStoppedEvent
@@ -671,8 +613,6 @@ export interface IpcEventContract {
   'browser:find-result': BrowserFindResult
   /** Captured console errors updated for a session's selected tab. */
   'browser:console-errors': BrowserConsoleErrorsEvent
-  /** A session's agent opened a mobile device, which the pane shows if the panel is free. */
-  'terminals:ready': null
   'browser:site-icon': SiteIconEvent
   /** The sites brought from other browsers changed. */
   'sign-ins:changed': BroughtSite[]
@@ -688,7 +628,6 @@ export type IpcEventChannel = keyof IpcEventContract
 /** Messages the renderer sends to main without waiting for an answer. */
 export interface IpcSendContract {
   'agent-host:connect': []
-  'terminal-host:connect': []
   'perf:interactive': []
   'diagnostics:actions': [actions: ActionReport[]]
   /** The page has no `onConfirmQuit` listener, so main asks with a native dialog instead. */
@@ -714,7 +653,7 @@ export interface IpcSendContract {
   'tray:resize': [height: number]
 }
 
-/** Payload of an agent or terminal host reset. */
+/** Payload of an agent host reset. */
 export interface HostResetEvent {
   /** The host crashed too often and stays down until the renderer calls `restart()`. */
   failed: boolean
@@ -726,8 +665,6 @@ export interface HostResetEvent {
 export interface PreloadEventContract {
   'agent-host:port': [] // the MessagePort travels in the event's ports
   'agent-host:reset': HostResetEvent
-  'terminal-host:port': []
-  'terminal-host:reset': HostResetEvent
 }
 
 /** API the preload script exposes to the renderer as `window.kettu`. */
@@ -912,7 +849,6 @@ export interface KettuApi {
     /** Picks or creates a configuration folder for an agent to add, which `addAgent` accepts. */
     chooseAgentFolder(): Promise<string | null>
     chooseMcpbFile(): Promise<string | null>
-    chooseShell(): Promise<string | null>
     /**
      * Asks where to save a session's conversation as Markdown, named after its title. The path
      * written, true where a browser saved it, or false when the user cancelled.
@@ -934,25 +870,6 @@ export interface KettuApi {
     get(): Promise<DebugStatus>
     restart(debug: boolean): Promise<void>
     onChanged(listener: (status: DebugStatus) => void): () => void
-  }
-  report: {
-    /** Takes the window's screenshot, before the dialog covers it. */
-    capture(): Promise<void>
-    prepare(request: ReportRequest): Promise<ReportPrepareResult>
-    /** A bundle another host built, in base64, kept here like this computer's. */
-    adopt(zip: string): Promise<ReportPrepareResult>
-    view(id: string, path: string): Promise<ReportFileView>
-    /** Asks where to save the zip; resolves to the path, or null if cancelled. */
-    save(id: string): Promise<string | null>
-    discard(id: string): Promise<void>
-    /** Submits a bundle as the user reviewed it, with the sign-in of the host that built it. */
-    submit(id: string): Promise<ReportSubmitResult>
-    recording(): Promise<ReportRecording | null>
-    /** Starts or stops recording steps to reproduce; stopping opens the dialog. */
-    record(on: boolean): Promise<ReportRecording | null>
-    onRecording(listener: (recording: ReportRecording | null) => void): () => void
-    crashNotice(): Promise<number | null>
-    dismissCrashNotice(): Promise<void>
   }
   diagnostics: {
     /** Deletes the detailed records; refused while they are on. */
@@ -1008,33 +925,6 @@ export interface KettuApi {
     setEnabled(id: NativePluginId, enabled: boolean): Promise<NativePluginRecord>
     restart(id: NativePluginId): Promise<NativePluginRecord>
     onChanged(listener: (snapshot: NativePluginsSnapshot) => void): () => void
-  }
-  updates: {
-    getStatus(): Promise<UpdateStatus>
-    check(): Promise<UpdateStatus>
-    /** Update: downloads, then restarts once the download is ready. */
-    download(): Promise<void>
-    /** Stops a download that `download()` started. */
-    cancel(): Promise<void>
-    /** Restart into the ready update, asking first about the work it would stop. */
-    restart(): Promise<void>
-    /** What a restart would stop now, for the update dialog to show before it asks. */
-    runningWork(): Promise<RunningWork>
-    /** Restart into the ready update from the dialog that showed the work it stops. */
-    restartConfirmed(): Promise<void>
-    /** Restart into the ready update by itself once the working sessions finish. */
-    restartWhenIdle(): Promise<void>
-    /** Stops waiting to restart; the update stays ready. */
-    cancelRestartWhenIdle(): Promise<void>
-    dismiss(): Promise<void>
-    /** Fetches or reads cached Markdown release notes for a specific version. */
-    releaseNotes(version: string, options?: ReleaseNotesRequestOptions): Promise<ReleaseNotes>
-    /** 聚合获取从当前版本到目标版本区间内的倒序发布说明（支持离线与单版本回退）。 */
-    releaseNotesRange(
-      version: string,
-      options?: ReleaseNotesRangeRequestOptions,
-    ): Promise<ReleaseNotesRange>
-    onChanged(listener: (status: UpdateStatus) => void): () => void
   }
   /** macOS Full Disk Access status, System Settings deep link, and Kettu.app drag helper. */
   fileAccess: {
@@ -1191,5 +1081,4 @@ export interface KettuApi {
   agents: AgentsApi
   providers: ProvidersApi
   agentProviders: AgentProvidersApi
-  terminals: TerminalsApi
 }

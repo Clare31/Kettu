@@ -2,7 +2,6 @@
   "headerTools": {
     "swarm": "Swarm 协作",
     "board": "看板",
-    "files": "文件",
     "closePane": "关闭窗格",
     "leaveSession": "离开会话",
     "sideChatNews": "有新回答"
@@ -58,14 +57,10 @@
     "addFiles": "添加文件或照片",
     "addMenu": "打开 + 菜单",
     "stashPrompt": "暂存当前提示词",
-    "toggleTerminal": "显示或隐藏终端",
-    "newTerminal": "新建终端",
-    "askSelection": "询问选中的内容",
     "groups": {
       "general": "通用",
       "sessions": "会话",
-      "composer": "输入框",
-      "terminal": "终端"
+      "composer": "输入框"
     },
     "sideChat": "打开、聚焦或收起侧聊"
   },
@@ -92,7 +87,6 @@
       "new-session": "新建会话",
       "overview": "总览",
       "all-history": "历史记录",
-      "terminal": "终端",
       "settings": "设置"
     }
   },
@@ -140,7 +134,6 @@
     "add": "在侧边面板里打开",
     "recording": "正在录屏",
     "kinds": {
-      "terminal": "终端",
       "browser": "网页",
       "devices": "设备",
       "panes": "面板"
@@ -150,10 +143,8 @@
       "text": "会话旁边打开的东西都排在一排标签里，智能体打开的也在这里。"
     },
     "list": {
-      "terminal": "终端",
       "browser": "网页",
       "devices": "移动设备",
-      "files": "文件",
       "git": "Git",
       "gitGraph": "分支图",
       "board": "看板",
@@ -166,7 +157,6 @@
       "open": "已打开",
       "live": "正在用",
       "off": {
-        "terminal": "这台电脑已关闭",
         "firstMessage": "发出第一条消息后",
         "webBrowser": "仅桌面应用",
         "noDevices": "需要 Xcode 或 Android SDK",

@@ -40,7 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@renderer/components/ui
 import { Textarea } from '@renderer/components/ui/textarea'
 import { toast } from '@renderer/components/ui/toast'
 import { Glyph } from '@renderer/features/shell/glyph'
-import { errorMessage, host } from '@renderer/lib/host'
+import { errorMessage } from '@renderer/lib/host'
 import { fileManagerName, isMod } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import {
@@ -56,10 +56,7 @@ import {
   type WorkspaceOpenTarget,
 } from '@renderer/lib/workspace-popover'
 import { useProjectsStore } from '@renderer/stores/projects'
-import { loadTerminals, revealTerminal, useTerminalsStore } from '@renderer/stores/terminals'
-import { toggleTerminal } from '@renderer/stores/view'
 import { useSessionWorkspaceModel, type SessionWorkspaceModel } from './session-header-hooks'
-import { TurnDots } from './turn-dots'
 
 const SCRIPT_ICON_GLYPH: Record<ProjectScriptIcon, IconSvgElement> = {
   play: PlayIcon,
@@ -181,13 +178,7 @@ export function SessionWorkspaceChip({
         className="ks-workspace-pop w-84 p-0"
         data-session-workspace-popover=""
       >
-        {open && (
-          <SessionWorkspacePopoverContent
-            model={model}
-            summary={summary}
-            onClose={() => setOpen(false)}
-          />
-        )}
+        {open && <SessionWorkspacePopoverContent model={model} onClose={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
   )
@@ -204,12 +195,10 @@ interface ScriptEditorState {
 /** 工作区弹出面板主体，供顶栏工作区芯片与 `+N` 溢出菜单子视图复用。 */
 export function SessionWorkspacePopoverContent({
   model,
-  summary,
   showHeader = true,
   onClose,
 }: {
   model: SessionWorkspaceModel
-  summary?: SessionSummary
   showHeader?: boolean
   onClose?: () => void
 }) {
@@ -220,7 +209,6 @@ export function SessionWorkspacePopoverContent({
   const [preferredTargetId, setPreferredTargetId] = useState<string | null>(() =>
     readPreferredOpenTarget(),
   )
-  const [runningScriptId, setRunningScriptId] = useState<string | null>(null)
   const [savingScripts, setSavingScripts] = useState(false)
   const [editor, setEditor] = useState<ScriptEditorState | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -303,29 +291,6 @@ export function SessionWorkspacePopoverContent({
       return false
     } finally {
       setSavingScripts(false)
-    }
-  }
-
-  const runScript = async (script: ProjectScript) => {
-    if (!model.canRunScripts || runningScriptId !== null) return
-    const projectPath = summary?.projectPath ?? model.targetFolder
-    setRunningScriptId(script.id)
-    try {
-      await loadTerminals(projectPath)
-      const result = await host('sessions.runProjectScript', {
-        sessionId: model.sessionId,
-        scriptId: script.id,
-      })
-      if (!useTerminalsStore.getState().byId[result.terminalId]) {
-        await loadTerminals(projectPath)
-      }
-      toggleTerminal(model.sessionId, true)
-      revealTerminal(result.terminalId)
-      onClose?.()
-    } catch (failure: unknown) {
-      toast(errorMessage(failure))
-    } finally {
-      setRunningScriptId(null)
     }
   }
 
@@ -732,26 +697,11 @@ export function SessionWorkspacePopoverContent({
           ) : (
             <div className="ks-workspace-scripts-list">
               {model.scripts.map((script, index) => {
-                const running = runningScriptId === script.id
                 return (
                   <div key={script.id} className="ks-workspace-script-row">
-                    <button
-                      type="button"
-                      className="ks-workspace-script-row__run"
-                      disabled={!model.canRunScripts || runningScriptId !== null}
-                      title={
-                        model.canRunScripts
-                          ? `${script.name} · ${script.command}`
-                          : t('session:workspace.scripts.runDisabled')
-                      }
-                      onClick={() => void runScript(script)}
-                    >
+                    <div className="ks-workspace-script-row__details">
                       <span className="ks-workspace-script-row__icon">
-                        {running ? (
-                          <TurnDots phase="working" className="size-3" />
-                        ) : (
-                          <ScriptIcon icon={script.icon} size={13} />
-                        )}
+                        <ScriptIcon icon={script.icon} size={13} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="ks-workspace-script-row__name">{script.name}</span>
@@ -759,7 +709,7 @@ export function SessionWorkspacePopoverContent({
                           {script.command}
                         </span>
                       </span>
-                    </button>
+                    </div>
 
                     {model.canEditScripts && (
                       <div className="ks-workspace-script-row__actions">

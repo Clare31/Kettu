@@ -1,5 +1,4 @@
 import type { HostEvent } from '@shared/agent-host'
-import type { AgentId } from '@shared/agents'
 import { botChats } from '@shared/bots'
 import {
   followShownSession,
@@ -8,7 +7,6 @@ import {
   takeReturnedMessages,
 } from '@renderer/app/actions'
 import { hasPendingSessions } from '@renderer/stores/pending-sessions'
-import { onAppEvent } from '@renderer/app/events'
 import { launchTarget } from '@renderer/app/restore'
 import { restoreDraftAttachments } from '@renderer/features/session/composer/attachments'
 import { allPanes } from '@renderer/features/split/layout'
@@ -22,7 +20,6 @@ import {
   learnSessionHosts,
   sessionHost,
 } from '@renderer/lib/host'
-import { whenHostHas } from '@renderer/lib/host-features'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb, platform } from '@renderer/lib/platform'
 import { followPageVisibility, setWindowBlurred } from '@renderer/lib/page-visibility'
@@ -55,7 +52,6 @@ import {
   refreshLocalArtifacts,
 } from '@renderer/stores/artifacts'
 import { useConnectionStore } from '@renderer/stores/connection'
-import { filesChanged, refreshWatchedFiles, rewatchFiles } from '@renderer/stores/files'
 import {
   marketConnectionChanged,
   marketKeysChanged,
@@ -67,8 +63,7 @@ import { loadPluginSurfaces, pluginSurfacesChanged } from '@renderer/stores/plug
 import { loadKettuRoles } from '@renderer/stores/kettu-roles'
 import { loadPluginRefs } from '@renderer/stores/plugin-refs'
 import { memoryChanged } from '@renderer/stores/memory'
-import { findProjectForSession, projectFolders, useProjectsStore } from '@renderer/stores/projects'
-import { sessionFolder } from '@renderer/lib/session-folder'
+import { useProjectsStore } from '@renderer/stores/projects'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useRoutinesStore } from '@renderer/stores/routines'
 import { useIdleReleaseStore } from '@renderer/stores/idle-release'
@@ -89,7 +84,6 @@ import {
   receiveAgentProviderHostEvent,
 } from '@renderer/stores/agent-providers'
 import { receiveProvidersChanged } from '@renderer/stores/providers'
-import { initTerminals } from '@renderer/stores/terminals'
 import {
   followUninstalledPluginThemes,
   initThemes,
@@ -103,7 +97,6 @@ import {
   receiveSessionBrowserTabs,
 } from '@renderer/stores/session-browser-tabs'
 import { forgetViewers, receiveViewers } from '@renderer/stores/viewers'
-import { initUpdates } from '@renderer/stores/updates'
 import { initDebug } from '@renderer/stores/debug'
 import {
   followUsageHosts,
@@ -158,15 +151,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       enqueueSessionSummary(
         event.summary,
         (summary) => {
-          const owner = findProjectForSession(useProjectsStore.getState().projects, summary)
-          const roots = new Set<string>([sessionFolder(summary), summary.projectPath])
-          for (const folder of summary.folders ?? []) roots.add(folder)
-          if (owner) {
-            for (const folder of projectFolders(owner)) roots.add(folder)
-          }
-          for (const folder of roots) {
-            if (folder) filesChanged(folder)
-          }
           invalidateMediaForSession(summary.id)
         },
         (summary) => useSessionsStore.getState().upsert(summary),
@@ -198,7 +182,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
       if (event.noProject) useProjectsStore.getState().setNoProject(hostId, event.noProject)
       return
     case 'files.changed':
-      filesChanged(event.projectPath)
       return
     case 'agent.status':
       if (hostId === null) useAgentsStore.getState().setOne(event.status)
@@ -558,7 +541,6 @@ export function bootstrap(): Promise<unknown> {
     hostRestarted(null)
     rewatchAll((sessionId) => sessionHost(sessionId) === null)
     showFront(true)
-    rewatchFiles(null)
   })
   useViewStore.subscribe(() => showFront())
   useBotsStore.subscribe((state, prev) => {
@@ -590,10 +572,6 @@ export function bootstrap(): Promise<unknown> {
   const settingsReady = initSettings()
   const themesReady = initThemes()
   followUninstalledPluginThemes()
-  // A host without them, as the daemon, is never asked.
-  whenHostHas('updates', () => {
-    initUpdates().catch((error: unknown) => console.error('Could not read the updates', error))
-  })
   // What the desktop app's main does for its windows; the web client has none of it.
   if (!isWeb) {
     window.kettu.app.onFullScreen?.(setWindowFullScreen)
@@ -602,19 +580,6 @@ export function bootstrap(): Promise<unknown> {
     initBrowser()
     followWindowTitle()
   }
-  initTerminals()
-  // The terminal command exiting is the only signal a sign-in finished. Read the account again,
-  // including when the last attempt had marked it required.
-  onAppEvent((event) => {
-    if (event.kind !== 'sign-in-finished') return
-    void hostAt(event.hostId, 'agents.refreshAccount', {
-      agentId: event.agentId as AgentId,
-      force: true,
-      afterSignIn: true,
-    }).catch((error: unknown) =>
-      console.warn(`Could not read the account after sign-in: ${errorMessage(error)}`),
-    )
-  })
   // Before any composer shows, so each finds its draft's attachments.
   void restoreDraftAttachments()
   void takeReturnedMessages()
@@ -628,9 +593,6 @@ export function bootstrap(): Promise<unknown> {
   // 同步页面遮挡/隐藏态到 DOM 属性及主进程，驱动按窗口独立的流式补丁节流。
   followPageVisibility((hidden) => {
     window.kettu.app?.setPageVisibility?.(hidden)
-  })
-  window.addEventListener('focus', () => {
-    refreshWatchedFiles()
   })
   return Promise.allSettled([settingsReady, themesReady])
 }

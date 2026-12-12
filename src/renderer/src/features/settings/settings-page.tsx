@@ -56,7 +56,6 @@ import {
   useConversationSection,
   useGeneralSection,
   useNotificationsSection,
-  useTerminalSection,
   useUsageSection,
 } from './section-defs'
 import { useAdvancedSection } from './advanced-section'
@@ -148,7 +147,6 @@ function SettingsLayout({
     [
       useArchivedSection(),
       useArtifactsSection(),
-      useTerminalSection(),
       ...(systemPermissions ? [systemPermissions] : []),
     ],
     [useAdvancedSection()],

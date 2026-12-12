@@ -1,16 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import {
-  ComputerTerminal01Icon,
-  Key01Icon,
-  Login03Icon,
-  RefreshIcon,
-} from '@hugeicons/core-free-icons'
+import { useMemo, useState } from 'react'
+import { Key01Icon, Login03Icon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import type { AgentAuthMethod } from '@shared/agent-host'
 import { signsInWithKeyOnly } from '@shared/agents'
 import type { AgentId } from '@shared/thread'
-import { emitAppEvent, onAppEvent } from '@renderer/app/events'
 import { AgentTile } from '@renderer/components/agents/agent-mark'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -43,14 +37,11 @@ const NO_METHODS: AgentAuthMethod[] = []
 export function SignIn({
   agentId,
   hostId,
-  panel,
   onRetry,
 }: {
   agentId: AgentId
   /** The host the agent is on, null for this computer. */
   hostId: string | null
-  /** The side panel Sign in in terminal opens in; null before a No project session has a folder. */
-  panel: string | null
   onRetry: () => void
 }) {
   const { t } = useTranslation(['session', 'common'])
@@ -82,20 +73,6 @@ export function SignIn({
   // browser on the computer the agent runs on.
   const remote = isWeb || hostId !== null
   const listed = page === null ? methods : NO_METHODS
-
-  useEffect(
-    () =>
-      onAppEvent((event) => {
-        if (
-          event.kind === 'sign-in-finished' &&
-          event.agentId === agentId &&
-          event.hostId === hostId
-        ) {
-          onRetry()
-        }
-      }),
-    [agentId, hostId, onRetry],
-  )
 
   const authenticate = async (method: AgentAuthMethod) => {
     setBusy(method.id)
@@ -185,27 +162,6 @@ export function SignIn({
                 <CopyButton text={method.command} label={t('signIn.copyCommand')} />
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {panel !== null && (
-                  <Button
-                    size="compact"
-                    onClick={() =>
-                      emitAppEvent({
-                        kind: 'sign-in-terminal',
-                        panel,
-                        command: method.command!,
-                        agentId,
-                      })
-                    }
-                  >
-                    <HugeiconsIcon
-                      icon={ComputerTerminal01Icon}
-                      strokeWidth={1.9}
-                      aria-hidden
-                      data-icon="inline-start"
-                    />
-                    {t(modelProviders ? 'signIn.configureInTerminal' : 'signIn.inTerminal')}
-                  </Button>
-                )}
                 <Button variant="outline" size="compact" onClick={onRetry}>
                   <HugeiconsIcon
                     icon={RefreshIcon}

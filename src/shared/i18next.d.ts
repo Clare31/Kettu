@@ -19,7 +19,6 @@ import type island from './locales/en/island.json'
 import type main from './locales/en/main.json'
 import type marketplace from './locales/en/marketplace.json'
 import type pluginViews from './locales/en/plugin-views.json'
-import type report from './locales/en/report.json'
 import type overview from './locales/en/overview.json'
 import type routines from './locales/en/routines.json'
 import type session from './locales/en/session.json'
@@ -29,7 +28,6 @@ import type shell from './locales/en/shell.json'
 import type sidebar from './locales/en/sidebar.json'
 import type star from './locales/en/star.json'
 import type tasks from './locales/en/tasks.json'
-import type terminal from './locales/en/terminal.json'
 import type tray from './locales/en/tray.json'
 import type updates from './locales/en/updates.json'
 import type usage from './locales/en/usage.json'
@@ -59,7 +57,6 @@ declare module 'i18next' {
       main: typeof main
       marketplace: typeof marketplace
       'plugin-views': typeof pluginViews
-      report: typeof report
       overview: typeof overview
       routines: typeof routines
       session: typeof session
@@ -69,7 +66,6 @@ declare module 'i18next' {
       sidebar: typeof sidebar
       star: typeof star
       tasks: typeof tasks
-      terminal: typeof terminal
       tray: typeof tray
       updates: typeof updates
       usage: typeof usage

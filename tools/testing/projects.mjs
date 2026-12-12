@@ -19,7 +19,6 @@ export const INTEGRATION_TESTS = [
   'src/agent-host/plugin-runtime/hooks.test.ts',
   'src/agent-host/plugin-runtime/network.test.ts',
   'src/plugin-host/plugins.test.ts',
-  'src/terminal-host/shell.test.ts',
 ]
 
 /**
@@ -41,7 +40,6 @@ export const ISOLATED_UNIT_TESTS = [
   'src/main/browser/external.test.ts',
   'src/main/ipc.test.ts',
   'src/main/open-file.test.ts',
-  'src/main/update-provider.test.ts',
   'src/renderer/src/stores/artifacts-isolation.test.ts',
   'src/renderer/src/stores/media-grants.test.ts',
   'src/renderer/src/stores/web-previews.test.ts',

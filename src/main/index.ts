@@ -18,7 +18,6 @@ import { BROWSER_PARTITION, sessionBrowserTabsOf } from '@shared/browser'
 import { browserHostFile } from '@shared/browser-host'
 import { IDLE_CONTROL } from '@shared/control'
 import { matchLocale, resolveLocale, type Locale } from '@shared/locale'
-import { restartWaitsFor, type UpdateStatus } from '@shared/updates'
 import type { SettingFacts } from '@shared/host-control'
 import {
   resolveEffectiveBrowserProxy,
@@ -47,30 +46,19 @@ import { startSignIns } from './browser/signins'
 import { asksForDebug, isDebugRun, lockData, prepareRelaunch, startDebugMode } from './debug-mode'
 import { broadcast, sendCommand } from './events'
 import { DYNAMIC_ISLAND_PLUGIN_ID } from '@shared/native-plugins'
-import { locale as currentLocale, islandHelperStrings, islandT, setLocale } from './i18n'
+import { locale as currentLocale, islandHelperStrings, setLocale } from './i18n'
 import { IslandBridge } from './island/bridge'
-import { appUpdate } from './island/notices'
 import { bundledIslandHelperFile, spawnIslandHelper } from './island/helper'
 import { IslandHostPort } from './island/host-port'
 import { ClientNativePluginHost } from './native-plugins/host'
-import { mainDiagnostics } from './diagnostics'
-import {
-  appInfo,
-  launchToInteractive,
-  registerIpcHandlers,
-  registerSignInIpc,
-  registerTrayIpc,
-} from './ipc'
+import { registerIpcHandlers, registerSignInIpc, registerTrayIpc } from './ipc'
 import { configurePageRecovery } from './page-recovery'
-import { RELEASE_NOTES_CACHE_FILE } from './release-notes-cache'
-import { Reports } from './report'
 import { MediaGrants, mediaScheme, serveMedia } from './media'
 import { createLogger } from './log'
 import { installMenu, syncAlwaysOnTopMenu } from './menu'
 import { isOpenedAtLogin, startMode, syncLoginItem } from './login-item'
 import {
   notifyAttention,
-  notifyNotice,
   playAttentionSound,
   playScenarioSound,
   RepeatedNotices,
@@ -92,17 +80,14 @@ import { installDiscoveredMcp } from './mcp-install'
 import { rendererPage } from './renderer'
 import { SettingsStore } from './settings'
 import { answerSettingsCall } from './settings-call'
-import { hostSettings, reachesHost, terminalSettings } from './settings-schema'
+import { hostSettings, reachesHost } from './settings-schema'
 import { hasPendingFrame, isRevoked, watchSubframes } from './subframes'
 import { PluginHost } from './plugin-host'
-import { TerminalHost } from './terminal-host'
 import { ThemeCatalog } from './theme-catalog'
 import { readPluginThemes, readThemeFolder, readThemeSources, ThemeStore } from './themes'
 import { KettuTray } from './tray'
 import { openTrayTarget, TrayPanel } from './tray-panel'
 import { TRAY_HOST_EVENTS } from '@shared/tray'
-import { Updater } from './updater'
-import { clearUpdateResume, saveUpdateResume } from './update-resume'
 import { devUserDataPath } from './user-data'
 import {
   applyVerbose,
@@ -116,8 +101,7 @@ import {
   watchProcesses,
 } from './app-log'
 import { attachWindowsSessionEndListeners, WindowsSessionEndWatcher } from './windows-session-end'
-import { flushLogSync, redactLogText } from '@shared/log/process-log'
-import { writeReport } from '@shared/log/report-bundle'
+import { flushLogSync } from '@shared/log/process-log'
 import { PLUGIN_THEMES_FILE } from '@shared/plugin-themes'
 import {
   applyAlwaysOnTop,
@@ -268,9 +252,6 @@ async function start(): Promise<void> {
     await avatarsProxy
     return avatarsSession.fetch(url, init) as unknown as Promise<Response>
   })
-  // Release notes fetched from GitHub Releases, honoring the app's proxy without cookies or HTTP cache.
-  const releaseNotesSession = session.fromPartition('kettu-release-notes', { cache: false })
-  let releaseNotesProxy = releaseNotesSession.setProxy(sessionProxy(settings.get().proxy))
   // Dedicated session pinned to OS system proxy mode so agent-host and plugins can query
   // Chromium's native Windows/macOS/Linux proxy stack (including PAC and bypass rules).
   const systemProxySession = session.fromPartition('kettu-system-proxy', { cache: false })
@@ -301,8 +282,6 @@ async function start(): Promise<void> {
   watchTheme()
   configureWindows({ state: windowState, systemLocale })
   setBadgeEnabled(settings.get().notifications.badge)
-  // Shown while general.trayIcon is on, whatever Run in the background says. The updater is made later.
-  let checkForUpdates = (): void => {}
   // The panel's page reads its settings as it starts, so it opens only once main answers calls.
   let ipcReady = false
   const trayPanel =
@@ -333,11 +312,6 @@ async function start(): Promise<void> {
     open: () => showMainWindow(),
     quit: () => app.quit(),
     newSession: () => sendCommand({ kind: 'new-session' }),
-    // As the app menu's item does: About shows the answer, the window being closed or not.
-    checkForUpdates: () => {
-      sendCommand({ kind: 'open-settings', section: 'about' })
-      checkForUpdates()
-    },
     openDebugMode: () => sendCommand({ kind: 'open-settings', section: 'advanced' }),
     ...(trayPanel
       ? {
@@ -490,12 +464,6 @@ async function start(): Promise<void> {
     waiting: (callId, waiting) => hostRef.current?.browserWaiting(callId, waiting),
   })
   const idleSleepBlocker = new IdleSleepBlocker()
-  const terminalHost = new TerminalHost({
-    settings: () => terminalSettings(settings.get()),
-    proxy: () => settings.get().proxy,
-    onReady: () => broadcast('terminals:ready', null),
-    onHandedBack: (sessionId, ms) => hostRef.current?.terminalHandedBack(sessionId, ms),
-  })
   const pluginHost = new PluginHost({
     handPort: (port) => hostRef.current?.pluginPort(port) ?? false,
   })
@@ -521,8 +489,6 @@ async function start(): Promise<void> {
     changed: (contents) => hostRef.current?.pushMarketKeys(contents),
     log: createLogger('market-keys'),
   })
-  // Made with the updater, further down; the island reads it only once it runs.
-  let updaterMade: Updater | null = null
   const islandLog = createLogger('island')
   const nativePluginsLog = createLogger('native-plugins')
   // 客户端原生插件（Tier 3）通用宿主：负责按 OS 过滤目录、受管目录装卸、验签与生命周期管理。
@@ -530,7 +496,7 @@ async function start(): Promise<void> {
     baseDir: join(app.getPath('userData'), 'native-plugins'),
     appVersion: app.getVersion(),
     route: () => ({
-      downloadSource: settings.get().updates.source,
+      downloadSource: 'auto',
       cloudEnabled: false,
     }),
     bundledSource: (id) => (id === DYNAMIC_ISLAND_PLUGIN_ID ? bundledIslandHelperFile() : null),
@@ -597,17 +563,8 @@ async function start(): Promise<void> {
               },
       )
     },
-    updateStatus: () => updaterMade?.getStatus() ?? null,
     noticeAction: (action) => {
-      if (action !== 'restart') {
-        sendCommand({ kind: action === 'usage' ? 'open-usage' : 'open-updates' })
-        return
-      }
-      try {
-        updaterMade?.restart()
-      } catch (error) {
-        islandLog.warn(`Could not restart to update: ${String(error)}`)
-      }
+      sendCommand({ kind: action === 'usage' ? 'open-usage' : 'open-updates' })
     },
     status: (state) => {
       broadcast('island:changed', state)
@@ -721,12 +678,9 @@ async function start(): Promise<void> {
     onSound: (scenario) => playScenarioSound(scenario, settings.get()),
     onBadge: (count) => setBadgeCount(count),
     onBusy: (counts) => tray.setBusy(counts),
-    onProjects: (paths) => terminalHost.setProjects(paths),
     onSessionsEnded: (sessionIds) => {
       browserViews.endSessions(sessionIds)
-      terminalHost.endSessions(sessionIds)
     },
-    onAuthCommands: (commands) => terminalHost.setAuthCommands(commands),
     onMediaGrant: (grant) => mediaGrants.add(grant),
     onMediaRevoke: (sessionId) => mediaGrants.revoke(sessionId),
     onRoutinesWorking: (working) => idleSleepBlocker.setRoutinesWorking(working),
@@ -737,10 +691,7 @@ async function start(): Promise<void> {
     onDown: () => {
       island.localHostDown()
       browserTools?.endTurns(browserTools.controls.keys())
-      terminalHost.turnEnded(null)
     },
-    onTerminalTurnEnded: (sessionId) => terminalHost.turnEnded(sessionId),
-    terminal: (call) => terminalHost.call(call),
     onBrowserTurnEnded: (sessionId) => {
       browserTools?.turnEnded(sessionId)
     },
@@ -793,11 +744,6 @@ async function start(): Promise<void> {
     const shown = themes.state()
     const chosen = shown.installed.find((theme) => theme.id === shown.chosen)
     facts['appearance.theme'] = chosen?.theme.name ?? 'Kettu'
-    const update = updater.getStatus()
-    facts['about.update'] =
-      update.state.kind === 'available' || update.state.kind === 'ready'
-        ? `${update.current} → ${update.state.version}`
-        : update.current
     facts['advanced.data-folder'] = app.getPath('userData')
     return facts
   }
@@ -820,73 +766,20 @@ async function start(): Promise<void> {
   // The window's page only: the menu bar panel's shows no media.
   serveMedia(session.defaultSession, mediaGrants, (url) => rendererPage(url) === 'index')
   let quit: QuitFlow | null = null
-  const updater = new Updater({
-    appState,
-    settings: () => settings.get(),
-    requestRestart: (confirmed, resumeAfterUpdate = true, options) =>
-      quit?.request('update', confirmed, resumeAfterUpdate, options) ?? false,
-    clearUpdateResume: () => clearUpdateResume(userDataPath),
-    waitableSessions: async () => (await agentHost.busy(2000)).filter(restartWaitsFor).length,
-    busyTerminals: async () => (await terminalHost.busy(2000)).length,
-    requestMove: (options) => quit?.request('move', false, false, options),
-    respondUpdateConfirmation: (requestId, action, by) =>
-      quit?.respondUpdate(requestId, action, by) ?? false,
-    cancelPendingUpdateConfirmation: (requestId, code) =>
-      quit?.cancelPendingUpdate(requestId, code) ?? false,
-    releaseNotesCachePath: join(userDataPath, RELEASE_NOTES_CACHE_FILE),
-    fetchReleaseNotes: async (url, init) => {
-      await releaseNotesProxy
-      return releaseNotesSession.fetch(url, init) as unknown as Promise<Response>
-    },
-    changed: (status) => {
-      island.updatesChanged()
-      announceUpdate(status)
-    },
-  })
-  updaterMade = updater
-  /** Kettu's update is said once a version: on the island while it runs, else as a notification. */
-  function announceUpdate(status: UpdateStatus): void {
-    const update = appUpdate(status)
-    if (!update || appState.get().notifiedUpdate === update.version) return
-    appState.update({ notifiedUpdate: update.version })
-    const { version, ready } = update
-    const words = {
-      title: islandT(ready ? 'pop.appReady' : 'pop.appAvailable', { version }),
-      body: islandT(ready ? 'pop.appReadyBody' : 'pop.appAvailableBody'),
-    }
-    if (island.updatePopped(ready, words)) {
-      if (settings.get().notifications.updates) playScenarioSound('turnEnded', settings.get())
-      return
-    }
-    if (!settings.get().notifications.updates) return
-    notifyNotice(`update:${version}`, words, settings.get(), () =>
-      sendCommand({ kind: 'open-updates' }),
-    )
-  }
   let windowsSessionEnd: WindowsSessionEndWatcher | null = null
   let clockJump: ClockJumpWatcher | null = null
   quit = new QuitFlow({
     settings: () => settings.get(),
     busySessions: (timeoutMs) => agentHost.busy(timeoutMs),
-    busyTerminals: (timeoutMs) => terminalHost.busy(timeoutMs),
-    captureUpdateResume: async (timeoutMs) => {
-      const sessions = await agentHost.updateResumeSessions(timeoutMs)
-      await saveUpdateResume(userDataPath, {
-        fromVersion: app.getVersion(),
-        sessions,
-      })
-    },
-    clearUpdateResume: () => clearUpdateResume(userDataPath),
     shutDown: async () => {
       notificationSoundPlayer.dispose()
       browserTabsReporter.dispose()
       clockJump?.stop()
-      await Promise.all([agentHost.stop(), terminalHost.stop(), pluginHost.stop()])
+      await Promise.all([agentHost.stop(), pluginHost.stop()])
       await Promise.all([
         settings.flush(),
         windowState.flush(),
         appState.flush(),
-        updater.flush(),
         marketKeys.flush(),
         browserOrigins.flush(),
         signIns.store.flush(),
@@ -900,16 +793,6 @@ async function start(): Promise<void> {
       windowsSessionEnd?.stop()
       markCleanExit()
     },
-    installUpdate: () => updater.installNow(),
-    moveApp: () => updater.moveNow(),
-    restartWhenIdle: (initiator, requestId, busy) =>
-      void updater.restartWhenIdle(initiator, requestId, busy).catch((error: unknown) => {
-        log.warn(`Could not wait to restart to update: ${String(error)}`)
-      }),
-    updateVersion: () => updater.targetVersion(),
-    onUpdateConfirmation: (confirmation) => updater.handleUpdateConfirmation(confirmation),
-    onUpdateCancelled: (info) => updater.handleUpdateCancelled(info),
-    onUpdateRestarting: (info) => updater.prepareRestartForInstall(info),
   })
   const quitFlow = quit
   isAppQuitting = () => quitFlow.quitting
@@ -918,7 +801,6 @@ async function start(): Promise<void> {
     quit: () => app.quit(),
     quitting: () => quitFlow.quitting,
   })
-  checkForUpdates = () => void updater.check()
   const agentFolders = new AgentFolders(
     settings,
     join(homedir(), KETTU_HOME_FOLDER, AGENTS_FOLDER),
@@ -926,49 +808,8 @@ async function start(): Promise<void> {
     (message) => log.warn(message),
   )
   await agentFolders.moveCreatedAgents(join(userDataPath, 'agent-config'))
-  const reportsFolder = join(userDataPath, 'reports')
-  const reports = new Reports(
-    {
-      build: async (params) => {
-        if (agentHost.state === 'ready') return agentHost.report(params)
-        // The agent host is what the report is often about; main reads the logs itself then.
-        return writeReport(
-          {
-            request: params.request,
-            now: Date.now(),
-            parent: params.parent,
-            settings: params.settings,
-            host: null,
-            logDir: logsFolder(),
-            crashDir: params.crashDir,
-            screenshot: params.screenshot
-              ? new Uint8Array(Buffer.from(params.screenshot, 'base64'))
-              : null,
-            redact: redactLogText,
-          },
-          reportsFolder,
-        )
-      },
-      parent: () =>
-        mainDiagnostics({ agentHost, terminalHost, launchToInteractiveMs: launchToInteractive() }),
-      settings: () => settings.get(),
-      setVerbose: (until) => void settings.update({ diagnostics: { verboseUntil: until } }),
-      verboseUntil: () => settings.get().diagnostics.verboseUntil,
-      onRecording: (recording) => {
-        broadcast('report:recording-changed', recording)
-      },
-      onRecorded: (span) => sendCommand({ kind: 'report-problem', span }),
-      about: async () => {
-        const info = await appInfo()
-        return { version: info.version, system: info.system }
-      },
-    },
-    reportsFolder,
-  )
-  void reports.clearFolder()
 
   const menuDeps = {
-    checkForUpdates: () => void updater.check(),
     browserFocused: () => {
       const focused = webContents.getFocusedWebContents()
       return !!focused && browserViews.owns(focused)
@@ -983,7 +824,6 @@ async function start(): Promise<void> {
       settings.update({ appearance: { alwaysOnTop: !settings.get().appearance.alwaysOnTop } })
     },
     shortcuts: () => settings.get().shortcuts.overrides,
-    reportProblem: () => sendCommand({ kind: 'report-problem' }),
   }
   const applyDiagnostics = (until: number | null): void =>
     applyVerbose(
@@ -1002,7 +842,6 @@ async function start(): Promise<void> {
       setLocale(localeOf(next))
       installMenu(menuDeps)
       tray.updateMenu()
-      terminalHost.localeChanged()
     } else if (changed.has('shortcuts')) {
       // 快捷键覆写变更时立即重建 macOS 原生菜单以同步加速器展示。
       installMenu(menuDeps)
@@ -1027,9 +866,6 @@ async function start(): Promise<void> {
       agentHost.pushSettings(buildHostSettings(next))
     }
     if (changed.has('marketplace')) marketKeys.prune()
-    if (changed.has('terminal')) {
-      terminalHost.pushSettings(terminalSettings(next))
-    }
     if (changed.has('appearance')) {
       applyAppIcon(next.appearance.appIcon)
       tray.setAppearance(next.appearance)
@@ -1045,7 +881,6 @@ async function start(): Promise<void> {
       tray.setVisible(next.general.trayIcon)
     }
     if (changed.has('proxy')) {
-      terminalHost.pushProxy(next.proxy)
       proxyAuth.reset()
       warnIfUnsupportedSocksProxy(next.proxy)
       const nextProxy = sessionProxy(next.proxy)
@@ -1053,7 +888,6 @@ async function start(): Promise<void> {
         target.setProxy(nextProxy).then(() => target.clearAuthCache().catch(() => {}))
       themesProxy = applySessionProxy(themesSession)
       avatarsProxy = applySessionProxy(avatarsSession)
-      releaseNotesProxy = applySessionProxy(releaseNotesSession)
       // 代理切换后清空旧失败/miss 缓存并中止挂起请求，待新代理生效后立即重试账号头像、登录态刷新与中继凭证。
       avatars.resetRetryState()
       void browserProxy.sync(next.proxy, next.browser.proxy)
@@ -1070,7 +904,6 @@ async function start(): Promise<void> {
         void browserSession.clearAuthCache().catch(() => {})
       }
     }
-    updater.settingsChanged(next, changed)
   })
 
   registerIpcHandlers({
@@ -1079,7 +912,6 @@ async function start(): Promise<void> {
     themes,
     avatars,
     agentHost,
-    terminalHost,
     artifacts,
     genUiFrames,
     browserViews,
@@ -1087,9 +919,7 @@ async function start(): Promise<void> {
     siteIcons,
     mediaGrants,
     marketKeys,
-    updater,
     quit: quitFlow,
-    reports,
     island,
     nativePlugins,
     onPageVisibility: (windowId, hidden) => {
@@ -1115,7 +945,6 @@ async function start(): Promise<void> {
     markCleanExit()
     windowsSessionEnd?.markStopped()
     quitFlow.systemShutdown()
-    updater.systemShutdown()
     log.info(
       'System session ending',
       reasons && reasons.length > 0 ? { reasons: [...reasons] } : undefined,
@@ -1209,7 +1038,6 @@ async function start(): Promise<void> {
       isOpenedIsolatedFrame: (url) => genUiFrames.isOpenedIn(window.webContents, url),
       onRevoked: () => {
         agentHost.revoke(window.webContents)
-        terminalHost.revoke(window.webContents)
       },
     })
     artifacts.watchWindow(window.webContents)
@@ -1277,7 +1105,6 @@ async function start(): Promise<void> {
   agentHost.start()
   const window = createMainWindow(start)
   window.once('show', () => {
-    updater.start()
     void nativePluginsReady.finally(() => island.firstWindowShown())
   })
   ready = true

@@ -88,7 +88,9 @@ function ShowFileButton({
   return (
     <CaptionButton
       label={
-        action.inFiles ? t('media.showInFiles') : t('media.showIn', { name: fileManagerName() })
+        action.defaultApp
+          ? t('media.openWithDefault')
+          : t('media.showIn', { name: fileManagerName() })
       }
       onClick={() => run(action.show)}
     >

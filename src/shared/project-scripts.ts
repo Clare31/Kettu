@@ -1,7 +1,5 @@
 // 项目级自定义一键脚本的数据结构、安全校验与容错解析逻辑，跨进程与各端共享。
 
-import { replyCommandProblem, type ReplyCommandProblem } from './terminal-agent'
-
 /** 单个项目允许配置的最大自定义脚本数量。 */
 export const MAX_PROJECT_SCRIPTS = 32
 /** 脚本稳定标识的最大长度。 */
@@ -43,6 +41,7 @@ const SCRIPT_ICON_SET = new Set<string>(PROJECT_SCRIPT_ICONS)
 /* eslint-disable no-control-regex */
 // 脚本名称严禁出现任何控制字符或换行。
 const NAME_CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/
+const COMMAND_CONTROL_RE = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/
 // 禁止零宽字符、软连字符与双向控制字符，避免界面展示名称与真实文本不一致。
 const INVISIBLE_CHAR_RE = /[\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/
 /* eslint-enable no-control-regex */
@@ -51,12 +50,15 @@ export function isProjectScriptIcon(value: unknown): value is ProjectScriptIcon 
   return typeof value === 'string' && SCRIPT_ICON_SET.has(value)
 }
 
-export type ProjectScriptCommandProblem = ReplyCommandProblem
+export type ProjectScriptCommandProblem = 'empty' | 'too_long' | 'control' | 'invisible'
 
 /** 校验脚本 Shell 命令是否安全可执行，返回具体错误类型或 null（合法）。 */
 export function projectScriptCommandProblem(command: string): ProjectScriptCommandProblem | null {
   if (command.length > PROJECT_SCRIPT_COMMAND_MAX) return 'too_long'
-  return replyCommandProblem(command)
+  if (command.trim().length === 0) return 'empty'
+  if (COMMAND_CONTROL_RE.test(command)) return 'control'
+  if (INVISIBLE_CHAR_RE.test(command)) return 'invisible'
+  return null
 }
 
 export type ProjectScriptValidation =

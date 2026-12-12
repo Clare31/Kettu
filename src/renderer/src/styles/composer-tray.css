@@ -247,69 +247,6 @@ button.ks-row:focus-visible {
   color: var(--ui-ccc-text);
 }
 
-/* ---------- Live list: terminals or devices folded into one row ---------- */
-.ks-row__count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 6px;
-  background: var(--bg-selected);
-  font-size: 11px;
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  color: var(--ui-ccc-text);
-  font-variant-numeric: tabular-nums;
-}
-.ks-row__chev {
-  color: var(--ui-ccc-muted);
-  transition: transform var(--duration-base) var(--ease-out-quint);
-}
-.ks-row__chev[data-open] {
-  transform: rotate(180deg);
-}
-.ks-sublist {
-  display: flex;
-  flex-direction: column;
-  max-height: 132px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 0 2px;
-}
-.ks-subitem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  padding: 0 5px 0 34px;
-  border-radius: 9px;
-  font-size: 12.5px;
-  color: var(--ui-ccc-text);
-}
-.ks-subitem:hover {
-  background: var(--ui-ccc-tray-hover);
-  color: var(--ui-ccc-ink);
-}
-.ks-subitem__dot {
-  width: 5px;
-  height: 5px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--border-strong);
-}
-.ks-subitem[data-acting] .ks-subitem__dot {
-  background: var(--pane-agent);
-  box-shadow: 0 0 0 2px var(--thread-fox-halo);
-}
-.ks-subitem__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---------- Queue at rest: the user's own words on a white card, the rest peeking below ---------- */
 .ks-q {
   position: relative;

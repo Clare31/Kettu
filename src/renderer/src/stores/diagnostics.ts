@@ -1,13 +1,9 @@
 import { create } from 'zustand'
 import type { DebugStatus } from '@shared/debug'
-import type { ReportRecording } from '@shared/ipc'
 import { useDebugStore } from './debug'
-import { useReportStore } from './report'
 
 export interface DiagnosticsStatus {
-  recording: ReportRecording | null
   debug: DebugStatus
-  canRecord: boolean
   canClearVerbose: boolean
   canRestartNormally: boolean
 }
@@ -19,9 +15,7 @@ export interface DiagnosticsStore {
 
 function localDesktopStatus(): DiagnosticsStatus {
   return {
-    recording: useReportStore.getState().recording,
     debug: useDebugStore.getState().status,
-    canRecord: true,
     canClearVerbose: true,
     canRestartNormally: true,
   }
@@ -39,4 +33,3 @@ const syncDesktop = (): void => {
   useLocalDiagnosticsStore.setState({ status: localDesktopStatus() })
 }
 useDebugStore.subscribe(syncDesktop)
-useReportStore.subscribe(syncDesktop)

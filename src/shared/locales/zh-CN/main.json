@@ -188,11 +188,6 @@
     "silent": "智能体后台进程没有及时响应",
     "exited": "智能体后台进程已退出"
   },
-  "terminalHost": {
-    "stopped": "终端后台进程已停止",
-    "silent": "终端没有及时响应",
-    "notRunning": "终端后台进程没有运行"
-  },
   "deviceHost": {
     "stopped": "设备后台进程已停止",
     "silent": "设备没有及时响应",

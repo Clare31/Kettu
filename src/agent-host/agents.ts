@@ -333,7 +333,7 @@ import {
   type RegistryAgents,
   type RegistryFetchOptions,
 } from './registry'
-import { hasContextReport, limitsReport, runReport, type LimitsReport } from './reports'
+import { hasContextReport, limitsReport, runReport, type LimitsReport } from './agent-reports'
 import { TextRing } from './ring'
 import {
   allowedLimit,

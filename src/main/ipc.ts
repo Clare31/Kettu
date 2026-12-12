@@ -35,11 +35,8 @@ import type {
   IpcInvokeResult,
   IpcSendContract,
   PageRect,
-  ReportPrepareResult,
   UnsavedFile,
 } from '@shared/ipc'
-import type { ReleaseNotesRangeRequestOptions, ReleaseNotesRequestOptions } from '@shared/updates'
-import { parseReportRequest, type PreparedReport } from '@shared/report'
 import { isHarnessId, type HarnessId } from '@shared/thread'
 import { isTraySwitch, isTraySwitchAction, isTrayTarget, isTrayWidgetList } from '@shared/tray'
 import type { AgentFolders } from './agent-folders'
@@ -48,7 +45,6 @@ import { grantClipboardFiles, grantPaths } from './attachments'
 import type { Artifacts } from './artifacts'
 import type { GenUiFrames } from './genui/frames'
 import type { Avatars } from './avatars'
-import { ReportError, type Reports } from './report'
 import type { BrowserViews } from './browser/views'
 import type { ExternalBrowserManager } from './browser/external'
 import type { SiteIcons } from './browser/site-icons'
@@ -64,7 +60,7 @@ import { t } from './i18n'
 import { loginItemStatus } from './login-item'
 import { createLogger } from './log'
 import { parseActionBatch } from './action-records'
-import { clearVerboseRecords, dismissUnexpectedExit, unexpectedExitNotice } from './app-log'
+import { clearVerboseRecords } from './app-log'
 import { grantedPath, type MediaGrants } from './media'
 import { copyImage, revealMedia, saveMediaAs } from './media-actions'
 import { requestQuitByShortcut } from './menu'
@@ -82,13 +78,11 @@ import type { MarketKeys } from './market-keys'
 import { fullDiskAccessStatus, openFullDiskAccessSettings, startKettuAppDrag } from './file-access'
 import { framesSettled, isRevoked } from './subframes'
 import { systemNameForRun } from './system-name'
-import type { TerminalHost } from './terminal-host'
 import { exportThemeFile, installThemeFile, revealThemeFile } from './theme-dialogs'
 import { exportConversationFile } from './conversation-export'
 import { exportUsageFile } from './usage-export'
 import { exportBotFile } from './bot-export'
 import type { ThemeStore } from './themes'
-import type { Updater } from './updater'
 import { isDevToolsContents, isOverlay, isPanel, syncWindowColorMode } from './window'
 
 const log = createLogger('ipc')
@@ -100,7 +94,6 @@ export interface IpcDeps {
   themes: ThemeStore
   avatars: Avatars
   agentHost: AgentHost
-  terminalHost: TerminalHost
   artifacts: Artifacts
   genUiFrames: GenUiFrames
   browserViews: BrowserViews
@@ -108,9 +101,7 @@ export interface IpcDeps {
   siteIcons: SiteIcons
   mediaGrants: MediaGrants
   marketKeys: MarketKeys
-  updater: Updater
   quit: QuitFlow
-  reports: Reports
   island: Pick<IslandBridge, 'state' | 'retry'>
   nativePlugins: NativePluginIpcHost
   onPageVisibility?: (windowId: number, hidden: boolean) => void
@@ -212,47 +203,6 @@ function on<C extends keyof IpcSendContract>(
 function harnessId(value: unknown): HarnessId {
   if (!isHarnessId(value)) throw new Error(`Unknown harness "${String(value)}"`)
   return value
-}
-
-function releaseNotesOptions(value: unknown): ReleaseNotesRequestOptions | undefined {
-  if (value === undefined || value === null) return undefined
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Release notes options must be an object')
-  }
-  const revalidate = (value as { revalidate?: unknown }).revalidate
-  if (revalidate !== undefined && typeof revalidate !== 'boolean') {
-    throw new Error('Release notes "revalidate" must be a boolean')
-  }
-  return revalidate ? { revalidate: true } : undefined
-}
-
-function releaseNotesRangeOptions(value: unknown): ReleaseNotesRangeRequestOptions | undefined {
-  if (value === undefined || value === null) return undefined
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Release notes range options must be an object')
-  }
-  const record = value as { revalidate?: unknown; fromVersion?: unknown; limit?: unknown }
-  if (record.revalidate !== undefined && typeof record.revalidate !== 'boolean') {
-    throw new Error('Release notes "revalidate" must be a boolean')
-  }
-  if (
-    record.fromVersion !== undefined &&
-    record.fromVersion !== null &&
-    typeof record.fromVersion !== 'string'
-  ) {
-    throw new Error('Release notes "fromVersion" must be a string or null')
-  }
-  if (
-    record.limit !== undefined &&
-    (typeof record.limit !== 'number' || !Number.isFinite(record.limit) || record.limit <= 0)
-  ) {
-    throw new Error('Release notes "limit" must be a positive number')
-  }
-  return {
-    ...(record.revalidate ? { revalidate: true } : {}),
-    ...(record.fromVersion !== undefined ? { fromVersion: record.fromVersion } : {}),
-    ...(record.limit !== undefined ? { limit: record.limit } : {}),
-  }
 }
 
 const SESSION_ID_MAX_CHARS = 256
@@ -545,7 +495,6 @@ export function registerIpcHandlers({
   themes,
   avatars,
   agentHost,
-  terminalHost,
   artifacts,
   genUiFrames,
   browserViews,
@@ -553,9 +502,7 @@ export function registerIpcHandlers({
   siteIcons,
   mediaGrants,
   marketKeys,
-  updater,
   quit,
-  reports,
   island,
   nativePlugins,
   onPageVisibility,
@@ -709,12 +656,6 @@ export function registerIpcHandlers({
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
-  handle('dialog:choose-shell', 0, async ({ window }) => {
-    const path = await chooseProgram(window, t('dialogs.chooseShell'))
-    if (path) settings.setShellPath(path)
-    return path
-  })
-
   handle('dialog:export-conversation', 2, ({ window }, title, markdown) =>
     exportConversationFile(window, title, markdown),
   )
@@ -753,40 +694,6 @@ export function registerIpcHandlers({
       agentHost.grant(grants),
     ),
   )
-
-  const prepared = async (run: () => Promise<PreparedReport>): Promise<ReportPrepareResult> => {
-    try {
-      return { ok: true, report: await run() }
-    } catch (error) {
-      log.warn(`No problem report: ${(error as Error).message}`)
-      const tooLarge = error instanceof ReportError && error.code === 'too_large'
-      return { ok: false, reason: tooLarge ? 'too_large' : 'failed' }
-    }
-  }
-  handle('report:capture', 0, async ({ window }) => {
-    if (window) await reports.capture(window)
-  })
-  handle('report:prepare', 1, ({ window }, request) => {
-    const checked = parseReportRequest(request)
-    actionLog.info('report.prepare', {
-      range: checked.range.kind,
-      extras: checked.extras.join(','),
-    })
-    return prepared(() => reports.prepare(window, checked))
-  })
-  handle('report:adopt', 1, (_, zip) => prepared(() => reports.adopt(zip)))
-  handle('report:view', 2, (_, id, path) => reports.view(id, path))
-  handle('report:save', 1, ({ window }, id) => reports.save(window, id))
-  handle('report:discard', 1, (_, id) => reports.discard(id))
-  handle('report:recording', 0, () => reports.recordingState())
-  handle('report:record', 1, (_, on) => {
-    if (typeof on !== 'boolean') throw new Error('"report:record" takes a boolean')
-    if (on) return reports.startRecording()
-    reports.stopRecording()
-    return null
-  })
-  handle('report:crash-notice', 0, () => unexpectedExitNotice())
-  handle('report:dismiss-crash-notice', 0, () => dismissUnexpectedExit())
 
   handle('diagnostics:clear-verbose', 0, async () => {
     const until = settings.get().diagnostics.verboseUntil
@@ -837,34 +744,9 @@ export function registerIpcHandlers({
   handle('island:retry', 0, () => island.retry())
   registerNativePluginIpc(handle, nativePlugins)
 
-  handle('update:get-status', 0, () => updater.getStatus())
-  handle('update:check', 0, () => updater.check())
-  handle('update:download', 0, () => updater.download())
-  handle('update:cancel', 0, () => {
-    updater.cancel()
-  })
-  handle('update:restart', 0, () => {
-    updater.restart()
-  })
-  handle('update:running-work', 0, () => quit.runningWork())
-  handle('update:restart-confirmed', 0, () => updater.restartConfirmed())
-  handle('update:restart-when-idle', 0, () => updater.restartWhenIdle())
-  handle('update:cancel-restart-when-idle', 0, () => updater.cancelRestartWhenIdle())
-  handle('update:dismiss', 0, () => updater.dismiss())
-  handle('update:release-notes', 2, (_, version, options) =>
-    updater.releaseNotes(version, releaseNotesOptions(options)),
-  )
-  handle('update:release-notes-range', 2, (_, version, options) =>
-    updater.releaseNotesRange(version, releaseNotesRangeOptions(options)),
-  )
-
   handle('agent-host:restart', 0, () => {
     agentHost.restart()
   })
-  handle('terminal-host:restart', 0, () => {
-    terminalHost.restart()
-  })
-  handle('terminal-host:running', 0, () => terminalHost.running)
 
   handle('artifact:open', 1, ({ event }, id) => artifacts.open(event.sender, id))
   handle('artifact:close', 1, ({ event }, url) => artifacts.close(event.sender, url))
@@ -1073,7 +955,6 @@ export function registerIpcHandlers({
   )
 
   on('agent-host:connect', (event) => agentHost.connect(event.sender))
-  on('terminal-host:connect', (event) => terminalHost.connect(event.sender))
 
   on('app:confirm-quit-unhandled', (event, id) => {
     if (Number.isSafeInteger(id)) quit.unhandled(id as number, event.sender)

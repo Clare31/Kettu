@@ -37,7 +37,7 @@ import {
 import { ISLAND_PROTOCOL, MAX_LINE_BYTES } from '../island/protocol'
 import { readJsonFile, quarantineFile, writeFileAtomic } from '../json-file'
 import type { Logger } from '../log'
-import { DOWNLOADS_URL, GITHUB_SOURCE, releaseFileUrl } from '../update-sources'
+import { DOWNLOADS_URL, GITHUB_SOURCE, releaseFileUrl } from '../release-signature'
 import {
   fetchSignedReleaseManifest,
   installNativePluginBinary,

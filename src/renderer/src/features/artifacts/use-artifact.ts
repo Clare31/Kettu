@@ -9,14 +9,12 @@ import {
   type ArtifactSummary,
 } from '@shared/artifacts'
 import { artifactHost, artifactRefOf, errorCode, host } from '@renderer/lib/host'
-import { i18n } from '@renderer/lib/i18n'
 import {
   artifactListShown,
   markArtifactOpened,
   onArtifactEvent,
   useArtifactsStore,
 } from '@renderer/stores/artifacts'
-import { openReport } from '@renderer/stores/report'
 import { useArtifactHostConnected } from './artifact-host'
 import { CANVAS_FILE, parseCanvasDoc, type CanvasDoc } from '@shared/canvas-doc'
 import { layoutCanvas, parseCanvas, type CanvasLayout } from './canvas'
@@ -354,20 +352,6 @@ function readFailure(reason: unknown): ViewerError {
   if (code === 'host_restarted' || code === 'host_offline') return 'unavailable'
   console.error('Could not read the artifact', reason)
   return 'failed'
-}
-
-/** Opens a problem report about a version of the artifact whose files are missing. */
-export function reportMissing(id: string, version: number | null): void {
-  const which = version === null ? id : `${id} v${version}`
-  void openReport({
-    hostId: artifactHost(id),
-    origin: 'artifact',
-    context: {
-      sessionId: null,
-      agentId: null,
-      error: `${i18n.t('artifacts:viewer.error.missing')} (${which})`,
-    },
-  })
 }
 
 /**

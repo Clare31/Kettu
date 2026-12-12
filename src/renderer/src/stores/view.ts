@@ -188,47 +188,23 @@ export const THIS_COMPUTER = 'this-computer'
 /** 仅展示当前在线的电脑（本机及 `connection.state === 'online'` 的远端主机，随上下线自动更新）。 */
 export const ONLINE_HOSTS = 'online-hosts'
 
-/**
- * What the side panel shows: the kind of its row's selected tab, or `surfaces`, the side panel's
- * list, while no tab is selected. A session has several terminals, browser pages and devices, and
- * one of each other kind.
- */
 export type SidePane =
-  | 'terminal'
-  | 'files'
   | 'browser'
   | 'surfaces'
   | 'requests'
   | 'artifacts'
-  | 'file'
   | 'artifact'
   | 'plugin'
   | 'board'
   | 'sideChat'
   | 'swarm'
 
-/**
- * The kinds opened from a list, each a tab of its own: files, their changes, artifacts and the
- * panes of plugins.
- */
-export type DocKind = 'file' | 'artifact' | 'plugin'
+export type DocKind = 'artifact' | 'plugin'
 
 /** The kinds a session has one tab of. */
-export type SingleTab = Exclude<SidePane, 'terminal' | 'browser' | 'surfaces' | DocKind>
+export type SingleTab = Exclude<SidePane, 'browser' | 'surfaces' | DocKind>
 
-/** What a file, diff or artifact tab shows; `id` tells it from the others of its kind. */
 export type DocTarget =
-  | {
-      kind: 'file'
-      /** The file's path: relative to the project, encoded `root\0path` for another root, or absolute in the session agent's folder. */
-      id: string
-      /** Workspace root when opening a file from an added folder of a multi-folder project. */
-      root?: string
-      /** Path relative to `root` when `root` differs from the panel's primary projectPath. */
-      filePath?: string
-      /** For a file of that folder, the session it is read through. */
-      agent?: { sessionId: string; agentId: AgentId }
-    }
   | { kind: 'artifact'; id: string }
   | {
       // A pane of a plugin, which draws one of its views; `id` joins the plugin's and the view's.
@@ -242,7 +218,7 @@ export type DocTarget =
 /** A tab of those kinds; the preview tab is the one the next single click replaces. */
 export type DocTab = DocTarget & { preview: boolean }
 
-const DOC_KINDS: readonly SidePane[] = ['file', 'artifact', 'plugin']
+const DOC_KINDS: readonly SidePane[] = ['artifact', 'plugin']
 
 export function isDocKind(pane: SidePane | null | undefined): pane is DocKind {
   return !!pane && DOC_KINDS.includes(pane)
@@ -255,20 +231,16 @@ export function docKey(tab: Pick<DocTab, 'kind' | 'id'>): string {
 
 /** Retired side-pane ids dropped when reading older persisted state. */
 const RETIRED_PANES: ReadonlySet<string> = new Set([
+  'file',
+  'files',
+  'terminal',
   'botWork',
   'botTasks',
   'botMemory',
   'botWorkspace',
 ])
 
-const SINGLE_TABS: readonly SidePane[] = [
-  'files',
-  'board',
-  'sideChat',
-  'swarm',
-  'requests',
-  'artifacts',
-]
+const SINGLE_TABS: readonly SidePane[] = ['board', 'sideChat', 'swarm', 'requests', 'artifacts']
 
 export function isSingleTab(pane: SidePane | null | undefined): pane is SingleTab {
   return !!pane && SINGLE_TABS.includes(pane)
@@ -286,14 +258,6 @@ const REMEMBERED_PANELS = 200
 export type SidebarView = 'projects' | 'activity'
 
 export type { SettingsSection }
-
-/** Where the terminal docks relative to the session main area. */
-export type TerminalPlacement = 'side' | 'bottom'
-
-/** Validates a persisted terminal placement, defaulting existing and invalid values to `'side'`. */
-export function readTerminalPlacement(value: unknown): TerminalPlacement {
-  return value === 'bottom' ? 'bottom' : 'side'
-}
 
 /** Where the session board sits relative to the thread: floating cards or side panel tab. */
 export type BoardPlacement = 'floating' | 'side'
@@ -319,7 +283,6 @@ export function readBotSidebarDensity(value: unknown): BotSidebarDensity {
   return value === 'compact' || value === 'detailed' ? value : 'comfortable'
 }
 
-/** Fallback tab when moving the terminal out of a side panel that may still hold other tabs. */
 export type SidePanelFallback = SidePane | { docKey: string } | null
 
 interface ViewStore {
@@ -418,12 +381,8 @@ interface ViewStore {
   sideTabs: Record<string, SingleTab[]>
   /** Per panel, the keys of its row's tabs as last shown: as they opened, then as dragged. */
   sideOrder: Record<string, string[]>
-  /** Per panel, its file, diff and artifact tabs; at most one of them is the preview tab. */
   sideDocs: Record<string, DocTab[]>
-  /** Per panel, the key of the non-file doc tab it shows, or showed last. */
   sideDoc: Record<string, string>
-  /** Per panel, the key of the active file tab inside the unified Files workspace. */
-  sideFile: Record<string, string>
   /** A canvas page asked to be shown in a panel's artifact pane, until it is. Not persisted. */
   sideArtifactPage: Record<string, ArtifactPageRequest>
   sidePaneMaximized: boolean
@@ -433,10 +392,6 @@ interface ViewStore {
    * Not persisted.
    */
   retainedSidePanel: RetainedSidePanel | null
-  /** Where terminals dock: beside the session in the side panel, or below the session main area. */
-  terminalPlacement: TerminalPlacement
-  /** Panels whose bottom terminal dock is open while `terminalPlacement === 'bottom'`. */
-  bottomTerminalOpen: Record<string, true>
   /** Where the board renders: floating cards beside the thread, or docked in the side panel. */
   boardPlacement: BoardPlacement
   /** Whether newly created sessions automatically open the right-hand board. */
@@ -472,11 +427,8 @@ interface Persisted {
   sideOrder?: Record<string, string[]>
   sideDocs?: Record<string, DocTab[]>
   sideDoc?: Record<string, string>
-  sideFile?: Record<string, string>
   /** Earlier versions had one artifact tab per panel, which showed this artifact. */
   sideArtifact?: Record<string, string>
-  terminalPlacement?: TerminalPlacement
-  bottomTerminals?: Record<string, true>
   boardPlacement?: BoardPlacement
   newSessionBoardMode?: NewSessionBoardMode
   boardLastOpen?: boolean
@@ -552,9 +504,6 @@ type SidePanels = Pick<
   | 'sideOrder'
   | 'sideDocs'
   | 'sideDoc'
-  | 'sideFile'
-  | 'terminalPlacement'
-  | 'bottomTerminalOpen'
   | 'boardPlacement'
   | 'floatingBoardOpen'
 >
@@ -563,7 +512,7 @@ type SidePanels = Pick<
 function defaultFallbackExcluding(
   s: Pick<ViewStore, 'sideOrder' | 'sideTabs' | 'sideDocs'>,
   panel: string,
-  exclude: 'terminal' | 'board',
+  exclude: 'board',
 ): SidePanelFallback {
   const order = s.sideOrder[panel] ?? []
   const lastExcluded = order.findLastIndex((key) => key.startsWith(`${exclude}:`))
@@ -599,7 +548,7 @@ function undockKindFromSaved(
     sideDocs: Record<string, DocTab[]>
     sideDoc: Record<string, string>
   },
-  kind: 'terminal' | 'board',
+  kind: 'board',
   onShown?: (panel: string) => void,
   shouldUndock?: (panel: string) => boolean,
 ): void {
@@ -625,8 +574,7 @@ function undockKindFromSaved(
 /**
  * The side panels as saved. A save from before every pane was a tab has no row, so the pane it
  * showed becomes its row's tab; one from before a panel held several artifacts has its one
- * artifact tab as the first of them. Earlier saves that showed a `file` tab directly on the
- * surface row migrate into the unified `files` workspace. A pane whose tab is gone is dropped.
+ * artifact tab as the first of them. A pane whose tab is gone is dropped.
  */
 function savedPanels(from: Partial<Persisted>): SidePanels {
   const sideDocs: Record<string, DocTab[]> = {}
@@ -636,7 +584,6 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     if (kept.length > 0) sideDocs[panel] = kept
   }
   const sideDoc = { ...from.sideDoc }
-  const sideFile = { ...from.sideFile }
   const sideOrder = { ...from.sideOrder }
   for (const [panel, id] of Object.entries(from.sideArtifact ?? {})) {
     if (sideDocs[panel] || !id) continue
@@ -647,26 +594,12 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     const order = sideOrder[panel]
     if (order) sideOrder[panel] = order.map((key) => (key === 'artifact:' ? docKey(tab) : key))
   }
-  // Migrate active `file:` doc keys into `sideFile` so files stay inside the Files workspace.
-  for (const [panel, key] of Object.entries(sideDoc)) {
-    if (key.startsWith('file:')) {
-      if (!sideFile[panel]) sideFile[panel] = key
-      delete sideDoc[panel]
-    }
-  }
   for (const panel of Object.keys(sideDoc)) {
     if (!sideDocs[panel]?.some((tab) => docKey(tab) === sideDoc[panel])) delete sideDoc[panel]
   }
-  for (const panel of Object.keys(sideFile)) {
-    if (!sideDocs[panel]?.some((tab) => tab.kind === 'file' && docKey(tab) === sideFile[panel])) {
-      delete sideFile[panel]
-    }
-  }
   const held = (panel: string, pane: SidePane) =>
     !isDocKind(pane) || sideDoc[panel]?.startsWith(`${pane}:`)
-  const migratePane = (pane: SidePane): SidePane => (pane === 'file' ? 'files' : pane)
-  // A Bot's work and memory moved from side panel tabs to the Bot page's own panel.
-  const retired = (pane: string) => RETIRED_PANES.has(pane)
+  const retired = (pane: string) => RETIRED_PANES.has(pane.split(':', 1)[0] ?? '')
   for (const [panel, order] of Object.entries(sideOrder)) {
     if (Array.isArray(order) && order.some(retired)) {
       sideOrder[panel] = order.filter((key) => !retired(key))
@@ -674,9 +607,7 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
   }
   const panes = (given: Record<string, SidePane> | undefined) =>
     Object.fromEntries(
-      Object.entries(given ?? {})
-        .map(([panel, pane]) => [panel, migratePane(pane)] as const)
-        .filter(([panel, pane]) => !retired(pane) && held(panel, pane)),
+      Object.entries(given ?? {}).filter(([panel, pane]) => !retired(pane) && held(panel, pane)),
     )
   const sidePane = panes(from.sidePanes)
   const sideLast = panes(from.sideLast)
@@ -688,13 +619,6 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
   for (const [panel, pane] of [...Object.entries(sideLast), ...Object.entries(sidePane)]) {
     if (isSingleTab(pane) && !sideTabs[panel]?.includes(pane)) {
       sideTabs[panel] = [...(sideTabs[panel] ?? []), pane]
-    }
-  }
-  const terminalPlacement = readTerminalPlacement(from.terminalPlacement)
-  const bottomTerminalOpen: Record<string, true> = {}
-  if (from.bottomTerminals && typeof from.bottomTerminals === 'object') {
-    for (const [panel, open] of Object.entries(from.bottomTerminals)) {
-      if (open === true) bottomTerminalOpen[panel] = true
     }
   }
   const boardPlacement = readBoardPlacement(from.boardPlacement)
@@ -709,16 +633,6 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     }
   }
   const panels = { sidePane, sideLast, sideTabs, sideOrder, sideDocs, sideDoc }
-  // Keep side and bottom terminal state consistent if persisted state mixed them.
-  if (terminalPlacement === 'bottom') {
-    undockKindFromSaved(panels, 'terminal', (panel) => {
-      bottomTerminalOpen[panel] = true
-    })
-  } else {
-    for (const panel of Object.keys(bottomTerminalOpen)) {
-      if (botOfPanel(panel) === null) delete bottomTerminalOpen[panel]
-    }
-  }
   // Keep side and floating board state consistent if persisted state mixed them.
   if (boardPlacement === 'floating') {
     undockKindFromSaved(
@@ -739,9 +653,6 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
     sideOrder,
     sideDocs,
     sideDoc,
-    sideFile,
-    terminalPlacement,
-    bottomTerminalOpen,
     boardPlacement,
     floatingBoardOpen,
   }
@@ -749,6 +660,7 @@ function savedPanels(from: Partial<Persisted>): SidePanels {
 
 /** Whether a saved tab can be one: any tab but a plugin's, which must name a plugin and its view. */
 function validPluginTab(tab: DocTab): boolean {
+  if (!isDocKind(tab.kind)) return false
   if (tab.kind !== 'plugin') return true
   return (
     PLUGIN_ID.test(String(tab.pluginId)) &&
@@ -811,9 +723,6 @@ useViewStore.subscribe((state, previous) => {
     state.sideOrder === previous.sideOrder &&
     state.sideDocs === previous.sideDocs &&
     state.sideDoc === previous.sideDoc &&
-    state.sideFile === previous.sideFile &&
-    state.terminalPlacement === previous.terminalPlacement &&
-    state.bottomTerminalOpen === previous.bottomTerminalOpen &&
     state.boardPlacement === previous.boardPlacement &&
     state.newSessionBoardMode === previous.newSessionBoardMode &&
     state.boardLastOpen === previous.boardLastOpen &&
@@ -844,9 +753,6 @@ useViewStore.subscribe((state, previous) => {
       sideOrder: remembered(state.sideOrder),
       sideDocs: remembered(state.sideDocs),
       sideDoc: remembered(state.sideDoc),
-      sideFile: remembered(state.sideFile),
-      terminalPlacement: state.terminalPlacement,
-      bottomTerminals: remembered(state.bottomTerminalOpen),
       boardPlacement: state.boardPlacement,
       newSessionBoardMode: state.newSessionBoardMode,
       boardLastOpen: state.boardLastOpen,
@@ -870,7 +776,6 @@ useViewStore.subscribe((state, previous) => {
   if (
     state.sidePane === previous.sidePane &&
     state.layout === previous.layout &&
-    state.terminalPlacement === previous.terminalPlacement &&
     state.boardPlacement === previous.boardPlacement
   ) {
     return
@@ -1005,10 +910,6 @@ export interface RetainedSidePanel {
 }
 
 export interface VisibleSidePaneOptions {
-  /** Whether the panel works in a folder on another host. */
-  remote?: boolean
-  /** Whether the panel's host allows terminals (defaults to true when unknown). */
-  terminalAllowed?: boolean
   /** Override for phone viewport detection (defaults to `isPhoneWindow()`). */
   phone?: boolean
   /** 该面板是否为 Bot 主对话会话（禁用悬浮看板，看板始终停靠在侧边面板中）。 */
@@ -1016,12 +917,8 @@ export interface VisibleSidePaneOptions {
 }
 
 export type SidePanelVisibilityState = Pick<ViewStore, 'sidePane'> &
-  Partial<Pick<ViewStore, 'terminalPlacement' | 'boardPlacement' | 'botPagePanel' | 'sideTabs'>>
+  Partial<Pick<ViewStore, 'boardPlacement' | 'botPagePanel' | 'sideTabs'>>
 
-/**
- * The side pane kind currently visible for `panel`, accounting for bottom-docked terminals,
- * floating boards, and remote-host capability restrictions; undefined when nothing renders.
- */
 export function visibleSidePane(
   state: SidePanelVisibilityState,
   panel: string | null,
@@ -1031,8 +928,6 @@ export function visibleSidePane(
   const shown = state.sidePane[panel]
   if (!shown) return undefined
   const phone = options?.phone ?? isPhoneViewport()
-  const placement: TerminalPlacement = phone ? 'side' : (state.terminalPlacement ?? 'side')
-  if (shown === 'terminal' && placement === 'bottom') return undefined
   if (
     shown === 'board' &&
     !options?.botMain &&
@@ -1048,16 +943,13 @@ export function visibleSidePane(
   ) {
     return undefined
   }
-  if (!options?.remote) return shown
-  return shown === 'terminal' && options.terminalAllowed === false ? undefined : shown
+  return shown
 }
 
 interface PaneSidePanelInfo {
   panel: string | null
   projectPath: string | null
   open: boolean
-  /** True when the open pane is a remote terminal whose visibility depends on host capability. */
-  mayHideRemoteTerminal: boolean
 }
 
 function panePanelKey(
@@ -1086,11 +978,10 @@ function panePanelKey(
 
 function paneSidePanelInfo(
   state: Pick<ViewStore, 'projectPath' | 'sidePane'> &
-    Partial<Pick<ViewStore, 'terminalPlacement' | 'boardPlacement' | 'botPagePanel' | 'sideTabs'>>,
+    Partial<Pick<ViewStore, 'boardPlacement' | 'botPagePanel' | 'sideTabs'>>,
   pane: Pane,
   options?: {
     projects?: readonly Project[]
-    terminalAllowed?: (projectPath: string) => boolean
     isBotMain?: (panel: string) => boolean
     phone?: boolean
     expectedPanel?: string
@@ -1098,14 +989,9 @@ function paneSidePanelInfo(
 ): PaneSidePanelInfo {
   const { panel, projectPath } = panePanelKey(state, pane, options?.projects)
   if (!panel || (options?.expectedPanel !== undefined && panel !== options.expectedPanel)) {
-    return { panel, projectPath, open: false, mayHideRemoteTerminal: false }
+    return { panel, projectPath, open: false }
   }
-  const remote = projectPath !== null && hostOfPath(projectPath) !== null
-  const terminalAllowed =
-    projectPath !== null && options?.terminalAllowed ? options.terminalAllowed(projectPath) : true
   const shown = visibleSidePane(state, panel, {
-    remote,
-    terminalAllowed,
     phone: options?.phone,
     botMain: options?.isBotMain?.(panel),
   })
@@ -1113,7 +999,6 @@ function paneSidePanelInfo(
     panel,
     projectPath,
     open: shown !== undefined,
-    mayHideRemoteTerminal: remote && shown === 'terminal' && !options?.terminalAllowed,
   }
 }
 
@@ -1129,12 +1014,7 @@ export interface ResolvedSplitSidePanel {
 }
 
 export type SplitSidePanelState = Pick<ViewStore, 'layout' | 'projectPath' | 'sidePane'> &
-  Partial<
-    Pick<
-      ViewStore,
-      'terminalPlacement' | 'boardPlacement' | 'retainedSidePanel' | 'botPagePanel' | 'sideTabs'
-    >
-  >
+  Partial<Pick<ViewStore, 'boardPlacement' | 'retainedSidePanel' | 'botPagePanel' | 'sideTabs'>>
 
 /**
  * Resolves which split pane's side panel should be displayed.
@@ -1146,7 +1026,6 @@ export function resolveSplitSidePanel(
   state: SplitSidePanelState,
   options?: {
     projects?: readonly Project[]
-    terminalAllowed?: (projectPath: string) => boolean
     isBotMain?: (panel: string) => boolean
     compact?: boolean
     phone?: boolean
@@ -1157,7 +1036,6 @@ export function resolveSplitSidePanel(
   const compact = options?.compact ?? (phone || isNarrowViewport())
   const focusedInfo = paneSidePanelInfo(state, focused, {
     projects: options?.projects,
-    terminalAllowed: options?.terminalAllowed,
     isBotMain: options?.isBotMain,
     phone,
   })
@@ -1170,7 +1048,6 @@ export function resolveSplitSidePanel(
     if (candidate && candidate.id !== focused.id) {
       const retainedInfo = paneSidePanelInfo(state, candidate, {
         projects: options?.projects,
-        terminalAllowed: options?.terminalAllowed,
         isBotMain: options?.isBotMain,
         phone,
         expectedPanel: retained.panel,
@@ -1190,13 +1067,7 @@ export function resolveSplitSidePanel(
 function nextRetainedSidePanel(
   prev: Pick<
     ViewStore,
-    | 'main'
-    | 'layout'
-    | 'projectPath'
-    | 'sidePane'
-    | 'terminalPlacement'
-    | 'boardPlacement'
-    | 'retainedSidePanel'
+    'main' | 'layout' | 'projectPath' | 'sidePane' | 'boardPlacement' | 'retainedSidePanel'
   >,
   nextLayout: Layout,
   nextProjectPath: string | null,
@@ -1215,7 +1086,7 @@ function nextRetainedSidePanel(
     sidePane: nextSidePane,
   }
   const nextFocusedInfo = paneSidePanelInfo(nextState, nextFocused)
-  if (nextFocusedInfo.open && !nextFocusedInfo.mayHideRemoteTerminal) {
+  if (nextFocusedInfo.open) {
     return null
   }
   if (!prevDisplayed.open || !prevDisplayed.panel) return null
@@ -1232,12 +1103,7 @@ function nextRetainedSidePanel(
 function reconcileRetainedSidePanel(
   state: Pick<
     ViewStore,
-    | 'layout'
-    | 'projectPath'
-    | 'sidePane'
-    | 'terminalPlacement'
-    | 'boardPlacement'
-    | 'retainedSidePanel'
+    'layout' | 'projectPath' | 'sidePane' | 'boardPlacement' | 'retainedSidePanel'
   >,
 ): RetainedSidePanel | null {
   const retained = state.retainedSidePanel
@@ -1245,7 +1111,7 @@ function reconcileRetainedSidePanel(
   const focused = focusedPane(state.layout)
   if (retained.paneId === focused.id) return null
   const focusedInfo = paneSidePanelInfo(state, focused)
-  if (focusedInfo.open && !focusedInfo.mayHideRemoteTerminal) return null
+  if (focusedInfo.open) return null
   const candidate = findPane(state.layout, retained.paneId)
   if (!candidate) return null
   const retainedInfo = paneSidePanelInfo(state, candidate, { expectedPanel: retained.panel })
@@ -1275,9 +1141,7 @@ function clearedRetained(
  */
 export function shownPanel(
   state: Pick<ViewStore, 'main' | 'layout' | 'projectPath' | 'sidePane'> &
-    Partial<
-      Pick<ViewStore, 'botPagePanel' | 'terminalPlacement' | 'boardPlacement' | 'retainedSidePanel'>
-    >,
+    Partial<Pick<ViewStore, 'botPagePanel' | 'boardPlacement' | 'retainedSidePanel'>>,
   projects?: readonly Project[],
 ): string | null {
   if (state.main.kind === 'bot') {
@@ -1293,28 +1157,10 @@ export function shownSidePane(state: ViewStore, expectedPanel?: string): SidePan
   return state.sidePane[panel]
 }
 
-/** The file, diff or artifact tab the panel shows; none while it shows another kind. */
 export function shownDoc(state: ViewStore, panel: string | null): DocTab | undefined {
   if (!panel || !isDocKind(state.sidePane[panel])) return undefined
   const key = state.sideDoc[panel]
   return state.sideDocs[panel]?.find((tab) => docKey(tab) === key)
-}
-
-export type FileDocTab = Extract<DocTab, { kind: 'file' }>
-
-/** The open file tabs inside the panel's unified Files workspace, in tab-bar order. */
-export function fileDocsOf(state: ViewStore, panel: string | null): FileDocTab[] {
-  if (!panel) return []
-  return (state.sideDocs[panel] ?? []).filter((tab): tab is FileDocTab => tab.kind === 'file')
-}
-
-/** The active file tab inside the panel's unified Files workspace. */
-export function shownFileTab(state: ViewStore, panel: string | null): FileDocTab | undefined {
-  if (!panel) return undefined
-  const files = fileDocsOf(state, panel)
-  if (files.length === 0) return undefined
-  const key = state.sideFile[panel]
-  return (key ? files.find((tab) => docKey(tab) === key) : undefined) ?? files[0]
 }
 
 /** Whether the panel shows this artifact's tab. */
@@ -1581,16 +1427,12 @@ export function showCreatedSession(
         s.retainedSidePanel.panel === from &&
         isSplit(nextLayout) &&
         paneId !== nextLayout.focus &&
-        visibleSidePane({ ...s, sidePane: finalSidePane }, sessionId, {
-          remote: hostOfPath(projectPath) !== null,
-        }) !== undefined
+        visibleSidePane({ ...s, sidePane: finalSidePane }, sessionId) !== undefined
       ) {
         retainedSidePanel = { paneId, panel: sessionId }
       } else if (
         nextFocusedPanel === sessionId &&
-        visibleSidePane({ ...s, sidePane: finalSidePane }, sessionId, {
-          remote: hostOfPath(projectPath) !== null,
-        }) !== undefined
+        visibleSidePane({ ...s, sidePane: finalSidePane }, sessionId) !== undefined
       ) {
         retainedSidePanel = null
       }
@@ -1615,11 +1457,7 @@ function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T
 }
 
 /** New session's side panel, given to the session it created and closed for the next one. */
-function handPanel(
-  s: ViewStore,
-  from: string,
-  to: string,
-): Omit<SidePanels, 'terminalPlacement' | 'boardPlacement'> {
+function handPanel(s: ViewStore, from: string, to: string): Omit<SidePanels, 'boardPlacement'> {
   return {
     sidePane: handed(s.sidePane, from, to),
     sideLast: handed(s.sideLast, from, to),
@@ -1627,8 +1465,6 @@ function handPanel(
     sideOrder: handed(s.sideOrder, from, to),
     sideDocs: handed(s.sideDocs, from, to),
     sideDoc: handed(s.sideDoc, from, to),
-    sideFile: handed(s.sideFile, from, to),
-    bottomTerminalOpen: handed(s.bottomTerminalOpen, from, to),
     floatingBoardOpen: handed(s.floatingBoardOpen, from, to),
   }
 }
@@ -2811,8 +2647,6 @@ export interface ArtifactPageRequest {
 
 let pageRequests = 0
 
-// Per panel, the key of the tab its row shows as selected, which a tab opened from a list in the
-// panel goes after. The row says, since a terminal, page or device is chosen in its own store.
 const selectedKeys = new Map<string, string>()
 
 /** The row's word on which of its tabs is selected. */
@@ -2839,10 +2673,6 @@ function withDocs(
   return next
 }
 
-/**
- * Shows a file, a diff or an artifact in a tab of the panel's row: its own when it has one, the
- * preview tab's place for a preview, else a new tab. Returns the preview tab it replaced.
- */
 export function openDoc(
   panel: string,
   target: DocTarget,
@@ -2893,7 +2723,6 @@ export function openDoc(
   return replaced
 }
 
-/** Shows one of the panel's file, diff or artifact tabs. */
 export function selectDoc(panel: string, key: string): void {
   useViewStore.setState((s) => {
     const tab = s.sideDocs[panel]?.find((other) => docKey(other) === key)
@@ -2907,7 +2736,6 @@ export function selectDoc(panel: string, key: string): void {
   })
 }
 
-/** Changes the panel's file, diff and artifact tabs, such as a file's path once it moved. */
 export function changeDocs(panel: string, change: (tab: DocTab) => DocTab): void {
   useViewStore.setState((s) => {
     const docs = s.sideDocs[panel]
@@ -2916,7 +2744,6 @@ export function changeDocs(panel: string, change: (tab: DocTab) => DocTab): void
     if (next.every((tab, index) => tab === docs[index])) return s
     const renamed = new Map(docs.map((tab, index) => [docKey(tab), docKey(next[index]!)]))
     const shown = s.sideDoc[panel]
-    const activeFile = s.sideFile[panel]
     return {
       sideDocs: withDocs(s.sideDocs, panel, next),
       ...(s.sideOrder[panel] && {
@@ -2926,9 +2753,6 @@ export function changeDocs(panel: string, change: (tab: DocTab) => DocTab): void
         },
       }),
       ...(shown && { sideDoc: { ...s.sideDoc, [panel]: renamed.get(shown) ?? shown } }),
-      ...(activeFile && {
-        sideFile: { ...s.sideFile, [panel]: renamed.get(activeFile) ?? activeFile },
-      }),
     }
   })
 }
@@ -2941,106 +2765,7 @@ export function keepDoc(panel: string, key: string): void {
 }
 
 /**
- * Opens a file tab inside the panel's unified Files workspace without adding a file tab to the
- * top-level surface bar. Replaces the Files preview slot when `preview` is set.
- */
-export function openFileTab(
-  panel: string,
-  target: Extract<DocTarget, { kind: 'file' }>,
-  { preview = false }: Pick<OpenDocOptions, 'preview'> = {},
-): FileDocTab | null {
-  const key = docKey(target)
-  let replaced: FileDocTab | null = null
-  useViewStore.setState((s) => {
-    const docs = s.sideDocs[panel] ?? []
-    const shown = {
-      sidePane: withPane(s.sidePane, panel, 'files'),
-      sideTabs: withTab(s.sideTabs, panel, 'files'),
-      sideFile: { ...s.sideFile, [panel]: key },
-      sidePaneMaximized: s.sidePane[panel] ? s.sidePaneMaximized : false,
-      ...clearedRetained(s, panel, true),
-    }
-    const open = docs.find((tab): tab is FileDocTab => tab.kind === 'file' && docKey(tab) === key)
-    if (open) {
-      if (!open.preview || preview) return shown
-      const kept = docs.map((tab) => (tab === open ? { ...tab, preview: false } : tab))
-      return { ...shown, sideDocs: withDocs(s.sideDocs, panel, kept) }
-    }
-    const added: FileDocTab = { ...target, preview }
-    const at = preview ? docs.findIndex((tab) => tab.kind === 'file' && tab.preview) : -1
-    if (at >= 0) {
-      replaced = docs[at] as FileDocTab
-      return {
-        ...shown,
-        sideDocs: withDocs(s.sideDocs, panel, docs.with(at, added)),
-      }
-    }
-    return {
-      ...shown,
-      sideDocs: withDocs(s.sideDocs, panel, [...docs, added]),
-    }
-  })
-  return replaced
-}
-
-/** Activates an open file tab inside the panel's Files workspace. */
-export function selectFileTab(panel: string, key: string): void {
-  useViewStore.setState((s) => {
-    const exists = s.sideDocs[panel]?.some((tab) => tab.kind === 'file' && docKey(tab) === key)
-    if (!exists) return s
-    return {
-      sidePane: withPane(s.sidePane, panel, 'files'),
-      sideTabs: withTab(s.sideTabs, panel, 'files'),
-      sideFile: { ...s.sideFile, [panel]: key },
-      sidePaneMaximized: s.sidePane[panel] ? s.sidePaneMaximized : false,
-      ...clearedRetained(s, panel, true),
-    }
-  })
-}
-
-/** Moves an open file tab to index `to` among the panel's file tabs. */
-export function moveFileTab(panel: string, key: string, to: number): void {
-  useViewStore.setState((s) => {
-    const docs = s.sideDocs[panel]
-    if (!docs) return s
-    const files = docs.filter((tab): tab is FileDocTab => tab.kind === 'file')
-    const others = docs.filter((tab) => tab.kind !== 'file')
-    const from = files.findIndex((tab) => docKey(tab) === key)
-    if (from < 0) return s
-    const next = [...files]
-    const [moved] = next.splice(from, 1)
-    next.splice(Math.min(Math.max(to, 0), next.length), 0, moved!)
-    return { sideDocs: withDocs(s.sideDocs, panel, [...others, ...next]) }
-  })
-}
-
-/**
- * Closes a file tab inside the panel's Files workspace, selecting the nearest remaining file tab
- * and keeping the Files workspace open even when no files remain.
- */
-export function closeFileTabInView(panel: string, key: string): FileDocTab | null {
-  let closed: FileDocTab | null = null
-  useViewStore.setState((s) => {
-    const docs = s.sideDocs[panel]
-    const files = docs?.filter((tab): tab is FileDocTab => tab.kind === 'file') ?? []
-    const index = files.findIndex((tab) => docKey(tab) === key)
-    if (!docs || index < 0) return s
-    closed = files[index]!
-    const leftDocs = docs.filter((tab) => tab !== closed)
-    const leftFiles = files.filter((tab) => tab !== closed)
-    const sideDocs = withDocs(s.sideDocs, panel, leftDocs)
-    if (s.sideFile[panel] !== key && s.sideFile[panel] !== undefined) return { sideDocs }
-    const nextFile = leftFiles[index] ?? leftFiles[index - 1]
-    const sideFile = { ...s.sideFile }
-    if (nextFile) sideFile[panel] = docKey(nextFile)
-    else delete sideFile[panel]
-    return { sideDocs, sideFile }
-  })
-  return closed
-}
-
-/**
- * Takes a file, diff or artifact tab off the panel's row. A panel that still shows it shows the
+ * Takes a tab off the panel's row. A panel that still shows it shows the
  * tab after it in the row, else the one before, else the side panel's list.
  */
 export function closeDoc(panel: string, key: string): void {
@@ -3166,39 +2891,10 @@ function isNarrowViewport(): boolean {
     : false
 }
 
-/** Whether the bottom terminal dock is open for `panel`. */
-export function isBottomTerminalOpen(
-  state: Pick<ViewStore, 'terminalPlacement' | 'bottomTerminalOpen'>,
-  panel: string | null,
-): boolean {
-  return state.terminalPlacement === 'bottom' && !!panel && state.bottomTerminalOpen[panel] === true
-}
-
-/** Sets whether `panel` has its bottom terminal dock open; the most recently changed comes last. */
-function withBottomOpen(
-  openMap: Record<string, true>,
-  panel: string,
-  open: boolean,
-): Record<string, true> {
-  const next = { ...openMap }
-  delete next[panel]
-  if (open) next[panel] = true
-  return next
-}
-
-/** Collapses the bottom terminal dock for `panel` without closing any running PTYs. */
-export function closeBottomTerminal(panel: string): void {
-  useViewStore.setState((s) =>
-    s.bottomTerminalOpen[panel]
-      ? { bottomTerminalOpen: withBottomOpen(s.bottomTerminalOpen, panel, false) }
-      : s,
-  )
-}
-
 /** Moves any active `kind` tab out of `sidePane`/`sideLast` onto a fallback tab and reports those panels. */
 function undockSidePaneKind(
   s: ViewStore,
-  kind: 'terminal' | 'board',
+  kind: 'board',
   options?: {
     fallbackPane?: (panel: string) => SidePanelFallback
     shouldUndock?: (panel: string) => boolean
@@ -3243,73 +2939,6 @@ function undockSidePaneKind(
   }
 
   return { sidePane, sideLast, sideDoc, sidePaneMaximized, undockedPanels }
-}
-
-/**
- * Switches terminal placement between `'side'` and `'bottom'` and remembers the user's choice.
- * Moving to `'bottom'` opens the bottom dock while keeping any non-terminal tabs open in the side
- * panel (or closing the side panel gracefully when terminal was the only open tab). Moving back to
- * `'side'` re-docks open bottom terminals into the side panel and clears the bottom dock.
- */
-export function setTerminalPlacement(
-  placement: TerminalPlacement,
-  options?: {
-    panel?: string | null
-    fallbackPane?: (panel: string) => SidePanelFallback
-  },
-): void {
-  useViewStore.setState((s) => {
-    const activePanel = options?.panel ?? null
-    if (s.terminalPlacement === placement) {
-      if (placement === 'bottom' && activePanel && !s.bottomTerminalOpen[activePanel]) {
-        return { bottomTerminalOpen: withBottomOpen(s.bottomTerminalOpen, activePanel, true) }
-      }
-      return s
-    }
-
-    const focused = shownPanel(s)
-
-    if (placement === 'bottom') {
-      const undocked = undockSidePaneKind(s, 'terminal', options)
-      let bottomTerminalOpen = { ...s.bottomTerminalOpen }
-      let { sidePaneMaximized } = undocked
-      for (const panel of undocked.undockedPanels) {
-        bottomTerminalOpen = withBottomOpen(bottomTerminalOpen, panel, true)
-      }
-      if (activePanel) {
-        bottomTerminalOpen = withBottomOpen(bottomTerminalOpen, activePanel, true)
-        if (focused === activePanel) sidePaneMaximized = false
-      }
-
-      return {
-        terminalPlacement: 'bottom',
-        sidePane: undocked.sidePane,
-        sideLast: undocked.sideLast,
-        sideDoc: undocked.sideDoc,
-        bottomTerminalOpen,
-        sidePaneMaximized,
-      }
-    }
-
-    // Moving back to 'side': re-dock any open bottom terminals into the side panel.
-    let sidePane = { ...s.sidePane }
-    let sidePaneMaximized = s.sidePaneMaximized
-    const panelsToDock = new Set(Object.keys(s.bottomTerminalOpen))
-    if (activePanel && s.bottomTerminalOpen[activePanel]) panelsToDock.add(activePanel)
-
-    for (const panel of panelsToDock) {
-      const hadSidePane = !!sidePane[panel]
-      sidePane = withPane(sidePane, panel, 'terminal')
-      if (focused === panel && !hadSidePane) sidePaneMaximized = false
-    }
-
-    return {
-      terminalPlacement: 'side',
-      sidePane,
-      bottomTerminalOpen: {},
-      sidePaneMaximized,
-    }
-  })
 }
 
 /** Minimum session stage width (px) required to place floating board cards beside the thread rather than overlaying it. */
@@ -3421,7 +3050,6 @@ export function applyNewSessionBoardDefault(
   })
 }
 
-/** Whether `panel` belongs to a Bot page (no session side panel; terminals dock at the bottom). */
 export function isBotBoardPanel(
   state: Partial<Pick<ViewStore, 'botPagePanel' | 'sideTabs'>>,
   panel: string | null | undefined,
@@ -3554,30 +3182,6 @@ export function setBoardPlacement(
       sidePaneMaximized,
     }
   })
-}
-
-export function toggleTerminal(panel: string, open?: boolean): void {
-  const state = useViewStore.getState()
-  const botPanelActive = state.main.kind === 'bot' || isBotBoardPanel(state, panel)
-  if ((state.terminalPlacement === 'bottom' && !isPhoneViewport()) || botPanelActive) {
-    useViewStore.setState((s) => {
-      const shown = s.bottomTerminalOpen[panel] === true
-      const next = open ?? !shown
-      if (next === shown) return s
-      return {
-        bottomTerminalOpen: withBottomOpen(s.bottomTerminalOpen, panel, next),
-        // Unmaximize the side panel if opening the bottom terminal for the focused or displayed
-        // panel so the dock is immediately visible.
-        ...(next &&
-        s.sidePaneMaximized &&
-        (shownPanel(s) === panel || panePanelKey(s, focusedPane(s.layout)).panel === panel)
-          ? { sidePaneMaximized: false }
-          : {}),
-      }
-    })
-    return
-  }
-  toggleSidePane(panel, 'terminal', open)
 }
 
 /** New session alone, which a launch opens with the setting off or nothing to restore. */

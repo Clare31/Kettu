@@ -2,10 +2,8 @@ import { useEffect, type RefObject } from 'react'
 import type { Project, SessionSummary } from '@shared/agent-host'
 import type { TaskSummary } from '@shared/workflow'
 import { focusedPane, type Layout } from '@renderer/features/split/layout'
-import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { sessionFolder } from '@renderer/lib/session-folder'
-import { allowsTerminal } from '@renderer/stores/hosts'
 import { useOverlayStore } from '@renderer/stores/overlays'
 import { activeProjects, useProjectsStore } from '@renderer/stores/projects'
 import { useSessionsStore } from '@renderer/stores/sessions'
@@ -37,7 +35,6 @@ export interface ActiveSidePanelInput {
   sessions: Readonly<Record<string, Pick<SessionSummary, 'projectPath' | 'worktree' | 'scratch'>>>
   tasks: Readonly<Record<string, Pick<TaskSummary, 'projectPath' | 'worktreePath'>>>
   sidePane: Readonly<Record<string, SidePane>>
-  terminalAllowed: (projectPath: string) => boolean
 }
 
 export interface ActiveSidePanel {
@@ -75,19 +72,11 @@ export function resolveActiveSidePanel(input: ActiveSidePanelInput): ActiveSideP
   if (!panel || !resolvedPath) return null
 
   const shown = input.sidePane[panel]
-  const remote = hostOfPath(resolvedPath) !== null
-  const visiblePane = !shown
-    ? undefined
-    : !remote
-      ? shown
-      : shown === 'terminal' && !input.terminalAllowed(resolvedPath)
-        ? undefined
-        : shown
 
   return {
     panel,
     projectPath: resolvedPath,
-    open: Boolean(visiblePane),
+    open: Boolean(shown),
   }
 }
 
@@ -101,7 +90,6 @@ function readActiveSidePanel(): ActiveSidePanel | null {
     sessions: useSessionsStore.getState().byId,
     tasks: useTasksStore.getState().summaries,
     sidePane: view.sidePane,
-    terminalAllowed: (path) => allowsTerminal(hostOfPath(path)),
   })
 }
 

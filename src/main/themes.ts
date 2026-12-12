@@ -33,7 +33,8 @@ import {
 import { readJsonFile, writeFileAtomic } from './json-file'
 import { createLogger, describeError } from './log'
 import type { ThemeCatalog } from './theme-catalog'
-import { compareVersions } from './update-state'
+import compare from 'semver/functions/compare'
+import valid from 'semver/functions/valid'
 
 const log = createLogger('themes')
 
@@ -394,7 +395,7 @@ export class ThemeStore {
       const installedAt = this.find(id) && this.sources.get(id)
       const action: CatalogTheme['action'] = !installedAt
         ? 'install'
-        : compareVersions(version, installedAt) > 0
+        : valid(version) && valid(installedAt) && compare(version, installedAt) > 0
           ? 'update'
           : 'installed'
       return { id, name, author, version, license, preview, action }

@@ -17,7 +17,7 @@ import {
   type ProviderPresetManifest,
   type ProviderPresetModel,
 } from '@shared/providers'
-import { verifySignature } from '../../main/update-sources'
+import { verifySignature } from '../../main/release-signature'
 import KEYS from '../../main/update-keys.json'
 import type { Fetch } from '../proxy-fetch'
 import { readLimited } from '../registry'

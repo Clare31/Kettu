@@ -5,14 +5,15 @@ import { useEffect } from 'react'
 import { File01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { TaskDeliverable } from '@shared/workflow'
-import { parseFileRef } from '@renderer/features/files/file-refs'
+import { parseFileRef, useProjectFiles } from '@renderer/features/files/file-refs'
+import { hostFilePath } from '@renderer/features/files/file-location'
+import { openFileInDefaultApp, showFileInManager } from '@renderer/features/files/operations'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { nameOf } from '@renderer/features/files/paths'
 import { ConfirmedLink } from '@renderer/features/session/link-confirm'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { cn } from '@renderer/lib/utils'
 import { artifactListShown, artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
-import { openFile, revealFolder, useFilesStore } from '@renderer/stores/files'
 import { openArtifactTab } from '@renderer/stores/view'
 
 function deliverableKey(item: TaskDeliverable): string {
@@ -27,11 +28,6 @@ function deliverableKey(item: TaskDeliverable): string {
   }
 }
 
-/**
- * The rows, each opening where it lives: a pull request or link as the thread's links do, a
- * document beside the page in `panel`, a file of `projectPath` in the Files pane, and any other in
- * the system's file manager, on this computer only. `projectPath` is null where no Files pane is.
- */
 export function DeliverableRows({
   deliverables,
   panel,
@@ -129,21 +125,14 @@ function FileDeliverableRow({
   local: boolean
 }) {
   const inside = projectPath ? parseFileRef(item.path, projectPath, true) : null
-  const knownFolder = useFilesStore((s) =>
-    projectPath && inside
-      ? s.byProject[projectPath]?.knownFolders.has(inside.path) === true
-      : false,
-  )
+  const files = useProjectFiles(inside ? projectPath : null)
+  const knownFolder = inside ? files?.knownFolders.has(inside.path) === true : false
   const isFolder = inside?.trailingSlash === true || knownFolder
   const displayPath = item.path.replace(/\/+$/, '') || item.path
-  const open =
-    projectPath && inside
-      ? isFolder
-        ? () => revealFolder(projectPath, inside.path)
-        : () => openFile(projectPath, inside.path, null, { preview: true })
-      : local
-        ? () => void window.kettu.shell.showItem(item.path)
-        : null
+  const path = projectPath && inside ? hostFilePath(projectPath, inside.path) : item.path
+  const open = local
+    ? () => (isFolder ? showFileInManager(path) : openFileInDefaultApp(path))
+    : null
   const label = (
     <>
       <FileTypeIcon

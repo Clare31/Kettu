@@ -9,7 +9,7 @@ import { targetLanguageLabel } from './language-label'
 import { lightTarget, type LightTarget } from './light-model'
 import { LocalizedError } from './localized-error'
 import { askSmallModelWithModel, type ModelPick } from './outline-titles'
-import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './reports'
+import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './agent-reports'
 import { answersForOthers } from './side-chat'
 
 /** Maximum characters kept from a translation reply. */

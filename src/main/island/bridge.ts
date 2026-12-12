@@ -9,7 +9,6 @@ import type { HostAttention } from '@shared/attention'
 import type { IslandState } from '@shared/island'
 import { limitReaders } from '@shared/session-groups'
 import { harnessOf, type AgentId } from '@shared/thread'
-import type { UpdateStatus } from '@shared/updates'
 import { t } from '../i18n'
 import { errorLog, errorText, HostFeed, type HostRequest } from './host-feed'
 import {
@@ -93,8 +92,6 @@ export interface IslandBridgeDeps {
   connectLocal(onEvent: (event: HostEvent) => void, onClose: () => void): IslandConnection | null
   /** Brings the window forward at a session or a task, at New session, or as it is for null. */
   open(target: IslandTarget | null): void
-  /** Kettu's update now, for its notice. */
-  updateStatus(): UpdateStatus | null
   /** A notice was clicked: restart into the update, or open the page it is about. */
   noticeAction(action: NoticeAction): void
   status(state: IslandState): void
@@ -308,28 +305,6 @@ export class IslandBridge {
       body,
       ...(fallbackAction ? { action: fallbackAction } : {}),
     })
-  }
-
-  /** Kettu's update changed: its notice follows. */
-  updatesChanged(): void {
-    this.changed()
-  }
-
-  /**
-   * Kettu's update, downloaded or waiting for a step of the user's, pops out once; false when the
-   * island is not running or its switch is off, so a notification may say it instead.
-   */
-  updatePopped(ready: boolean, words: { title: string; body: string }): boolean {
-    if (this.phase !== 'running' || !this.deps.allowed('update')) return false
-    this.send({
-      type: 'pop',
-      row: null,
-      kind: ready ? 'update' : 'update-manual',
-      ...words,
-      mark: null,
-      action: this.popAction({ kind: 'notice', action: ready ? 'restart' : 'updates' }),
-    })
-    return true
   }
 
   /** Kettu quits: the helper is told to leave and ended if it stays. */
@@ -793,7 +768,7 @@ export class IslandBridge {
   /** The view now; null when what a host sent could not be read into one. */
   private build(): BuiltView | null {
     try {
-      return buildView(this.hostStates(), this.now(), this.deps.updateStatus())
+      return buildView(this.hostStates(), this.now())
     } catch (error) {
       this.deps.log.error(`Could not build the island's view: ${errorText(error)}`)
       return null

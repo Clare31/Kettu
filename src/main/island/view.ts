@@ -27,7 +27,6 @@ import type { AgentId, PermissionKind, ToolKind } from '@shared/thread'
 import type { TurnPhase } from '@shared/turn-phase'
 import type { StepState } from '@shared/workflow'
 import { KETTU_SERVER, mcpCallOf } from '@shared/mcp-call'
-import type { UpdateStatus } from '@shared/updates'
 import { islandT, kettuToolT } from '../i18n'
 import { buildNotices, type NoticeAction } from './notices'
 import { limitLabel, limitPhrase } from './windows'
@@ -698,11 +697,7 @@ function taskRequests(state: HostState): { request: IslandRequest; taskId: strin
 }
 
 /** The whole view of every host, and what main needs to act on what the helper sends back. */
-export function buildView(
-  hosts: readonly HostState[],
-  now: number,
-  update: UpdateStatus | null = null,
-): BuiltView {
+export function buildView(hosts: readonly HostState[], now: number): BuiltView {
   const owners = new Map<SessionSummary, HostState>()
   const hostsById = new Map<string, HostState>()
   for (const state of hosts) {
@@ -776,7 +771,7 @@ export function buildView(
   }
   // The oldest request first, as the island answers them in turn.
   requests.sort((a, b) => (a.askedAt ?? Infinity) - (b.askedAt ?? Infinity))
-  const notices = buildNotices(update, hosts, now)
+  const notices = buildNotices(hosts, now)
   return {
     view: {
       rows,

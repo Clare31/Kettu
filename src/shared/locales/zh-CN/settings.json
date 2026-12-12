@@ -5,7 +5,6 @@
     "appearance": "外观",
     "shortcuts": "快捷键",
     "agents": "智能体",
-    "terminal": "终端",
     "git": "Git",
     "notifications": "通知",
     "account": "账号",
@@ -576,7 +575,6 @@
         "new-session": "新建会话",
         "overview": "总览",
         "all-history": "历史记录",
-        "terminal": "终端",
         "settings": "设置"
       }
     },
@@ -637,40 +635,10 @@
       },
       "code": {
         "name": "代码字体",
-        "description": "代码块、行内代码、差异和编辑器用的字体，终端没选自己的字体时也用它。主字体只列等宽字体。",
+        "description": "代码块、行内代码、差异和编辑器用的字体。主字体只列等宽字体。",
         "cjkName": "代码中文字体",
         "cjkDescription": "代码块、行内代码、差异和编辑器用的可选中文字体，排在主代码字体之后；留空时按系统中文字体回退。"
       }
-    }
-  },
-  "terminal": {
-    "shell": {
-      "name": "Shell",
-      "description": "你的登录 shell，或你选择的程序。",
-      "descriptionWindows": "已安装 pwsh 时使用 pwsh，否则使用 Windows PowerShell；也可以选择其他程序。",
-      "loginShell": "登录 Shell",
-      "reset": "重置",
-      "choose": "选择…"
-    },
-    "fontFamily": {
-      "name": "字体",
-      "description": "这台电脑上已安装的字体，例如能显示提示符图标的 Nerd Font。所选字体缺少的字形由代码字体补上。",
-      "keywords": "字体 font nerd font 等宽 图标",
-      "default": "代码字体"
-    },
-    "fontSize": {
-      "name": "字号",
-      "description": "单位：像素。"
-    },
-    "ctrlCopyPaste": {
-      "name": "使用 Ctrl+C / Ctrl+V 复制和粘贴",
-      "description": "选中文本时按 Ctrl+C 复制（未选中时仍发送中断信号），按 Ctrl+V 粘贴。",
-      "keywords": "ctrl+c ctrl+v ctrl+shift+c ctrl+shift+v 复制 粘贴 剪贴板 快捷键 终端"
-    },
-    "groups": {
-      "shell": "Shell",
-      "display": "显示",
-      "shortcuts": "快捷键"
     }
   },
   "git": {
@@ -1487,7 +1455,7 @@
     "harness": "Harness",
     "signInRow": "登录",
     "signInRowHint": "由 Harness 自己在终端里登录，Kettu 不经手凭据。",
-    "signInAgain": "在终端中重新登录",
+    "signInAgain": "复制登录命令",
     "antigravity": {
       "addDescription": "每个智能体拥有专属隔离目录、登录态与额度，互不串扰。",
       "addFooterGuarantee": "文件隔离 · 0600 · 零外部 API 请求",
@@ -1526,7 +1494,7 @@
       "signInHintKeychain": "在应用内完成 Google OAuth 登录，更新本机默认 Antigravity 账号。",
       "terminalRow": "隔离终端命令",
       "terminalRowHint": "在外部终端中使用当前独立账号与目录运行 agy。",
-      "openTerminalButton": "打开终端",
+      "openTerminalButton": "复制命令",
       "removeSafeHint": "安全保护：移至废纸篓前会自动解链共享的 ~/.gemini/config 软链接，绝不误删本机配置或系统钥匙串。",
       "loginDialog": {
         "title": "连接 Google 账号 · {{name}}",
@@ -1550,7 +1518,7 @@
         "codeRecognized": "已识别回调",
         "submit": "完成登录",
         "fallbackToggle": "终端兜底命令",
-        "openInTerminal": "在内置终端运行",
+        "openInTerminal": "复制命令",
         "shellPosix": "macOS / Linux",
         "shellPowerShell": "PowerShell",
         "shellCmd": "CMD",
@@ -1730,8 +1698,8 @@
         "balancesStaleNoTime": "显示的是上次读取的余额，刷新失败。"
       }
     },
-    "signInCopied": "当前没有打开项目，已复制登录命令。",
-    "signInCopyFailed": "当前没有打开项目，也无法复制登录命令。",
+    "signInCopied": "命令已复制，请在系统终端中运行。",
+    "signInCopyFailed": "无法复制命令。",
     "idle": {
       "group": "空闲会话",
       "keywords": "空闲 释放 内存 进程 prompt cache Claude Code",
@@ -2086,14 +2054,13 @@
     "general": "语言、输入方式，以及新会话和启动时的行为。",
     "conversation": "管理对话界面布局与会话看板等相关设置。",
     "appearance": "主题、颜色模式、缩放和文字大小。改动立即生效。",
-    "shortcuts": "自定义高频核心操作的快捷键。录制时自动暂停全局热键，并在内置终端与输入框内严格隔离，防止劫持常规输入。",
+    "shortcuts": "自定义高频核心操作的快捷键。录制时自动暂停全局热键，并在输入框内严格隔离，防止劫持常规输入。",
     "notifications": "智能体需要你或完成时，Kettu 如何通知你。",
     "notifications_web": "{{host}} 上的智能体需要你或完成时，这个页面如何通知你。",
     "account": "你的 Kettu 账号、云端存储配额与官方云服务。",
     "sync": "经官方 Kettu 云、自建中继或存储插件，以端到端加密方式同步全量工作环境；主密钥仅保存在你自己的设备上。",
     "agents": "智能体用一个 Harness 和一份账号配置运行。首次启动时找到的 Harness，以及你在 Kettu 里安装的 Harness，Kettu 会各添加一个智能体；其他的，你需要哪个就添加哪个。",
     "agents_web": "{{host}} 上的智能体用那里的一个 Harness 和一份账号配置运行。{{host}} 首次启动时找到的 Harness，以及你在它上面安装的 Harness，Kettu 会各添加一个智能体；其他的，你需要哪个就添加哪个。",
-    "terminal": "侧边面板的终端运行哪个 shell，以及它的外观。",
     "git": "顶栏的分支与更改、PR 和它的检查结果，都靠下面两个工具。",
     "advanced": "网络代理、诊断信息，以及 Kettu 保存在这台电脑上的数据。",
     "advanced_web": "网络代理、诊断信息，以及 Kettu 保存在 {{host}} 上的数据。",
@@ -4470,8 +4437,7 @@
     "groups": {
       "general": "通用",
       "sessions": "会话",
-      "composer": "输入框",
-      "terminal": "终端"
+      "composer": "输入框"
     },
     "items": {
       "newSession": {
@@ -4529,14 +4495,9 @@
       "sideChat": {
         "name": "开关侧聊",
         "description": "打开、聚焦或收起当前会话的侧聊栏。"
-      },
-      "toggleTerminal": {
-        "name": "显示或隐藏终端",
-        "description": "展开或收起当前工作区的内置终端。"
       }
     },
     "builtin": {
-      "filesSearch": "在工作区中查找文件",
       "devTools": "切换浏览器开发者工具",
       "newBrowserTab": "新建浏览器标签页"
     },

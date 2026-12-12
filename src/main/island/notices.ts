@@ -5,14 +5,13 @@
 import type { AgentStatus, PlanLimit } from '@shared/agent-host'
 import { updateOffer } from '@shared/agent-update-offer'
 import { limitLevel, resetTimeText } from '@shared/plan-limits'
-import type { UpdateStatus } from '@shared/updates'
 import { islandT, locale } from '../i18n'
 import type { IslandMark, IslandNotice } from './protocol'
 import type { HostState } from './view'
 import { limitLabel } from './windows'
 
 /** What a notice does when clicked: restart into the downloaded update, or open a page. */
-export type NoticeAction = 'restart' | 'updates' | 'usage'
+export type NoticeAction = 'updates' | 'usage'
 
 export interface BuiltNotices {
   notices: IslandNotice[]
@@ -22,41 +21,8 @@ export interface BuiltNotices {
 /** The marks a notice about agents leads with, as many as the island stacks. */
 const MAX_MARKS = 3
 
-/** The update Kettu offers now, unless its notice was dismissed: downloaded, or a step of the user's. */
-export function appUpdate(status: UpdateStatus | null): { version: string; ready: boolean } | null {
-  if (!status) return null
-  const { state } = status
-  if (state.kind === 'ready' && status.dismissed !== state.version) {
-    return { version: state.version, ready: true }
-  }
-  if (state.kind === 'available' && status.dismissed !== state.version) {
-    return { version: state.version, ready: false }
-  }
-  return null
-}
-
 function markOf(status: AgentStatus): IslandMark {
   return { harness: status.harnessId, color: status.color ?? null }
-}
-
-function appNotice(status: UpdateStatus | null): [IslandNotice, NoticeAction] | null {
-  const update = appUpdate(status)
-  if (!update) return null
-  const { version, ready } = update
-  return [
-    {
-      key: 'app-update',
-      kind: 'app_update',
-      marks: [],
-      title: islandT(ready ? 'notice.appReady' : 'notice.appAvailable', { version }),
-      detail: ready ? islandT('notice.appReadyNote') : null,
-      meter: null,
-      trailing: null,
-      button: ready ? islandT('notice.restart') : null,
-      link: ready ? null : islandT('notice.update'),
-    },
-    ready ? 'restart' : 'updates',
-  ]
 }
 
 /** This computer's harnesses with an update on offer, as the sidebar's card offers them. */
@@ -142,13 +108,8 @@ function limitNotice(
   ]
 }
 
-export function buildNotices(
-  update: UpdateStatus | null,
-  hosts: readonly HostState[],
-  now: number,
-): BuiltNotices {
+export function buildNotices(hosts: readonly HostState[], now: number): BuiltNotices {
   const built = [
-    appNotice(update),
     agentNotice(hosts.find((state) => state.host === null)),
     limitNotice(hosts, now),
   ].filter((entry) => entry !== null)

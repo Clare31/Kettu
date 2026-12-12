@@ -1,7 +1,7 @@
 // Pure path safety, action planning, and display helpers for configuration warning notices.
 
 import type { ConfigWarningSource } from '@shared/thread'
-import { isLocalProject, relativeToRoot } from '@renderer/features/files/file-location'
+import { isLocalProject } from '@renderer/features/files/file-location'
 
 /** Official Codex configuration reference documentation. */
 export const CODEX_CONFIG_DOCS_URL = 'https://developers.openai.com/codex/config-reference'
@@ -28,12 +28,10 @@ export interface ConfigWarningActionContext {
 export interface ConfigWarningSourceAction {
   /** Path formatted with optional 1-based `:line` / `:line:column` suffix. */
   location: string
-  /** Target inside Kettu's Files side pane when the file lives inside the current project. */
-  filesPane: { projectPath: string; relativePath: string; line: number | null } | null
   /** Valid local absolute path that may open in the system's default app, else null. */
   localFile: string | null
   /** Primary one-click open action, or null when the client should gracefully degrade. */
-  primary: 'files-pane' | 'default-app' | null
+  primary: 'default-app' | null
 }
 
 /**
@@ -70,33 +68,17 @@ export function knownConfigWarningLayer(layer: string | undefined): KnownConfigW
     : null
 }
 
-/**
- * Plans which file-open capabilities a configuration warning source can offer:
- * - Files inside the current project open in Kettu's Files side pane (desktop, remote, and web).
- * - Local files outside the project (e.g. `~/.codex/config.toml`) open in the default app only
- *   on a local desktop session with a valid local absolute path.
- * - Remote or web sessions with files outside the project gracefully degrade to read-only display.
- */
 export function resolveConfigWarningSourceAction(
   source: ConfigWarningSource,
   context: ConfigWarningActionContext,
 ): ConfigWarningSourceAction {
   const location = formatConfigWarningLocation(source)
-  const relativePath = context.projectPath ? relativeToRoot(source.path, context.projectPath) : null
-  const filesPane =
-    relativePath !== null
-      ? {
-          projectPath: context.projectPath,
-          relativePath,
-          line: source.line ?? null,
-        }
-      : null
   const localFile =
     context.projectPath !== '' &&
     isLocalProject(context.projectPath, context.web) &&
     isSafeLocalConfigPath(source.path)
       ? source.path
       : null
-  const primary = filesPane !== null ? 'files-pane' : localFile !== null ? 'default-app' : null
-  return { location, filesPane, localFile, primary }
+  const primary = localFile !== null ? 'default-app' : null
+  return { location, localFile, primary }
 }

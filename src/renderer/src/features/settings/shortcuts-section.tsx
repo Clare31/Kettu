@@ -16,7 +16,7 @@ import { ControlError, SetButton } from './controls'
 import type { GroupDef, RowDef, SectionDef } from './model'
 import { ShortcutRecorderControl } from './shortcuts-rows'
 
-const GROUPS: readonly ShortcutGroupName[] = ['general', 'sessions', 'composer', 'terminal']
+const GROUPS: readonly ShortcutGroupName[] = ['general', 'sessions', 'composer']
 
 /** 「设置 › 快捷键」页面：展示核心可自定义操作，支持点击录制改键、冲突检测与单项/全部恢复默认。 */
 export function useShortcutsSection(): SectionDef {

@@ -1,28 +1,9 @@
-import { newSession } from '@renderer/app/actions'
-import { focusedPane } from '@renderer/features/split/layout'
-import { useProjectsStore } from '@renderer/stores/projects'
-import {
-  createTerminal,
-  loadTerminals,
-  terminalsOf,
-  useTerminalsStore,
-} from '@renderer/stores/terminals'
-import {
-  newSessionPanel,
-  paneProjectPath,
-  panelOf,
-  sessionsShown,
-  toggleTerminal,
-  useViewStore,
-} from '@renderer/stores/view'
-
 export type ProjectMenuItem =
   | 'newSession'
   | 'edit'
   | 'pin'
   | 'sortBy'
   | 'importSessions'
-  | 'openInTerminal'
   | 'showInFileManager'
   | 'showArchived'
   | 'archive'
@@ -31,8 +12,6 @@ export type ProjectMenuItem =
 export interface ProjectMenuContext {
   /** Whether the file manager on this computer can reveal the project folder (desktop + local). */
   revealable: boolean
-  /** Whether opening a terminal in this project's folder is allowed. */
-  terminal: boolean
   /** Whether the project's host supports pinning projects. */
   canPin: boolean
   /** Whether the project's host supports per-project session sorting. */
@@ -53,11 +32,7 @@ export function projectMenuGroups(ctx: ProjectMenuContext): ProjectMenuItem[][] 
   const groups: ProjectMenuItem[][] = [
     ['newSession', 'edit', ...(ctx.canPin ? (['pin'] as const) : [])],
     ...(ctx.canSort ? [['sortBy' as const]] : []),
-    [
-      'importSessions',
-      ...(ctx.terminal ? (['openInTerminal'] as const) : []),
-      ...(ctx.revealable ? (['showInFileManager'] as const) : []),
-    ],
+    ['importSessions', ...(ctx.revealable ? (['showInFileManager'] as const) : [])],
     ['showArchived'],
     [...(ctx.canArchive ? (['archive'] as const) : []), 'remove'],
   ]
@@ -76,7 +51,6 @@ export function isProjectMenuItemDisabled(
   switch (item) {
     case 'newSession':
     case 'importSessions':
-    case 'openInTerminal':
     case 'showInFileManager':
       return ctx.gone || ctx.away
     case 'edit':
@@ -123,30 +97,5 @@ export function isNoProjectMenuItemDisabled(
     case 'sortBy':
     case 'showArchived':
       return ctx.away
-  }
-}
-
-/**
- * Opens the terminal pane in the project's folder: in the side panel in view when its session or
- * New session works in the project, else in the project's New session, which opens first.
- */
-export async function openProjectTerminal(projectPath: string): Promise<void> {
-  const s = useViewStore.getState()
-  const projects = useProjectsStore.getState().projects
-  const focused = focusedPane(s.layout).view
-  const panel = panelOf(focused, s.projectPath, projects)
-  const focusedPath = paneProjectPath(focused, s.projectPath, projects)
-  if (!s.settings.open && sessionsShown(s.main) && focusedPath === projectPath && panel) {
-    // The pane starts a terminal itself when it opens in a panel that has none.
-    toggleTerminal(panel, true)
-    return
-  }
-  newSession(projectPath)
-  const draft = newSessionPanel(projectPath)
-  toggleTerminal(draft, true)
-  // Shown together with its New session, the pane leaves starting one to whoever switched.
-  await loadTerminals(projectPath, draft)
-  if (terminalsOf(useTerminalsStore.getState().byId, draft).length === 0) {
-    await createTerminal(projectPath, draft)
   }
 }

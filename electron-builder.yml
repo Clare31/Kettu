@@ -17,13 +17,9 @@ extraResources:
     to: helpers
     filter:
       - kettu-island
-# The terminal host loads pty.node and starts spawn-helper from the real file system.
 # The session router runs on the user's Node.js, which cannot read inside app.asar.
 asarUnpack:
-  - node_modules/node-pty/**
   - out/main/chunks/router-*.js
-# The postinstall step (tools/install/app-deps.mjs) already readied node-pty for Electron: its
-# prebuilt binaries on Windows, a build from source on macOS and Linux.
 npmRebuild: false
 # Without this, --inspect and SIGUSR1 would open a Node.js inspector in main that nothing shows;
 # debug mode (--debug) opens its inspectors from code instead, which the fuse leaves working.
@@ -74,14 +70,7 @@ mac:
   files:
     - out/**/*
     - package.json
-    # node-pty ships its sources and every platform's binaries; only the loader and the
-    # binaries for the target platform are needed at runtime.
-    - '!node_modules/node-pty/{binding.gyp,deps,scripts,src,third_party,typings}{,/**/*}'
-    - '!node_modules/node-pty/build/{Makefile,*.mk,config.gypi,gyp-mac-tool,node_gyp_bins}{,/**/*}'
-    - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
-    - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    - '!node_modules/node-pty/prebuilds/win32-*{,/**/*}'
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
   # The volume and its window carry the name alone; the file name has the version and architecture.
@@ -104,12 +93,7 @@ win:
   files:
     - out/**/*
     - package.json
-    - '!node_modules/node-pty/{binding.gyp,deps,scripts,src,third_party,typings}{,/**/*}'
-    - '!node_modules/node-pty/build/{Makefile,*.mk,config.gypi,gyp-mac-tool,node_gyp_bins}{,/**/*}'
-    - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
-    - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    - '!node_modules/node-pty/prebuilds/darwin-*{,/**/*}'
 nsis:
   artifactName: ${productName}-${version}-${arch}-setup.${ext}
   # The assisted installer, so people can pick the folder; updates skip its pages and install in
@@ -133,12 +117,7 @@ linux:
   files:
     - out/**/*
     - package.json
-    - '!node_modules/node-pty/{binding.gyp,deps,scripts,src,third_party,typings}{,/**/*}'
-    - '!node_modules/node-pty/build/{Makefile,*.mk,config.gypi,gyp-mac-tool,node_gyp_bins}{,/**/*}'
-    - '!node_modules/node-pty/build/Release/{obj.target,.deps,node-addon-api@*}{,/**/*}'
-    - '!node_modules/node-pty/**/*.{pdb,test.js,map}'
     - '!out/third-party-notices.txt'
-    - '!node_modules/node-pty/prebuilds{,/**/*}'
 appImage:
   # No version in the name: an update replaces the file a launcher already points at.
   artifactName: ${productName}-${arch}.${ext}

@@ -1,16 +1,118 @@
-import { createContext, useContext, useEffect } from 'react'
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentId } from '@shared/agents'
+import type { FileList } from '@shared/files'
+import { errorMessage, host } from '@renderer/lib/host'
 import { hostPath } from '@renderer/lib/host-paths'
 import { SessionIdContext } from '@renderer/features/session/media/grants'
-import {
-  agentFolderKey,
-  ensureAgentFolder,
-  useFilesStore,
-  type FolderRead,
-  type ProjectFiles,
-} from '@renderer/stores/files'
 import { useSessionsStore } from '@renderer/stores/sessions'
-import { folderOf } from './paths'
+import { collectKnownFolders, folderOf } from './paths'
+
+export interface ProjectFiles extends FileList {
+  known: ReadonlySet<string>
+  knownFolders: ReadonlySet<string>
+  ignored: string[]
+  ignoredFolders: string[]
+  error: string | null
+}
+
+interface FolderRead {
+  status: string
+  files: string[]
+  folders: string[]
+}
+
+let listings: Record<string, ProjectFiles> = {}
+const listingListeners = new Set<() => void>()
+const pendingListings = new Map<string, Promise<void>>()
+const watchedListings = new Map<string, number>()
+
+function loadProjectFiles(projectPath: string): Promise<void> {
+  const pending = pendingListings.get(projectPath)
+  if (pending) return pending
+  const request = host('files.list', { projectPath })
+    .then((list) => ({ ...list, error: null }))
+    .catch((error: unknown) => ({
+      paths: [],
+      folders: [],
+      truncated: false,
+      ignored: [],
+      ignoredFolders: [],
+      error: errorMessage(error),
+    }))
+    .then((list) => {
+      const ignored = list.ignored ?? []
+      const ignoredFolders = list.ignoredFolders ?? []
+      listings = {
+        ...listings,
+        [projectPath]: {
+          ...list,
+          ignored,
+          ignoredFolders,
+          known: new Set(list.paths),
+          knownFolders: collectKnownFolders(list.paths, list.folders, ignored, ignoredFolders),
+        },
+      }
+      for (const listener of listingListeners) listener()
+    })
+    .finally(() => pendingListings.delete(projectPath))
+  pendingListings.set(projectPath, request)
+  return request
+}
+
+function subscribeListings(listener: () => void): () => void {
+  listingListeners.add(listener)
+  return () => {
+    listingListeners.delete(listener)
+  }
+}
+
+export function useProjectFileLists(pathsKey: string): Record<string, ProjectFiles> {
+  const files = useSyncExternalStore(subscribeListings, () => listings)
+  useEffect(() => {
+    const paths = pathsKey ? pathsKey.split('\0') : []
+    for (const projectPath of paths) {
+      const count = watchedListings.get(projectPath) ?? 0
+      watchedListings.set(projectPath, count + 1)
+      if (count === 0) {
+        void host('files.watch', { projectPath }).catch(() => {})
+        void loadProjectFiles(projectPath)
+      }
+    }
+    const refresh = () => {
+      for (const path of paths) void loadProjectFiles(path)
+    }
+    const off = window.kettu.agents.onEvent((event) => {
+      if (event.type === 'files.changed' && paths.includes(event.projectPath)) {
+        void loadProjectFiles(event.projectPath)
+      }
+    })
+    const offConnection = window.kettu.agents.onConnection((state) => {
+      if (state !== 'connected') return
+      for (const projectPath of paths) void host('files.watch', { projectPath }).catch(() => {})
+      refresh()
+    })
+    window.addEventListener('focus', refresh)
+    return () => {
+      off()
+      offConnection()
+      window.removeEventListener('focus', refresh)
+      for (const projectPath of paths) {
+        const count = (watchedListings.get(projectPath) ?? 1) - 1
+        if (count > 0) watchedListings.set(projectPath, count)
+        else {
+          watchedListings.delete(projectPath)
+          void host('files.unwatch', { projectPath }).catch(() => {})
+        }
+      }
+    }
+  }, [pathsKey])
+  return files
+}
+
+export function useProjectFiles(projectPath: string | null): ProjectFiles | undefined {
+  const files = useProjectFileLists(projectPath ?? '')
+  return projectPath ? files[projectPath] : undefined
+}
 
 /** The project of the thread being shown, for telling which references in it name its files. */
 export const ProjectPathContext = createContext<string | null>(null)
@@ -125,7 +227,6 @@ export function parseFileRef(text: string, projectPath: string, link = false): P
   }
 }
 
-/** A project file the Files pane shows rendered, whose Markdown images load from the project. */
 export interface PreviewFile {
   projectPath: string
   /** Relative to the project's root, with `/`. */
@@ -234,11 +335,8 @@ export function useFileRef(
 ): (FileRef & { projectPath: string }) | null {
   const projectPath = useContext(ProjectPathContext)
   const ref = projectPath && text ? parseFileRef(text, projectPath, link) : null
-  const kind = useFilesStore((s) =>
-    ref && projectPath
-      ? classifyProjectRef(ref, s.byProject[projectPath], s.folderReads[projectPath], link)
-      : null,
-  )
+  const files = useProjectFiles(ref ? projectPath : null)
+  const kind = ref ? classifyProjectRef(ref, files, undefined, link) : null
   if (!ref || !projectPath || kind === null) return null
   return {
     path: ref.path,
@@ -263,6 +361,7 @@ export interface AgentFileRef {
 }
 
 const ABSOLUTE = /^(?:\/|[a-z]:[\\/])/i
+const agentFolders = new Map<string, Promise<string | null>>()
 
 /**
  * A reference's absolute path when it lies in `folder`, the session agent's own, else null. Only
@@ -291,11 +390,28 @@ export function useAgentFileRef(text: string | null): AgentFileRef | null {
   const sessionId = useContext(SessionIdContext)
   const agentId = useSessionsStore((s) => (sessionId ? s.byId[sessionId]?.agentId : null) ?? null)
   const named = !!text && (FILE_URI.test(text.trim()) || ABSOLUTE.test(text.trim()))
-  const key = named && sessionId && agentId ? agentFolderKey(sessionId, agentId) : null
-  const folder = useFilesStore((s) => (key ? s.agentFolders[key] : undefined))
+  const key = named && sessionId && agentId ? `${sessionId}\0${agentId}` : null
+  const [loaded, setLoaded] = useState<{ key: string; folder: string | null } | null>(null)
+  const folder = loaded?.key === key ? loaded.folder : null
   useEffect(() => {
-    if (key && folder === undefined) ensureAgentFolder(sessionId!, agentId!)
-  }, [key, folder, sessionId, agentId])
+    if (!key || !sessionId) return
+    let cancelled = false
+    let request = agentFolders.get(key)
+    if (!request) {
+      request = host('files.agentFolder', { sessionId })
+      agentFolders.set(key, request)
+    }
+    void request
+      .then((folder) => {
+        if (!cancelled) setLoaded({ key, folder })
+      })
+      .catch(() => {
+        agentFolders.delete(key)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [key, sessionId])
   if (!folder || !text || !projectPath || !sessionId || !agentId) return null
   const ref = agentFileRef(text, folder)
   return ref && { ...ref, projectPath, sessionId, agentId }

@@ -99,7 +99,7 @@ function ReplyCommand({ sessionId, ...props }: BlockProps & { sessionId: string 
   if (platform === null || !isCommandLanguage(props.language, platform)) {
     return <CodeFrame {...props} />
   }
-  return <CommandBar sessionId={sessionId} platform={platform} {...props} />
+  return <CommandBar {...props} />
 }
 
 /** A formula's source on the block's ground while KaTeX loads. */

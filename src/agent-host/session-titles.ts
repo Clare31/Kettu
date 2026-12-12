@@ -10,7 +10,7 @@ import {
 } from '@shared/thread'
 import { targetLanguageLabel } from './language-label'
 import { writeTitles, type ModelPick } from './outline-titles'
-import type { HiddenRuntime } from './reports'
+import type { HiddenRuntime } from './agent-reports'
 import { isPreambleSummaryTitle, repeatsFirstMessage, titleWithoutAhead } from './session-updates'
 
 /** The message keeps this much of its text for the title's prompt. */

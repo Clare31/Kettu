@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   DropdownMenuGroup,
@@ -43,10 +43,10 @@ const GROUP = 'mt-1.25 border-t border-(--border-default) pt-1.25'
  */
 export function SurfaceList({ panel, projectPath }: { panel: string; projectPath: string }) {
   const { t } = useTranslation('shell')
-  const rows = useSurfaceRows(panel, projectPath)
+  const rows = useSurfaceRows(panel)
   const artifacts = useArtifactChoices(panel)
   const panes = usePluginPaneChoices(panel, projectPath)
-  const onPick = (id: SurfaceRowId) => startSurface(panel, projectPath, id)
+  const onPick = (id: SurfaceRowId) => startSurface(panel, id)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => takePendingSurfaceListFocus(panel), [panel])
 
@@ -186,7 +186,6 @@ export function SurfaceMenuItems({
   onPick,
   onArtifact,
   onPane,
-  afterTerminal,
 }: {
   rows: SurfaceRow[]
   artifacts: ArtifactChoice[]
@@ -194,7 +193,6 @@ export function SurfaceMenuItems({
   onPick: (id: SurfaceRowId) => void
   onArtifact: (id: string) => void
   onPane: (pane: PluginPaneChoice) => void
-  afterTerminal?: ReactNode
 }) {
   const { t } = useTranslation('shell')
   return (
@@ -230,7 +228,6 @@ export function SurfaceMenuItems({
                   >
                     {item}
                   </DropdownMenuItem>
-                  {row.id === 'terminal' && !row.off && afterTerminal}
                 </Fragment>
               )
             })}

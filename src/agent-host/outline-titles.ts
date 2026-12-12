@@ -5,7 +5,7 @@
 import type { OutlineTitle } from '@shared/agent-host'
 import type { ConfigOption } from '@shared/thread'
 import { LocalizedError } from './localized-error'
-import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './reports'
+import { REPORT_TIMEOUT_MS, type HiddenRuntime } from './agent-reports'
 
 /** At most this many messages go in one summary, the newest first... */
 export const SUMMARY_MESSAGES = 100

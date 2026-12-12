@@ -20,7 +20,6 @@ import {
   withMovedAgent,
   withoutAgent,
   withRenamedAgent,
-  withShellPath,
 } from './settings-schema'
 
 const log = createLogger('settings')
@@ -239,10 +238,6 @@ export class SettingsStore {
 
   moveAgent(agentId: AgentId, configDir: string): SettingsFile {
     return this.replace(withMovedAgent(this.current, agentId, configDir))
-  }
-
-  setShellPath(shellPath: string): SettingsFile {
-    return this.replace(withShellPath(this.current, shellPath))
   }
 
   onChange(listener: SettingsListener): () => void {

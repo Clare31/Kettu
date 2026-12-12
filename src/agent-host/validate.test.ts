@@ -1757,28 +1757,6 @@ describe('project approval requests', () => {
     rejects(() => posix['sessions.answerProjectHooks']({ entryId: 'e:1', decision: 'use' }))
     rejects(() => posix['sessions.answerProjectHooks']({ sessionId: 's', decision: 'use' }))
   })
-
-  it('takes what became of a drafted problem report', () => {
-    const sent = { kind: 'sent', reportId: 'R-7K2F' }
-    expect(
-      posix['sessions.answerReport']({ sessionId: 's', entryId: 'e:1', outcome: sent }),
-    ).toEqual({ sessionId: 's', entryId: 'e:1', outcome: sent })
-    for (const kind of ['saved', 'skipped']) {
-      expect(
-        posix['sessions.answerReport']({ sessionId: 's', entryId: 'e:1', outcome: { kind } }),
-      ).toEqual({ sessionId: 's', entryId: 'e:1', outcome: { kind } })
-    }
-    rejects(() =>
-      posix['sessions.answerReport']({ sessionId: 's', entryId: 'e:1', outcome: { kind: 'sent' } }),
-    )
-    rejects(() =>
-      posix['sessions.answerReport']({ sessionId: 's', entryId: 'e:1', outcome: 'skipped' }),
-    )
-    rejects(() =>
-      posix['sessions.answerReport']({ sessionId: 's', entryId: 'e:1', outcome: { kind: 'lost' } }),
-    )
-    rejects(() => posix['sessions.answerReport']({ entryId: 'e:1', outcome: { kind: 'saved' } }))
-  })
 })
 
 describe('memory requests', () => {
@@ -1939,39 +1917,17 @@ describe('session requests', () => {
     rejects(() => posix['sessions.discardUnqueued']({ sessionId: 's', itemId: '' }))
   })
 
-  it("runs only a reply's code block that shows all it runs", () => {
-    expect(
-      posix['sessions.runCommand']({
-        sessionId: 's',
-        command: 'sudo true\npnpm dev',
-        notify: true,
-      }),
-    ).toEqual({ sessionId: 's', command: 'sudo true\npnpm dev', notify: true })
-    for (const command of ['', ' \n ', 'ls\r', 'ls\x1b[A', 'rm -rf a\u202e', 'cd\u200b/tmp']) {
-      rejects(() => posix['sessions.runCommand']({ sessionId: 's', command, notify: false }))
-    }
+  it('rejects removed built-in terminal command and script runners', () => {
     rejects(() =>
       posix['sessions.runCommand']({
         sessionId: 's',
-        command: 'a'.repeat(16 * 1024 + 1),
-        notify: false,
+        command: 'pnpm dev',
+        notify: true,
       }),
     )
-    rejects(() => posix['sessions.runCommand']({ sessionId: 's', command: 'ls' }))
-  })
-
-  it('validates sessions.runProjectScript strictly', () => {
-    expect(
+    rejects(() =>
       posix['sessions.runProjectScript']({ sessionId: 's', scriptId: 'script_abc123-1' }),
-    ).toEqual({
-      sessionId: 's',
-      scriptId: 'script_abc123-1',
-    })
-    rejects(() => posix['sessions.runProjectScript']({ sessionId: 's', scriptId: '' }))
-    rejects(() => posix['sessions.runProjectScript']({ sessionId: 's', scriptId: '../escape' }))
-    rejects(() => posix['sessions.runProjectScript']({ sessionId: 's', scriptId: 'a b' }))
-    rejects(() => posix['sessions.runProjectScript']({ sessionId: 's', scriptId: 'x'.repeat(65) }))
-    rejects(() => posix['sessions.runProjectScript']({ sessionId: 's' }))
+    )
   })
 
   it('validates sessions.previewUndoTurn and sessions.undoTurn payloads strictly', () => {

@@ -3,11 +3,10 @@ import type { UtilityHostEvent, UtilityHostState } from './utility-host'
 
 export interface MainDiagnosticsSource {
   agentHost: { state: UtilityHostState; history(): UtilityHostEvent[] }
-  terminalHost: { state: UtilityHostState; history(): UtilityHostEvent[] }
   launchToInteractiveMs: number | null
 }
 
-/** Main's own part of a problem report: versions, platform and the hosts' supervision. */
+/** Runtime versions, platform and host supervision. */
 export function mainDiagnostics(source: MainDiagnosticsSource): Record<string, unknown> {
   return {
     app: { name: app.getName(), version: app.getVersion(), isPackaged: app.isPackaged },
@@ -24,6 +23,5 @@ export function mainDiagnostics(source: MainDiagnosticsSource): Record<string, u
     environment: { PATH: process.env.PATH ?? null, SHELL: process.env.SHELL ?? null },
     launchToInteractiveMs: source.launchToInteractiveMs,
     agentHost: { state: source.agentHost.state, history: source.agentHost.history() },
-    terminalHost: { state: source.terminalHost.state, history: source.terminalHost.history() },
   }
 }

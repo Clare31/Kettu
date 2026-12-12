@@ -1,7 +1,3 @@
-// What in a prompt's text reads as a chip: the command it starts with, `@` mentions of attached
-// or project files and of the session's terminals, and links. Chips are only how the text looks;
-// the text is what is sent, with a ref for each terminal it mentions.
-
 import { findSessionMentionTokens, type SessionMentionRef } from '@shared/bot-session-mentions'
 import type { BotAvatar } from '@shared/bots'
 import type { PluginMentionRef } from '@shared/plugin-refs'
@@ -26,7 +22,6 @@ export interface MentionTarget {
   bot?: BotMentionRef
   /** The item of a plugin it stands for; `name` is its title. */
   plugin?: PluginMentionRef
-  /** The terminal, browser tab or device it stands for, and the name its tab shows. */
   surfaceId?: string
   name?: string
   /** The draft attachment it stands for, when one has its name. */
@@ -270,29 +265,23 @@ export function mentionedAs(item: { name: string; kind: string }): string {
 }
 
 /** What else of the session a message can mention, which the agent may then use. */
-export type SurfaceMention = 'terminal' | 'page'
-const SURFACE_MENTIONS: readonly SurfaceMention[] = ['terminal', 'page']
+export type SurfaceMention = 'page'
 
 export function isSurfaceMention(kind: string): kind is SurfaceMention {
-  return (SURFACE_MENTIONS as readonly string[]).includes(kind)
+  return kind === 'page'
 }
 
-/** A terminal or browser tab as a mention names it: its id and the name its tab shows. */
 export interface MentionItem {
   id: string
   name: string
 }
 
-/** The session's terminals and browser tabs that a message can mention. */
 export interface MentionSurfaces {
-  terminal: readonly MentionItem[]
   page: readonly MentionItem[]
 }
 
-export const NO_SURFACES: MentionSurfaces = { terminal: [], page: [] }
+export const NO_SURFACES: MentionSurfaces = { page: [] }
 
-// Enough of an id to tell the session's terminals, tabs or devices apart; a device's id starts with
-// its kind, so its own part after the last colon counts.
 const SHORT_ID_CHARS = 8
 
 function shortId(id: string): string {
@@ -302,12 +291,10 @@ function shortId(id: string): string {
     .slice(0, SHORT_ID_CHARS)
 }
 
-/** How the text mentions a terminal, tab or device: its name, with spaces, would end the mention. */
 export function surfaceMention(kind: SurfaceMention, id: string): string {
   return `@${kind}:${shortId(id)}`
 }
 
-/** A terminal, tab or device the text mentions as `<kind>:<short id>`, among `surfaces`. */
 function surfaceOf(token: string, surfaces: MentionSurfaces): MentionTarget | null {
   const colon = token.indexOf(':')
   const kind = token.slice(0, colon)
@@ -318,22 +305,14 @@ function surfaceOf(token: string, surfaces: MentionSurfaces): MentionTarget | nu
   return item ? { kind, surfaceId: item.id, name: item.name } : null
 }
 
-/** The terminals, tabs and devices the text mentions, as a prompt carries them, each once. */
 export function surfaceRefs(
   text: string,
   resolve: (token: string) => MentionTarget | null,
 ): SurfaceRef[] {
   const refs = new Map<string, SurfaceRef>()
   for (const chip of findChips(text, { commands: [], resolve })) {
-    if (!('surfaceId' in chip) || !chip.surfaceId) continue
-    const id = chip.surfaceId
-    const ref: SurfaceRef | null =
-      chip.kind === 'terminal'
-        ? { kind: 'terminal', terminalId: id, name: chip.label }
-        : chip.kind === 'page'
-          ? { kind: 'page', tabId: id, name: chip.label }
-          : null
-    if (ref) refs.set(`${chip.kind}:${id}`, ref)
+    if (chip.kind !== 'page' || !chip.surfaceId) continue
+    refs.set(chip.surfaceId, { kind: 'page', tabId: chip.surfaceId, name: chip.label })
   }
   return [...refs.values()]
 }
@@ -352,14 +331,8 @@ export function pluginRefs(
   return [...refs.values()]
 }
 
-export type SurfaceRef =
-  | { kind: 'terminal'; terminalId: string; name: string }
-  | { kind: 'page'; tabId: string; name: string }
+export type SurfaceRef = { kind: 'page'; tabId: string; name: string }
 
-/**
- * Resolves a mention against the session's terminals and the attachments first, by the name it is
- * written as, then against the project's files and folders by path.
- */
 export function mentionResolver(
   attachments: readonly {
     key: string

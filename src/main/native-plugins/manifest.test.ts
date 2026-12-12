@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { NativePluginManifestEntry, SignedReleaseManifest } from '@shared/native-plugins'
-import { updateFileMessage } from '../update-sources'
+import { updateFileMessage } from '../release-signature'
 import {
   exportRawEd25519PublicKey,
   fetchSignedReleaseManifest,

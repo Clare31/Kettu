@@ -13,7 +13,7 @@ import {
   useFileDragStore,
   type FileDragSession,
   type FileSettlingDrop,
-} from './file-drag'
+} from '@renderer/features/session/composer/file-drag'
 import { FileTypeIcon } from './file-type-icon'
 import { nameOf } from './paths'
 

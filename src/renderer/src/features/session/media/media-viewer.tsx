@@ -16,7 +16,7 @@ import { mediaKindOfName, type CarriedMedia } from '@shared/media'
 import { Dialog, DialogPortal, DialogTitle } from '@renderer/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { PaneIcon, PanelButton } from '@renderer/features/shell/panel-button'
-import { bytes as formatBytes, fileUrlPath, relativePath } from '@renderer/lib/format'
+import { bytes as formatBytes, fileUrlPath } from '@renderer/lib/format'
 import { errorMessage, host } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import {
@@ -557,8 +557,6 @@ function ViewerLayer({ request, closing }: { request: ViewerRequest; closing: bo
     })()
   }
 
-  // A project file opens in the Files pane, which the viewer then uncovers; any other file shows
-  // in the file manager. Carried media has no file.
   const showFile = (() => {
     if (item.source.kind === 'file') {
       return ready?.url ? showFileAction(item.source.path, request.projectPath, ready.url) : null
@@ -567,11 +565,10 @@ function ViewerLayer({ request, closing }: { request: ViewerRequest; closing: bo
     const path = uri ? fileUrlPath(uri, hostPlatform()) : null
     if (!path) return null
     const { projectPath } = request
-    const inFiles = !!projectPath && relativePath(path, projectPath) !== path
     // Neither a browser nor this computer has a file manager of another host's.
-    if (!inFiles && (isWeb || (!!projectPath && hostOfPath(projectPath) !== null))) return null
+    if (isWeb || (!!projectPath && hostOfPath(projectPath) !== null)) return null
     return {
-      inFiles,
+      defaultApp: true,
       show: () => openAttachmentPath({ type: 'file', uri }, projectPath),
     }
   })()
@@ -579,7 +576,6 @@ function ViewerLayer({ request, closing }: { request: ViewerRequest; closing: bo
     if (!showFile) return
     run(t('viewer.showFailed'), async () => {
       await showFile.show()
-      if (showFile.inFiles) closeViewer()
     })
   }
 
@@ -806,8 +802,8 @@ function ViewerLayer({ request, closing }: { request: ViewerRequest; closing: bo
             {showFile && (
               <PanelButton
                 label={
-                  showFile.inFiles
-                    ? t('media.showInFiles')
+                  showFile.defaultApp
+                    ? t('media.openWithDefault')
                     : t('media.showIn', { name: fileManagerName() })
                 }
                 onClick={show}

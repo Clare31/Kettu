@@ -9,13 +9,6 @@ import type {
 // the utility process or under Node.js; tests run it in-process with fakes for the launcher,
 // shell and git.
 
-import { projectScriptCommandProblem } from '@shared/project-scripts'
-import {
-  replyRunNotice,
-  type TerminalCall,
-  type TerminalCallAnswer,
-  type TerminalCallErrorCode,
-} from '@shared/terminal-agent'
 import { ArtifactPositionStore, LOCAL_DEVICE } from './artifacts/positions'
 import { ArtifactProjectFiles, csvShapeOf } from './artifacts/project-files'
 import { officeSummary } from './artifacts/office-summary'
@@ -33,7 +26,7 @@ import type {
   McpStatus,
 } from '@shared/agent-host'
 import { OWNER } from '@shared/artifact-comments'
-import { flushLog, logFolder, redactLogText, writeLog } from '@shared/log/process-log'
+import { redactLogText, writeLog } from '@shared/log/process-log'
 import {
   carryOf,
   servedInProject,
@@ -49,8 +42,6 @@ import { PLUGIN_THEMES_FILE } from '@shared/plugin-themes'
 import type { AgentToPluginHost, PluginDeadline } from '@shared/plugin-host'
 import { pluginText, type InstalledKettuPlugin } from '@shared/plugins'
 import { toolId, type CatalogPlugin } from '@shared/settings-catalog'
-import { writeReport } from '@shared/log/report-bundle'
-import { parseReportRequest } from '@shared/report'
 import { harnessOf, takesStartMode, type HarnessId } from '@shared/agents'
 import type { RuntimeAnswer } from '@shared/artifact-capabilities'
 import { ARTIFACT_ENTRY, artifactFileType, DISK_FILE_BYTES } from '@shared/artifact-files'
@@ -78,9 +69,7 @@ import type {
   HostActivitySnapshot,
   HostActivityWaitingMeta,
   HostToMain,
-  MainToHost,
   NodeRuntime,
-  ReportBuildResult,
   SettingFacts,
   SettingsCall,
   SettingsCallAnswer,
@@ -163,15 +152,6 @@ import { buildCatalog, configFolders, type AgentDefinition } from './catalog'
 import { MAIN_BROWSER_SOURCE, SessionBrowserTabs } from './browser-tabs'
 import { answerOf, type BrowserTarget } from './device-browser'
 import { BrowserTurns } from './browser-turns'
-import {
-  formatHiddenLightTargetError,
-  HiddenLightExecutionError,
-  HiddenLightTargetError,
-  REPORT_DRAFT_ERROR_KEYS,
-  runHiddenLightTask,
-  type LightAgentCandidateInfo,
-} from './light-model'
-import { reportDraftPrompt, writeReportDraft } from './report-draft'
 import { runThoughtTranslationWithFallback } from './thought-translation'
 import { Diagnostics } from './diagnostics'
 import { isDiskFullError } from './disk-full'
@@ -363,7 +343,6 @@ import { digestEntries } from './threads/digest'
 import { ThreadStore, type ThreadWorkerFactory } from './threads/store'
 import { UsageManager, type UsageTimings } from './usage/manager'
 import type { LogReader } from './usage/model'
-import { consumeUpdateResume } from './update-resume'
 import { LimitNotices, limitNoticeText, type LimitNotice } from './limit-notices'
 import { LOG_READERS } from './usage/readers'
 import { AGY_EXTRA_HOMES_ENV } from './usage/readers/antigravity'
@@ -578,15 +557,6 @@ function harnessesFolder(options: HostOptions): string {
   )
 }
 
-const REPLY_RUN_ERRORS: Record<TerminalCallErrorCode, PortErrorCode> = {
-  not_found: 'not_found',
-  restricted: 'restricted',
-  not_allowed: 'terminal_not_allowed',
-  stopped: 'busy',
-  unavailable: 'unavailable',
-  failed: 'conflict',
-}
-
 /** Whether the user referenced a surface in a message to `sessionId`, or to New session's. */
 function sharedWith(shared: Map<string, string | null>, id: string, sessionId: string): boolean {
   const to = shared.get(id)
@@ -602,8 +572,6 @@ export class AgentHost {
   private readonly lastFailed = new Map<AgentId, { sessionId: string; at: number }>()
   /** The session a used-up window stopped, by the window's key, which its reset opens. */
   private readonly stoppedBy = new Map<string, string>()
-  /** Post-update session recovery run for this launch; resolves immediately when none was pending. */
-  private updateResumePromise: Promise<void> = Promise.resolve()
   readonly env: EnvironmentService
   /** 主机上是否找到了设备工具；探测完成前为 null，按找到处理。 */
   readonly projects: Projects
@@ -672,15 +640,8 @@ export class AgentHost {
   private readonly htmlPreviews: HtmlPreviews
   /** Browser calls awaiting main's answer, by the id the call was given. */
   private readonly browserCalls = new Map<number, (answer: BrowserCallAnswer) => void>()
-  private readonly terminalCalls = new Map<number, (answer: TerminalCallAnswer) => void>()
   private lastPluginStateJson = ''
   private botWorking = false
-  private nextTerminalCall = 1
-  // Sessions whose running turn used a terminal, told to the terminal host when the turn ends.
-  private readonly terminalTurns = new Set<string>()
-  // Terminals the user referenced in a message, by id, with the session it went to; null for New
-  // session's, whose terminals go to the session it creates. Each allows that session's agent.
-  private readonly sharedTerminals = new Map<string, string | null>()
   // Browser tabs the user referenced the same way.
   private readonly sharedTabs = new Map<string, string | null>()
   /** Where each of the owner's devices last left each artifact. */
@@ -1012,7 +973,6 @@ export class AgentHost {
   })
   /** 第三方插件提供的可插拔 E2EE 云同步存储后端调度器。 */
   private lastProcesses = '[]'
-  private sentFolders: string | null = null
   private activityTimer: NodeJS.Timeout | null = null
   private lastActivityJson = ''
   private stopping: Promise<void> | null = null
@@ -1765,7 +1725,6 @@ export class AgentHost {
       subagentCall: (process, id) => this.sessions.isSubagentCall(process, id),
       plan: { set: (sessionId, items) => this.sessions.planSet(sessionId, items) },
       suggest: { note: (sessionId, message) => this.sessions.noteSuggestion(sessionId, message) },
-      report: { add: (sessionId, draft) => this.sessions.reportDrafted(sessionId, draft) },
       memory: {
         service: this.memory,
         projectOf: (caller) => this.projects.find(caller.project)?.path ?? null,
@@ -1802,28 +1761,7 @@ export class AgentHost {
         shared: (sessionId, tabId) => sharedWith(this.sharedTabs, tabId, sessionId),
       },
       browserSession: (sessionId) => this.sessions.browserSession(sessionId),
-      terminals: {
-        call: (call) => this.terminalCall(call),
-        agentOf: (sessionId) =>
-          isExternalStarter(sessionId)
-            ? (this.settings.defaultAgent ?? 'claude-code')
-            : this.sessions.sessionAgent(sessionId),
-        accessOf: (sessionId) =>
-          isExternalStarter(sessionId)
-            ? { planning: false, fullAccess: false }
-            : this.sessions.surfaceAccessOf(sessionId),
-        ask: (sessionId, terminal, ask) =>
-          this.sessions.surfaceAccessAsked(
-            sessionId,
-            { surface: 'terminal', id: terminal.id, name: terminal.name ?? terminal.title },
-            ask,
-            SURFACE_ACCESS_WAIT_MS,
-          ),
-        used: (sessionId, terminal) =>
-          this.sessions.surfaceUsed(sessionId, 'terminal', terminal.name ?? terminal.title),
-        shared: (sessionId, terminalId) => sharedWith(this.sharedTerminals, terminalId, sessionId),
-        passwords: () => this.settings.agentPasswords,
-      },
+      agentPasswords: () => this.settings.agentPasswords,
       sessionProject: (sessionId) => this.sessions.sessionProject(sessionId),
       sessionFolder: (sessionId) => this.sessions.sessionFolder(sessionId),
       settings: this.settingsTools,
@@ -2067,7 +2005,7 @@ export class AgentHost {
       removed: (agentId) => this.hub.broadcast({ type: 'agent.removed', agentId }),
       processes: (processes) => this.reportProcesses(processes),
       trees: this.trees,
-      authCommands: (commands) => options.send({ type: 'host:auth-commands', commands }),
+      authCommands: () => {},
       remember: (file) => this.remembered.save(file),
       rememberUpdates: (file) => this.updates.save(file),
       rememberRegistry: (file) => this.registryListing.save(file),
@@ -2455,9 +2393,6 @@ export class AgentHost {
           this.genuiTools.turnEnded(sessionId)
           this.decisionTools.turnEnded(sessionId)
           this.fileAccessTools.turnEnded(sessionId)
-          if (this.terminalTurns.delete(sessionId)) {
-            this.options.send({ type: 'host:terminal-turn-ended', sessionId })
-          }
         },
       },
       skills: (record, kettu) =>
@@ -2651,7 +2586,6 @@ export class AgentHost {
             return
           }
           this.hub.broadcast(event)
-          if (summary.scratch || summary.worktree) this.sendFolders()
           this.scheduleActivity()
           void this.bots.onLocalSessionUpdate({
             sessionId: summary.id,
@@ -2685,7 +2619,6 @@ export class AgentHost {
           void this.bots.onMainSessionRemoved(sessionId)
           void this.bots.onLocalSessionRemoved(sessionId)
           this.hub.broadcast(event)
-          this.sendFolders()
           this.scheduleActivity()
         },
         ended: (sessionIds) => {
@@ -3229,7 +3162,6 @@ export class AgentHost {
     })
     this.projects.onChange((projects, noProject) => {
       this.broadcast({ type: 'projects.changed', projects, noProject })
-      this.sendFolders()
       this.system.forgetMounts()
     })
     this.env.onChange((info) => {
@@ -3279,7 +3211,6 @@ export class AgentHost {
       ,
       ,
       ,
-      pendingUpdateResume,
       ,
       loadedAgentProviders,
     ] = await Promise.all([
@@ -3303,11 +3234,6 @@ export class AgentHost {
       host.workflowLibrary.load(),
       host.plugins.load(),
       host.workflowSuggestions.load(),
-      // Atomically consume update-resume.json before host:ready so a crash or restart can never
-      // trigger post-update recovery more than once.
-      consumeUpdateResume(options.userDataPath, {
-        log: (level, message) => writeLog(level, 'host', message),
-      }),
       host.providerLibrary.load(),
       host.agentProvidersStore.load(),
     ])
@@ -3315,7 +3241,7 @@ export class AgentHost {
     // Mark sessions interrupted by the preceding update, restart, or crash before `host:ready`
     // so every client sees them immediately without auto-rerunning any turn.
     const interruptedIds = await host.sessions
-      .reconcileInterruptedOnStartup(pendingUpdateResume)
+      .reconcileInterruptedOnStartup()
       .catch((error: unknown) => {
         writeLog('warn', 'host', `Could not reconcile interrupted sessions: ${String(error)}`)
         return [] as string[]
@@ -3366,7 +3292,6 @@ export class AgentHost {
     await host.pluginScripts.sync(host.plugins.scripts())
     host.pushPluginState()
     void host.pluginThemes.sync()
-    host.sendFolders()
     host.usage.start()
     if (pendingFileAccessReopen && fileAccessReopenGranted) {
       setTimeout(() => {
@@ -3497,18 +3422,6 @@ export class AgentHost {
       const configDir = this.agents.configFolder(agentId)
       return configDir ? [{ agentId, name: this.agents.name(agentId), configDir }] : []
     })
-  }
-
-  /**
-   * The folders terminals may open in, sent when they change: the projects, discovered repository
-   * roots, scratch folders and sessions' worktrees.
-   */
-  private sendFolders(): void {
-    const paths = [...this.projects.terminalPaths(), ...this.sessions.sessionFolders()]
-    const key = paths.join('\n')
-    if (key === this.sentFolders) return
-    this.sentFolders = key
-    this.options.send({ type: 'host:projects', paths })
   }
 
   private broadcast(event: HostEvent): void {
@@ -4729,23 +4642,6 @@ export class AgentHost {
 
   private async releaseExternalMcpResources(connId: string): Promise<void> {
     const tasks: Promise<unknown>[] = []
-    tasks.push(
-      this.terminalCall({ kind: 'list', sessionId: connId })
-        .then(async (answer) => {
-          if (!('result' in answer) || answer.result.kind !== 'list') return
-          for (const terminal of answer.result.terminals) {
-            if (terminal.opener === 'agent') {
-              await this.terminalCall({
-                kind: 'stop',
-                sessionId: connId,
-                terminalId: terminal.id,
-                close: true,
-              }).catch(() => {})
-            }
-          }
-        })
-        .catch(() => {}),
-    )
     if (this.browserSites.has(connId)) {
       this.browserTurnEnded(connId)
       this.browserSites.delete(connId)
@@ -5648,56 +5544,9 @@ export class AgentHost {
     this.options.send({ type: 'host:busy', requestId, sessions: this.sessions.busy() })
   }
 
-  updateResumeSnapshot(requestId: number): void {
-    this.options.send({
-      type: 'host:update-resume',
-      requestId,
-      sessions: this.sessions.interruptedByUpdate(),
-    })
-  }
-
   /** `host:sync-snapshot-request`：读取 agent-host 托管的 5 个云同步域快照并回复主进程。 */
 
   /** `host:sync-apply-request`：将云同步增量或回滚变更应用到 agent-host 托管的 5 个真实 Store。 */
-
-  /** Resolves once startup interrupted-session reconciliation has settled. */
-  updateResumeReady(): Promise<void> {
-    return this.updateResumePromise
-  }
-
-  /**
-   * `host:report-request`: a problem report's bundle, written into the data folder's `reports`,
-   * which the parent removes once the user saved or dropped it.
-   */
-  async report(message: Extract<MainToHost, { type: 'host:report-request' }>): Promise<void> {
-    let result: ReportBuildResult
-    try {
-      const request = parseReportRequest(message.request)
-      await flushLog()
-      result = await writeReport(
-        {
-          request,
-          now: Date.now(),
-          parent:
-            typeof message.parent === 'object' && message.parent !== null ? message.parent : {},
-          settings: message.settings ?? null,
-          host: await this.collectDiagnostics(),
-          logDir: logFolder(),
-          crashDir: typeof message.crashDir === 'string' ? message.crashDir : null,
-          screenshot:
-            typeof message.screenshot === 'string'
-              ? new Uint8Array(Buffer.from(message.screenshot, 'base64'))
-              : null,
-          redact: redactLogText,
-        },
-        path.join(this.options.userDataPath, 'reports'),
-      )
-    } catch (error) {
-      result = { ok: false, reason: 'failed', message: (error as Error).message }
-    }
-    if (!result.ok) this.diagnostics.log('warn', `No problem report: ${result.message}`)
-    this.options.send({ type: 'host:report', requestId: message.requestId, result })
-  }
 
   /** 统一受理权限响应：`bot_work` 先经 BotManager 走幂等锁、并发槽位与主对话双向消卡链路，其余交由会话层处理。 */
   private async respondPermission(
@@ -5806,112 +5655,6 @@ export class AgentHost {
     if (agentId === null || !this.agents.has(agentId) || this.agents.isDisabled(agentId))
       return null
     return agentId
-  }
-
-  /** 查询智能体参与后台轻量隐藏任务筛选所需的可用性、版本和运行时清理能力。 */
-  private inspectLightAgent(agentId: AgentId): LightAgentCandidateInfo | null {
-    if (!this.agents.has(agentId) || this.agents.isDisabled(agentId)) return null
-    const status = this.agents.status(agentId)
-    const usable =
-      status.registered !== false &&
-      !status.uninstalled &&
-      !status.hidden &&
-      status.state !== 'not-installed' &&
-      status.state !== 'node-missing' &&
-      status.state !== 'node-outdated'
-    const runtime = this.agents.runtime(agentId)
-    return {
-      agentId,
-      usable,
-      version: status.version ?? null,
-      runtimeHiddenSessions: runtime ? runtime.connection.hiddenSessions : null,
-    }
-  }
-
-  /** 返回指定项目在自动选择轻量智能体时的备选列表：优先该项目最近会话智能体，其次宿主机其他智能体。 */
-  private lightCandidates(project: string | null, extra?: readonly (AgentId | null)[]): AgentId[] {
-    const ordered: AgentId[] = []
-    if (extra) {
-      for (const id of extra) {
-        if (id !== null) ordered.push(id)
-      }
-    }
-    const sessions = project === null ? this.sessions.list() : this.sessions.list(project)
-    const latest = sessions.sort((a, b) => b.updatedAt - a.updatedAt)[0]?.agentId ?? null
-    if (latest !== null) ordered.push(latest)
-    ordered.push(...this.agents.ids())
-    return ordered
-  }
-
-  /**
-   * 为问题报告起草描述：优先使用报告关联智能体，不支持临时会话无痕清理时自动回退。
-   */
-  private async draftReport(
-    params: HostParams<'agents.draftReport'>,
-  ): Promise<{ draft: string | null; agent: string | null }> {
-    const session =
-      params.sessionId !== null && this.sessions.has(params.sessionId)
-        ? this.sessions.summary(params.sessionId)
-        : null
-    const about = session?.agentId ?? params.agentId
-    const known = about !== null && this.agents.has(about)
-    const prompt = reportDraftPrompt(
-      {
-        origin: params.origin,
-        language: params.language,
-        agent: known ? this.agents.name(about) : null,
-        error: params.error,
-        log: this.diagnostics.logEntries(),
-        events: known ? this.diagnostics.agentEvents(about) : [],
-        now: Date.now(),
-      },
-      redactLogText,
-    )
-    if (prompt === null) return { draft: null, agent: null }
-    const reportProject = session && !session.scratch ? session.projectPath : null
-    const preferred = this.preferredAgent(reportProject)
-    const agentId = known && !this.agents.isDisabled(about) ? about : preferred
-    // 仅当最终命中的是原会话所属智能体时沿用该会话的模型，避免跨智能体传入不存在的模型名。
-    const model = session && session.agentId === agentId ? session.model : null
-    const dir = path.join(this.options.userDataPath, 'agent-reports')
-    try {
-      const { target, value: draft } = await runHiddenLightTask({
-        setting: this.settings.lightModel,
-        preferredAgentId: agentId,
-        preferredModel: model,
-        candidates: this.lightCandidates(reportProject, [preferred]),
-        inspect: (id) => this.inspectLightAgent(id),
-        ensureReady: (id) => this.agents.ensureReady(id),
-        agentName: (id) => this.agents.name(id),
-        log: (line) => this.diagnostics.log('info', line),
-        run: async (runtime, chosen) => {
-          await mkdir(dir, { recursive: true })
-          return writeReportDraft(runtime, {
-            dir,
-            prompt,
-            model: chosen.model,
-            log: (line) => this.diagnostics.log('warn', line),
-          })
-        },
-      })
-      return { draft, agent: this.agents.name(target.agentId) }
-    } catch (error) {
-      if (error instanceof HiddenLightTargetError) {
-        throw new HostError(
-          'agent_error',
-          formatHiddenLightTargetError(error, REPORT_DRAFT_ERROR_KEYS, (id) =>
-            this.agents.name(id),
-          ),
-        )
-      }
-      const failedId = error instanceof HiddenLightExecutionError ? error.agentId : null
-      const cause = error instanceof HiddenLightExecutionError ? error.cause : error
-      const agent = failedId ? this.agents.name(failedId) : ''
-      const reason = cause instanceof Error ? cause.message : String(cause)
-      // 使用 info 级别：防止起草失败自身再次被后续问题报告日志采样当作故障。
-      this.diagnostics.log('info', `${agent}: could not draft a problem report: ${logText(cause)}`)
-      throw new HostError('agent_error', t('report.draftFailed', { agent, reason }))
-    }
   }
 
   /**
@@ -6316,142 +6059,11 @@ export class AgentHost {
     this.sessions.browserOriginSettled(requestId, decision)
   }
 
-  /**
-   * The user's Run on a shell code block of a session's reply: a new terminal of the session's
-   * agent runs it, the way the agent's own terminal tool does, and unless `notify` is false the
-   * session is told which, queued while a turn runs. A subagent's reply runs for the session it
-   * runs under, which has the terminals and takes prompts.
-   */
-  private async runReplyCommand(
-    params: { sessionId: string; command: string; notify: boolean },
-    portId: string,
-  ): Promise<{ terminalId: string; notified: boolean }> {
-    const sessionId = this.sessions.browserSession(params.sessionId)
-    const agentId = sessionId ? this.sessions.sessionAgent(sessionId) : null
-    if (!sessionId || !agentId) throw new HostError('not_found', t('session.notFound'))
-    const folder = this.sessions.sessionFolder(sessionId) ?? this.sessions.sessionProject(sessionId)
-    if (!folder) throw new HostError('restricted', t('hostError.noFolder'))
-    const answer = await this.terminalCall({
-      kind: 'reply',
-      sessionId,
-      agentId,
-      folder,
-      command: params.command,
-      fromDevice: false,
-    })
-    if ('error' in answer) {
-      throw new HostError(REPLY_RUN_ERRORS[answer.error.code], answer.error.message)
-    }
-    if (answer.result.kind !== 'terminal') throw new HostError('internal', 'No terminal opened')
-    const terminalId = answer.result.terminal.id
-    if (!params.notify) return { terminalId, notified: false }
-    try {
-      const text = replyRunNotice(terminalId, params.command)
-      await this.sessions.queue(sessionId, [{ type: 'text', text }], portId)
-      return { terminalId, notified: true }
-    } catch (error) {
-      writeLog('warn', 'host', `A reply's run could not be told: ${(error as Error).message}`)
-      return { terminalId, notified: false }
-    }
-  }
-
-  /**
-   * 在当前会话目录（含 worktree）的内置终端中一键执行项目已持久化的自定义脚本。
-   * 仅从后端持久化记录读取命令并再次校验安全边界，拒绝未持久化或越界目录执行。
-   */
-  private async runProjectScript(params: {
-    sessionId: string
-    scriptId: string
-  }): Promise<{ terminalId: string }> {
-    const sessionId = this.sessions.browserSession(params.sessionId)
-    if (!sessionId) throw new HostError('not_found', t('session.notFound'))
-    const folder = this.sessions.sessionFolder(sessionId) ?? this.sessions.sessionProject(sessionId)
-    if (!folder) throw new HostError('restricted', t('hostError.noFolder'))
-    const ownerPath = this.sessions.sessionProjectOwner(sessionId)
-    const projectPath = this.sessions.sessionProject(sessionId)
-    const project =
-      (ownerPath ? this.projects.find(ownerPath) : undefined) ??
-      (projectPath ? this.projects.find(projectPath) : undefined)
-    if (!project) {
-      throw new HostError(
-        'not_found',
-        t('project.noProject', { path: ownerPath ?? projectPath ?? folder }),
-      )
-    }
-    const script = project.scripts?.find((item) => item.id === params.scriptId)
-    if (!script) {
-      throw new HostError('not_found', `Project script "${params.scriptId}" was not found`)
-    }
-    const problem = projectScriptCommandProblem(script.command)
-    if (problem !== null) {
-      throw new HostError('invalid_params', `Project script cannot run (${problem})`)
-    }
-    const answer = await this.terminalCall({
-      kind: 'script',
-      sessionId,
-      folder,
-      command: script.command,
-      name: script.name,
-      fromDevice: false,
-    })
-    if ('error' in answer) {
-      throw new HostError(REPLY_RUN_ERRORS[answer.error.code], answer.error.message)
-    }
-    if (answer.result.kind !== 'terminal') throw new HostError('internal', 'No terminal opened')
-    return { terminalId: answer.result.terminal.id }
-  }
-
-  /**
-   * The terminals, browser tabs and devices a user's message references: the session's agent may
-   * use them from now on, as the user shared them. A terminal of a session that exists gets the
-   * allow at once, so its tab says so; the rest is given on the agent's first call, as New
-   * session's terminals reach their session only later.
-   */
   private shareSurfaces(sessionId: string | null, content: readonly UserContent[]): void {
     for (const item of content) {
       if (item.type !== 'ref') continue
       if (item.ref.kind === 'page') this.sharedTabs.set(item.ref.tabId, sessionId)
-      if (item.ref.kind !== 'terminal') continue
-      const terminalId = item.ref.terminalId
-      this.sharedTerminals.set(terminalId, sessionId)
-      if (sessionId === null) continue
-      const session = this.sessions.browserSession(sessionId) ?? sessionId
-      void this.terminalCall({ kind: 'allow', sessionId: session, terminalId, allowed: true })
     }
-  }
-
-  /** Takes back the session's agent the use of a terminal the user opened, from the tab's menu. */
-  private async revokeTerminal(sessionId: string, terminalId: string): Promise<void> {
-    this.sharedTerminals.delete(terminalId)
-    const answer = await this.terminalCall({ kind: 'allow', sessionId, terminalId, allowed: false })
-    if ('error' in answer) throw new HostError('not_found', answer.error.message)
-    this.sessions.surfaceAccessRevoked(sessionId, terminalId)
-  }
-
-  /** Sends an agent's terminal call to its parent, which hands it to the terminal host. */
-  terminalCall(call: TerminalCall): Promise<TerminalCallAnswer> {
-    // Only these take the terminal for the turn; the terminal host frees it when the turn ends.
-    if (call.kind === 'run' || call.kind === 'input' || call.kind === 'stop') {
-      this.terminalTurns.add(call.sessionId)
-    }
-    const callId = this.nextTerminalCall++
-    return new Promise<TerminalCallAnswer>((resolve) => {
-      this.terminalCalls.set(callId, resolve)
-      this.options.send({ type: 'host:terminal-call', callId, call })
-    })
-  }
-
-  /** `terminal-result`: the terminal host's answer to a call this host forwarded. */
-  terminalResult(callId: number, answer: TerminalCallAnswer): void {
-    const resolve = this.terminalCalls.get(callId)
-    if (!resolve) return
-    this.terminalCalls.delete(callId)
-    resolve(answer)
-  }
-
-  /** `host:terminal-handed-back`: the user handed a terminal back; the thread says for how long. */
-  terminalHandedBack(sessionId: string, durationMs: number): void {
-    this.sessions.controlHandedBack(sessionId, 'terminal', durationMs)
   }
 
   /** `host:plugin-port`: the plugin host is ready and this is its port. */
@@ -6475,12 +6087,6 @@ export class AgentHost {
       })
     }
     this.browserCalls.clear()
-    for (const resolve of this.terminalCalls.values()) {
-      resolve({
-        error: { code: 'unavailable', message: 'Kettu stopped before the terminal answered.' },
-      })
-    }
-    this.terminalCalls.clear()
     for (const resolve of this.mcpInstallCalls.values()) resolve('The host stopped.')
     this.mcpInstallCalls.clear()
     for (const resolve of this.trashCalls.values()) resolve('Kettu stopped before it answered.')
@@ -6890,7 +6496,6 @@ export class AgentHost {
       'agents.setPinnedModels': ({ agentId, models }) =>
         this.agentOptions.setPinned(agentId, models),
       'agents.lightAgents': () => ({ agents: this.sessions.lightAgents() }),
-      'agents.draftReport': (params) => this.draftReport(params),
       'mcp.status': () => this.mcpStatus(),
       'market.catalog': ({ refresh, cached }) =>
         this.marketCatalog.catalog(refresh === true, cached === true),
@@ -7399,13 +7004,11 @@ export class AgentHost {
           language === undefined ? undefined : { language },
         )
       },
-      'sessions.runCommand': (params, { portId }) => {
-        sessions.assertUserWritable(params.sessionId)
-        return this.runReplyCommand(params, portId)
+      'sessions.runCommand': () => {
+        throw new HostError('unavailable', 'Built-in terminals have been removed')
       },
-      'sessions.runProjectScript': (params) => {
-        sessions.assertUserWritable(params.sessionId)
-        return this.runProjectScript(params)
+      'sessions.runProjectScript': () => {
+        throw new HostError('unavailable', 'Built-in terminals have been removed')
       },
       'sessions.unqueue': ({ sessionId, itemId, holdForUndo }) => {
         sessions.assertUserWritable(sessionId)
@@ -8027,8 +7630,6 @@ export class AgentHost {
       'sessions.answerProjectHooks': ({ sessionId, entryId }) => {
         sessions.answerProjectHooks(sessionId, entryId)
       },
-      'sessions.answerReport': ({ sessionId, entryId, outcome }) =>
-        sessions.answerReport(sessionId, entryId, outcome),
       'sessions.answerMemory': async ({ sessionId, entryId, decision }) => {
         await memoryCall(() => sessions.answerMemory(sessionId, entryId, decision))
         this.bots.dropMemoryProposal(sessionId, entryId)
@@ -8146,9 +7747,8 @@ export class AgentHost {
       'surfaces.answerAccess': ({ sessionId, entryId, decision }) => {
         sessions.answerSurfaceAccess(sessionId, entryId, decision)
       },
-      'terminals.revokeAccess': ({ sessionId, terminalId }) => {
-        sessions.assertUserWritable(sessionId)
-        return this.revokeTerminal(sessionId, terminalId)
+      'terminals.revokeAccess': () => {
+        throw new HostError('unavailable', 'Built-in terminals have been removed')
       },
       'providers.list': () => this.providers.list(),
       'providers.get': ({ providerId }) => this.providers.get(providerId),

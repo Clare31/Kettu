@@ -24,7 +24,9 @@ import { host } from '@renderer/lib/host'
 import { onHost } from '@renderer/lib/host-paths'
 import { hostPlatform, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
-import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
+import { useProjectFiles } from '@renderer/features/files/file-refs'
+import { hostFilePath } from '@renderer/features/files/file-location'
+import { openFileInDefaultApp, showFileInManager } from '@renderer/features/files/operations'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useBrowserStore } from '@renderer/stores/browser'
@@ -32,7 +34,6 @@ import {
   ensureSessionBrowserTabs,
   useSessionBrowserTabsStore,
 } from '@renderer/stores/session-browser-tabs'
-import { useTerminalsStore } from '@renderer/stores/terminals'
 import { revealSurface } from '@renderer/features/shell/open-surfaces'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { artifactListShown, useArtifactsStore } from '@renderer/stores/artifacts'
@@ -115,11 +116,8 @@ export function UserContentView({
   // A command of Kettu's is no name the session's agent lists, but its text starts with it.
   const ran = content.some((c) => c.type === 'text' && c.command)
   const command = ran ? (/^\/(\S+)/.exec(text)?.[1] ?? null) : null
-  // A terminal, tab or device shows as the chip its mention in the text is.
   const refs = content.flatMap((c) =>
-    c.type === 'ref' && c.ref.kind !== 'plugin' && !isSurfaceMention(MENTIONED[c.ref.kind] ?? '')
-      ? [c.ref]
-      : [],
+    c.type === 'ref' && c.ref.kind !== 'plugin' && c.ref.kind !== 'page' ? [c.ref] : [],
   )
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -254,24 +252,15 @@ function useSentEntry(sessionId: string | null | undefined, entryId: string | nu
   )
 }
 
-// The mention each kind of reference is written as in the text.
-const MENTIONED: Partial<Record<ContentRef['kind'], string>> = {
-  terminal: 'terminal',
-  page: 'page',
-}
-
-/** The terminals and browser tabs a sent prompt referenced, as mentions name them. */
 function surfacesOf(entry: ThreadEntry | undefined): MentionSurfaces {
   if (entry?.kind !== 'user') return NO_SURFACES
-  const terminal: MentionItem[] = []
   const page: MentionItem[] = []
   for (const c of entry.content) {
     if (c.type !== 'ref') continue
     const { ref } = c
-    if (ref.kind === 'terminal') terminal.push({ id: ref.terminalId, name: ref.name })
     if (ref.kind === 'page') page.push({ id: ref.tabId, name: ref.name })
   }
-  return { terminal, page }
+  return { page }
 }
 
 /** The items of plugins a sent prompt mentioned, which its words after `@` name. */
@@ -280,10 +269,6 @@ function pluginsOf(entry: ThreadEntry | undefined): PluginMentionRef[] {
   return entry.content.flatMap((c) => (c.type === 'ref' && c.ref.kind === 'plugin' ? [c.ref] : []))
 }
 
-/**
- * Resolves a sent prompt's mentions against what it carried, then the project's files. A terminal,
- * tab or device that has gone since reads as missing.
- */
 function useSentResolver(
   attachments: readonly Attachment[],
   surfaces: MentionSurfaces,
@@ -292,13 +277,7 @@ function useSentResolver(
   sessionId?: string,
 ) {
   const projectPath = useContext(ProjectPathContext)
-  const files = useFilesStore((s) => (projectPath ? s.byProject[projectPath] : undefined))
-  const terminals = useTerminalsStore((s) =>
-    surfaces.terminal
-      .filter((t) => s.byId[t.id])
-      .map((t) => t.id)
-      .join('\n'),
-  )
+  const files = useProjectFiles(/[@＠]/.test(text) ? projectPath : null)
   const localPages = useBrowserStore((s) =>
     surfaces.page
       .filter((p) => Object.values(s.bySession).some((b) => b.tabs.some((tab) => tab.id === p.id)))
@@ -327,11 +306,7 @@ function useSentResolver(
       })),
     [botsById],
   )
-  const mentions = /[@＠]/.test(text)
   const hasPageRefs = surfaces.page.length > 0
-  useEffect(() => {
-    if (projectPath && mentions) ensureFiles(projectPath)
-  }, [projectPath, mentions])
   useEffect(() => {
     if (sessionId && hasPageRefs) ensureSessionBrowserTabs(sessionId)
   }, [sessionId, hasPageRefs])
@@ -343,14 +318,14 @@ function useSentResolver(
       plugins,
       bots,
     )
-    const live = new Set([terminals, localPages, reportedPages].flatMap((ids) => ids.split('\n')))
+    const live = new Set([localPages, reportedPages].flatMap((ids) => ids.split('\n')))
     return (token: string) => {
       const target = resolve(token)
       return target && isSurfaceMention(target.kind) && !live.has(target.surfaceId ?? '')
         ? { ...target, missing: true }
         : target
     }
-  }, [attachments, surfaces, plugins, bots, files, terminals, localPages, reportedPages])
+  }, [attachments, surfaces, plugins, bots, files, localPages, reportedPages])
 }
 
 /** Opens a sent attachment as its tile does: an image in the viewer, a file or folder itself. */
@@ -433,15 +408,11 @@ function ChipText({
     }
     if (isSurfaceMention(chip.kind)) {
       const id = chip.surfaceId
-      const kind = chip.kind
       if (!id || !sessionId || chip.missing) return null
-      if (kind === 'page') {
-        const hasLocal =
-          !isWeb &&
-          !!useBrowserStore.getState().bySession[sessionId]?.tabs.some((tab) => tab.id === id)
-        return hasLocal ? () => revealSurface(sessionId, kind, id) : null
-      }
-      return () => revealSurface(sessionId, kind, id)
+      const hasLocal =
+        !isWeb &&
+        !!useBrowserStore.getState().bySession[sessionId]?.tabs.some((tab) => tab.id === id)
+      return hasLocal ? () => revealSurface(sessionId, 'page', id) : null
     }
     const attachment = attachments.find((a) => a.id === chip.attachmentKey)
     if (attachment) {
@@ -452,10 +423,13 @@ function ChipText({
           projectPath,
         })
     }
-    if (chip.kind !== 'file' || !chip.path || !projectPath) return null
+    if ((chip.kind !== 'file' && chip.kind !== 'folder') || !chip.path || !projectPath) return null
     const path = chip.path
-    const line = chip.lines ? Number(chip.lines.split('–')[0]) : null
-    return () => openFile(projectPath, path, line, { preview: true })
+    return () => {
+      const absolute = hostFilePath(projectPath, path)
+      if (chip.kind === 'folder') showFileInManager(absolute)
+      else openFileInDefaultApp(absolute)
+    }
   }
 
   const renderChip = (chip: Chip, raw: string) => {
@@ -594,7 +568,7 @@ function SentFileChip({
         const from = triggerRef.current
         if (from) open(from)
         else if (projectPath && projectRelative) {
-          openFile(projectPath, projectRelative, range?.start ?? null, { preview: true })
+          openFileInDefaultApp(hostFilePath(projectPath, projectRelative))
         }
       }
     : null

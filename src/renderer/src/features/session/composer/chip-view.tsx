@@ -5,7 +5,6 @@ import {
   BrowserIcon,
   BubbleChatIcon,
   Cancel01Icon,
-  ComputerTerminal01Icon,
   GlobalIcon,
   PlugSocketIcon,
   QuoteDownIcon,
@@ -222,8 +221,6 @@ function ChipBody({ chip, missing, surface }: { chip: Chip; missing: boolean; su
           folder
           className="size-3.5 shrink-0"
         />
-      ) : chip.kind === 'terminal' ? (
-        <Glyph icon={ComputerTerminal01Icon} className="size-3.25 shrink-0 text-tertiary" />
       ) : chip.kind === 'page' ? (
         <Glyph icon={GlobalIcon} className="size-3.25 shrink-0 text-tertiary" />
       ) : (

@@ -14,9 +14,8 @@ import {
   AlertDialogTitle,
 } from '@renderer/components/ui/alert-dialog'
 import { Button } from '@renderer/components/ui/button'
-import { appUpdateText, type AppUpdateNotice } from './app-updates'
 import { runningSessions, updateHarnessNow } from './harness-updates'
-import { CARD_BUTTON, runAppAction } from './update-actions'
+import { CARD_BUTTON } from './update-actions'
 
 /** A harness's mark, or Kettu's fox for `null`, drawn bare at `size`, without a tile. */
 export function UpdateMark({ agentId, size }: { agentId: AgentId | null; size: number }) {
@@ -51,20 +50,6 @@ export function CardButton({
     >
       {children}
     </Button>
-  )
-}
-
-/** The app's action: Restart, Update, Download, and What's new all run in-app. */
-export function AppAction({ notice }: { notice: AppUpdateNotice }) {
-  const text = appUpdateText(notice)
-  if (!text.action) return null
-  return (
-    <CardButton
-      primary={text.action !== 'whats-new'}
-      onClick={() => runAppAction(text.action, notice)}
-    >
-      {text.actionLabel}
-    </CardButton>
   )
 }
 

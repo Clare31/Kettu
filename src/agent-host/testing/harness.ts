@@ -15,7 +15,6 @@ import type { HostToMain } from '@shared/host-control'
 import type { PortChannel } from '@shared/port-channel'
 import { PortRequestError, type FromPort } from '@shared/port-rpc'
 import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
-import type { TerminalCall, TerminalCallAnswer } from '@shared/terminal-agent'
 import {
   applyPatches,
   threadEntries,
@@ -321,9 +320,6 @@ export interface TestHostOptions {
   resolveSystemProxy?: HostOptions['resolveSystemProxy']
   /** The limits on the sessions agents start, the defaults unless given. */
   startedSessions?: HostSettings['startedSessions']
-  /** 可选跨主机桥接回调，用于双主机端到端集成测试。 */
-  /** 可选终端控制通道回调，用于验证 `host:terminal-call`（如项目脚本或回复代码块运行）。 */
-  onTerminalCall?: (call: TerminalCall) => TerminalCallAnswer | Promise<TerminalCallAnswer>
 }
 
 export interface TestHost {
@@ -428,12 +424,6 @@ export async function startTestHost(options: TestHostOptions = {}): Promise<Test
             result: { file: DEFAULT_SETTINGS, desktop: false, facts: {} },
           }),
         )
-      }
-      if (message.type === 'host:terminal-call' && options.onTerminalCall) {
-        const { callId, call } = message
-        void Promise.resolve(options.onTerminalCall(call)).then((answer) => {
-          started?.terminalResult(callId, answer)
-        })
       }
     },
     launcher,

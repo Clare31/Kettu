@@ -16,7 +16,6 @@ export function LaunchState() {
           title={t('launch.loadFailed')}
           message={error}
           onRetry={() => void retryHostState()}
-          report={{ hostId: null }}
         />
       </div>
     </div>

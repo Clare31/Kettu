@@ -272,12 +272,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           (h) => void h.externalMcpStatusForHost(message.requestId, message.rotateToken === true),
         )
         break
-      case 'host:update-resume-request':
-        withHost((h) => h.updateResumeSnapshot(message.requestId))
-        break
-      case 'host:report-request':
-        if (Number.isSafeInteger(message.requestId)) withHost((h) => void h.report(message))
-        break
       case 'host:grant':
         if (Array.isArray(message.grants)) {
           withHost((h) => h.grant(message.requestId, message.grants.filter(isGrant)))
@@ -322,11 +316,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
           withCreatedHost((h) => h.browserResult(message.callId, message.result, message.error))
         }
         break
-      case 'terminal-result':
-        if (Number.isSafeInteger(message.callId) && typeof message.answer === 'object') {
-          withCreatedHost((h) => h.terminalResult(message.callId, message.answer))
-        }
-        break
       case 'host:browser-waiting':
         if (Number.isSafeInteger(message.callId) && typeof message.waiting === 'boolean') {
           withHost((h) => h.browserWaiting(message.callId, message.waiting))
@@ -342,15 +331,6 @@ export function startAgentHost(control: ControlChannel<MainToHost, HostToMain>):
       case 'host:browser-origin-answer':
         if (Number.isSafeInteger(message.requestId) && isHostDecision(message.decision)) {
           withHost((h) => h.browserOriginSettled(message.requestId, message.decision))
-        }
-        break
-      case 'host:terminal-handed-back':
-        if (
-          typeof message.sessionId === 'string' &&
-          Number.isSafeInteger(message.durationMs) &&
-          message.durationMs >= 0
-        ) {
-          withHost((h) => h.terminalHandedBack(message.sessionId, message.durationMs))
         }
         break
       case 'host:browser-handed-back':

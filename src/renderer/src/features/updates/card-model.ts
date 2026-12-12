@@ -5,13 +5,6 @@ import type { HarnessSessionCount } from '@renderer/stores/sessions'
 import type { HarnessBatchEntry } from '@renderer/stores/updates'
 import type { AgentTaskErrors, AgentUpdateOffer, HarnessFailure, HarnessRun } from './agent-updates'
 import { harnessUpdates } from './agent-updates'
-import { appUpdateText, type AppUpdateNotice } from './app-updates'
-
-/** The app's update, as one entry of the card and the review list. */
-export interface AppItem {
-  kind: 'app'
-  notice: AppUpdateNotice
-}
 
 /** A harness's update on offer, as one entry of the card and the review list. */
 export interface HarnessItem {
@@ -29,7 +22,7 @@ export interface HarnessItem {
   skipped: boolean
 }
 
-export type UpdateItem = AppItem | HarnessItem
+export type UpdateItem = HarnessItem
 
 /** Where one update of the batch the card follows is. */
 export type BatchState = 'queued' | 'installing' | 'waiting' | 'updated' | 'failed'
@@ -46,7 +39,7 @@ export interface BatchItem extends Omit<HarnessBatchEntry, 'ended'> {
 export type UpdateCard =
   | {
       kind: 'installing'
-      run: { kind: 'app'; notice: AppUpdateNotice } | { kind: 'harness'; run: HarnessRun }
+      run: { kind: 'harness'; run: HarnessRun }
       /** Known only for the app's download. */
       percent: number | null
       /** The updates queued behind this one. */
@@ -64,7 +57,6 @@ export type UpdateCard =
   | { kind: 'done'; items: BatchItem[] }
 
 export interface UpdatesInput {
-  app: AppUpdateNotice | null
   statuses: AgentStatus[]
   taskErrors: AgentTaskErrors
   /** This computer's sessions, which tell which harnesses run now and how often each is used. */
@@ -128,8 +120,7 @@ export function updateItems(input: UpdatesInput): UpdateItem[] {
   })
   // Sorting is stable, so harnesses used as often keep the agents' order.
   harnesses.sort((a, b) => (used[b.harnessId] ?? 0) - (used[a.harnessId] ?? 0))
-  const app: UpdateItem[] = input.app ? [{ kind: 'app', notice: input.app }] : []
-  return [...app, ...harnesses]
+  return harnesses
 }
 
 /** The batch the card follows, each update where it is now. */
@@ -179,15 +170,6 @@ export function updateCard(input: UpdatesInput): UpdateCard | null {
   if (batch.some((item) => item.state === 'installing' || item.state === 'queued')) {
     return { kind: 'batch', items: batch, run: running }
   }
-  const app = input.app
-  if (app?.kind === 'downloading' || app?.kind === 'moving') {
-    return {
-      kind: 'installing',
-      run: { kind: 'app', notice: app },
-      percent: app.kind === 'downloading' ? app.percent : null,
-      more: input.queued.length,
-    }
-  }
   const updated = batch.filter((item) => item.state === 'updated').length
   const failedItem = batch.find((item) => item.state === 'failed' && item.failure)
   if (failedItem) return { kind: 'failed', failure: failedItem.failure!, updated }
@@ -199,17 +181,11 @@ export function updateCard(input: UpdatesInput): UpdateCard | null {
       item.kind === 'harness' && item.offer.agentId === waiting?.agentId,
   )
   if (waitingItem) return { kind: 'waiting', item: waitingItem, batch }
-  const shown = items.filter((item) => item.kind === 'app' || !item.skipped)
-  // "Updated to" only says what happened, so it gives way to anything still to do.
-  const todo = shown.filter((item) => item.kind !== 'app' || item.notice.kind !== 'updated')
+  const shown = items.filter((item) => !item.skipped)
   if (batch.length > 0 && updated === batch.length) {
-    // Kettu's own update is the batch's last step, as only it restarts.
-    if (todo.length === 1 && todo[0]!.kind === 'app') {
-      return { kind: 'one', item: todo[0]!, updated }
-    }
     return { kind: 'done', items: batch }
   }
-  const offered = shown.length > 1 ? todo : shown
+  const offered = shown
   if (offered.length === 0) return null
   if (offered.length > 1) return { kind: 'several', items: offered }
   const item = offered[0]!
@@ -246,7 +222,7 @@ export function harnessRowNote(item: HarnessItem): string {
 
 /** An update's name: Kettu, or the harness's. */
 export function itemName(item: UpdateItem): string {
-  return item.kind === 'app' ? 'Kettu' : item.offer.name
+  return item.offer.name
 }
 
 /** The subtitle of the several-updates card, their names: "Kettu, Claude Code, Codex". */
@@ -266,9 +242,7 @@ export function updateCardLabel(card: UpdateCard): string {
     case 'done':
       return i18n.t('updates:done.title')
     case 'installing':
-      return card.run.kind === 'app'
-        ? appUpdateText(card.run.notice).title
-        : i18n.t('updates:harness.installing', { name: card.run.run.name })
+      return i18n.t('updates:harness.installing', { name: card.run.run.name })
     case 'failed':
       return i18n.t('updates:harness.failed', { name: card.failure.name })
     case 'waiting':
@@ -277,12 +251,10 @@ export function updateCardLabel(card: UpdateCard): string {
         version: card.item.offer.to,
       })
     case 'one':
-      return card.item.kind === 'app'
-        ? appUpdateText(card.item.notice).title
-        : i18n.t('updates:harness.offerLabel', {
-            name: card.item.offer.name,
-            version: card.item.offer.to,
-          })
+      return i18n.t('updates:harness.offerLabel', {
+        name: card.item.offer.name,
+        version: card.item.offer.to,
+      })
     case 'several':
       return i18n.t('updates:several.title', { count: card.items.length })
   }

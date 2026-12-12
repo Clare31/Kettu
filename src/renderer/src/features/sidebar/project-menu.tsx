@@ -1,7 +1,6 @@
 import {
   Archive01Icon,
   ArrowUpDownIcon,
-  ComputerTerminal01Icon,
   Download04Icon,
   FolderEditIcon,
   FolderMinusIcon,
@@ -36,7 +35,6 @@ import { Glyph, MenuGlyph } from '@renderer/features/shell/glyph'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { fileManagerName, isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
 import {
   canArchiveProject,
   canSortProjectSessions,
@@ -46,7 +44,6 @@ import {
   isNoProjectMenuItemDisabled,
   isProjectMenuItemDisabled,
   noProjectMenuGroups,
-  openProjectTerminal,
   projectMenuGroups,
   type NoProjectMenuItem,
   type ProjectMenuItem,
@@ -81,7 +78,6 @@ export function ProjectMenuItems({
   const { t } = useTranslation('sidebar')
   const hostId = hostOfPath(project.path)
   const local = hostId === null
-  const terminal = useTerminalAllowed(project.path)
   const gone = project.missing
   // Only this computer's folders open in its file manager.
   const revealable = !isWeb && local
@@ -90,7 +86,6 @@ export function ProjectMenuItems({
 
   const groups = projectMenuGroups({
     revealable,
-    terminal,
     canPin: project.pinnedAt !== undefined,
     canSort: Boolean(onSortChange) && canSortProjectSessions(project),
     canArchive: canArchiveProject(project),
@@ -138,17 +133,6 @@ export function ProjectMenuItems({
           <DropdownMenuItem key={item} disabled={disabled} onClick={onImport}>
             <MenuGlyph icon={Download04Icon} />
             {t('project.importSessions')}
-          </DropdownMenuItem>
-        )
-      case 'openInTerminal':
-        return (
-          <DropdownMenuItem
-            key={item}
-            disabled={disabled}
-            onClick={() => void openProjectTerminal(project.path)}
-          >
-            <MenuGlyph icon={ComputerTerminal01Icon} />
-            {t('project.menu.openInTerminal')}
           </DropdownMenuItem>
         )
       case 'showInFileManager':

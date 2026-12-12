@@ -1,11 +1,9 @@
 import { AlertCircleIcon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { AgentStatus } from '@shared/agent-host'
-import type { AgentId } from '@shared/thread'
 import { openHarnessPage } from '@renderer/features/agents/problem-fix'
 import { openInstall, type MissingCopy } from '@renderer/features/settings/harness-install'
 import { Glyph } from '@renderer/features/shell/glyph'
-import { openReport } from '@renderer/stores/report'
 import { StateDetailText, StateRow, TrayButton } from './tray-state'
 
 const ALERT = <Glyph icon={AlertCircleIcon} size={15} />
@@ -23,7 +21,6 @@ export function FailedRow({
   onRetry,
   missingCopy,
   harness,
-  report,
 }: {
   title: string
   message: string
@@ -33,7 +30,6 @@ export function FailedRow({
   missingCopy: MissingCopy | null
   /** The agent's status when the failure came from its harness, whose page fixes it. */
   harness: { status: AgentStatus; hostId: string | null } | null
-  report: { hostId: string | null; sessionId: string; agentId: AgentId }
 }) {
   const { t } = useTranslation(['session', 'settings', 'common'])
   const whole = detail ? `${message}\n\n${detail}` : message
@@ -67,18 +63,6 @@ export function FailedRow({
               {t('common:actions.retry')}
             </TrayButton>
           )}
-          <TrayButton
-            variant="ghost"
-            onClick={() =>
-              void openReport({
-                hostId: report.hostId,
-                origin: 'error',
-                context: { sessionId: report.sessionId, agentId: report.agentId, error: whole },
-              })
-            }
-          >
-            {t('failed.reportProblem')}
-          </TrayButton>
         </>
       }
       details={<StateDetailText>{whole}</StateDetailText>}

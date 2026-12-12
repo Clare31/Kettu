@@ -125,7 +125,6 @@
       "pinNoProject": "置顶",
       "unpinNoProject": "取消置顶",
       "sortBy": "排序方式",
-      "openInTerminal": "在终端中打开",
       "showIn": "在{{name}}中显示",
       "showArchived": "显示已归档",
       "worktreeSettings": "工作树设置…",
@@ -345,12 +344,9 @@
     "forkFromHere": "从这里另开会话",
     "runItWith": "换个智能体来做",
     "moreOptions": "更多选项…",
-    "openInEditor": "在编辑器中打开",
     "findingEditors": "正在查找编辑器…",
     "noEditors": "未找到编辑器",
     "chooseApp": "选择应用…",
-    "openTerminal": "在此打开终端",
-    "closeTerminals": "关闭所有终端",
     "copyResume": "复制继续会话的命令",
     "copiedResume": "已复制继续会话的命令",
     "copySessionId": "复制会话 ID",
@@ -402,8 +398,7 @@
     "task": "后台任务",
     "subagent": "子智能体",
     "scheduled_other": "{{count}} 个定时唤醒",
-    "background": "后台任务",
-    "terminal": "终端"
+    "background": "后台任务"
   },
   "import": {
     "title": "将会话导入 {{project}}",

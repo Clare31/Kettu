@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isBinaryMediaPlaceholder } from '@shared/media'
 import { hasToolDigest, type ToolEntry } from '@shared/thread'
-import { emitAppEvent } from '@renderer/app/events'
 import { ToolCallSection } from '@renderer/components/affect/tool-call-card'
 import { Button } from '@renderer/components/ui/button'
 import {
@@ -102,7 +101,6 @@ export const ToolBody = memo(function ToolBody({
           <ContextMenuTrigger render={<div className="min-w-0" />}>
             <ShellBlock
               sessionId={sessionId}
-              projectPath={projectPath}
               command={command}
               output={output}
               status={entry.status}
@@ -112,11 +110,6 @@ export const ToolBody = memo(function ToolBody({
             />
           </ContextMenuTrigger>
           <ContextMenuContent>
-            <ContextMenuItem
-              onClick={() => emitAppEvent({ kind: 'run-in-terminal', panel: sessionId, command })}
-            >
-              {t('tool.runInTerminal')}
-            </ContextMenuItem>
             <ContextMenuItem onClick={() => void navigator.clipboard.writeText(command)}>
               {t('tool.copyCommand')}
             </ContextMenuItem>

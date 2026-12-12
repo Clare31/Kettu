@@ -3,7 +3,6 @@ import { openBotBrowser } from '@renderer/stores/bot-panel'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { isSurfaceKind, kindOfKey, type SurfaceKind } from '@renderer/stores/surface-tabs'
-import { showTerminal, terminalsOf, useTerminalsStore } from '@renderer/stores/terminals'
 import {
   docKey,
   hasSessionSidePanel,
@@ -12,14 +11,11 @@ import {
   panelSession,
   selectDoc,
   setBoardPlacement,
-  setTerminalPlacement,
   toggleSidePane,
-  toggleTerminal,
   useViewStore,
   type BoardPlacement,
   type SidePane,
   type SidePanelFallback,
-  type TerminalPlacement,
 } from '@renderer/stores/view'
 
 /**
@@ -32,9 +28,6 @@ export function reopenSidePanel(panel: string): boolean {
   const sessionId = panelSession(panel)
   const order = (view.sideOrder[panel] ?? []).map(kindOfKey)
   const has: Record<SurfaceKind, boolean> = {
-    terminal:
-      view.terminalPlacement === 'side' &&
-      terminalsOf(useTerminalsStore.getState().byId, panel).length > 0,
     // The row keeps the place of pages a restart is about to open again.
     browser:
       !isWeb &&
@@ -54,11 +47,7 @@ export function reopenSidePanel(panel: string): boolean {
     if (kind === 'board' && boardFloating) return false
     return isSurfaceKind(kind) ? has[kind] : tabs.some((tab) => tab === kind)
   }
-  const last =
-    (view.terminalPlacement === 'bottom' && view.sideLast[panel] === 'terminal') ||
-    (boardFloating && view.sideLast[panel] === 'board')
-      ? undefined
-      : view.sideLast[panel]
+  const last = boardFloating && view.sideLast[panel] === 'board' ? undefined : view.sideLast[panel]
   const visibleTabs = boardFloating ? tabs.filter((tab) => tab !== 'board') : tabs
   const lastKey = last && (isDocKind(last) ? view.sideDoc[panel] : `${last}:`)
   const key =
@@ -67,40 +56,26 @@ export function reopenSidePanel(panel: string): boolean {
       : ((view.sideOrder[panel] ?? []).find(held) ??
         (visibleTabs[0] ? `${visibleTabs[0]}:` : docs[0]))
   const pane = key ? kindOfKey(key) : 'surfaces'
-  // A file, diff or artifact tab is shown by its key, since its kind has several.
   if (key && isDocKind(pane)) selectDoc(panel, key)
   else toggleSidePane(panel, pane, true)
   return pane === 'surfaces'
 }
 
-export function revealSurface(panel: string, kind: 'terminal' | 'page', id: string): void {
+export function revealSurface(panel: string, _kind: 'page', id: string): void {
   const sessionId = panelSession(panel)
-  if (kind === 'terminal') {
-    toggleTerminal(panel, true)
-    showTerminal(panel, id)
-  } else if (kind === 'page') {
-    if (!sessionId || isWeb) return
-    const hasLocal = useBrowserStore
-      .getState()
-      .bySession[sessionId]?.tabs.some((tab) => tab.id === id)
-    if (!hasLocal) return
-    if (!hasSessionSidePanel(panel)) openBotBrowser(sessionId)
-    else toggleSidePane(panel, 'browser', true)
-    void window.kettu.browser.selectTab(sessionId, id)
-  }
+  if (!sessionId || isWeb) return
+  const hasLocal = useBrowserStore
+    .getState()
+    .bySession[sessionId]?.tabs.some((tab) => tab.id === id)
+  if (!hasLocal) return
+  if (!hasSessionSidePanel(panel)) openBotBrowser(sessionId)
+  else toggleSidePane(panel, 'browser', true)
+  void window.kettu.browser.selectTab(sessionId, id)
 }
 
-/**
- * Picks the nearest live tab in `panel` other than `exclude` across single tabs, docs, terminals,
- * browser pages and devices so undocking keeps other previews open or closes an empty panel.
- */
-function liveFallbackExcluding(panel: string, exclude: 'terminal' | 'board'): SidePanelFallback {
+function liveFallbackExcluding(panel: string, exclude: 'board'): SidePanelFallback {
   const view = useViewStore.getState()
   const sessionId = panelSession(panel)
-  const hasTerminal =
-    exclude !== 'terminal' &&
-    view.terminalPlacement === 'side' &&
-    terminalsOf(useTerminalsStore.getState().byId, panel).length > 0
   const hasBrowser =
     !isWeb && !!sessionId && (useBrowserStore.getState().bySession[sessionId]?.tabs.length ?? 0) > 0
   const singleTabs = new Set<string>(view.sideTabs[panel] ?? [])
@@ -112,7 +87,6 @@ function liveFallbackExcluding(panel: string, exclude: 'terminal' | 'board'): Si
     .filter((other) => {
       if (other.kind === exclude) return false
       if (isDocKind(other.kind)) return docKeys.has(other.key)
-      if (other.kind === 'terminal') return hasTerminal
       if (other.kind === 'browser') return hasBrowser
       return singleTabs.has(other.kind)
     })
@@ -121,27 +95,8 @@ function liveFallbackExcluding(panel: string, exclude: 'terminal' | 'board'): Si
   if (view.sideDocs[panel]?.[0]) return { docKey: docKey(view.sideDocs[panel][0]) }
   const firstTab = (view.sideTabs[panel] ?? []).find((tab) => tab !== exclude)
   if (firstTab) return firstTab
-  if (hasTerminal) return 'terminal'
   if (hasBrowser) return 'browser'
   return null
-}
-
-/**
- * Moves the terminal between the side panel and the bottom dock while preserving every live PTY
- * process, buffer and tab order, and focuses the active terminal in the target dock.
- */
-export function moveTerminalPlacement(placement: TerminalPlacement, panel?: string | null): void {
-  setTerminalPlacement(placement, {
-    panel,
-    fallbackPane: (target) => liveFallbackExcluding(target, 'terminal'),
-  })
-  if (!panel) return
-  const terminals = useTerminalsStore.getState()
-  const focusedId =
-    (terminals.focusedSide[panel] === 'right' ? terminals.split[panel] : terminals.active[panel]) ??
-    terminalsOf(terminals.byId, panel, terminals.order[panel]).at(-1)?.id ??
-    null
-  if (focusedId) useTerminalsStore.setState({ focusing: focusedId })
 }
 
 /** Moves the session board between floating cards beside the thread and the side panel. */

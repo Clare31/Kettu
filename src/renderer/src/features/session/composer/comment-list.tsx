@@ -6,7 +6,8 @@ import { Button } from '@renderer/components/ui/button'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { usePane } from '@renderer/features/split/pane-context'
-import { openFile } from '@renderer/stores/files'
+import { openFileInDefaultApp } from '@renderer/features/files/operations'
+import { hostFilePath } from '@renderer/features/files/file-location'
 import {
   editComment,
   hoverComment,
@@ -102,7 +103,7 @@ function CommentRow({
           aria-label={t('comments.show', { number })}
           onClick={() => {
             if (comment.file) {
-              openFile(comment.file.projectPath, comment.file.path, comment.file.startLine)
+              openFileInDefaultApp(hostFilePath(comment.file.projectPath, comment.file.path))
             } else {
               emitAppEvent({ kind: 'reveal-comment', sessionId, paneId, commentId: comment.id })
             }

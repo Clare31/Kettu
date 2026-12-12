@@ -56,7 +56,6 @@ import {
   runToolbarItem,
   TOOLBAR_ITEM_ICON,
   toolbarItemShortcut,
-  useFocusedTerminalPanel,
 } from './toolbar-model'
 
 /**
@@ -137,7 +136,6 @@ export function ToolbarItemButton({ item, side }: { item: ToolbarItem; side: Too
   if (item === 'pin') return <PinToolbarButton side={side} />
   if (item === 'search') return <SearchToolbarButton side={side} />
   if (item === 'activity') return <ActivityToolbarButton side={side} />
-  if (item === 'terminal') return <TerminalToolbarButton side={side} />
   return <ActionToolbarButton item={item} side={side} />
 }
 
@@ -267,44 +265,11 @@ function ActivityToolbarButton({ side }: { side: ToolbarSide }) {
   )
 }
 
-function TerminalToolbarButton({ side }: { side: ToolbarSide }) {
-  const { t } = useTranslation('shell')
-  const panel = useFocusedTerminalPanel()
-  const name = t('toolbar.items.terminal')
-  const shortcut = useFormattedShortcut('toggleTerminal')
-  const ariaKey = useAriaShortcut('toggleTerminal')
-  return (
-    <ToolbarButtonShell
-      item="terminal"
-      side={side}
-      tooltip={
-        <span>
-          {name} <span className="opacity-60">{shortcut}</span>
-        </span>
-      }
-      button={
-        <button
-          type="button"
-          data-toolbar-item="terminal"
-          data-toolbar-side={side}
-          aria-label={name}
-          aria-keyshortcuts={ariaKey}
-          disabled={!panel}
-          onClick={() => runToolbarItem('terminal')}
-          className={TITLE_BUTTON}
-        />
-      }
-    >
-      <Icon icon={TOOLBAR_ITEM_ICON.terminal} size={16} />
-    </ToolbarButtonShell>
-  )
-}
-
 function ActionToolbarButton({
   item,
   side,
 }: {
-  item: Exclude<ToolbarItem, 'pin' | 'search' | 'activity' | 'terminal'>
+  item: Exclude<ToolbarItem, 'pin' | 'search' | 'activity'>
   side: ToolbarSide
 }) {
   const { t } = useTranslation('shell')
@@ -351,7 +316,6 @@ export function ToolbarMoreButton({ folded }: { folded: readonly ToolbarItem[] }
   const pinned = useSettingsStore((s) => s.settings.appearance.alwaysOnTop)
   const overrides = useShortcutOverrides()
   const counts = useActivityCounts()
-  const terminalPanel = useFocusedTerminalPanel()
   const [menuOpen, setMenuOpen] = useState(false)
   const [tipOpen, setTipOpen] = useState(false)
 
@@ -438,11 +402,7 @@ export function ToolbarMoreButton({ folded }: { folded: readonly ToolbarItem[] }
             )
           }
           return (
-            <DropdownMenuItem
-              key={item}
-              disabled={item === 'terminal' && !terminalPanel}
-              onClick={() => runToolbarItem(item)}
-            >
+            <DropdownMenuItem key={item} onClick={() => runToolbarItem(item)}>
               <MenuGlyph icon={TOOLBAR_ITEM_ICON[item]} />
               <span>{t(`toolbar.items.${item}`)}</span>
               {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}

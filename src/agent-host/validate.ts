@@ -16,7 +16,6 @@ import {
   type HostParams,
   type PinnedSessionSortMode,
 } from '@shared/agent-host'
-import { MAX_TERMINAL_COMMAND, replyCommandProblem } from '@shared/terminal-agent'
 import { COMMENT_CHARS, THREAD_ID, type CommentAnchor } from '@shared/artifact-comments'
 import { artifactPathProblem, isHtmlPath } from '@shared/artifact-files'
 import { DOCUMENT_ENTRY } from '@shared/artifact-document-anchors'
@@ -115,7 +114,6 @@ import { isTerminalTarget, type McpTerminalTarget } from '@shared/mcp-terminal'
 import { isWorkflowPermissionMode, type WorkflowPermissionMode } from '@shared/permission-modes'
 import { LISTING_ID } from '@shared/local-metadata'
 import type { Platform } from '@shared/platform'
-import { REPORT_ERROR_MAX, REPORT_ORIGINS, type ReportOrigin } from '@shared/report'
 import {
   MAX_WORKFLOW_STEPS,
   PICK_REASON_CHARS,
@@ -158,7 +156,6 @@ import {
   type ContentRef,
   type FormValues,
   type FromSession,
-  type ProblemReportOutcome,
   type QuestionAnswer,
   type UserContent,
 } from '@shared/thread'
@@ -197,12 +194,7 @@ import {
   ViewDataError,
 } from './plugin-runtime/view-data'
 import { validateProjectIcon, type ProjectIcon } from '@shared/project-icon'
-import {
-  PROJECT_SCRIPT_ID_MAX,
-  PROJECT_SCRIPT_ID_RE,
-  validateProjectScripts,
-  type ProjectScript,
-} from '@shared/project-scripts'
+import { validateProjectScripts, type ProjectScript } from '@shared/project-scripts'
 import { MAX_PROJECT_FOLDERS, PROJECT_NAME_MAX } from './projects'
 import { TITLE_CHARS } from './session-tools'
 import { SHEET_LIMITS, type SheetResults } from '@shared/artifact-sheet'
@@ -2128,23 +2120,6 @@ export function createValidators(platform: Platform): Validators {
       return { agentId: agentId(o), models: modelValues(o, 'models') }
     },
     'agents.lightAgents': none,
-    'agents.draftReport': (params) => {
-      const o = fields(params)
-      const absent = (key: string): boolean => o[key] === null || o[key] === undefined
-      if (!absent('origin') && !(REPORT_ORIGINS as readonly unknown[]).includes(o.origin))
-        throw invalidParams('origin is not a place reports open from')
-      const error = o.error
-      if (!absent('error') && (typeof error !== 'string' || error.length > REPORT_ERROR_MAX))
-        throw invalidParams(`error must be text of at most ${REPORT_ERROR_MAX} characters`)
-      const language = languageTag(o)
-      return {
-        origin: absent('origin') ? null : (o.origin as ReportOrigin),
-        sessionId: absent('sessionId') ? null : sessionId(o),
-        agentId: absent('agentId') ? null : agentId(o),
-        error: absent('error') ? null : (error as string),
-        language,
-      }
-    },
     'mcp.status': none,
     'mcp.retry': none,
     'mcp.rotateExternalToken': none,
@@ -3265,20 +3240,11 @@ export function createValidators(platform: Platform): Validators {
         ...(language !== undefined ? { language } : {}),
       }
     },
-    'sessions.runCommand': (params) => {
-      const o = fields(params)
-      const command = string(o, 'command', MAX_TERMINAL_COMMAND)
-      const problem = replyCommandProblem(command)
-      if (problem) throw invalidParams(`command cannot run: ${problem}`)
-      return { sessionId: sessionId(o), command, notify: flag(o, 'notify') }
+    'sessions.runCommand': () => {
+      throw invalidParams('Built-in terminals have been removed')
     },
-    'sessions.runProjectScript': (params) => {
-      const o = fields(params)
-      const scriptId = string(o, 'scriptId', PROJECT_SCRIPT_ID_MAX)
-      if (!PROJECT_SCRIPT_ID_RE.test(scriptId)) {
-        throw invalidParams('scriptId must be a valid project script identifier')
-      }
-      return { sessionId: sessionId(o), scriptId }
+    'sessions.runProjectScript': () => {
+      throw invalidParams('Built-in terminals have been removed')
     },
     'sessions.unqueue': (params) => {
       const o = fields(params)
@@ -4618,9 +4584,8 @@ export function createValidators(platform: Platform): Validators {
         decision: o.decision,
       }
     },
-    'terminals.revokeAccess': (params) => {
-      const o = fields(params)
-      return { sessionId: sessionId(o), terminalId: string(o, 'terminalId', ID_CHARS) }
+    'terminals.revokeAccess': () => {
+      throw invalidParams('Built-in terminals have been removed')
     },
     'sessions.answerProjectMcp': (params) => {
       const o = fields(params)
@@ -4642,23 +4607,6 @@ export function createValidators(platform: Platform): Validators {
         sessionId: sessionId(o),
         entryId: string(o, 'entryId', ID_CHARS),
         decision: o.decision,
-      }
-    },
-    'sessions.answerReport': (params) => {
-      const o = fields(params)
-      const outcome = fields(o.outcome)
-      let parsed: ProblemReportOutcome
-      if (outcome.kind === 'sent') {
-        parsed = { kind: 'sent', reportId: string(outcome, 'reportId', ID_CHARS) }
-      } else if (outcome.kind === 'saved' || outcome.kind === 'skipped') {
-        parsed = { kind: outcome.kind }
-      } else {
-        throw invalidParams('outcome.kind must be sent, saved or skipped')
-      }
-      return {
-        sessionId: sessionId(o),
-        entryId: string(o, 'entryId', ID_CHARS),
-        outcome: parsed,
       }
     },
     'sessions.answerMemory': (params) => {

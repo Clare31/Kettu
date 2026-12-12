@@ -57,7 +57,6 @@ import { hostScope, HostScopeContext, LOCAL_SCOPE, useHostScope } from '@rendere
 import { useOtherHosts } from '@renderer/stores/hosts'
 import { useBackLayer } from '@renderer/stores/back-layers'
 import { useOverlayPresence } from '@renderer/stores/overlays'
-import { openReport } from '@renderer/stores/report'
 import {
   loadUsagePage,
   setUsageFilters,
@@ -956,25 +955,7 @@ function ReadFailed({ error, kept }: { error: string; kept: boolean }) {
 function Unavailable() {
   const { t } = useTranslation('usage')
   return (
-    <Notice
-      tone="red"
-      mark={<Icon icon={Alert02Icon} size={16} />}
-      title={t('error.title')}
-      action={
-        <Button
-          size="md"
-          variant="secondary"
-          onClick={() =>
-            void openReport({
-              origin: 'usage',
-              context: { sessionId: null, agentId: null, error: t('error.unavailable') },
-            })
-          }
-        >
-          {t('error.report')}
-        </Button>
-      }
-    >
+    <Notice tone="red" mark={<Icon icon={Alert02Icon} size={16} />} title={t('error.title')}>
       {t('error.unavailable')}
     </Notice>
   )

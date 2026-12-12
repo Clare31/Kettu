@@ -2,9 +2,7 @@ import type { IconSvgElement } from '@hugeicons/react'
 import {
   BrowserIcon,
   BubbleChatQuestionIcon,
-  ComputerTerminal01Icon,
   DashboardSquare02Icon,
-  Folder01Icon,
   ShapesIcon,
   StackStarIcon,
 } from '@hugeicons/core-free-icons'
@@ -25,11 +23,9 @@ import { hostOfPath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { artifactStanding, useArtifactsStore } from '@renderer/stores/artifacts'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { usePluginSurfaces, type PluginSurface } from '@renderer/stores/plugin-surfaces'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { openSideChat } from '@renderer/stores/side-chat'
-import { createTerminal } from '@renderer/stores/terminals'
 import { useThreadsStore } from '@renderer/stores/threads'
 import {
   botOfPanel,
@@ -40,20 +36,16 @@ import {
   pluginPaneId,
   toggleBoard,
   toggleSidePane,
-  toggleTerminal,
   useViewStore,
   type SingleTab,
 } from '@renderer/stores/view'
 import { usePhoneWindow } from './narrow'
 
-export type SurfaceRowId =
-  'terminal' | 'browser' | 'files' | 'board' | 'swarm' | 'artifacts' | 'sideChat' | 'requests'
+export type SurfaceRowId = 'browser' | 'board' | 'swarm' | 'artifacts' | 'sideChat' | 'requests'
 
 /** The icon of each kind, on its tab, in the list and on the bar. */
 export const SURFACE_ICON: Record<SurfaceRowId | SingleTab, IconSvgElement> = {
-  terminal: ComputerTerminal01Icon,
   browser: BrowserIcon,
-  files: Folder01Icon,
   board: DashboardSquare02Icon,
   swarm: SWARM_ICON,
   artifacts: StackStarIcon,
@@ -66,9 +58,7 @@ export const SURFACE_ICON: Record<SurfaceRowId | SingleTab, IconSvgElement> = {
  * it has one of. The side chat has a shortcut of its own instead of a letter.
  */
 const ROWS: { id: SurfaceRowId; key: string | null; group: 0 | 1 }[] = [
-  { id: 'terminal', key: 'T', group: 0 },
   { id: 'browser', key: 'P', group: 0 },
-  { id: 'files', key: 'F', group: 1 },
   { id: 'board', key: 'B', group: 1 },
   { id: 'swarm', key: null, group: 1 },
   { id: 'artifacts', key: 'A', group: 1 },
@@ -81,7 +71,6 @@ const LISTED_ARTIFACTS = 6
 const NO_ARTIFACTS: BoardArtifact[] = []
 
 const OFF_TEXT = {
-  terminal: 'surfaces.list.off.terminal',
   firstMessage: 'surfaces.list.off.firstMessage',
   webBrowser: 'surfaces.list.off.webBrowser',
   otherHost: 'surfaces.list.off.otherHost',
@@ -107,10 +96,9 @@ export interface SurfaceRow {
 }
 
 /** What the side panel can show here, and what it cannot yet and why. */
-export function useSurfaceRows(panel: string, projectPath: string): SurfaceRow[] {
+export function useSurfaceRows(panel: string): SurfaceRow[] {
   const { t } = useTranslation('shell')
   const sessionId = panelSession(panel)
-  const terminal = useTerminalAllowed(projectPath)
   const summary = useSessionsStore((s) => (sessionId ? s.byId[sessionId] : undefined))
   const swarm = useSwarmContext(sessionId)
   const swarmActive = swarm.snapshot
@@ -127,9 +115,7 @@ export function useSurfaceRows(panel: string, projectPath: string): SurfaceRow[]
   const boardFloating = useViewStore((s) => !bot && isBoardFloatingNow(s, panel, phone))
 
   const reasons: Record<SurfaceRowId, OffReason | null> = {
-    terminal: terminal ? null : 'terminal',
     browser: isWeb ? 'webBrowser' : sessionId ? null : 'firstMessage',
-    files: null,
     board: sessionId ? null : 'firstMessage',
     swarm: null,
     artifacts: null,
@@ -146,7 +132,7 @@ export function useSurfaceRows(panel: string, projectPath: string): SurfaceRow[]
     (row) =>
       (row.id !== 'swarm' || swarm.hasSwarm) &&
       (!subagent || (row.id !== 'board' && row.id !== 'sideChat')) &&
-      (!botWork || (row.id !== 'terminal' && row.id !== 'browser' && row.id !== 'sideChat')) &&
+      (!botWork || (row.id !== 'browser' && row.id !== 'sideChat')) &&
       !(boardFloating && row.id === 'board'),
   ).map((row) => ({
     ...row,
@@ -252,16 +238,12 @@ export function startArtifact(panel: string, id: string): void {
   openArtifactTab(panel, id, { preview: true })
 }
 
-export function startSurface(panel: string, projectPath: string, id: SurfaceRowId): void {
+export function startSurface(panel: string, id: SurfaceRowId): void {
   const sessionId = panelSession(panel)
   const summary = sessionId ? useSessionsStore.getState().byId[sessionId] : undefined
   const botWork = isBotWorkSession(summary)
   const botMain = botOfPanel(panel) !== null || summary?.origin === 'bot_main'
-  if (id === 'terminal') {
-    if (botWork) return
-    toggleTerminal(panel, true)
-    void createTerminal(projectPath, panel)
-  } else if (id === 'browser') {
+  if (id === 'browser') {
     if (!sessionId || botWork) return
     toggleSidePane(panel, 'browser', true)
     void window.kettu.browser

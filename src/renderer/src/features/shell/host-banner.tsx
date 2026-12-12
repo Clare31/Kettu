@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Alert02Icon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import { RecordingPill } from '@renderer/features/report/report-status'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { errorMessage } from '@renderer/lib/host'
@@ -10,7 +9,6 @@ import { fadeExit } from '@renderer/lib/motion'
 import { hasBand } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import { useConnectionStore } from '@renderer/stores/connection'
-import { openReport } from '@renderer/stores/report'
 import { Glyph } from './glyph'
 import { useHostAwaySaid } from './host-notice'
 
@@ -104,20 +102,11 @@ export function HostBanner() {
                   )}
                   {t('hostBanner.restart')}
                 </Button>
-                <Button
-                  variant="quiet"
-                  size="xs"
-                  className="rounded-full"
-                  onClick={() => void openReport({ origin: 'host' })}
-                >
-                  {t('hostBanner.reportProblem')}
-                </Button>
               </>
             )}
           </motion.div>
         )}
       </AnimatePresence>
-      <RecordingPill />
     </div>
   )
 }

@@ -44,7 +44,6 @@ import { isMac } from '@renderer/lib/platform'
 import { usesModelProviders } from '@renderer/features/agents/readiness'
 import { useMissingCopy } from '@renderer/features/settings/harness-install'
 import { agentName, agentsOn, isAgentRemoved, useAgentsStore } from '@renderer/stores/agents'
-import { ensureFiles, ensureFreshFiles } from '@renderer/stores/files'
 import { isAway, useOtherHost } from '@renderer/stores/hosts'
 import {
   findProjectForSession,
@@ -196,12 +195,6 @@ function SessionBody({
     status === 'running' &&
     (session ? session.waitingBackground === true : summary.phase === 'waiting_background')
   const running = (status === 'running' && !waitingBackground) || status === 'awaiting_permission'
-  // File references in replies link to the project's files once their list is known: read when
-  // the session shows, and again after a turn that changed the files.
-  useEffect(() => {
-    if (running) ensureFiles(folder)
-    else ensureFreshFiles(folder)
-  }, [folder, running])
   const fail = useCallback((e: unknown) => setActionError(errorMessage(e)), [])
   // Settings › Agents of the host the agent is on.
   const openAgents = (agentId: AgentId | null) => {
@@ -290,7 +283,6 @@ function SessionBody({
         onRetry={isSubagent || isBotWork || agentRemoved ? undefined : retry}
         missingCopy={missingCopy}
         harness={harnessAtFault(agentStatus) ? { status: agentStatus, hostId } : null}
-        report={{ hostId: otherHost?.id ?? null, sessionId, agentId: summary.agentId }}
       />
     ) : session && status === 'auth_required' && !empty && !agentRemoved ? (
       <SignInRow
@@ -338,7 +330,6 @@ function SessionBody({
               title={t('view.couldntOpen')}
               message={replicaError ?? t('view.hostSilent')}
               onRetry={() => void reloadSession(sessionId)}
-              report={{ hostId: otherHost?.id ?? null, sessionId, agentId: summary.agentId }}
             />
           </div>
         </ColumnScroller>
@@ -352,7 +343,7 @@ function SessionBody({
   } else if (status === 'auth_required' && empty && !isSubagent && !agentRemoved) {
     body = (
       <ColumnScroller className="flex items-center justify-center">
-        <SignIn agentId={summary.agentId} hostId={hostId} panel={summary.id} onRetry={retry} />
+        <SignIn agentId={summary.agentId} hostId={hostId} onRetry={retry} />
       </ColumnScroller>
     )
   } else if (status === 'starting' && empty) {
@@ -952,7 +943,7 @@ const NUMBERED = 9
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], .xterm'))
+  (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))
 
 // What answers Enter itself, so it never also answers a request.
 const handlesEnter = (target: EventTarget | null) =>

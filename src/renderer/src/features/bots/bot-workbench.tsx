@@ -52,7 +52,6 @@ import { activeBrowserControl } from '@shared/browser'
 import { botModeAllowedByCeiling } from '@shared/permission-modes'
 import { pluginText } from '@shared/plugins'
 import type { SlashCommand, UserContent } from '@shared/thread'
-import { onAppEvent } from '@renderer/app/events'
 import { ChatComposer } from '@renderer/components/affect/chat-composer'
 import {
   AlertDialog,
@@ -136,7 +135,6 @@ import { NoDrag, TopBar } from '@renderer/features/shell/top-bar'
 import { fullTime, mediumAgo } from '@renderer/lib/format'
 import { botHost, errorMessage, hostAt } from '@renderer/lib/host'
 import { planBotChatStrip, resolveBotChatChipFlex } from '@renderer/lib/bot-chat-strip'
-import { onHost } from '@renderer/lib/host-paths'
 import { isMod, isWeb } from '@renderer/lib/platform'
 import { useNow } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
@@ -169,22 +167,10 @@ import {
   useBotsStore,
   type BotEmptyComposerStart,
 } from '@renderer/stores/bots'
-import {
-  isAway,
-  useHostsStore,
-  useLocalHostLabel,
-  useOtherHost,
-  useTerminalAllowed,
-} from '@renderer/stores/hosts'
+import { isAway, useHostsStore, useLocalHostLabel, useOtherHost } from '@renderer/stores/hosts'
 import { useOverlayStore } from '@renderer/stores/overlays'
 import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { prefersReducedMotion, useSettingsStore } from '@renderer/stores/settings'
-import {
-  createTerminal,
-  finishTerminalLoad,
-  loadTerminals,
-  trackTerminalOpen,
-} from '@renderer/stores/terminals'
 import { useWebHostStore } from '@renderer/stores/web-host'
 import {
   botPanel,
@@ -192,7 +178,6 @@ import {
   openBotEditor,
   openBotManage,
   setBotPagePanel,
-  toggleTerminal,
   useViewStore,
 } from '@renderer/stores/view'
 import { AgentModelPicker } from './agent-model-picker'
@@ -224,30 +209,16 @@ function currentWindowWidth(): number {
 }
 
 const BotSettings = lazy(() => import('./bot-settings'))
-const TerminalBottomDock = lazy(() =>
-  import('@renderer/features/terminal/terminal-bottom-dock').then((module) => ({
-    default: module.TerminalBottomDock,
-  })),
-)
-
-/**
- * Bot workbench page: single sheet holding the Bot chat on the left (with optional bottom terminal
- * dock) and the Bot's own profile column (Tasks / Memory / Files) on the right across a 1px rule.
- */
 export default function BotWorkbench({ botId }: { botId: string }) {
   const { t } = useTranslation('bots')
   const bot = useBotsStore((s) => s.byId[botId])
   const refreshTargets = useBotsStore((s) => s.refreshTargets)
-  const listWorkspace = useBotsStore((s) => s.listWorkspace)
   const loadMemoryProposals = useBotsStore((s) => s.loadMemoryProposals)
   const shownChatId = useBotsStore((s) => s.chatShown?.[botId] ?? null)
   const chats = useMemo(() => (bot ? botChats(bot) : []), [bot])
   const openChats = useMemo(() => chats.filter((chat) => !chat.archived), [chats])
   const chat = openChats.find((item) => item.id === shownChatId) ?? openChats[0] ?? null
   const chatSessionId = chat?.sessionId ?? null
-  const mainSummary = useSessionsStore((s) =>
-    bot?.mainSessionId ? s.byId[bot.mainSessionId] : undefined,
-  )
   const chatSummary = useSessionsStore((s) => (chatSessionId ? s.byId[chatSessionId] : undefined))
   const sessionsLoaded = useSessionsStore((s) => s.loaded)
   const homeHostId = useBotsStore((s) => s.homes?.[botId] ?? null) ?? botHost(botId)
@@ -261,7 +232,6 @@ export default function BotWorkbench({ botId }: { botId: string }) {
   const memoryDoc = useBotPanelStore((s) => (s.memoryDoc?.botId === botId ? s.memoryDoc : null))
   const recordShown =
     useBotPanelStore((s) => s.record === botId) && settingsPage === null && memoryDoc === null
-  const [folder, setFolder] = useState<{ botId: string; path: string } | null>(null)
   const [syncedChatKey, setSyncedChatKey] = useState<string | null>(null)
 
   // Measure the single card to switch the right column into a floating sheet below 560px chat room.
@@ -491,91 +461,6 @@ export default function BotWorkbench({ botId }: { botId: string }) {
     setBotPagePanel(botId, panel)
   }, [botId, panel])
 
-  const placeSummary = chatSummary ?? mainSummary
-  const needsFolder = !!bot && !placeSummary
-  useEffect(() => {
-    if (!needsFolder) return
-    let stale = false
-    listWorkspace(botId)
-      .then((list) => {
-        if (!stale) {
-          setFolder({ botId, path: onHost(homeHostId ?? botHost(botId), list.displayPath) })
-        }
-      })
-      .catch(() => {})
-    return () => {
-      stale = true
-    }
-  }, [botId, homeHostId, needsFolder, listWorkspace])
-  const projectPath =
-    placeSummary?.projectPath ?? (folder?.botId === botId ? folder.path : null) ?? null
-
-  // Bottom-docked terminal support inside the Bot chat column.
-  const terminalAllowed = useTerminalAllowed(projectPath ?? '')
-  const bottomTerminalOpen = useViewStore((s) => s.bottomTerminalOpen[panel] === true)
-  const showBottomTerminal =
-    showColumnArea && bottomTerminalOpen && terminalAllowed && Boolean(projectPath)
-  const termPrev = useRef({ panel, open: showBottomTerminal })
-  const termOpening = useRef(false)
-
-  useEffect(() => {
-    const now = { panel, open: showBottomTerminal }
-    const tracked = trackTerminalOpen(termPrev.current, now, termOpening.current)
-    termOpening.current = tracked.opening
-    termPrev.current = now
-    if (!showBottomTerminal || !projectPath) return
-    let stale = false
-    void loadTerminals(projectPath, panel).then((loaded) => {
-      finishTerminalLoad(projectPath, panel, {
-        explicitOpen: tracked.explicitOpen,
-        stale,
-        loaded,
-      })
-    })
-    return () => {
-      stale = true
-    }
-  }, [panel, projectPath, showBottomTerminal])
-
-  useEffect(
-    () =>
-      onAppEvent((event) => {
-        if (!terminalAllowed || !projectPath) return
-        if (
-          event.kind !== 'new-terminal' &&
-          event.kind !== 'run-in-terminal' &&
-          event.kind !== 'open-terminal' &&
-          event.kind !== 'sign-in-terminal'
-        ) {
-          return
-        }
-        if (event.panel && event.panel !== panel) return
-        if (event.kind === 'new-terminal') {
-          toggleTerminal(panel, true)
-          void createTerminal(projectPath, panel)
-        } else if (event.kind === 'run-in-terminal') {
-          toggleTerminal(panel, true)
-          void createTerminal(projectPath, panel, undefined, { text: event.command, run: false })
-        } else if (event.kind === 'open-terminal') {
-          toggleTerminal(panel, true)
-          void createTerminal(
-            event.projectPath ?? projectPath,
-            panel,
-            undefined,
-            event.folder ? { folder: event.folder } : undefined,
-          )
-        } else if (event.kind === 'sign-in-terminal') {
-          toggleTerminal(panel, true)
-          void createTerminal(projectPath, panel, undefined, {
-            text: event.command,
-            run: true,
-            signInAgent: event.agentId,
-          })
-        }
-      }),
-    [panel, projectPath, terminalAllowed],
-  )
-
   if (!bot || !chat) {
     return (
       <div
@@ -766,16 +651,6 @@ export default function BotWorkbench({ botId }: { botId: string }) {
               </ErrorBoundary>
             </div>
           </OverlayBoundaryContext>
-          {showBottomTerminal && projectPath && (
-            <Suspense fallback={null}>
-              <TerminalBottomDock
-                panel={panel}
-                projectPath={projectPath}
-                containerRef={chatColRef}
-                allowMoveToSide={false}
-              />
-            </Suspense>
-          )}
         </div>
 
         {browserOpen && chatSessionId && (

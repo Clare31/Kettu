@@ -13,10 +13,8 @@ import { basename, exactCount, tokens } from '@renderer/lib/format'
 import { hostOfPath, hostPath } from '@renderer/lib/host-paths'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { useBotsStore } from '@renderer/stores/bots'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
 import { findProjectForSession, projectFolders, useProjectsStore } from '@renderer/stores/projects'
 import { useThreadsStore } from '@renderer/stores/threads'
-import { toggleTerminal } from '@renderer/stores/view'
 import { Fold } from './row-parts'
 
 /** Shortens `/Users/<name>/...` or `/home/<name>/...` prefixes to `~/...` for compact display. */
@@ -69,7 +67,6 @@ export function ProjectCard({
   const workFolder = sessionFolder(summary)
   const hostId = hostOfPath(workFolder)
   const hostInfo = useHostInfo(hostId)
-  const terminalAllowed = useTerminalAllowed(workFolder)
   const usage = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.usage ?? null)
   const context = useThreadsStore((s) => s.replicas[sessionId]?.state?.session.context ?? null)
 
@@ -252,11 +249,6 @@ export function ProjectCard({
             )}
           </dl>
           <div className="kb-detail__acts">
-            {terminalAllowed && (
-              <Button variant="outline" size="xs" onClick={() => toggleTerminal(sessionId, true)}>
-                {t('project.openTerminal')}
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="xs"

@@ -365,7 +365,6 @@ describe('Dynamic Island 首个试点：迁移、卸载删二进制与自动恢�
         close: () => {},
       }),
       open: () => {},
-      updateStatus: () => null,
       noticeAction: () => {},
       status: () => host.notifyDriverStateChanged(DYNAMIC_ISLAND_PLUGIN_ID),
       log: { info: () => {}, warn: () => {}, error: () => {} },

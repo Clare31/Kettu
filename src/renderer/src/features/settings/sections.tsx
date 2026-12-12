@@ -77,7 +77,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { harnessReason, shortLabel } from '@renderer/features/agents/harness-problem'
 import { splitChoiceName } from '@renderer/features/session/composer/model-list'
 import { forgetSite } from '@renderer/features/session/link-open'
-import { terminalFontStack } from '@renderer/features/terminal/font-stack'
 import { errorMessage } from '@renderer/lib/host'
 import { useHostPlatform } from '@renderer/lib/host-platform'
 import { systemLocale } from '@renderer/lib/i18n'
@@ -94,7 +93,6 @@ import { useSettingsStore } from '@renderer/stores/settings'
 import { moveBoardPlacement } from '@renderer/features/shell/open-surfaces'
 import { setNewSessionBoardMode, useViewStore } from '@renderer/stores/view'
 import { findProjectForPath, useProjectsStore } from '@renderer/stores/projects'
-import { openReport } from '@renderer/stores/report'
 import { hostOfSession, useSessionsStore } from '@renderer/stores/sessions'
 import { loadSiteIcons, useDefaultBrowser } from '@renderer/stores/site-icons'
 import { loadBrought } from '@renderer/stores/sign-ins'
@@ -1213,100 +1211,6 @@ export function CloseSidePanelWithLastTab({ label }: { label: string }) {
   )
 }
 
-// ---- Terminal
-
-export function ShellPicker() {
-  const { t } = useTranslation('settings')
-  const { api } = useHostScope()
-  const hostIsWindows = useHostPlatform() === 'win32'
-  const shellPath = useSettings().terminal.shellPath
-  const [apply, error] = useApply()
-  const [pickError, setPickError] = useState<string | null>(null)
-  const choose = async () => {
-    setPickError(null)
-    try {
-      await api.dialogs.chooseShell()
-    } catch (e) {
-      setPickError(errorMessage(e))
-    }
-  }
-  // A program's name is mono; "Login shell" is a label and stays in the interface font.
-  const isProgram = !!shellPath || hostIsWindows
-  const program = hostIsWindows ? 'PowerShell' : t('terminal.shell.loginShell')
-  return (
-    <>
-      <ControlError error={error ?? pickError} />
-      <span title={shellPath ?? undefined} className={isProgram ? 'k-value k-mono' : 'k-value'}>
-        {shellPath ?? program}
-      </span>
-      <SetButton onClick={() => void choose()}>{t('terminal.shell.choose')}</SetButton>
-      {shellPath && (
-        <SetButton variant="ghost" onClick={() => apply({ terminal: { shellPath: null } })}>
-          {t('terminal.shell.reset')}
-        </SetButton>
-      )}
-    </>
-  )
-}
-
-export function FontSize({ label }: { label: ReactNode }) {
-  const { t } = useTranslation('settings')
-  const { fontSize: value, fontFamily } = useSettings().terminal
-  const [apply, error] = useApply()
-  return (
-    <>
-      <div className="ui-sg-row">
-        {label}
-        <ControlError error={error} />
-        <Segmented
-          label={t('terminal.fontSize.name')}
-          value={value}
-          options={[
-            { value: 12, label: '12' },
-            { value: 13, label: '13' },
-            { value: 14, label: '14' },
-          ]}
-          onChange={(v) => apply({ terminal: { fontSize: v } })}
-        />
-      </div>
-      <div
-        aria-hidden
-        className="k-term"
-        style={{
-          fontSize: value,
-          fontFamily: fontFamily ? terminalFontStack(fontFamily, 'var(--code-face)') : undefined,
-        }}
-      >
-        <div>
-          <span className="k-term__path">~/code/kettu</span>{' '}
-          <span className="k-term__branch">main</span> $ pnpm vitest run src/usage
-        </div>
-        <div>
-          <span className="k-term__ok">{'\u2713'}</span> 29 passed{' '}
-          <span className="k-term__faint">(1.18s)</span>
-        </div>
-        {/* Powerline branch, folder and code icons: boxes show when the face lacks them. */}
-        {fontFamily && <div className="k-term__faint">{'\ue0a0 \uf07b \uf121'}</div>}
-      </div>
-    </>
-  )
-}
-
-export function TerminalCtrlCopyPaste({ label }: { label: string }) {
-  const checked = useSettings().terminal.ctrlCopyPaste ?? DEFAULT_SETTINGS.terminal.ctrlCopyPaste
-  const [apply, error] = useApply()
-  return (
-    <>
-      <ControlError error={error} />
-      <SettingSwitch
-        label={label}
-        checked={checked}
-        onChange={(v) => apply({ terminal: { ctrlCopyPaste: v } })}
-      />
-    </>
-  )
-}
-
 // ---- Notifications
 
 export function NotificationSwitch({
@@ -1651,62 +1555,6 @@ export function Proxy({ label }: { label: ReactNode }) {
           )}
         </p>
       )}
-    </>
-  )
-}
-
-/** Opens the report dialog for the host the sections show. */
-export function ReportProblem() {
-  const { t } = useTranslation('settings')
-  const { hostId } = useHostScope()
-  return (
-    <SetButton onClick={() => void openReport({ hostId })}>{t('advanced.report.open')}</SetButton>
-  )
-}
-
-function formatElapsed(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
-/** Starts or stops recording steps to reproduce on the shown host. */
-export function RecordSteps() {
-  const { t } = useTranslation('settings')
-  const scope = useHostScope()
-  const recording = scope.useDiagnosticsStore((s) => s.status?.recording ?? null)
-  const [now, setNow] = useState(() => Date.now())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!recording) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [recording])
-  const toggle = () => {
-    setError(null)
-    setBusy(true)
-    if (recording) {
-      scope.api.diagnostics
-        .stopRecording()
-        .catch((e: unknown) => setError(errorMessage(e)))
-        .finally(() => setBusy(false))
-      return
-    }
-    setNow(Date.now())
-    scope.api.diagnostics
-      .startRecording()
-      .catch((e: unknown) => setError(errorMessage(e)))
-      .finally(() => setBusy(false))
-  }
-  return (
-    <>
-      <ControlError error={error} />
-      {recording && (
-        <span className="k-value k-num">{formatElapsed(now - recording.startedAt)}</span>
-      )}
-      <SetButton loading={busy} onClick={toggle}>
-        {t(recording ? 'advanced.record.stop' : 'advanced.record.start')}
-      </SetButton>
     </>
   )
 }

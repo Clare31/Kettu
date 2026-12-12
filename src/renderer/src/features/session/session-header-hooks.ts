@@ -16,7 +16,6 @@ import { containsPath, hostPath, samePath } from '@renderer/lib/host-paths'
 import { isWeb } from '@renderer/lib/platform'
 import { sessionFolder } from '@renderer/lib/session-folder'
 import { agentName, agentsOn, useAgentsStore } from '@renderer/stores/agents'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
 import {
   findProjectForSession,
   isSessionInArchivedProject,
@@ -63,7 +62,6 @@ export interface SessionWorkspaceModel {
   /** 允许对归属项目增删改排项目脚本。 */
   canEditScripts: boolean
   /** 允许在内置终端中一键执行项目脚本。 */
-  canRunScripts: boolean
   /** 是否为多目录工作区会话（决定芯片与弹框是否展示多目录授权明细）。 */
   isMultiFolder: boolean
   otherCount: number
@@ -90,7 +88,6 @@ export function useSessionWorkspaceModel(
   const ownerProject = useProjectsStore((s) => findProjectForSession(s.projects, summary))
   const sessionIsArchived = useSessionsStore((s) => sessionArchived(s.byId, summary.id))
   const projectIsArchived = useProjectsStore((s) => isSessionInArchivedProject(summary, s.projects))
-  const terminalAllowed = useTerminalAllowed(summary.projectPath)
   const readOnly = isReadOnlyConfig(session?.config)
   const agentLabel = agentName(summary.agentId, hostId)
 
@@ -106,7 +103,6 @@ export function useSessionWorkspaceModel(
     const ownerProjectPath = ownerProject?.path ?? null
     const scripts = ownerProject?.scripts ?? EMPTY_SCRIPTS
     const canEditScripts = ownerProjectPath !== null && !archived && !botWork
-    const canRunScripts = canEditScripts && terminalAllowed
 
     const cwd = summary.projectPath
     const deduped: string[] = [cwd]
@@ -159,7 +155,6 @@ export function useSessionWorkspaceModel(
       scripts,
       canOpenExternal,
       canEditScripts,
-      canRunScripts,
       isMultiFolder,
       otherCount: Math.max(0, rows.length - 1),
       rows,
@@ -175,7 +170,6 @@ export function useSessionWorkspaceModel(
     ownerProject,
     sessionIsArchived,
     projectIsArchived,
-    terminalAllowed,
     readOnly,
     agentLabel,
   ])

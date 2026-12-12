@@ -13,6 +13,7 @@ import {
   DEFAULT_TOOLBAR_LEFT,
   DEFAULT_TOOLBAR_RIGHT,
   isDefaultToolbar,
+  isToolbarItem,
   type ToolbarHideableItem,
   type ToolbarItem,
 } from '@shared/settings'
@@ -36,7 +37,6 @@ import {
   reorderToolbarLists,
   TOOLBAR_RIGHT_DIVIDER,
   type ToolbarFoldItem,
-  type ToolbarSortEntry,
 } from '@renderer/lib/toolbar-fold'
 import { cn } from '@renderer/lib/utils'
 import { useWindowFullScreen } from '@renderer/lib/window-fullscreen'
@@ -77,7 +77,11 @@ export function ToolbarCard({ rows }: { rows: RowDef[] }) {
   const keep = (item: ToolbarItem): boolean => canCustomizeToolbarPin || item !== 'pin'
   const visibleLeft = toolbarLeft.filter(keep)
   const visibleRight = toolbarRight.filter(keep)
-  const entries: ToolbarSortEntry[] = [...visibleLeft, TOOLBAR_RIGHT_DIVIDER, ...visibleRight]
+  const entries: (ToolbarItem | typeof TOOLBAR_RIGHT_DIVIDER)[] = [
+    ...visibleLeft,
+    TOOLBAR_RIGHT_DIVIDER,
+    ...visibleRight,
+  ]
 
   const previewSides = dragPreview
     ? reorderToolbarLists(toolbarLeft, toolbarRight, dragPreview.from, dragPreview.to, {
@@ -89,7 +93,12 @@ export function ToolbarCard({ rows }: { rows: RowDef[] }) {
     const next = reorderToolbarLists(toolbarLeft, toolbarRight, from, to, {
       includePin: canCustomizeToolbarPin,
     })
-    apply({ appearance: next })
+    apply({
+      appearance: {
+        toolbarLeft: next.toolbarLeft.filter(isToolbarItem),
+        toolbarRight: next.toolbarRight.filter(isToolbarItem),
+      },
+    })
   }
 
   const toggleItem = (id: ToolbarHideableItem, shown: boolean) => {
@@ -122,8 +131,8 @@ export function ToolbarCard({ rows }: { rows: RowDef[] }) {
       <RowShell>
         <div className="ui-sg-row k-tb-preview-row">
           <ToolbarPreview
-            left={previewSides.toolbarLeft}
-            right={previewSides.toolbarRight}
+            left={previewSides.toolbarLeft.filter(isToolbarItem)}
+            right={previewSides.toolbarRight.filter(isToolbarItem)}
             hidden={toolbarHidden}
           />
           <span className="k-tb-preview-note">{t('appearance.toolbar.previewNote')}</span>
@@ -411,7 +420,7 @@ function ToolbarPreview({
       current.length === result.folded.length &&
       current.every((item, i) => item === result.folded[i])
         ? current
-        : result.folded,
+        : result.folded.filter(isToolbarItem),
     )
   }, [sidebarWidth, leftKey, rightKey, showHistory, zoom, debug, fullScreen, folded.length])
 

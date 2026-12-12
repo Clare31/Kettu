@@ -3,7 +3,6 @@ import { HOST_METHODS, type AgentsApi, type HostEvent } from '@shared/agent-host
 import type { GrantedAttachment } from '@shared/attachments'
 import type { AppCommand, KettuApi, QuitRequest } from '@shared/ipc'
 import { isLocale, type Locale } from '@shared/locale'
-import { TERMINAL_METHODS, type TerminalEvent, type TerminalsApi } from '@shared/terminal-host'
 import { hostRequestLimit } from '@shared/host-request-limits'
 import { filePaths } from './attachments'
 import { hostTransport, invoke, send, subscribe } from './ipc'
@@ -18,19 +17,6 @@ const agents = new PortClient<HostEvent>({
 })
 
 const requestHost = agents.request.bind(agents) as AgentsApi['request']
-
-const terminals = new PortClient<TerminalEvent>({
-  label: 'terminal host',
-  methods: TERMINAL_METHODS,
-  transport: hostTransport('terminal-host'),
-  lazy: true,
-})
-subscribe('terminals:ready')(() => terminals.connect())
-void invoke('terminal-host:running')
-  .then((running) => {
-    if (running) terminals.connect()
-  })
-  .catch((error: unknown) => console.warn('Could not read terminal host status', error))
 
 // Without a listener, main falls back to a native dialog instead of waiting forever.
 const quitListeners = new Set<(request: QuitRequest) => void>()
@@ -78,10 +64,8 @@ function systemLocale(): Locale {
   const value = process.argv.find((arg) => arg.startsWith(prefix))?.slice(prefix.length)
   return isLocale(value) ? value : 'en'
 }
-const onUpdateChanged = subscribe('update:changed')
 const onConfirmQuitResolved = subscribe('app:confirm-quit-resolved')
 const onDebugChanged = subscribe('debug:changed')
-const onRecordingChanged = subscribe('report:recording-changed')
 const onShortcut = subscribe('app:shortcut')
 const onAttention = subscribe('app:attention')
 const onArtifactBlocked = subscribe('artifact:blocked')
@@ -229,7 +213,6 @@ const api: KettuApi = {
     chooseAgentBinary: (harnessId) => invoke('dialog:choose-agent-binary', harnessId),
     chooseAgentFolder: () => invoke('dialog:choose-agent-folder'),
     chooseMcpbFile: () => invoke('dialog:choose-mcpb-file'),
-    chooseShell: () => invoke('dialog:choose-shell'),
     exportConversation: (title, markdown) => invoke('dialog:export-conversation', title, markdown),
     exportUsage: (name, format, content) => invoke('dialog:export-usage', name, format, content),
     exportBot: (name, zip) => invoke('dialog:export-bot', name, zip),
@@ -238,20 +221,6 @@ const api: KettuApi = {
     get: () => invoke('debug:get'),
     restart: (debug) => invoke('debug:restart', debug),
     onChanged: onDebugChanged,
-  },
-  report: {
-    capture: () => invoke('report:capture'),
-    prepare: (request) => invoke('report:prepare', request),
-    adopt: (zip) => invoke('report:adopt', zip),
-    view: (id, path) => invoke('report:view', id, path),
-    save: (id) => invoke('report:save', id),
-    discard: (id) => invoke('report:discard', id),
-    submit: (id) => invoke('report:submit', id),
-    recording: () => invoke('report:recording'),
-    record: (on) => invoke('report:record', on),
-    onRecording: onRecordingChanged,
-    crashNotice: () => invoke('report:crash-notice'),
-    dismissCrashNotice: () => invoke('report:dismiss-crash-notice'),
   },
   diagnostics: {
     clearVerbose: () => invoke('diagnostics:clear-verbose'),
@@ -385,21 +354,6 @@ const api: KettuApi = {
       )
     },
   },
-  updates: {
-    getStatus: () => invoke('update:get-status'),
-    check: () => invoke('update:check'),
-    download: () => invoke('update:download'),
-    cancel: () => invoke('update:cancel'),
-    restart: () => invoke('update:restart'),
-    runningWork: () => invoke('update:running-work'),
-    restartConfirmed: () => invoke('update:restart-confirmed'),
-    restartWhenIdle: () => invoke('update:restart-when-idle'),
-    cancelRestartWhenIdle: () => invoke('update:cancel-restart-when-idle'),
-    dismiss: () => invoke('update:dismiss'),
-    releaseNotes: (version, options) => invoke('update:release-notes', version, options),
-    releaseNotesRange: (version, options) => invoke('update:release-notes-range', version, options),
-    onChanged: onUpdateChanged,
-  },
   agents: {
     request: (method, params) => agents.request(method, params),
     onEvent: (listener) => agents.onEvent(listener),
@@ -443,14 +397,6 @@ const api: KettuApi = {
         if (event.type === 'agentProviders.changed') listener(event.agentId)
       }),
   },
-  terminals: {
-    request: (method, params) => terminals.request(method, params),
-    notify: (method, params) => terminals.notify(method, params),
-    onEvent: (listener) => terminals.onEvent(listener),
-    onConnection: (listener) => terminals.onConnection(listener),
-    restart: () => invoke('terminal-host:restart'),
-    running: () => invoke('terminal-host:running'),
-  } as TerminalsApi,
 }
 
 contextBridge.exposeInMainWorld('kettu', api)

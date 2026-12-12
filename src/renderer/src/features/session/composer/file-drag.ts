@@ -1,6 +1,3 @@
-// Shared state and pointer bus for physics-driven dragging of files, folders, and open file tabs
-// into a session composer, mirroring `stores/board.ts` + `features/board/drag-overlay.tsx`.
-
 import { create } from 'zustand'
 import { newSessionDraftId } from '@renderer/features/session/composer/drafts'
 import { useOverlayStore } from '@renderer/stores/overlays'

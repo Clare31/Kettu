@@ -168,15 +168,7 @@ export function agentMarkNotice(root: string): Notice {
 export function collectNotices(root: string, bundled: Iterable<string>): Notice[] {
   const dirs = new Set([...bundled].map((dir) => realpathSync(dir)))
   for (const dir of packedPackages(root)) dirs.add(dir)
-  const notices = [...dirs].map((dir) => {
-    const notice = readNotice(dir)
-    // node-pty's Windows binaries include winpty, whose license the packaged app leaves out.
-    const winpty = path.join(dir, 'deps', 'winpty', 'LICENSE')
-    if (notice.name === 'node-pty' && existsSync(winpty)) {
-      notice.files.push({ name: 'deps/winpty/LICENSE', text: readFileSync(winpty, 'utf8').trim() })
-    }
-    return notice
-  })
+  const notices = [...dirs].map(readNotice)
   const electron = locate(root, 'electron')
   if (!electron) throw new Error('electron is not installed')
   const notice = readNotice(electron)

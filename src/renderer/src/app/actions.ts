@@ -97,13 +97,6 @@ import {
   sessionArchived,
   useSessionsStore,
 } from '@renderer/stores/sessions'
-import { allowsTerminal } from '@renderer/stores/hosts'
-import {
-  assignTerminals,
-  busyTerminalsOf,
-  loadTerminals,
-  type TerminalState,
-} from '@renderer/stores/terminals'
 import {
   allPanes,
   findPane,
@@ -412,9 +405,7 @@ export async function createSession(
     removePendingSession(pendingId)
     if (attachedPaneId !== null) {
       // 仅在仍绑定该 pane 时把该 pane 原地切为新会话；若用户中途已切走则静默加入侧边栏。
-      if (showCreatedSession(attachedPaneId, summary.id, summary.projectPath)) {
-        if (projectPath !== null) void assignTerminals(projectPath, summary.id)
-      }
+      showCreatedSession(attachedPaneId, summary.id, summary.projectPath)
     }
   } catch (error) {
     // Back to New session's draft, above what was written there meanwhile, and stored at once,
@@ -956,30 +947,6 @@ export function archivedWith(sessionIds: readonly string[], subSessions: boolean
     const staying = new Set(left.flatMap((child) => [child, ...descendantIds(child)]))
     return [id, ...descendantIds(id)].filter((item) => !staying.has(item))
   })
-}
-
-/**
- * The terminals with a command running that archiving these sessions would end, read from their
- * projects' hosts first, since a window lists a project's terminals only once it shows them.
- */
-export async function terminalsAtStake(sessionIds: readonly string[]): Promise<TerminalState[]> {
-  const all = sessionIds.flatMap((id) => [id, ...descendantIds(id)])
-  const { byId } = useSessionsStore.getState()
-  const paths = new Set(
-    all.flatMap((id) => {
-      const path = byId[id]?.projectPath
-      return path && allowsTerminal(hostOfPath(path)) ? [path] : []
-    }),
-  )
-  // Starting this computer's terminal host only to list nothing would hold the archive back.
-  const local = [...paths].some((path) => hostOfPath(path) === null)
-  const listLocal = local && (await window.kettu.terminals.running())
-  await Promise.all(
-    [...paths]
-      .filter((path) => listLocal || hostOfPath(path) !== null)
-      .map((path) => loadTerminals(path)),
-  )
-  return busyTerminalsOf(all)
 }
 
 function descendantIds(sessionId: string): string[] {

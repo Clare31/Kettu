@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNoHover } from '@renderer/hooks/use-no-hover'
-import { useFileDragStore } from './file-drag'
+import { useFileDragStore } from '@renderer/features/session/composer/file-drag'
 import type { FilePreviewSource } from './file-hover-cache'
 import {
   FILE_HOVER_CLOSE_DELAY_MS,

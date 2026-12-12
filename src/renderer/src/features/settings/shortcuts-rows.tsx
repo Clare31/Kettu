@@ -32,13 +32,11 @@ function conflictLabel(
     return tSettings('shortcuts.errors.conflictCustom', { name })
   }
   const builtinName =
-    conflict.builtinId === 'filesSearch'
-      ? tSettings('shortcuts.builtin.filesSearch')
-      : conflict.builtinId === 'devTools'
-        ? tSettings('shortcuts.builtin.devTools')
-        : conflict.builtinId === 'newBrowserTab'
-          ? tSettings('shortcuts.builtin.newBrowserTab')
-          : tShell(`shortcuts.${conflict.builtinId}`)
+    conflict.builtinId === 'devTools'
+      ? tSettings('shortcuts.builtin.devTools')
+      : conflict.builtinId === 'newBrowserTab'
+        ? tSettings('shortcuts.builtin.newBrowserTab')
+        : tShell(`shortcuts.${conflict.builtinId}`)
   return tSettings('shortcuts.errors.conflictBuiltin', { name: builtinName })
 }
 

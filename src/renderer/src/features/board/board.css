@@ -3717,13 +3717,13 @@
 mark.kl-hit {
   padding: 0 1px;
   border-radius: 2px;
-  background: var(--terminal-match);
-  color: var(--terminal-match-fg);
+  background: var(--board-match);
+  color: var(--board-match-fg);
 }
 
 mark.kl-hit--cur {
-  background: var(--terminal-match-active);
-  color: var(--terminal-match-active-fg);
+  background: var(--board-match-active);
+  color: var(--board-match-active-fg);
 }
 
 .kl-jump-live {

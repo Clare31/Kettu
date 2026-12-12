@@ -1,4 +1,4 @@
-import type { SidePane, TerminalPlacement } from '@renderer/stores/view'
+import type { SidePane } from '@renderer/stores/view'
 
 /** Matches App Shell's column glide duration. */
 export const SIDE_PANEL_GLIDE_MS = 420
@@ -14,7 +14,6 @@ export interface PaneGlideState {
   heldPanel: string | null
   /** Target panel key while a retained split-view `heldPanel` glides closed; undefined otherwise. */
   closingPanel?: string | null
-  heldPlacement: TerminalPlacement
   glide: PaneGlideDirection | null
   /** Whether the side pane covered the whole area before/during the active glide. */
   wasMaximized: boolean
@@ -23,7 +22,6 @@ export interface PaneGlideState {
 export interface PaneGlideTransitionInput {
   panel: string | null
   pane: SidePane | undefined
-  placement: TerminalPlacement
   maximized: boolean
   reducedMotion: boolean
   /**
@@ -37,38 +35,21 @@ export interface PaneGlideTransitionInput {
 export function initialPaneGlideState(
   panel: string | null,
   pane: SidePane | undefined,
-  placement: TerminalPlacement,
   maximized: boolean,
 ): PaneGlideState {
   return {
     held: pane,
     heldPanel: panel,
-    heldPlacement: placement,
     glide: null,
     wasMaximized: maximized,
   }
 }
 
-/**
- * Pure state transition for the side panel glide controller.
- * Opening or closing glides the pane; switching panels, tabs or terminal placement snaps
- * immediately; reduced-motion skips all glides; interrupting an active glide reverses cleanly.
- */
 export function nextPaneGlideState(
   current: PaneGlideState,
   input: PaneGlideTransitionInput,
 ): PaneGlideState {
-  const { panel, pane, placement, maximized, reducedMotion, heldPanelClosed = false } = input
-  // Moving the terminal dock between side and bottom always snaps at once.
-  if (placement !== current.heldPlacement) {
-    return {
-      held: pane,
-      heldPanel: panel,
-      heldPlacement: placement,
-      glide: null,
-      wasMaximized: maximized,
-    }
-  }
+  const { panel, pane, maximized, reducedMotion, heldPanelClosed = false } = input
   // Switching sessions/panels snaps at once, except when a retained split-view panel itself
   // closed so it can glide off screen without flashing the focused pane's empty panel.
   if (panel !== current.heldPanel) {
@@ -86,7 +67,6 @@ export function nextPaneGlideState(
     return {
       held: pane,
       heldPanel: panel,
-      heldPlacement: placement,
       glide: null,
       wasMaximized: maximized,
     }
@@ -96,7 +76,6 @@ export function nextPaneGlideState(
     return {
       held: pane,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: shouldGlide ? 'open' : null,
       wasMaximized: maximized,
     }
@@ -105,7 +84,6 @@ export function nextPaneGlideState(
     return {
       held: current.held,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: reducedMotion ? null : 'open',
       wasMaximized: maximized,
     }
@@ -115,7 +93,6 @@ export function nextPaneGlideState(
       return {
         held: undefined,
         heldPanel: current.heldPanel,
-        heldPlacement: current.heldPlacement,
         glide: null,
         wasMaximized: false,
       }
@@ -123,7 +100,6 @@ export function nextPaneGlideState(
     return {
       held: current.held,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: 'close',
       wasMaximized: current.wasMaximized,
     }
@@ -134,7 +110,6 @@ export function nextPaneGlideState(
     return {
       held: current.held,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: null,
       wasMaximized: maximized,
     }
@@ -143,7 +118,6 @@ export function nextPaneGlideState(
     return {
       held: current.held,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: current.glide,
       wasMaximized: maximized,
     }
@@ -158,7 +132,6 @@ export function finishPaneGlideState(current: PaneGlideState): PaneGlideState {
     return {
       held: undefined,
       heldPanel: current.heldPanel,
-      heldPlacement: current.heldPlacement,
       glide: null,
       wasMaximized: false,
     }
@@ -166,7 +139,6 @@ export function finishPaneGlideState(current: PaneGlideState): PaneGlideState {
   return {
     held: current.held,
     heldPanel: current.heldPanel,
-    heldPlacement: current.heldPlacement,
     glide: null,
     wasMaximized: current.wasMaximized,
   }

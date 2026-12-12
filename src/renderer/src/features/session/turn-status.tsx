@@ -7,7 +7,6 @@ import { duration, tokens } from '@renderer/lib/format'
 import { isPageHidden, subscribePageVisibility } from '@renderer/lib/page-visibility'
 import { cn } from '@renderer/lib/utils'
 import { useBrowserStore } from '@renderer/stores/browser'
-import { terminalInUse, useTerminalsStore } from '@renderer/stores/terminals'
 import { useThreadsStore } from '@renderer/stores/threads'
 import { TurnDots } from './turn-dots'
 import { askedStep, turnPhase, turnTokens, writingId } from './turn-phase'
@@ -84,18 +83,7 @@ export const TurnStatus = memo(function TurnStatus({
     if (control?.kind === 'you') return 'you'
     return control?.kind === 'agent' && control.acting ? 'using' : null
   })
-  // A terminal its agent started that the user took over.
-  const terminal = useTerminalsStore((s) => {
-    const used = terminalInUse(s, sessionId)
-    return used?.control.kind === 'you' ? used.name : null
-  })
-  const holding = terminal
-  const waiting =
-    phase === 'approval' ||
-    phase === 'question' ||
-    asked !== null ||
-    page === 'you' ||
-    holding !== null
+  const waiting = phase === 'approval' || phase === 'question' || asked !== null || page === 'you'
   // While an agent message carries the turn's writing indicator (or whenever the phase is writing
   // without a user-hold prompt taking precedence), step aside so only AIAnswer renders Writing.
   if (!waiting && (writing || phase === 'writing')) return null
@@ -104,11 +92,9 @@ export const TurnStatus = memo(function TurnStatus({
     ? t(`control:status.asks.${asked}`)
     : page === 'you'
       ? t('control:status.you.tab')
-      : holding !== null
-        ? t('control:status.you.app', { target: holding })
-        : page === 'using'
-          ? t('control:status.using.browser')
-          : t(`thread.phase.${phase}`, { count })
+      : page === 'using'
+        ? t('control:status.using.browser')
+        : t(`thread.phase.${phase}`, { count })
   return (
     <div role="status" className="ks-status" data-after-sent={afterSent ? '' : undefined}>
       {waiting ? <span aria-hidden className="ks-status__attn" /> : <TurnDots phase={phase} />}
@@ -130,7 +116,7 @@ export const TurnStatus = memo(function TurnStatus({
         </>
       )}
       <span
-        key={asked ?? page ?? (holding !== null ? 'held' : phase)}
+        key={asked ?? page ?? phase}
         className={cn(
           'ks-status__label min-w-0 animate-in truncate animation-duration-(--duration-base) fade-in slide-in-from-bottom-1',
           !waiting && 'ks-status__label--shimmer',

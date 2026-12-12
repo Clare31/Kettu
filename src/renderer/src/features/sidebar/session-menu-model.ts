@@ -15,10 +15,7 @@ export type SessionMenuItem =
   | 'newSubSession'
   | 'subagents'
   | 'openInSplit'
-  | 'openInEditor'
   | 'showInFolder'
-  | 'openTerminal'
-  | 'closeTerminals'
   | 'copyResume'
   | 'copySessionId'
   | 'exportConversation'
@@ -45,7 +42,6 @@ export const ACCELERATORS: Partial<Record<SessionMenuItem, string>> = {
   rename: 'R',
   fork: 'F',
   showInFolder: 'Alt+Mod+R',
-  openTerminal: 'Ctrl+`',
   exportConversation: 'E',
   archive: 'A',
   delete: 'Backspace',
@@ -88,10 +84,6 @@ export interface SessionMenuContext {
   place?: SessionMenuPlace
   /** Its folder is on this computer, which its file manager and editors open. */
   local: boolean
-  /** The terminal may open in its folder. */
-  terminal: boolean
-  /** The session currently has at least one open terminal. */
-  hasTerminals?: boolean
   /** Its harness has a command that resumes it. */
   resume: boolean
   /** The menu's place has a title field to rename it in; true when left out. */
@@ -116,8 +108,6 @@ export function sessionMenuGroups(
     shown = false,
     place = 'row',
     local,
-    terminal,
-    hasTerminals = false,
     resume,
     rename = true,
     subagents = false,
@@ -131,7 +121,6 @@ export function sessionMenuGroups(
     return [
       ['open'],
       summary.parentId ? ['showInParent'] : [],
-      terminal && hasTerminals ? ['closeTerminals'] : [],
       place === 'more' && leave ? ['leave'] : [],
       running ? ['stop'] : [],
     ].filter((group) => group.length > 0) as SessionMenuItem[][]
@@ -142,7 +131,7 @@ export function sessionMenuGroups(
     const groups: SessionMenuItem[][] =
       place === 'more'
         ? [
-            ['openInEditor', 'showInFolder'],
+            ['showInFolder'],
             ['copySessionId', 'exportConversation'],
             [
               ...(leave ? (['leave'] as const) : []),
@@ -158,7 +147,7 @@ export function sessionMenuGroups(
             ],
             running ? ['stop'] : canArchive ? ['archive'] : [],
           ]
-    const missing = new Set<SessionMenuItem>(local ? [] : ['openInEditor', 'showInFolder'])
+    const missing = new Set<SessionMenuItem>(local ? [] : ['showInFolder'])
     return groups
       .map((group) => group.filter((item) => !missing.has(item)))
       .filter((group) => group.length > 0)
@@ -181,7 +170,6 @@ export function sessionMenuGroups(
   const { status } = summary
   const forks: SessionMenuItem[] = topLevel && canFork ? ['fork'] : []
   const ending: SessionMenuItem[] = [
-    ...(place === 'row' ? (['closeTerminals'] as const) : []),
     ...(place === 'more' && leave ? (['leave'] as const) : []),
     ...(running ? (['stop'] as const) : []),
     ...(topLevel ? (['archive'] as const) : []),
@@ -194,7 +182,7 @@ export function sessionMenuGroups(
       ? [
           recovery,
           ['rename', 'regenerateTitle', ...(topLevel ? (['pin'] as const) : []), ...forks],
-          ['openInEditor', 'showInFolder', 'openTerminal', 'closeTerminals'],
+          ['showInFolder'],
           ['copyResume', 'copySessionId', 'exportConversation'],
           ending,
         ]
@@ -214,9 +202,7 @@ export function sessionMenuGroups(
           ending,
         ]
   const missing = new Set<SessionMenuItem>([
-    ...(local ? [] : (['openInEditor', 'showInFolder'] as const)),
-    ...(terminal ? [] : (['openTerminal'] as const)),
-    ...(terminal && hasTerminals ? [] : (['closeTerminals'] as const)),
+    ...(local ? [] : (['showInFolder'] as const)),
     ...(resume ? [] : (['copyResume'] as const)),
     ...(rename ? [] : (['rename', 'regenerateTitle'] as const)),
   ])

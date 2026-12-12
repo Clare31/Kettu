@@ -2,7 +2,6 @@ import { create } from 'zustand'
 import {
   Activity01Icon,
   Clock01Icon,
-  ComputerTerminal01Icon,
   KanbanIcon,
   PencilEdit02Icon,
   PinIcon,
@@ -22,25 +21,18 @@ import { newSession } from '@renderer/app/actions'
 import { toggleAlwaysOnTop } from '@renderer/app/always-on-top'
 import { HISTORY_SHORTCUTS, showHistory } from '@renderer/app/history'
 import { toast } from '@renderer/components/ui/toast'
-import { focusedPane } from '@renderer/features/split/layout'
 import type { ActivityBucket } from '@renderer/features/sidebar/activity-sessions'
 import { errorMessage } from '@renderer/lib/host'
 import { hasBand, isWeb } from '@renderer/lib/platform'
 import { readJson } from '@renderer/lib/storage'
 import { SIDEBAR_WIDTH_DEFAULT, clampSidebarWidth } from '@renderer/lib/toolbar-fold'
-import { useProjectsStore } from '@renderer/stores/projects'
 import { useSettingsStore } from '@renderer/stores/settings'
 import {
   openOverview,
   openSettings,
   openSettingsRow,
-  panelOf,
-  sessionsShown,
-  shownPanel,
   showSearch,
   toggleSidebarActivity,
-  toggleTerminal,
-  useViewStore,
 } from '@renderer/stores/view'
 
 /** Storage key shared with Workbench for persisting the sidebar width. */
@@ -60,7 +52,6 @@ export const TOOLBAR_ITEM_ICON: Record<ToolbarItem, IconSvgElement> = {
   'new-session': PencilEdit02Icon,
   overview: KanbanIcon,
   'all-history': Clock01Icon,
-  terminal: ComputerTerminal01Icon,
   settings: Settings01Icon,
 }
 
@@ -82,8 +73,6 @@ export function toolbarItemShortcut(
       return null
     case 'all-history':
       return HISTORY_SHORTCUTS.all
-    case 'terminal':
-      return resolveShortcut('toggleTerminal', overrides)
     case 'settings':
       return resolveShortcut('settings', overrides)
   }
@@ -92,40 +81,6 @@ export function toolbarItemShortcut(
 /** Settings row id for scrolling and flashing a toolbar entry in Settings > Appearance. */
 export function toolbarRow(item: 'toggle' | ToolbarHideableItem): string {
   return `toolbar-${item}`
-}
-
-/** Resolves the panel key toggled by the Terminal toolbar button, matching Ctrl+`. */
-export function resolveFocusedTerminalPanel(): string | null {
-  const view = useViewStore.getState()
-  if (view.settings.open) return null
-  if (sessionsShown(view.main)) {
-    return panelOf(
-      focusedPane(view.layout).view,
-      view.projectPath,
-      useProjectsStore.getState().projects,
-    )
-  }
-  if (view.main.kind === 'bot') return shownPanel(view)
-  return null
-}
-
-/** Whether the current view has a panel whose terminal can be toggled from the toolbar. */
-export function useFocusedTerminalPanel(): string | null {
-  const main = useViewStore((s) => s.main)
-  const layout = useViewStore((s) => s.layout)
-  const projectPath = useViewStore((s) => s.projectPath)
-  const sidePane = useViewStore((s) => s.sidePane)
-  const botPagePanel = useViewStore((s) => s.botPagePanel)
-  const settingsOpen = useViewStore((s) => s.settings.open)
-  const projects = useProjectsStore((s) => s.projects)
-  if (settingsOpen) return null
-  if (sessionsShown(main)) {
-    return panelOf(focusedPane(layout).view, projectPath, projects)
-  }
-  if (main.kind === 'bot') {
-    return shownPanel({ main, layout, projectPath, sidePane, botPagePanel }, projects)
-  }
-  return null
 }
 
 /** Runs the action for a movable toolbar item. */
@@ -149,11 +104,6 @@ export function runToolbarItem(item: ToolbarItem): void {
     case 'all-history':
       showHistory(true)
       return
-    case 'terminal': {
-      const panel = resolveFocusedTerminalPanel()
-      if (panel) toggleTerminal(panel)
-      return
-    }
     case 'settings':
       openSettings()
       return

@@ -1,9 +1,8 @@
 // 可覆写应用快捷键注册表：跨进程（主进程菜单/转发、设置校验、渲染进程分发与 UI 提示）的唯一真理源。
 
 /** 快捷键在设置页与快捷键清单中的分组名称。 */
-export type ShortcutGroupName = 'general' | 'sessions' | 'composer' | 'terminal'
+export type ShortcutGroupName = 'general' | 'sessions' | 'composer'
 
-/** 开放给用户自定义的 15 项核心快捷键标识。 */
 export const CUSTOMIZABLE_SHORTCUT_IDS = [
   'newSession',
   'newSessionNoProject',
@@ -19,7 +18,6 @@ export const CUSTOMIZABLE_SHORTCUT_IDS = [
   'toggleSwarm',
   'focusComposer',
   'sideChat',
-  'toggleTerminal',
 ] as const
 
 export type CustomizableShortcutId = (typeof CUSTOMIZABLE_SHORTCUT_IDS)[number]
@@ -39,7 +37,6 @@ export interface CustomizableShortcutDef {
   macMenu?: boolean
 }
 
-/** 全部 15 项核心可自定义快捷键定义，按设置页展示顺序排列。 */
 export const CUSTOMIZABLE_SHORTCUTS: readonly CustomizableShortcutDef[] = [
   { id: 'newSession', group: 'general', defaultKeys: 'Mod+N', macMenu: true },
   { id: 'newSessionNoProject', group: 'general', defaultKeys: 'Mod+Shift+N', macMenu: true },
@@ -61,7 +58,6 @@ export const CUSTOMIZABLE_SHORTCUTS: readonly CustomizableShortcutDef[] = [
   { id: 'toggleSwarm', group: 'sessions', defaultKeys: 'Alt+S' },
   { id: 'focusComposer', group: 'composer', defaultKeys: 'Mod+L' },
   { id: 'sideChat', group: 'composer', defaultKeys: 'Mod+J' },
-  { id: 'toggleTerminal', group: 'terminal', defaultKeys: 'Ctrl+`' },
 ] as const
 
 const CUSTOMIZABLE_SET: ReadonlySet<string> = new Set(CUSTOMIZABLE_SHORTCUT_IDS)
@@ -434,7 +430,6 @@ export function resolveShortcut(
   return CUSTOMIZABLE_SHORTCUT_MAP[id].defaultKeys
 }
 
-/** 一次性解析全部 15 项可自定义快捷键当前生效绑定。 */
 export function resolveAllShortcuts(
   overrides?: CustomShortcutOverrides | null,
 ): Record<CustomizableShortcutId, string> {
@@ -684,11 +679,9 @@ export function toAriaKeyShortcuts(shortcut: string, platform: string): string {
 export type BuiltinReservedShortcutId =
   | 'close'
   | 'findInSession'
-  | 'filesSearch'
   | 'addFiles'
   | 'addMenu'
   | 'stashPrompt'
-  | 'newTerminal'
   | 'focusPane'
   | 'zoomIn'
   | 'zoomOut'
@@ -713,11 +706,9 @@ export function builtinReservedShortcuts(
   const items: BuiltinReservedShortcut[] = [
     { id: 'close', keys: 'Mod+W' },
     { id: 'findInSession', keys: 'Mod+F' },
-    { id: 'filesSearch', keys: 'Mod+P' },
     { id: 'addFiles', keys: 'Mod+U' },
     { id: 'addMenu', keys: 'Mod+Shift+A' },
     { id: 'stashPrompt', keys: 'Alt+Shift+S' },
-    { id: 'newTerminal', keys: 'Ctrl+Shift+`' },
     { id: 'back', keys: mac ? 'Mod+[' : 'Alt+Left' },
     { id: 'forward', keys: mac ? 'Mod+]' : 'Alt+Right' },
     { id: 'history', keys: mac ? 'Mod+Y' : 'Mod+H' },
@@ -794,51 +785,16 @@ export function findAllShortcutConflicts(
   return conflicts
 }
 
-/**
- * 判断某项快捷键是否属于终端高频控制键（单 Ctrl+<字母> 或单 Alt+<字母>）。
- * 这类按键在内置终端内拥有核心 shell/readline/tmux 语义，即使绑定到 `toggleTerminal` 也不得劫持终端。
- */
-export function isTerminalControlKey(shortcut: string, platform: string): boolean {
-  const parsed = parseShortcut(shortcut)
-  if (!parsed) return false
-  const isLetter = LETTER_KEY_RE.test(parsed.key)
-  if (!isLetter) return false
-  if (platform === 'darwin') {
-    if (parsed.mod) return false
-    return (
-      (parsed.ctrl && !parsed.alt && !parsed.shift) || (parsed.alt && !parsed.ctrl && !parsed.shift)
-    )
-  }
-  // Windows/Linux 上 Mod 与 Ctrl 等价，单 Ctrl+<字母> 和单 Alt+<字母> 均视为终端控制键。
-  const hasCtrl = parsed.mod || parsed.ctrl
-  return (hasCtrl && !parsed.alt && !parsed.shift) || (parsed.alt && !hasCtrl && !parsed.shift)
-}
-
 /** 快捷键分发前的焦点上下文快照。 */
 export interface ShortcutFocusContext {
   /** 是否正处于快捷键录制态。 */
   recording: boolean
-  /** 焦点是否位于内置终端（主终端或底部终端）。 */
-  inTerminal: boolean
-  /** 焦点是否位于文件面板代码编辑器（`[data-code-editor]`）。 */
-  inCodeEditor: boolean
   /** 焦点是否位于表单输入框/普通可编辑控件（`input`、`textarea`、`select`、非会话 Composer 的 `contenteditable`）。 */
   inTextInput: boolean
   /** 焦点是否位于会话主消息输入框 Composer（`.cm-content`）。 */
   inComposer: boolean
 }
 
-/**
- * 严格焦点隔离守卫：判定某项可自定义快捷键在当前焦点上下文下是否允许触发。
- * 规则：
- * 1. 快捷键录制态：屏蔽所有快捷键；
- * 2. 内置终端聚焦：仅 `toggleTerminal`（且非单 Ctrl/Alt+字母控制键）可触发；其余自定义快捷键一律屏蔽；
- *    未覆写的默认键在 Windows/Linux 全屏蔽，在 macOS 仅保留原有带 `Mod` 且不带 `Ctrl` 的全局键；
- * 3. 代码编辑器聚焦：所有自定义覆写快捷键与非 `Mod` 快捷键（`toggleTerminal` 安全键除外）一律屏蔽；
- * 4. 表单输入框/非 Composer 编辑区聚焦：所有自定义覆写快捷键与非 `Mod` 快捷键（`toggleTerminal` 安全键除外）一律屏蔽；
- * 5. 会话 Composer 聚焦：屏蔽编辑/导航主键（Space/Tab/Enter/Backspace/Delete/方向键/Home/End/PageUp/PageDown）
- *    以及所有非 `Mod` 自定义键（`toggleTerminal` 安全键与未覆写的 `toggleSwarm` 默认 `Alt+S` 除外）。
- */
 export function shouldAllowShortcutInFocus(
   id: CustomizableShortcutId,
   binding: string,
@@ -851,44 +807,7 @@ export function shouldAllowShortcutInFocus(
   if (!parsed) return false
   const mac = platform === 'darwin'
 
-  if (focus.inTerminal) {
-    if (id === 'toggleTerminal') {
-      return !isTerminalControlKey(binding, platform)
-    }
-    // 终端聚焦时绝不触发任何自定义覆写快捷键，避免劫持终端控制流。
-    if (isCustomized) return false
-    // Windows/Linux 终端内屏蔽所有全局快捷键（终端自带查找/选中询问/缩放由各自专用逻辑处理）。
-    if (!mac) return false
-    // macOS 终端内仅放行原本使用 Cmd 且不带 Ctrl/Alt 的内置全局键（排除局部快捷键）。
-    if (!parsed.mod || parsed.ctrl || parsed.alt) return false
-    if (id === 'jumpToMessage' || id === 'toggleSwarm') return false
-    return true
-  }
-
-  if (focus.inCodeEditor) {
-    if (id === 'toggleTerminal') {
-      return !isTerminalControlKey(binding, platform)
-    }
-    if (isCustomized) return false
-    if (!parsed.mod || parsed.ctrl || parsed.alt) return false
-    if (TEXT_EDITING_KEYS.has(parsed.key)) return false
-    // 代码编辑器保留自有快捷键：注释(Mod+/)、折叠(Mod+Shift+[ / ])、大纲、Swarm。
-    if (
-      id === 'showShortcuts' ||
-      id === 'previousSession' ||
-      id === 'nextSession' ||
-      id === 'jumpToMessage' ||
-      id === 'toggleSwarm'
-    ) {
-      return false
-    }
-    return true
-  }
-
   if (focus.inTextInput) {
-    if (id === 'toggleTerminal') {
-      return !isTerminalControlKey(binding, platform)
-    }
     // 表单输入框/重命名框/搜索框内绝不误触自定义快捷键，防止劫持常规输入。
     if (isCustomized) return false
     if (!parsed.mod || parsed.ctrl || parsed.alt) return false
@@ -897,9 +816,6 @@ export function shouldAllowShortcutInFocus(
   }
 
   if (focus.inComposer) {
-    if (id === 'toggleTerminal') {
-      return !isTerminalControlKey(binding, platform)
-    }
     // 编辑与光标导航主键在会话输入框内绝不抢占。
     if (TEXT_EDITING_KEYS.has(parsed.key)) return false
     // 保留未自定义时 Alt+S 在有 Swarm 会话内开关面板的既有行为；其余非 Mod 键在输入框内一律隔离。
@@ -914,12 +830,6 @@ export function shouldAllowShortcutInFocus(
   return true
 }
 
-/**
- * macOS 原生菜单项是否由 AppKit 注册加速器（`registerAccelerator`）：
- * - 未自定义且默认使用 `Mod` 的菜单项保持原生注册，兼容无窗口时响应菜单热键；
- * - 一旦用户自定义覆写该项或改成了不含 `Mod` 的按键，菜单仅展示提示（`registerAccelerator: false`），
- *   由渲染进程统一接管以保证 100% 终端与输入焦点隔离。
- */
 export function menuRegistersAcceleratorOnMac(
   id: CustomizableShortcutId,
   overrides?: CustomShortcutOverrides | null,

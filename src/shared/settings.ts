@@ -15,13 +15,7 @@ import type { CustomShortcutOverrides } from './shortcuts'
 import { DEFAULT_STARTED_LIMITS, type StartedSessionLimits } from './started-sessions'
 import { BUILTIN_THEME_ID } from './themes'
 import type { AgentId, HarnessId } from './thread'
-import {
-  DEFAULT_TOOLBAR_HIDDEN,
-  DEFAULT_TOOLBAR_LEFT,
-  DEFAULT_TOOLBAR_RIGHT,
-  type ToolbarHideableItem,
-  type ToolbarItem,
-} from './toolbar'
+import * as toolbar from './toolbar'
 import {
   DEFAULT_TRAY_ICON_COLOR,
   defaultTrayIconStyle,
@@ -43,24 +37,72 @@ import {
   type WorkflowDefaultStepAgent,
 } from './workflow'
 
-export {
-  DEFAULT_TOOLBAR_HIDDEN,
-  DEFAULT_TOOLBAR_LEFT,
-  DEFAULT_TOOLBAR_RIGHT,
-  isDefaultToolbar,
-  isToolbarHideableItem,
-  isToolbarHiddenList,
-  isToolbarItem,
-  isToolbarItemList,
-  isToolbarPartition,
-  normalizeToolbarSettings,
-  TOOLBAR_HIDEABLE_ITEMS,
-  TOOLBAR_ITEMS,
-  type ToolbarHideableItem,
-  type ToolbarItem,
-  type ToolbarLayout,
-  type ToolbarSide,
-} from './toolbar'
+export type { ToolbarSide } from './toolbar'
+
+export const TOOLBAR_ITEMS = toolbar.TOOLBAR_ITEMS.filter((item) => item !== 'terminal')
+export const TOOLBAR_HIDEABLE_ITEMS = toolbar.TOOLBAR_HIDEABLE_ITEMS.filter(
+  (item) => item !== 'terminal',
+)
+export type ToolbarItem = (typeof TOOLBAR_ITEMS)[number]
+export type ToolbarHideableItem = (typeof TOOLBAR_HIDEABLE_ITEMS)[number]
+export interface ToolbarLayout {
+  toolbarLeft: ToolbarItem[]
+  toolbarRight: ToolbarItem[]
+  toolbarHidden: ToolbarHideableItem[]
+}
+
+export const isToolbarItem = (value: unknown): value is ToolbarItem =>
+  value !== 'terminal' && toolbar.isToolbarItem(value)
+export const isToolbarHideableItem = (value: unknown): value is ToolbarHideableItem =>
+  value !== 'terminal' && toolbar.isToolbarHideableItem(value)
+export const isToolbarItemList = (value: unknown): value is ToolbarItem[] =>
+  toolbar.isToolbarItemList(value) && !value.includes('terminal')
+export const isToolbarHiddenList = (value: unknown): value is ToolbarHideableItem[] =>
+  toolbar.isToolbarHiddenList(value) && !value.includes('terminal')
+
+export const DEFAULT_TOOLBAR_LEFT = toolbar.DEFAULT_TOOLBAR_LEFT.filter(isToolbarItem)
+export const DEFAULT_TOOLBAR_RIGHT = toolbar.DEFAULT_TOOLBAR_RIGHT.filter(isToolbarItem)
+export const DEFAULT_TOOLBAR_HIDDEN = toolbar.DEFAULT_TOOLBAR_HIDDEN.filter(isToolbarHideableItem)
+
+export function normalizeToolbarSettings(
+  left: unknown,
+  right: unknown,
+  hidden: unknown,
+): ToolbarLayout {
+  const layout = toolbar.normalizeToolbarSettings(left, right, hidden)
+  return {
+    toolbarLeft: layout.toolbarLeft.filter(isToolbarItem),
+    toolbarRight: layout.toolbarRight.filter(isToolbarItem),
+    toolbarHidden: layout.toolbarHidden.filter(isToolbarHideableItem),
+  }
+}
+
+export function isToolbarPartition(
+  left: readonly ToolbarItem[],
+  right: readonly ToolbarItem[],
+): boolean {
+  const items = [...left, ...right]
+  return (
+    items.length === TOOLBAR_ITEMS.length && TOOLBAR_ITEMS.every((item) => items.includes(item))
+  )
+}
+
+export function isDefaultToolbar(
+  layout: ToolbarLayout,
+  options: { includePin?: boolean } = {},
+): boolean {
+  const keep = (item: ToolbarHideableItem) => options.includePin !== false || item !== 'pin'
+  const left = DEFAULT_TOOLBAR_LEFT.filter(keep)
+  const right = DEFAULT_TOOLBAR_RIGHT.filter(keep)
+  const hidden = new Set(DEFAULT_TOOLBAR_HIDDEN.filter(keep))
+  const actualHidden = layout.toolbarHidden.filter(keep)
+  return (
+    layout.toolbarLeft.filter(keep).join() === left.join() &&
+    layout.toolbarRight.filter(keep).join() === right.join() &&
+    actualHidden.length === hidden.size &&
+    actualHidden.every((item) => hidden.has(item))
+  )
+}
 export {
   DEFAULT_TRAY_ICON_COLOR,
   defaultTrayIconStyle,
@@ -120,7 +162,7 @@ export type ThoughtExpandMode = (typeof THOUGHT_EXPAND_MODES)[number]
 
 /**
  * The model the requests Kettu makes itself ask: session titles, branch names, outline titles,
- * commit messages and problem report drafts. `small`: a small model of the task's agent, else the
+ * commit messages. `small`: a small model of the task's agent, else the
  * session's; `session`: the session's agent and model; `pinned`: one agent and model for all.
  */
 export type LightModel =
@@ -248,7 +290,7 @@ export interface SettingsFile {
     turnEnded: boolean
     error: boolean
     routines: boolean // a routine's run ended, or its routines paused at a plan limit
-    updates: boolean // Kettu's new version downloaded, or waiting for a step of the user's
+    updates: boolean // agent and harness updates
     planLimits: boolean // a plan limit window at 90%, used up, or reset after it was used up
     sound: boolean
     soundTiming: NotificationSoundTiming // play only in background or always
@@ -279,12 +321,6 @@ export interface SettingsFile {
   addedAgents: AddedAgent[] // in the order they were added
   disabledAgents: AgentId[] // turned off: never started, kept with everything they have
   proxy: ProxySettings
-  terminal: {
-    shellPath?: string // picked in a native dialog; the platform default when absent
-    fontSize: 12 | 13 | 14
-    fontFamily?: string // an installed face tried before the theme's code font
-    ctrlCopyPaste: boolean // Windows and Linux: Ctrl+C copies a selection and Ctrl+V pastes
-  }
   // Kettu 内置 MCP 的主机全局开关：off 按 Agent 整服关闭，disabledGroups / disabledTools 按组或单工具精细裁剪，external 控制本机对外开放。
   mcp: {
     kettu: {
@@ -317,8 +353,6 @@ export interface SettingsFile {
   startedSessions: StartedSessionLimits
   // Host-wide Bot concurrency cap and agent handoff toggle.
   bots: BotGlobalSettings
-  // source: where updates come from; GitHub only never reaches Kettu's download service.
-  updates: { automatic: 'download' | 'restart' | 'notify' | 'off'; source: 'auto' | 'github' }
   privacy: { hideAccount: boolean } // kept so older files still parse; loading turns it off
   // Detailed records are on until this time (ms since the epoch); null when off.
   diagnostics: { verboseUntil: number | null }
@@ -331,8 +365,6 @@ export interface SettingsFile {
   // 本机桌面应用控制设置；本机窗口与已配对主人设备均可读写（系统级权限授权仍在本机完成）
   // 本机/客户端可自定义快捷键覆写表，仅保存偏离默认值的绑定（整体替换）。
   shortcuts: { overrides: CustomShortcutOverrides }
-  // Kettu's own services: the account, relay, push, sharing to Kettu and problem reports. Off is
-  // the self-hosted mode, in which no process of this computer reaches them.
 }
 
 /** Legacy single relay selector preserved for patch/file migration from older hosts or clients. */
@@ -770,7 +802,6 @@ export const DEFAULT_SETTINGS: SettingsFile = {
   addedAgents: [],
   disabledAgents: [],
   proxy: { mode: 'environment' },
-  terminal: { fontSize: 13, ctrlCopyPaste: false },
   mcp: { kettu: { off: [], external: { ...DEFAULT_EXTERNAL_MCP_SETTINGS } } },
   marketplace: { mcp: [], skills: [] },
   startModes: {},
@@ -784,7 +815,6 @@ export const DEFAULT_SETTINGS: SettingsFile = {
   },
   startedSessions: { ...DEFAULT_STARTED_LIMITS },
   bots: { ...DEFAULT_BOT_GLOBAL_SETTINGS },
-  updates: { automatic: 'download', source: 'auto' },
   privacy: { hideAccount: false },
   diagnostics: { verboseUntil: null },
   usage: { fromComputer: false, sidebar: 'today', limits: 'used', tokenUnit: 'locale' },
@@ -849,12 +879,6 @@ export interface SettingsPatch {
     >
   >
   proxy?: ProxySettings
-  terminal?: {
-    shellPath?: null
-    fontSize?: SettingsFile['terminal']['fontSize']
-    fontFamily?: string | null // null goes back to the theme's code font
-    ctrlCopyPaste?: boolean
-  }
   mcp?: {
     kettu?: {
       off?: AgentId[]
@@ -878,7 +902,6 @@ export interface SettingsPatch {
   workflow?: Partial<SettingsFile['workflow']>
   startedSessions?: Partial<SettingsFile['startedSessions']>
   bots?: Partial<BotGlobalSettings>
-  updates?: Partial<SettingsFile['updates']>
   privacy?: Partial<SettingsFile['privacy']>
   diagnostics?: Partial<SettingsFile['diagnostics']>
   shortcuts?: Partial<SettingsFile['shortcuts']> // overrides is replaced whole
@@ -926,10 +949,4 @@ export interface HostSettings {
   // Kettu's download service may be asked, as for the harness compatibility manifest: off in
   // Local mode and with GitHub only as the download source.
   downloadService: boolean
-}
-
-/** The part of the settings the terminal host receives. */
-export interface TerminalSettings {
-  shellPath: string | null
-  fontSize: SettingsFile['terminal']['fontSize']
 }

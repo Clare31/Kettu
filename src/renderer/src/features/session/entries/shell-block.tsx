@@ -1,12 +1,10 @@
 import { memo, useMemo, useState } from 'react'
-import { ArrowUp01Icon, ComputerTerminal01Icon } from '@hugeicons/core-free-icons'
+import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import { harnessOf, isAgentId } from '@shared/agents'
 import type { ToolEntry } from '@shared/thread'
-import { emitAppEvent } from '@renderer/app/events'
-import { ToolCallAction, ToolCallSection } from '@renderer/components/affect/tool-call-card'
-import { useTerminalAllowed } from '@renderer/stores/hosts'
+import { ToolCallSection } from '@renderer/components/affect/tool-call-card'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { Clamp } from '../clamp'
 import { ansiRuns, exitOf, splitShellTail } from './shell'
@@ -44,7 +42,6 @@ export const Printed = memo(function Printed({ text }: { text: string }) {
  */
 export function ShellBlock({
   sessionId,
-  projectPath,
   command,
   output,
   status,
@@ -53,7 +50,6 @@ export function ShellBlock({
   forceOpenNonce = 0,
 }: {
   sessionId: string
-  projectPath: string
   command: string
   output: string | null
   status: ToolEntry['status']
@@ -88,7 +84,6 @@ export function ShellBlock({
     () => (all && splitAt >= 0 ? printed.slice(0, splitAt) : ''),
     [all, printed, splitAt],
   )
-  const terminal = useTerminalAllowed(projectPath)
   const whole = command.includes('\n') || command.length > LONG_COMMAND
   const failed = (exit.code !== null && exit.code !== 0) || status === 'failed'
   return (
@@ -119,16 +114,6 @@ export function ShellBlock({
                   ? t('toolCall.exitCode', { code: exit.code })
                   : t('status.failed')}
               </span>
-            )
-          }
-          actions={
-            terminal && (
-              <ToolCallAction
-                label={t('block.openInTerminal')}
-                onClick={() => emitAppEvent({ kind: 'run-in-terminal', panel: sessionId, command })}
-              >
-                <HugeiconsIcon icon={ComputerTerminal01Icon} strokeWidth={1.9} aria-hidden />
-              </ToolCallAction>
             )
           }
           copy={printed === '' ? undefined : printed}

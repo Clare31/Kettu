@@ -14,7 +14,6 @@ import { t } from './i18n'
 import { currentWindow, isDevToolsWindow, isHiddenOnClose } from './window'
 
 export interface MenuDeps {
-  checkForUpdates(): void
   /** Whether a session's page holds the keyboard focus, which the renderer cannot see. */
   browserFocused(): boolean
   /** Toggles DevTools for a focused built-in browser view; returns true when handled. */
@@ -26,7 +25,6 @@ export interface MenuDeps {
   toggleAlwaysOnTop(): void
   /** 读取当前自定义快捷键覆写表，用于动态同步 macOS 菜单加速器。 */
   shortcuts?(): CustomShortcutOverrides
-  reportProblem(): void
 }
 
 // A second Mod+Q within this long quits; the first only shows a hint.
@@ -132,13 +130,6 @@ export function installMenu(deps: MenuDeps): void {
       label: name,
       submenu: [
         { role: 'about', label: t('menu.about', { name }) },
-        {
-          label: t('menu.checkForUpdates'),
-          click: () => {
-            sendCommand({ kind: 'open-settings', section: 'about' })
-            deps.checkForUpdates()
-          },
-        },
         { type: 'separator' },
         {
           label: t('menu.settings'),
@@ -288,12 +279,6 @@ export function installMenu(deps: MenuDeps): void {
         { type: 'separator' },
         { role: 'front', label: t('menu.bringAllToFront') },
       ],
-    },
-    {
-      // The role puts macOS's search field for the menus at the top.
-      role: 'help',
-      label: t('menu.help'),
-      submenu: [{ label: t('menu.reportProblem'), click: () => deps.reportProblem() }],
     },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

@@ -48,7 +48,7 @@ function ask(question: ArchiveQuestion): void {
  * How to archive these sessions, null being not at all. `subSessions` is the menu's choice; without
  * one, sessions with sub-sessions in the list ask whether they go too. A choice of all whose
  * sub-sessions run asks again, as keeping them is then the way not to stop them; any other archive
- * that stops running work, which archiving stops along with their terminals, asks to confirm it.
+ * that stops running work asks to confirm it.
  */
 export async function confirmArchive(
   sessionIds: readonly string[],

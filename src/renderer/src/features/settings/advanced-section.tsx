@@ -13,9 +13,7 @@ import {
   DetailedRecords,
   LogsFolderActions,
   Proxy,
-  RecordSteps,
   RemoveAll,
-  ReportProblem,
   ScratchRootLocation,
 } from './sections'
 
@@ -33,7 +31,6 @@ export interface AdvancedSectionInput {
 export function buildAdvancedSection({ t, onHost, diagnostics }: AdvancedSectionInput): SectionDef {
   const data = group('data', t('advanced.groups.data'))
   const showLogs = true
-  const showRecordSteps = true
   const showDetailedRecords = true
   const showDebugMode = true
   const debugOn = diagnostics?.debug.on === true
@@ -50,12 +47,6 @@ export function buildAdvancedSection({ t, onHost, diagnostics }: AdvancedSection
         layout: 'block',
         render: (text) => <Proxy label={text} />,
       },
-      {
-        id: 'report',
-        setting: 'advanced.report',
-        group: data,
-        render: () => <ReportProblem />,
-      },
       ...(showLogs
         ? [
             {
@@ -63,16 +54,6 @@ export function buildAdvancedSection({ t, onHost, diagnostics }: AdvancedSection
               setting: 'advanced.logs',
               group: data,
               render: () => <LogsFolderActions />,
-            } satisfies RowDef,
-          ]
-        : []),
-      ...(showRecordSteps
-        ? [
-            {
-              id: 'record-steps',
-              setting: 'advanced.record-steps',
-              group: data,
-              render: () => <RecordSteps />,
             } satisfies RowDef,
           ]
         : []),

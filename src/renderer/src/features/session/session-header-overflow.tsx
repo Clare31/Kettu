@@ -147,7 +147,6 @@ export function SessionHeaderOverflow({
             {subView === 'workspace' && workspaceModel && (
               <SessionWorkspacePopoverContent
                 model={workspaceModel}
-                summary={summary}
                 showHeader={false}
                 onClose={closeAll}
               />

@@ -1,12 +1,6 @@
 import type { HostEvent, HostMethod, HostParams, HostResult } from '@shared/agent-host'
 import { artifactRef } from '@shared/artifacts'
 import { portErrorCode } from '@shared/port-rpc'
-import type {
-  TerminalEvent,
-  TerminalMethod,
-  TerminalParams,
-  TerminalResult,
-} from '@shared/terminal-host'
 import { i18n } from './i18n'
 
 export type HostRequest = <M extends HostMethod>(
@@ -28,7 +22,6 @@ export function hostAt<M extends HostMethod>(
 }
 export const sessionHost: (_sessionId: string) => string | null = () => null
 export const attachmentHost: (_id: string) => string | null = () => null
-export const terminalHost: (_id: string) => string | null = () => null
 export const artifactHost: (_id: string) => string | null = () => null
 export const routineHost: (_id: string) => string | null = () => null
 export const taskHost: (_id: string) => string | null = () => null
@@ -56,28 +49,6 @@ export const toHost: (method: string, params: unknown, depth: number) => unknown
 ) => params
 export const fromHost = (_hostId: string, _method: string, result: unknown): unknown => result
 export const fromHostEvent = (_hostId: string, event: HostEvent): HostEvent => event
-export const fromHostTerminalEvent = (_hostId: string, event: TerminalEvent): TerminalEvent => event
-
-export function terminals<M extends TerminalMethod>(
-  method: M,
-  params: TerminalParams<M>,
-): Promise<TerminalResult<M>> {
-  return window.kettu.terminals.request(method, params)
-}
-export function terminalsAt<M extends TerminalMethod>(
-  _hostId: string | null,
-  method: M,
-  params: TerminalParams<M>,
-): Promise<TerminalResult<M>> {
-  return terminals(method, params)
-}
-export function notifyTerminal<M extends TerminalMethod>(
-  method: M,
-  params: TerminalParams<M>,
-): void {
-  if (window.kettu.terminals.notify) window.kettu.terminals.notify(method, params)
-  else void terminals(method, params).catch(() => undefined)
-}
 export const errorCode = portErrorCode
 const UNTRUSTED_IPC_ERROR = /Rejected "[^"]+" (?:call|message) from untrusted sender/
 export function errorMessage(error: unknown): string {

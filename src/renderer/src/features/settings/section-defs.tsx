@@ -3,7 +3,6 @@ import {
   AiBrain01Icon,
   Archive01Icon,
   BubbleChatIcon,
-  ComputerTerminal01Icon,
   Globe02Icon,
   InformationCircleIcon,
   Notification01Icon,
@@ -24,8 +23,7 @@ import { useFormattedShortcut } from '@renderer/lib/shortcuts'
 import { programHere } from '@renderer/features/agents/harness-problem'
 import { basename } from '@renderer/lib/format'
 import { errorMessage } from '@renderer/lib/host'
-import { useHostContext, useHostHas } from '@renderer/lib/host-features'
-import { useHostPlatform } from '@renderer/lib/host-platform'
+import { useHostContext } from '@renderer/lib/host-features'
 import { formatShortcut, isMac, isWeb, isWindows, platform } from '@renderer/lib/platform'
 import { useAppInfo } from '@renderer/lib/use-app-info'
 import { agentName, awaitsPackage, harnessStatuses, usableAgents } from '@renderer/stores/agents'
@@ -39,22 +37,10 @@ import { BrowserProxyRow } from './browser-proxy-row'
 import { findProjectForPath, useProjectsStore } from '@renderer/stores/projects'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useHostScope } from '@renderer/stores/host-scope'
-import { useUpdatesStore } from '@renderer/stores/updates'
 import { openAgentSettings, openHarnessSettings, useViewStore } from '@renderer/stores/view'
 import { canCustomizeToolbarPin, toolbarRow } from '@renderer/features/shell/toolbar-model'
 import { pageRow } from '@renderer/features/sidebar/sidebar-pages'
-import {
-  AboutHero,
-  AutomaticUpdates,
-  ContactEmailText,
-  CopyContactEmail,
-  DownloadSource,
-  FollowOnX,
-  JoinWeChat,
-  NewIssue,
-  NoUpdates,
-  UpdateRow,
-} from './about-section'
+import { AboutHero } from './about-section'
 import { AppIconTiles } from './app-icon-section'
 import { TrayIconSection } from './tray-icon-section'
 import { useIdleSessionRows } from './idle-sessions'
@@ -80,7 +66,7 @@ import {
   HarnessPage,
 } from './harness-section'
 import { ArchivedSection } from './archived-section'
-import { FontFamily, FontsCard } from './font-family'
+import { FontsCard } from './font-family'
 import { ConsentRow, ConsentsState } from './artifacts-section'
 import { GroupNote } from './rows'
 import { BROUGHT_SHOWN, useBroughtSites } from './brought-sites'
@@ -107,7 +93,6 @@ import {
   ConversationWidth,
   DefaultAgent,
   EffortControl,
-  FontSize,
   GeneralSwitch,
   GuidedQuestions,
   LightModelChoice,
@@ -126,9 +111,7 @@ import {
   RememberedSitesList,
   RunningSend,
   SendKey,
-  ShellPicker,
   SidebarHover,
-  TerminalCtrlCopyPaste,
   WebLinkPreviews,
   TextSize,
   ThoughtExpandChoice,
@@ -941,51 +924,6 @@ export function useHarnessesSection(): SectionDef {
   }
 }
 
-export function useTerminalSection(): SectionDef {
-  const { t } = useTranslation('settings')
-  const hostIsWindows = useHostPlatform() === 'win32'
-  const rows: RowDef[] = [
-    {
-      id: 'shell',
-      setting: 'terminal.shell',
-      description: hostIsWindows
-        ? t('terminal.shell.descriptionWindows')
-        : t('terminal.shell.description'),
-      group: group('shell', t('terminal.groups.shell')),
-      render: () => <ShellPicker />,
-    },
-    {
-      id: 'font-family',
-      setting: 'terminal.font-family',
-      group: group('display', t('terminal.groups.display')),
-      render: () => <FontFamily label={t('terminal.fontFamily.name')} />,
-    },
-    {
-      id: 'font-size',
-      setting: 'terminal.font-size',
-      group: group('display', t('terminal.groups.display')),
-      // The preview closes the group, with no line under it.
-      layout: 'bare',
-      render: (text) => <FontSize label={text} />,
-    },
-  ]
-  if (!isMac) {
-    rows.push({
-      id: 'ctrl-copy-paste',
-      setting: 'terminal.ctrl-copy-paste',
-      group: group('shortcuts', t('terminal.groups.shortcuts')),
-      render: () => <TerminalCtrlCopyPaste label={t('terminal.ctrlCopyPaste.name')} />,
-    })
-  }
-  return {
-    id: 'terminal',
-    title: t('sections.terminal'),
-    description: t('pages.terminal'),
-    icon: ComputerTerminal01Icon,
-    rows,
-  }
-}
-
 export function useBrowserSection(): SectionDef {
   const { t } = useTranslation('settings')
   const { sites, error, remove, reload } = useAllowedSites()
@@ -1152,60 +1090,14 @@ export function useBrowserSection(): SectionDef {
 
 export function useAboutSection(): SectionDef {
   const { t } = useTranslation('settings')
-  const status = useUpdatesStore((s) => s.status)
   const info = useAppInfo()
-  // A host whose Kettu Settings cannot update, as the daemon's, says so in the row.
-  const updatable = useHostHas('updates')
-  const updates = group('updates', t('about.groups.updates'))
-  const contact = group('contact', t('about.groups.contact'))
   return {
     id: 'about',
     title: t('sections.about'),
     description: t('pages.about'),
     icon: InformationCircleIcon,
     hero: <AboutHero info={info} />,
-    rows: [
-      {
-        id: 'update',
-        setting: 'about.update',
-        group: updates,
-        layout: 'block',
-        render: () => (updatable === false ? <NoUpdates /> : <UpdateRow status={status} />),
-      },
-      ...(updatable === false || status?.state.kind === 'off'
-        ? []
-        : ([
-            {
-              id: 'automatic',
-              setting: 'about.automatic',
-              group: updates,
-              render: () => <AutomaticUpdates />,
-            },
-            {
-              id: 'source',
-              setting: 'about.source',
-              description: t('about.source.local'),
-              group: updates,
-              render: () => <DownloadSource />,
-            },
-          ] satisfies RowDef[])),
-      { id: 'issues', setting: 'about.issues', group: contact, render: () => <NewIssue /> },
-      {
-        id: 'email',
-        setting: 'about.email',
-        rich: <ContactEmailText />,
-        group: contact,
-        render: () => <CopyContactEmail />,
-      },
-      { id: 'x', setting: 'about.x', group: contact, render: () => <FollowOnX /> },
-      { id: 'wechat', setting: 'about.wechat', group: contact, render: () => <JoinWeChat /> },
-      {
-        id: 'github',
-        setting: 'about.github',
-        searchOnly: true,
-        render: () => null,
-      },
-    ],
+    rows: [],
   }
 }
 

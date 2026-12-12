@@ -35,7 +35,7 @@ import {
   verifySignature,
   type SourceChoice,
   type UpdateSource,
-} from '../update-sources'
+} from '../release-signature'
 
 /** 随 Kettu 发版上传到下载服务与 GitHub Release 的原生插件清单文件名。 */
 export const NATIVE_PLUGINS_MANIFEST_FILE = 'native-plugins-manifest.json'

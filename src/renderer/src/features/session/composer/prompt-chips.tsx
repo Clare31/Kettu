@@ -17,7 +17,9 @@ import { onHost } from '@renderer/lib/host-paths'
 import { formatShortcut, isMod, isWeb } from '@renderer/lib/platform'
 import { cn } from '@renderer/lib/utils'
 import type { DraftAttachment } from '@renderer/stores/attachments'
-import { ensureFiles, openFile, useFilesStore } from '@renderer/stores/files'
+import { useProjectFiles } from '@renderer/features/files/file-refs'
+import { hostFilePath } from '@renderer/features/files/file-location'
+import { openFileInDefaultApp, showFileInManager } from '@renderer/features/files/operations'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useOverlayPresence } from '@renderer/stores/overlays'
@@ -126,11 +128,8 @@ export function usePromptChips({
 }) {
   const { t } = useTranslation('composer')
   const paneId = usePane()?.paneId ?? null
-  const files = useFilesStore((s) => (projectPath ? s.byProject[projectPath] : undefined))
   const mentions = useBoxText({ source }, (text) => /[@＠]/.test(text))
-  useEffect(() => {
-    if (projectPath && mentions) ensureFiles(projectPath)
-  }, [projectPath, mentions])
+  const files = useProjectFiles(mentions ? projectPath : null)
   const project = files ? projectOf(files.paths, files.known, files.folders) : null
   const panel = sessionId ?? (projectPath ? newSessionPanel(projectPath) : null)
   const surfaces = useMentionSurfaces(panel)
@@ -263,7 +262,7 @@ export function usePromptChips({
       return
     }
     if (isSurfaceMention(chip.kind)) {
-      if (chip.surfaceId && panel) revealSurface(panel, chip.kind, chip.surfaceId)
+      if (chip.surfaceId && panel) revealSurface(panel, 'page', chip.surfaceId)
       return
     }
     const item = attachments.find((a) => a.key === chip.attachmentKey)
@@ -287,10 +286,10 @@ export function usePromptChips({
       }
       return
     }
-    if (chip.path && chip.kind === 'file' && projectPath) {
-      openFile(projectPath, chip.path, chip.lines ? Number(chip.lines.split('–')[0]) : null, {
-        preview: true,
-      })
+    if (chip.path && projectPath) {
+      const path = hostFilePath(projectPath, chip.path)
+      if (chip.kind === 'folder') showFileInManager(path)
+      else if (chip.kind === 'file') openFileInDefaultApp(path)
     }
   }
 

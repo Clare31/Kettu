@@ -14,14 +14,12 @@ import {
   writeLog,
 } from '@shared/log/process-log'
 import { createLogger } from './log'
-import { compareVersions } from './update-state'
 
 const log = createLogger('app')
 
 const MAX_DUMPS = 10
 const DUMP_AGE_MS = 14 * 24 * 60 * 60 * 1000
 const RUNNING_MARKER = 'running'
-const UPDATED_ARG = '--updated'
 
 let verboseRun = false
 // A debug run logs at the debug level, without the detailed records.
@@ -50,22 +48,6 @@ export function parseRunningMarkerVersion(content: string): string | null {
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
   return lines.length >= 2 ? lines[1] : null
-}
-
-/**
- * Whether a leftover running marker belongs to an older version that the NSIS updater terminated
- * while installing this newer release. Same-version markers and launches without `--updated` are
- * never ignored so real crashes are still reported.
- */
-export function isStaleUpdateMarker(
-  content: string,
-  currentVersion: string,
-  argv: readonly string[],
-): boolean {
-  if (!argv.includes(UPDATED_ARG)) return false
-  const previousVersion = parseRunningMarkerVersion(content)
-  if (previousVersion === null) return true
-  return compareVersions(previousVersion, currentVersion) < 0
 }
 
 function removeRunningMarkerSync(): void {
@@ -153,20 +135,13 @@ export function openAppLog(ownUserData: string | null, debug: boolean): void {
 }
 
 /** Remembers whether the last run ended without quitting, and marks this one as running. */
-export async function markRunning(argv: readonly string[] = process.argv): Promise<void> {
+export async function markRunning(): Promise<void> {
   const marker = join(app.getPath('userData'), RUNNING_MARKER)
   runningMarker = marker
   const stat = await fs.stat(marker).catch(() => null)
   if (stat) {
-    const content = await fs.readFile(marker, 'utf8').catch(() => '')
-    if (isStaleUpdateMarker(content, app.getVersion(), argv)) {
-      log.info('Ignoring running marker left by previous version during update', {
-        since: new Date(stat.mtimeMs).toISOString(),
-      })
-    } else {
-      lastExit = stat.mtimeMs
-      log.warn('The last run ended unexpectedly', { since: new Date(stat.mtimeMs).toISOString() })
-    }
+    lastExit = stat.mtimeMs
+    log.warn('The last run ended unexpectedly', { since: new Date(stat.mtimeMs).toISOString() })
   }
   if (quitCleanly || sessionEndingPending) {
     removeRunningMarkerSync()

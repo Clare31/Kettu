@@ -27,7 +27,6 @@ import { cn } from '@renderer/lib/utils'
 import { setSettingsDot, useUpdatesStore } from '@renderer/stores/updates'
 import { openHarnessSettings } from '@renderer/stores/view'
 import type { HarnessFailure } from './agent-updates'
-import { appUpdateText, type AppUpdateNotice } from './app-updates'
 import {
   harnessOfferText,
   severalNote,
@@ -49,9 +48,8 @@ import {
   stopHarnessBatch,
   stopHarnessUpdate,
 } from './harness-updates'
-import { AppAction, CardButton, UpdateMark, UpdateNowDialog } from './update-parts'
-import { runAppAction } from './update-actions'
-import { UpdateReview } from './update-review'
+import { CardButton, UpdateMark, UpdateNowDialog } from './update-parts'
+import { HarnessReview } from './harness-review'
 import { Glyph } from '@renderer/features/shell/glyph'
 
 // From the card's edge past the footer's padding and the sidebar's border, to sit beside it.
@@ -74,23 +72,13 @@ interface StackEntry {
   updated?: boolean
 }
 
-function itemEntry(item: UpdateItem, current: string | undefined): StackEntry {
-  if (item.kind === 'harness') {
-    const { offer } = item
-    return {
-      key: offer.agentId,
-      agentId: offer.agentId,
-      name: offer.name,
-      versions: versionsText(offer),
-    }
-  }
-  const { notice } = item
-  const from = notice.kind === 'updated' ? notice.from : current
+function itemEntry(item: UpdateItem): StackEntry {
+  const { offer } = item
   return {
-    key: 'kettu',
-    agentId: null,
-    name: 'Kettu',
-    versions: from ? `${from} → ${notice.version}` : notice.version,
+    key: offer.agentId,
+    agentId: offer.agentId,
+    name: offer.name,
+    versions: versionsText(offer),
   }
 }
 
@@ -315,15 +303,8 @@ function hitButton(label: string, onClick?: () => void): ReactNode {
 function closeItems(items: readonly UpdateItem[]): void {
   let pending = false
   for (const item of items) {
-    if (item.kind === 'harness') {
-      skipHarnessUpdates([item.offer.agentId])
-      pending = true
-    } else if (item.notice.kind === 'updated') {
-      useUpdatesStore.setState({ updatedDismissed: true })
-    } else {
-      void window.kettu.updates.dismiss()
-      pending = true
-    }
+    skipHarnessUpdates([item.offer.agentId])
+    pending = true
   }
   if (pending) setSettingsDot(true)
 }
@@ -355,11 +336,7 @@ export function UpdateCardView({
     case 'waiting':
       return <WaitingCard item={card.item} batch={card.batch} label={label} />
     case 'one':
-      return card.item.kind === 'app' ? (
-        <AppCard notice={card.item.notice} updated={card.updated} label={label} />
-      ) : (
-        <HarnessCard item={card.item} label={label} />
-      )
+      return <HarnessCard item={card.item} label={label} />
     case 'several':
       return <SeveralCard shown={card.items} items={items} batch={batch} label={label} />
     case 'done':
@@ -374,32 +351,6 @@ function UpdatedLine({ text }: { text: string }) {
       <Glyph icon={Tick02Icon} size={12} className="text-success" />
       <span className="truncate">{text}</span>
     </div>
-  )
-}
-
-function AppCard({
-  notice,
-  updated,
-  label,
-}: {
-  notice: AppUpdateNotice
-  updated: number
-  label: string
-}) {
-  const { t } = useTranslation('updates')
-  const text = appUpdateText(notice)
-  const hit = () => runAppAction(text.action, notice)
-  return (
-    <CardFrame
-      label={label}
-      icon={<UpdateMark agentId={null} size={ONE_MARK} />}
-      title={text.title}
-      note={text.note}
-      action={<AppAction notice={notice} />}
-      below={updated > 0 && <UpdatedLine text={t('batch.updated', { count: updated })} />}
-      hit={hitButton(text.actionLabel, hit)}
-      onClose={() => closeItems([{ kind: 'app', notice }])}
-    />
   )
 }
 
@@ -454,7 +405,6 @@ function SeveralCard({
   label: string
 }) {
   const { t } = useTranslation('updates')
-  const current = useUpdatesStore((s) => s.status?.current)
   const listAsked = useUpdatesStore((s) => s.listAsked)
   const [open, setOpen] = useState(false)
   const card = useRef<HTMLDivElement>(null)
@@ -473,12 +423,7 @@ function SeveralCard({
         ref={card}
         label={label}
         open={open}
-        icon={
-          <UpdateStack
-            entries={shown.map((item) => itemEntry(item, current))}
-            onOpen={() => setOpen(true)}
-          />
-        }
+        icon={<UpdateStack entries={shown.map(itemEntry)} onOpen={() => setOpen(true)} />}
         fades={shown.length > STACK}
         title={t('several.title', { count: shown.length })}
         note={severalNote(shown)}
@@ -533,7 +478,7 @@ function ReviewPopover({
       sideOffset={BESIDE_SIDEBAR}
       className="w-92.5 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden p-0"
     >
-      <UpdateReview items={items} batch={batch} />
+      <HarnessReview items={items} batch={batch} />
     </PopoverContent>
   )
 }
@@ -710,15 +655,9 @@ function InstallingCard({
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const { run } = card
-  const app = run.kind === 'app' ? appUpdateText(run.notice) : null
-  const harness = run.kind === 'harness' ? run.run : null
-  const note = app?.note ?? harness?.output.at(-1) ?? harness?.command ?? ''
-  const close =
-    run.kind === 'harness'
-      ? () => stopHarnessUpdate(run.run.agentId)
-      : run.notice.kind === 'downloading'
-        ? () => void window.kettu.updates.cancel()
-        : undefined
+  const harness = run.run
+  const note = harness.output.at(-1) ?? harness.command ?? ''
+  const close = () => stopHarnessUpdate(harness.agentId)
   const frame = (
     <CardFrame
       ref={ref}
@@ -748,10 +687,7 @@ function InstallingCard({
       note={<span title={harness?.command}>{note}</span>}
       below={
         <>
-          <UpdateBar
-            percent={card.percent}
-            label={app ? t('app.installing') : t('harness.progress')}
-          />
+          <UpdateBar percent={card.percent} label={t('harness.progress')} />
           {(card.more > 0 || card.percent !== null) && (
             <div className="mt-1.25 flex text-[11px] leading-3.5 text-tertiary tabular">
               <span className="flex-1">
@@ -763,7 +699,7 @@ function InstallingCard({
         </>
       }
       onClose={close}
-      closeLabel={run.kind === 'harness' ? t('harness.stop') : t('app.cancel')}
+      closeLabel={t('harness.stop')}
     />
   )
   if (items.length === 0) return frame

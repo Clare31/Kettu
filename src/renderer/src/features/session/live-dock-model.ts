@@ -1,12 +1,10 @@
 import type { TFunction } from 'i18next'
-import type { ActiveControl, ControlAsk, SurfaceControl } from '@shared/control'
+import type { ActiveControl, ControlAsk } from '@shared/control'
 import type { BackgroundTaskView } from '@shared/thread'
 import { timeLeft } from '@renderer/lib/format'
 
 export type DockPriority = 1 | 3 | 4 | 5
 export type DockTone = 'amber' | 'neutral'
-export type DockGroupKind = 'terminals'
-export type DockPopoverMode = null | 'rest' | 'primary-group'
 
 export interface BackgroundWork {
   commands: number
@@ -24,20 +22,6 @@ export interface ScheduleHint {
   cron: string | null
 }
 
-export interface DockGroupItem {
-  id: string
-  name: string
-  acting: boolean
-  surface: 'terminal'
-}
-
-export interface DockTerminalInput {
-  id: string
-  name: string
-  control: SurfaceControl
-  waiting: 'password' | null
-}
-
 /** Live Dock 展示的 Swarm 精简状态输入。 */
 export interface DockSwarmInput {
   title: string
@@ -50,7 +34,6 @@ export interface DockSwarmInput {
 
 export interface DockInput {
   browser: ActiveControl | null
-  terminals: readonly DockTerminalInput[]
   background: BackgroundWork | null
   hasAgent: boolean
   /** 当前会话存在 Swarm 且右侧 Swarm 面板未打开时传入。 */
@@ -60,26 +43,9 @@ export interface DockInput {
 export type DockEntry =
   | {
       key: string
-      kind: 'terminal-password'
-      priority: 1
-      tone: 'amber'
-      id: string
-      name: string
-    }
-  | {
-      key: string
       kind: 'browser-asks'
       priority: 1
       tone: 'amber'
-      ask: ControlAsk
-    }
-  | {
-      key: string
-      kind: 'terminal-asks'
-      priority: 1
-      tone: 'amber'
-      id: string
-      name: string
       ask: ControlAsk
     }
   | {
@@ -90,35 +56,10 @@ export type DockEntry =
     }
   | {
       key: string
-      kind: 'terminal-you'
-      priority: 3
-      tone: 'neutral'
-      id: string
-      name: string
-    }
-  | {
-      key: string
       kind: 'browser-agent'
       priority: 4
       tone: 'neutral'
       acting: boolean
-    }
-  | {
-      key: string
-      kind: 'terminal-agent'
-      priority: 4
-      tone: 'neutral'
-      id: string
-      name: string
-      acting: boolean
-    }
-  | {
-      key: string
-      kind: 'terminal-group'
-      groupKind: 'terminals'
-      priority: 4
-      tone: 'neutral'
-      items: DockGroupItem[]
     }
   | {
       key: 'swarm'
@@ -134,12 +75,6 @@ export type DockEntry =
       tone: 'neutral'
       work: BackgroundWork
     }
-
-export type DockGroupEntry = Extract<DockEntry, { kind: 'terminal-group' }>
-
-export function isDockGroupEntry(entry: DockEntry | null | undefined): entry is DockGroupEntry {
-  return entry?.kind === 'terminal-group'
-}
 
 /**
  * Extracts a live schedule hint for a single running timer or a single running cron task so the
@@ -244,35 +179,13 @@ export function formatBackgroundDisplay(
   }
 }
 
-/**
- * Formats the preview suffix for a folded group (first 2 names, plus overflow marker when > 2).
- */
-export function formatGroupPreview(
-  t: TFunction<'control'>,
-  items: readonly DockGroupItem[],
-): string {
-  const sep = t('dock.nameSeparator')
-  const shown = items
-    .slice(0, 2)
-    .map((item) => item.name)
-    .join(sep)
-  const more = items.length - 2
-  if (more > 0) return t('dock.groupPreviewMore', { names: shown, more })
-  return t('dock.groupPreview', { names: shown })
-}
-
-/**
- * Builds the unified live dock entry list sorted strictly from P1 (needs immediate user action)
- * down to P5 (background still-running tasks). P1 items are never folded into groups; P4 agent
- * terminals or devices fold into a single collapsible group when 2 or more are active.
- */
 export function buildDockEntries(input: DockInput): DockEntry[] {
   const p1: DockEntry[] = []
   const p3: DockEntry[] = []
   const p4: DockEntry[] = []
   const p5: DockEntry[] = []
 
-  const { browser, terminals, background, hasAgent, swarm } = input
+  const { browser, background, hasAgent, swarm } = input
 
   if (hasAgent) {
     // Browser
@@ -296,71 +209,6 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
           acting: browser.acting,
         })
       }
-    }
-
-    // Terminals: password requests and asks always stay ungrouped in P1.
-    const agentTerminals: DockGroupItem[] = []
-    for (const terminal of terminals) {
-      if (terminal.waiting === 'password') {
-        p1.push({
-          key: `terminal:password:${terminal.id}`,
-          kind: 'terminal-password',
-          priority: 1,
-          tone: 'amber',
-          id: terminal.id,
-          name: terminal.name,
-        })
-        continue
-      }
-      if (terminal.control.kind === 'idle') continue
-      if (terminal.control.kind === 'asks') {
-        p1.push({
-          key: `terminal:asks:${terminal.id}`,
-          kind: 'terminal-asks',
-          priority: 1,
-          tone: 'amber',
-          id: terminal.id,
-          name: terminal.name,
-          ask: terminal.control.ask,
-        })
-      } else if (terminal.control.kind === 'you') {
-        p3.push({
-          key: `terminal:you:${terminal.id}`,
-          kind: 'terminal-you',
-          priority: 3,
-          tone: 'neutral',
-          id: terminal.id,
-          name: terminal.name,
-        })
-      } else {
-        agentTerminals.push({
-          id: terminal.id,
-          name: terminal.name,
-          acting: terminal.control.acting,
-          surface: 'terminal',
-        })
-      }
-    }
-    if (agentTerminals.length === 1) {
-      const only = agentTerminals[0]!
-      p4.push({
-        key: `terminal:agent:${only.id}`,
-        kind: 'terminal-agent',
-        priority: 4,
-        tone: 'neutral',
-        id: only.id,
-        name: only.name,
-        acting: only.acting,
-      })
-    } else if (agentTerminals.length >= 2) {
-      p4.push({
-        key: 'group:terminals',
-        kind: 'terminal-group',
-        groupKind: 'terminals',
-        priority: 4,
-        tone: 'neutral',
-        items: agentTerminals,
-      })
     }
   }
 
@@ -387,37 +235,4 @@ export function buildDockEntries(input: DockInput): DockEntry[] {
   }
 
   return [...p1, ...p3, ...p4, ...p5]
-}
-
-/**
- * Reconciles popover visibility and expanded groups against the latest entries so the popover
- * automatically closes when the dock collapses to a single row or the primary group disappears.
- */
-export function reconcilePopoverState(
-  mode: DockPopoverMode,
-  expandedGroups: ReadonlySet<DockGroupKind>,
-  entries: readonly DockEntry[],
-): { mode: DockPopoverMode; expandedGroups: Set<DockGroupKind> } {
-  const primary = entries[0] ?? null
-  const rest = entries.slice(1)
-
-  if (mode === 'rest') {
-    if (rest.length === 0) return { mode: null, expandedGroups: new Set() }
-    const available = new Set<DockGroupKind>()
-    for (const entry of rest) {
-      if (isDockGroupEntry(entry)) available.add(entry.groupKind)
-    }
-    const nextExpanded = new Set<DockGroupKind>()
-    for (const kind of expandedGroups) {
-      if (available.has(kind)) nextExpanded.add(kind)
-    }
-    return { mode: 'rest', expandedGroups: nextExpanded }
-  }
-
-  if (mode === 'primary-group') {
-    if (!isDockGroupEntry(primary)) return { mode: null, expandedGroups: new Set() }
-    return { mode: 'primary-group', expandedGroups: new Set() }
-  }
-
-  return { mode: null, expandedGroups: new Set() }
 }
