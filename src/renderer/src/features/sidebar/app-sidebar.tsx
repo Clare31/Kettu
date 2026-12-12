@@ -14,6 +14,7 @@ import type {
   Project,
   SessionSortMode,
 } from '@shared/agent-host'
+import { stockDisplayName, useStocksStore } from '@renderer/stores/stocks'
 import { newSession } from '@renderer/app/actions'
 import { retryHostState } from '@renderer/app/bootstrap'
 import {
@@ -115,6 +116,11 @@ import { RowEnd, SessionIndicator } from './session-indicator'
 import { SessionRow } from './session-row'
 import { SortableGroup, SortableList } from './sortable-list'
 import { TaskRow } from './task-row'
+import { AddStockDialog } from './add-stock-dialog'
+import { StockArchiveSection } from './stock-archive-section'
+import { StockPlanDialog, StockPlanTrigger } from './stock-plan-dialog'
+import { StockStatusBadge } from './stock-status-badge'
+import './stock-sidebar.css'
 
 /**
  * The sidebar's list under its menu, in App Shell's look: Pinned, then No project and the projects
@@ -125,6 +131,11 @@ export function SidebarList() {
   const { t } = useTranslation(['sidebar', 'common'])
   const projects = useProjectsStore((s) => s.projects)
   const visibleProjects = useMemo(() => activeProjects(projects), [projects])
+  const stockMeta = useStocksStore((state) => state.metaByPath)
+  const generalProjects = useMemo(
+    () => visibleProjects.filter((project) => !stockMeta[project.path]),
+    [visibleProjects, stockMeta],
+  )
   const noProjects = useProjectsStore((s) => s.noProjects)
   const projectsLoaded = useProjectsStore((s) => s.loaded)
   const sessionsLoaded = useSessionsStore((s) => s.loaded)
@@ -213,7 +224,7 @@ export function SidebarList() {
           <>
             <BotsGroup />
             <PinnedGroup
-              projects={visibleProjects}
+              projects={generalProjects}
               allProjects={projects}
               stop={stop}
               onEdit={editProject}
@@ -221,9 +232,22 @@ export function SidebarList() {
               onArchive={archiveProject}
               onRemove={removeProject}
             />
+            <StockArchiveSection
+              projects={visibleProjects}
+              renderProject={(project) => (
+                <ProjectGroup
+                  project={project}
+                  stop={stop}
+                  onEdit={editProject}
+                  onImport={importSessions}
+                  onArchive={archiveProject}
+                  onRemove={removeProject}
+                />
+              )}
+            />
             <SingleHostProjects
               hostId={null}
-              projects={visibleProjects}
+              projects={generalProjects}
               stop={stop}
               onEdit={editProject}
               onImport={importSessions}
@@ -233,6 +257,8 @@ export function SidebarList() {
           </>
         )}
       </div>
+      <AddStockDialog />
+      <StockPlanDialog />
       {importing && (
         <ImportSessionsDialog
           project={importing.project}
@@ -352,16 +378,19 @@ function SingleHostProjects({
   const { t } = useTranslation('sidebar')
   const remoteHost = useOtherHost(hostId)
   const away = isAway(remoteHost?.connection ?? null)
+  const stockMeta = useStocksStore((state) => state.metaByPath)
   const own = useMemo(
-    () => projects.filter((project) => hostOfPath(project.path) === hostId),
-    [projects, hostId],
+    () =>
+      projects.filter((project) => hostOfPath(project.path) === hostId && !stockMeta[project.path]),
+    [projects, hostId, stockMeta],
   )
   const scratch = useHasNoProjectSessions(hostId)
   const pinned = useProjectsStore((s) => noProjectPinned(s.noProjects, hostId))
+  if (own.length === 0 && !scratch) return null
   return (
-    <div className="ui-as-side__group" role="group" aria-label={t('nav.projects')}>
+    <div className="ui-as-side__group" role="group" aria-label={t('stock.otherProjects')}>
       <div className="ui-as-side__label kettu-projects-label">
-        <span>{t('nav.projects')}</span>
+        <span>{t('stock.otherProjects')}</span>
         <AddProjectButton hostId={hostId} />
       </div>
       {own.length === 0 && !scratch && <span className="ui-as-side__empty">{t('nav.empty')}</span>}
@@ -421,7 +450,10 @@ function ProjectGroup({
 }) {
   const key = project?.path ?? noProjectGroup(hostId)
   const { t } = useTranslation('sidebar')
-  const name = project?.name ?? t('project.noProject')
+  const stockMeta = useStocksStore((state) =>
+    project ? state.metaByPath[project.path] : undefined,
+  )
+  const name = stockMeta ? stockDisplayName(stockMeta) : (project?.name ?? t('project.noProject'))
   const allProjects = useProjectsStore((s) => s.projects)
   const visibleProjects = useMemo(() => activeProjects(allProjects), [allProjects])
   // What tells the project from another of the same display name, as New session's project menu shows it.
@@ -577,8 +609,24 @@ function ProjectGroup({
       )}
       <span className="ui-as-side__text">
         {name}
-        {hint && <span className="ml-1.5 text-(--faint)">{hint}</span>}
+        {!stockMeta && hint && <span className="ml-1.5 text-(--faint)">{hint}</span>}
       </span>
+      {stockMeta?.kind === 'stock' && project && (
+        <StockStatusBadge projectPath={project.path} status={stockMeta.status} inlineInButton />
+      )}
+      {stockMeta?.currentRole ? (
+        <span className="kettu-stock-role-pill" title={stockMeta.currentRole.reason}>
+          <span className="truncate">{stockMeta.currentRole.role}</span>
+        </span>
+      ) : (
+        stockMeta?.status === 'closed' &&
+        stockMeta.sector && (
+          <span className="kettu-stock-role-pill" title={stockMeta.sector}>
+            <span className="truncate">{stockMeta.sector}</span>
+          </span>
+        )
+      )}
+      {stockMeta && project && <StockPlanTrigger path={project.path} />}
       {project?.missing && (
         <span className="shrink-0 text-[12px] text-(--faint)">{t('project.missing')}</span>
       )}
@@ -602,6 +650,12 @@ function ProjectGroup({
   const tooltip = project ? (
     <TooltipContent side="right" className="max-w-sm">
       <span className="flex flex-col gap-1">
+        {stockMeta?.symbol && (
+          <span className="font-mono text-caption">
+            {stockMeta.symbol}
+            {stockMeta.sector ? ` · ${stockMeta.sector}` : ''}
+          </span>
+        )}
         <span className="font-mono break-all">
           {folders.length > 1 ? (
             <span className="flex flex-col gap-0.5">
@@ -688,7 +742,7 @@ function ProjectGroup({
   return (
     <>
       <div
-        className="ui-as-chat-folder-row"
+        className={cn('ui-as-chat-folder-row', stockMeta && 'kettu-stock-folder')}
         data-has-tools=""
         data-menu={moreOpen || menuOpen || undefined}
       >

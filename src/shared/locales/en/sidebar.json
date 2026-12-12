@@ -1,4 +1,73 @@
 {
+  "stock": {
+    "archive": "Trading archive",
+    "otherProjects": "Other projects",
+    "add": "Add stock",
+    "addInSector": "Add stock to {{sector}}",
+    "unclassified": "Unclassified",
+    "edit": "Edit stock",
+    "save": "Save",
+    "saving": "Saving…",
+    "created": "Stock archive created",
+    "updated": "Stock archive updated",
+    "empty": "No stock archives yet.",
+    "unavailable": "The archive could not be loaded.",
+    "retry": "Reload",
+    "changeStatus": "Change tracking status",
+    "status": {
+      "holding": "Holding",
+      "watching": "Watching",
+      "tracking": "Tracking",
+      "closed": "Closed"
+    },
+    "phase": {
+      "pre": "Pre-market",
+      "intraday": "Intraday",
+      "post": "Post-market",
+      "event": "Event"
+    },
+    "root": {
+      "title": "Archive folder",
+      "choose": "Choose archive folder",
+      "reveal": "Open in Finder / File Explorer",
+      "rescan": "Rescan archives"
+    },
+    "form": {
+      "description": "Keep conversation reviews and trade plans in a dedicated stock folder.",
+      "code": "Stock code",
+      "name": "Stock name",
+      "lookup": "Looking up stock name…",
+      "status": "Tracking status",
+      "createdDate": "Tracking start date",
+      "sector": "Theme / sector (optional)",
+      "note": "Note (optional)"
+    },
+    "plan": {
+      "title": "Tomorrow’s trade plan",
+      "add": "Tomorrow’s plan",
+      "edit": "Edit tomorrow’s plan",
+      "save": "Save plan",
+      "clear": "Clear plan",
+      "saved": "Trade plan saved",
+      "deleted": "Trade plan cleared",
+      "fields": {
+        "tradeDate": "Target trade date",
+        "buyTrigger": "Buy trigger if stronger than expected",
+        "stopLossTrigger": "Stop-loss trigger if weaker than expected",
+        "supportLevel": "Key support",
+        "resistanceLevel": "Key resistance",
+        "positionLimit": "Position limit",
+        "invalidation": "Invalidation",
+        "notes": "Additional discipline (optional)"
+      }
+    },
+    "sessionDate": {
+      "title": "Session date and phase",
+      "date": "Trade date",
+      "phase": "Session phase",
+      "edit": "Change trade date"
+    }
+  },
   "nav": {
     "label": "Projects and sessions",
     "newSession": "New session",

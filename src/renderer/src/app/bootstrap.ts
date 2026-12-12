@@ -64,6 +64,7 @@ import { loadKettuRoles } from '@renderer/stores/kettu-roles'
 import { loadPluginRefs } from '@renderer/stores/plugin-refs'
 import { memoryChanged } from '@renderer/stores/memory'
 import { useProjectsStore } from '@renderer/stores/projects'
+import { useStocksStore } from '@renderer/stores/stocks'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useRoutinesStore } from '@renderer/stores/routines'
 import { useIdleReleaseStore } from '@renderer/stores/idle-release'
@@ -512,6 +513,8 @@ let wasDisconnected = false
  * Starts loading what the shell shows; resolves once the settings and the themes are in, or
  * failed to load.
  */
+let stockRefreshTimer: ReturnType<typeof setTimeout> | undefined
+
 export function bootstrap(): Promise<unknown> {
   // Platform styles, such as the Windows scrollbars, key off these.
   document.documentElement.dataset.platform = platform
@@ -567,6 +570,16 @@ export function bootstrap(): Promise<unknown> {
   // A project list that fills after launch, as after a failed first read, leaves the launch view.
   useProjectsStore.subscribe((state, previous) => {
     if (launched && state.projects !== previous.projects) finishLaunch()
+    if (!isWeb && state.projects !== previous.projects) {
+      clearTimeout(stockRefreshTimer)
+      stockRefreshTimer = setTimeout(() => {
+        void useStocksStore
+          .getState()
+          .refreshForProjects(useProjectsStore.getState().projects.map((project) => project.path))
+          .catch((error: unknown) => console.warn(errorMessage(error)))
+      }, 100)
+    }
+    if (!isWeb && state.loaded && !previous.loaded) void useStocksStore.getState().initStocks()
   })
 
   const settingsReady = initSettings()

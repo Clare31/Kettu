@@ -41,6 +41,26 @@ import { isHarnessId, type HarnessId } from '@shared/thread'
 import { isTraySwitch, isTraySwitchAction, isTrayTarget, isTrayWidgetList } from '@shared/tray'
 import type { AgentFolders } from './agent-folders'
 import type { AgentHost } from './agent-host'
+import {
+  createStockProject,
+  deleteStockPlan,
+  ensureMarketWorkspace,
+  getStocksRoot,
+  lookupStockByCode,
+  parseCreateStockProjectInput,
+  parseStockTradePlanInput,
+  parseSyncStockChatInput,
+  parseUpdateStockProjectPatch,
+  readStockMetaBatch,
+  readStockPlanBatch,
+  scanStocksRoot,
+  setStocksRoot,
+  stockPathArg,
+  stockPathsArg,
+  syncStockChat,
+  updateStockMeta,
+  writeStockPlan,
+} from './ashare-stocks'
 import { grantClipboardFiles, grantPaths } from './attachments'
 import type { Artifacts } from './artifacts'
 import type { GenUiFrames } from './genui/frames'
@@ -489,6 +509,47 @@ export function notificationSoundPresetArg(value: unknown): NotificationSoundPre
   return value
 }
 
+export function registerAshareStocksIpc(): void {
+  const root = () => getStocksRoot(app.getPath('userData'), app.getPath('documents'))
+  handle('ashare-stocks:get-root', 0, root)
+  handle('ashare-stocks:choose-root', 0, async ({ window }) => {
+    const options: Electron.OpenDialogOptions = {
+      title: '选择股票档案根目录',
+      defaultPath: (await root()).rootPath,
+      properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+    }
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || !result.filePaths[0]) return null
+    return setStocksRoot(app.getPath('userData'), stockPathArg(result.filePaths[0]))
+  })
+  handle('ashare-stocks:scan-root', 0, async () => scanStocksRoot((await root()).rootPath))
+  handle('ashare-stocks:ensure-market', 0, async () =>
+    ensureMarketWorkspace((await root()).rootPath),
+  )
+  handle('ashare-stocks:create', 1, async (_, raw) => {
+    const input = parseCreateStockProjectInput(raw)
+    return createStockProject((await root()).rootPath, input)
+  })
+  handle('ashare-stocks:read-meta-batch', 1, (_, paths) => readStockMetaBatch(stockPathsArg(paths)))
+  handle('ashare-stocks:update-meta', 2, (_, path, patch) =>
+    updateStockMeta(stockPathArg(path), parseUpdateStockProjectPatch(patch)),
+  )
+  handle('ashare-stocks:sync-chat', 1, (_, input) => syncStockChat(parseSyncStockChatInput(input)))
+  handle('ashare-stocks:read-plan-batch', 1, (_, paths) => readStockPlanBatch(stockPathsArg(paths)))
+  handle('ashare-stocks:write-plan', 2, (_, path, raw) => {
+    parseStockTradePlanInput(raw)
+    return writeStockPlan(stockPathArg(path), raw)
+  })
+  handle('ashare-stocks:delete-plan', 1, (_, path) => deleteStockPlan(stockPathArg(path)))
+  handle('ashare-stocks:lookup-code', 1, (_, code) => {
+    if (typeof code !== 'string' || code.length > 32 || code.includes('\0'))
+      throw new Error('Invalid stock code')
+    return lookupStockByCode(code)
+  })
+}
+
 export function registerIpcHandlers({
   settings,
   agentFolders,
@@ -507,6 +568,7 @@ export function registerIpcHandlers({
   nativePlugins,
   onPageVisibility,
 }: IpcDeps): void {
+  registerAshareStocksIpc()
   handle('app:get-info', 0, () => appInfo())
   handle('app:default-browser', 0, () => defaultBrowser(app))
   handle('app:capture-rect', 1, async ({ window, event }, value) => {

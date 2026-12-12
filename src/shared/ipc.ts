@@ -1,5 +1,18 @@
 import type { AgentsApi } from './agent-host'
 import type {
+  ChooseStocksRootResult,
+  CreateStockProjectInput,
+  CreateStockProjectResult,
+  DiscoveredStockProject,
+  StockLookupResult,
+  StockProjectMeta,
+  StocksRootInfo,
+  StockTradePlan,
+  StockTradePlanInput,
+  SyncStockChatInput,
+  UpdateStockProjectPatch,
+} from './ashare-stocks'
+import type {
   ArtifactImportKind,
   ArtifactImportResult,
   ThumbnailPage,
@@ -253,6 +266,33 @@ export interface PageRect {
 
 /** Request/response contract of every `ipcRenderer.invoke` channel, keyed by channel name. */
 export interface IpcInvokeContract {
+  'ashare-stocks:get-root': { args: []; result: StocksRootInfo }
+  'ashare-stocks:choose-root': { args: []; result: ChooseStocksRootResult | null }
+  'ashare-stocks:scan-root': { args: []; result: DiscoveredStockProject[] }
+  'ashare-stocks:ensure-market': { args: []; result: CreateStockProjectResult }
+  'ashare-stocks:create': {
+    args: [input: CreateStockProjectInput]
+    result: CreateStockProjectResult
+  }
+  'ashare-stocks:read-meta-batch': {
+    args: [paths: string[]]
+    result: Record<string, StockProjectMeta>
+  }
+  'ashare-stocks:update-meta': {
+    args: [projectPath: string, patch: UpdateStockProjectPatch]
+    result: StockProjectMeta
+  }
+  'ashare-stocks:sync-chat': { args: [input: SyncStockChatInput]; result: string }
+  'ashare-stocks:read-plan-batch': {
+    args: [paths: string[]]
+    result: Record<string, StockTradePlan>
+  }
+  'ashare-stocks:write-plan': {
+    args: [projectPath: string, input: StockTradePlanInput]
+    result: StockTradePlan
+  }
+  'ashare-stocks:delete-plan': { args: [projectPath: string]; result: void }
+  'ashare-stocks:lookup-code': { args: [code: string]; result: StockLookupResult | null }
   'app:get-info': { args: []; result: AppInfo }
   'app:default-browser': { args: []; result: DefaultBrowser }
   'app:capture-rect': { args: [rect: PageRect]; result: Uint8Array | null }
@@ -683,6 +723,20 @@ export interface KettuApi {
   hostPlatform(): Platform
   /** The interface language the system's preferred languages pick, for Language › System. */
   systemLocale: Locale
+  ashareStocks: {
+    getRoot(): Promise<StocksRootInfo>
+    chooseRoot(): Promise<ChooseStocksRootResult | null>
+    scanRoot(): Promise<DiscoveredStockProject[]>
+    ensureMarket(): Promise<CreateStockProjectResult>
+    create(input: CreateStockProjectInput): Promise<CreateStockProjectResult>
+    readMetaBatch(paths: string[]): Promise<Record<string, StockProjectMeta>>
+    updateMeta(projectPath: string, patch: UpdateStockProjectPatch): Promise<StockProjectMeta>
+    syncChat(input: SyncStockChatInput): Promise<string>
+    readPlanBatch(paths: string[]): Promise<Record<string, StockTradePlan>>
+    writePlan(projectPath: string, input: StockTradePlanInput): Promise<StockTradePlan>
+    deletePlan(projectPath: string): Promise<void>
+    lookupCode(code: string): Promise<StockLookupResult | null>
+  }
   app: {
     getInfo(): Promise<AppInfo>
     /** The browser links open in outside Kettu, read once per run. */

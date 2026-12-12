@@ -32,6 +32,7 @@ import { QuitConfirm } from '@renderer/features/updates/quit-confirm'
 import { CommandConfirmDialog } from '@renderer/features/updates/command-confirm'
 import { useInstallWindow } from '@renderer/features/settings/harness-install'
 import { SidebarList, SidebarNotices } from '@renderer/features/sidebar/app-sidebar'
+import { StockChatSync } from '@renderer/features/sidebar/stock-chat-sync'
 import { useLocalShellFooter } from '@renderer/features/sidebar/local-shell-footer'
 import { SidebarHeadActions } from '@renderer/features/sidebar/sidebar-head-actions'
 import { useSidebarNav } from '@renderer/features/sidebar/sidebar-nav'
@@ -74,6 +75,7 @@ export function App() {
 
   return (
     <TooltipProvider delay={500}>
+      <StockChatSync />
       <div className="h-svh min-h-0 overflow-hidden">
         <div className="relative flex h-full w-full flex-col">
           <HostBanner />

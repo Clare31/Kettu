@@ -78,6 +78,8 @@ import { runSessionMenuAccelerator } from './session-menu-model'
 import { SubagentBadge } from './subagent-badge'
 import { useHoverOutputsPrefetch } from './use-hover-prefetch'
 import { useRenaming } from './use-renaming'
+import { formatStockSessionTitle, useStocksStore } from '@renderer/stores/stocks'
+import { SessionPhaseControl } from './session-phase-control'
 
 /**
  * A row's padding before its mark, as App Shell's chat rows: a session in a project's folder lines
@@ -137,6 +139,10 @@ export const SessionRow = memo(function SessionRow({
 }) {
   const { t } = useTranslation('sidebar')
   const { summary, children } = node
+  const stockMeta = useStocksStore((state) =>
+    summary.scratch ? undefined : state.metaByPath[summary.projectPath],
+  )
+  const stockSession = Boolean(stockMeta)
   const hostId = hostOfSession(summary)
   const otherHost = useOtherHost(hostId)
   // What an offline host's session last said is not known to hold, so it shows no state.
@@ -289,6 +295,7 @@ export const SessionRow = memo(function SessionRow({
   const title = asBot
     ? botSessionTitle(summary.bot, sessionTitle(summary), owner?.name)
     : sessionTitle(summary)
+  const displayTitle = stockMeta ? formatStockSessionTitle(title, stockMeta) : title
   const ownerProject = useProjectsStore((s) =>
     summary.scratch ? undefined : findProjectForSession(s.projects, summary),
   )
@@ -396,7 +403,7 @@ export const SessionRow = memo(function SessionRow({
         </span>
       ) : (
         <span className="ui-as-side__text" dir="auto">
-          {title}
+          {displayTitle}
         </span>
       )}
       {inlineChildToggle ? (
@@ -452,6 +459,7 @@ export const SessionRow = memo(function SessionRow({
           onPopupOpenChange={(open) => setBadgeOpen(BADGE_SUBAGENT, open)}
         />
       )}
+      {stockSession && <SessionPhaseControl summary={summary} />}
       <RowEnd empty={!hasEndContent}>
         {botBadgeLabel && (
           <span

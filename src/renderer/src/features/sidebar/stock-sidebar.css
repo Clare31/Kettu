@@ -1,0 +1,211 @@
+.kettu-stock-status,
+.kettu-stock-role-pill,
+.kettu-session-phase-tag {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: calc(var(--spacing) * 0.5);
+  max-width: calc(var(--spacing) * 28);
+  border-radius: var(--radius-sm);
+  padding: calc(var(--spacing) * 0.5) var(--spacing);
+  font-size: var(--text-caption);
+  line-height: 1.2;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+}
+
+.kettu-stock-status[data-status='holding'] {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.kettu-stock-status[data-status='watching'] {
+  color: var(--attention);
+  background: color-mix(in srgb, var(--attention) 12%, transparent);
+}
+
+.kettu-stock-status[data-status='tracking'] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.kettu-stock-status,
+.kettu-session-phase-tag {
+  cursor: pointer;
+}
+
+.kettu-stock-status:hover,
+.kettu-session-phase-tag:hover,
+.kettu-stock-plan-btn:hover {
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.kettu-stock-status:focus-visible,
+.kettu-session-phase-tag:focus-visible,
+.kettu-stock-plan-btn:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+.kettu-stock-sector {
+  margin-top: calc(var(--spacing) * 1.5);
+}
+
+.kettu-stock-sector-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 0.5);
+  border-radius: var(--radius-md);
+  padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 1);
+  background: var(--bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+
+.kettu-stock-subgroup {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.5);
+  width: 100%;
+  padding: calc(var(--spacing) * 1) calc(var(--spacing) * 0.5);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.kettu-stock-sector-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.kettu-stock-sector-icon {
+  flex-shrink: 0;
+  color: var(--attention);
+}
+
+.kettu-stock-sector[data-holding='true'] .kettu-stock-sector-icon {
+  color: var(--danger);
+}
+
+.kettu-stock-sector-name {
+  min-width: 0;
+}
+
+.kettu-stock-sector-holding {
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  padding: 1px calc(var(--spacing) * 1.25);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.kettu-stock-sector-count {
+  flex-shrink: 0;
+  min-width: calc(var(--spacing) * 4.5);
+  border-radius: var(--radius-sm);
+  padding: 1px calc(var(--spacing) * 1);
+  text-align: center;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+}
+
+.kettu-stock-sector-add {
+  opacity: 0.55;
+  transition: opacity var(--duration-fast) ease;
+}
+
+.kettu-stock-sector-head:hover .kettu-stock-sector-add,
+.kettu-stock-sector-head:focus-within .kettu-stock-sector-add {
+  opacity: 1;
+}
+
+.kettu-stock-sector-items {
+  margin-top: calc(var(--spacing) * 0.75);
+  margin-left: calc(var(--spacing) * 2.25);
+  border-left: 1.5px solid var(--border-subtle);
+  padding-left: calc(var(--spacing) * 1.5);
+}
+
+.kettu-stock-closed {
+  margin-top: calc(var(--spacing) * 2);
+}
+
+.kettu-stock-closed-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing);
+  width: 100%;
+  padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 1.5);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.kettu-stock-closed-toggle:hover {
+  color: var(--text-primary);
+}
+
+.kettu-stock-role-pill {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: calc(var(--spacing) * 20);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kettu-stock-plan-btn {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: calc(var(--spacing) * 6);
+  height: calc(var(--spacing) * 6);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.kettu-stock-plan-btn--active {
+  color: var(--attention);
+}
+
+.kettu-stock-plan-btn--active::after {
+  position: absolute;
+  top: var(--spacing);
+  right: var(--spacing);
+  width: var(--spacing);
+  height: var(--spacing);
+  border-radius: 50%;
+  background: var(--attention);
+  content: '';
+}
+
+.kettu-stock-folder .ui-as-side__text {
+  min-width: calc(var(--spacing) * 8);
+}
+
+.kettu-stock-folder .ui-as-chat-folder {
+  gap: var(--spacing);
+}
+
+.ui-as-chat-folder-row.kettu-stock-folder[data-has-tools] .kettu-row-end {
+  min-width: calc(var(--spacing) * 4);
+}
+
+.ui-as-chat-folder-row.kettu-stock-folder .kettu-row-end[data-empty] {
+  display: none;
+}
+
+.kettu-session-phase-tag {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

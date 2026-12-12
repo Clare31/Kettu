@@ -1,4 +1,73 @@
 {
+  "stock": {
+    "archive": "短线档案库",
+    "otherProjects": "其他项目",
+    "add": "添加股票",
+    "addInSector": "在「{{sector}}」下添加股票",
+    "unclassified": "未归类",
+    "edit": "编辑股票",
+    "save": "保存",
+    "saving": "保存中…",
+    "created": "股票档案已创建",
+    "updated": "股票档案已更新",
+    "empty": "还没有股票档案。",
+    "unavailable": "档案暂时无法加载。",
+    "retry": "重新加载",
+    "changeStatus": "切换跟踪状态",
+    "status": {
+      "holding": "持仓中",
+      "watching": "重点观察",
+      "tracking": "跟踪",
+      "closed": "已清仓"
+    },
+    "phase": {
+      "pre": "盘前",
+      "intraday": "盘中",
+      "post": "盘后",
+      "event": "事件"
+    },
+    "root": {
+      "title": "档案目录",
+      "choose": "选择档案目录",
+      "reveal": "在访达/资源管理器中打开",
+      "rescan": "重新扫描档案"
+    },
+    "form": {
+      "description": "创建独立的股票目录，保存会话复盘和交易计划。",
+      "code": "股票代码",
+      "name": "股票名称",
+      "lookup": "正在查询股票名称…",
+      "status": "跟踪状态",
+      "createdDate": "开始跟踪日期",
+      "sector": "题材 / 板块（可选）",
+      "note": "备注（可选）"
+    },
+    "plan": {
+      "title": "明日交易计划",
+      "add": "明日计划",
+      "edit": "编辑明日计划",
+      "save": "保存计划",
+      "clear": "清除计划",
+      "saved": "交易计划已保存",
+      "deleted": "交易计划已清除",
+      "fields": {
+        "tradeDate": "目标交易日",
+        "buyTrigger": "超预期买点条件",
+        "stopLossTrigger": "不及预期止损条件",
+        "supportLevel": "关键支撑位",
+        "resistanceLevel": "关键压力位",
+        "positionLimit": "仓位上限",
+        "invalidation": "失效条件",
+        "notes": "补充纪律（可选）"
+      }
+    },
+    "sessionDate": {
+      "title": "会话日期与阶段",
+      "date": "交易日期",
+      "phase": "会话阶段",
+      "edit": "修改交易日期"
+    }
+  },
   "nav": {
     "label": "项目和会话",
     "newSession": "新建会话",

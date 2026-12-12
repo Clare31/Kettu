@@ -1,6 +1,10 @@
 import { EventEmitter } from 'node:events'
-import type { IpcMainEvent, WebContents } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { app, dialog, type IpcMainEvent, type WebContents } from 'electron'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { STOCK_PLAN_FILE } from '@shared/ashare-stocks'
 
 // Each sender's window, a fresh one for any sender not listed.
 const windows = vi.hoisted(() => new WeakMap<object, object>())
@@ -8,7 +12,7 @@ const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unk
 const ipcListeners = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 
 vi.mock('electron', () => ({
-  app: {},
+  app: { getPath: vi.fn() },
   BrowserWindow: class {
     static fromWebContents(contents: object) {
       return windows.get(contents) ?? {}
@@ -20,7 +24,7 @@ vi.mock('electron', () => ({
   clipboard: {
     read: vi.fn(async () => []),
   },
-  dialog: {},
+  dialog: { showOpenDialog: vi.fn() },
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) => {
       ipcHandlers.set(channel, handler)
@@ -48,6 +52,7 @@ const {
   isTrusted,
   mayUse,
   notificationSoundPresetArg,
+  registerAshareStocksIpc,
   registerTrayIpc,
   whenSettled,
 } = await import('./ipc')
@@ -375,5 +380,196 @@ describe('notificationSoundPresetArg', () => {
     for (const bad of [undefined, null, '', 'Glass', '../glass.wav', 'beep', 42, {}]) {
       expect(() => notificationSoundPresetArg(bad)).toThrow()
     }
+  })
+})
+
+describe('ashare stock IPC', () => {
+  let base: string
+  const channels = [
+    ['get-root', 0],
+    ['choose-root', 0],
+    ['scan-root', 0],
+    ['ensure-market', 0],
+    ['create', 1],
+    ['read-meta-batch', 1],
+    ['update-meta', 2],
+    ['sync-chat', 1],
+    ['read-plan-batch', 1],
+    ['write-plan', 2],
+    ['delete-plan', 1],
+    ['lookup-code', 1],
+  ] as const
+  const input = {
+    kind: 'stock',
+    code: '600519',
+    name: '贵州茅台',
+    status: 'watching',
+    createdDate: '2026-12-11',
+  }
+  const plan = {
+    tradeDate: '2026-12-14',
+    buyTrigger: '放量突破压力位',
+    stopLossTrigger: '跌破支撑位',
+  }
+
+  function call(channel: string, ...args: unknown[]) {
+    return ipcHandlers.get(`ashare-stocks:${channel}`)!(eventFrom(new FakeContents()), ...args)
+  }
+
+  beforeEach(async () => {
+    base = await realpath(await mkdtemp(join(tmpdir(), 'kettu-stock-ipc-')))
+    vi.mocked(app.getPath).mockImplementation((name) => join(base, name))
+    vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: true, filePaths: [] })
+    registerAshareStocksIpc()
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await rm(base, { recursive: true, force: true })
+  })
+
+  it.each(channels)(
+    'registers %s with arity %i and rejects untrusted senders and panel pages',
+    async (channel, arity) => {
+      const name = `ashare-stocks:${channel}`
+      const handler = ipcHandlers.get(name)!
+      expect(handler).toBeTypeOf('function')
+      await expect(
+        handler(eventFrom(new FakeContents()), ...Array(arity + 1).fill(null)),
+      ).rejects.toThrow(/takes/)
+      const external = new FakeContents()
+      external.mainFrame.url = 'https://example.com/'
+      await expect(handler(eventFrom(external), ...Array(arity).fill(null))).rejects.toThrow(
+        /Rejected/,
+      )
+      const panel = new FakeContents()
+      panel.mainFrame.url = 'http://localhost:5173/tray.html'
+      await expect(handler(eventFrom(panel), ...Array(arity).fill(null))).rejects.toThrow(
+        /Rejected/,
+      )
+      const subframe = new FakeContents()
+      await expect(
+        handler({ sender: subframe, senderFrame: subframe.addFrame() }, ...Array(arity).fill(null)),
+      ).rejects.toThrow(/Rejected/)
+    },
+  )
+
+  it('handles root selection, persistence, market creation, metadata, chat, and plan storage', async () => {
+    expect(await call('get-root')).toEqual({
+      rootPath: join(base, 'documents', 'KettuStocks'),
+      isDefault: true,
+    })
+    expect(await call('choose-root')).toBeNull()
+    const root = join(base, 'archive')
+    vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: [root] })
+    expect(await call('choose-root')).toEqual({ rootPath: root, discovered: [] })
+    expect(await call('get-root')).toEqual({ rootPath: root, isDefault: false })
+    const market = (await call('ensure-market')) as { path: string }
+    const created = (await call('create', input)) as { path: string; meta: unknown }
+    expect(((await call('scan-root')) as { path: string }[]).map(({ path }) => path)).toEqual([
+      market.path,
+      created.path,
+    ])
+    expect(await call('read-meta-batch', [created.path])).toEqual({ [created.path]: created.meta })
+    expect(await call('update-meta', created.path, { status: 'holding' })).toMatchObject({
+      status: 'holding',
+    })
+    const chat = (await call('sync-chat', {
+      projectPath: created.path,
+      sessionId: 'session-abcd1234',
+      title: '盘前观察',
+      tradeDate: '2026-12-11',
+      phase: 'pre',
+      turns: [{ role: 'user', markdown: '观察量价' }],
+    })) as string
+    expect(await readFile(chat, 'utf8')).toContain('观察量价')
+    const written = await call('write-plan', created.path, plan)
+    expect(written).toMatchObject({ ...plan, version: 1 })
+    expect(await call('read-plan-batch', [created.path])).toEqual({ [created.path]: written })
+    expect(await readFile(join(created.path, STOCK_PLAN_FILE), 'utf8')).toContain('2026-12-14')
+    expect(await call('delete-plan', created.path)).toBeUndefined()
+    expect(await call('read-plan-batch', [created.path])).toEqual({})
+    expect(await readdir(join(created.path, 'plans'))).toEqual([])
+    expect(await call('lookup-code', '60051')).toBeNull()
+  })
+
+  it('rejects malformed untrusted arguments before accessing disk or network', async () => {
+    for (const bad of [
+      undefined,
+      null,
+      [],
+      {},
+      { ...input, status: 'invalid' },
+      { ...input, code: '600519.SZ' },
+      { ...input, extra: true },
+    ])
+      await expect(call('create', bad)).rejects.toThrow()
+    for (const channel of ['read-meta-batch', 'read-plan-batch']) {
+      for (const paths of [null, 'path', [1], ['relative'], Array(501).fill('/tmp')])
+        await expect(call(channel, paths)).rejects.toThrow()
+    }
+    await expect(call('update-meta', 'relative', {})).rejects.toThrow(/absolute/)
+    for (const patch of [null, [], { code: '000001' }, { name: '\0' }, { status: 'invalid' }])
+      await expect(call('update-meta', base, patch)).rejects.toThrow()
+    await expect(
+      call('sync-chat', {
+        projectPath: base,
+        sessionId: '../escape',
+        title: '复盘',
+        tradeDate: '2026-12-11',
+        turns: [],
+      }),
+    ).rejects.toThrow(/session/)
+    await expect(call('write-plan', 'relative', plan)).rejects.toThrow(/absolute/)
+    await expect(call('write-plan', base, { ...plan, tradeDate: '2026-02-29' })).rejects.toThrow()
+    await expect(call('write-plan', base, { ...plan, version: 1 })).rejects.toThrow(/Unexpected/)
+    await expect(call('delete-plan', 'relative')).rejects.toThrow(/absolute/)
+    for (const code of [undefined, null, 600519, {}, 'a'.repeat(33), '600519\0'])
+      await expect(call('lookup-code', code)).rejects.toThrow()
+    vi.mocked(dialog.showOpenDialog).mockResolvedValue({ canceled: false, filePaths: ['relative'] })
+    await expect(call('choose-root')).rejects.toThrow(/absolute/)
+  })
+
+  it('decodes GBK lookup responses and uses the 2500 ms timeout without live network', async () => {
+    const buffer = new Uint8Array([
+      ...Buffer.from('v_sh600519="1~'),
+      0xb9,
+      0xf3,
+      0xd6,
+      0xdd,
+      0xc3,
+      0xa9,
+      0xcc,
+      0xa8,
+      ...Buffer.from('~600519~";'),
+    ])
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(buffer))
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    expect(await call('lookup-code', '600519')).toEqual({
+      code: '600519',
+      exchange: 'SH',
+      symbol: '600519.SH',
+      name: '贵州茅台',
+    })
+    expect(request).toHaveBeenCalledWith('https://qt.gtimg.cn/q=sh600519', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(timeout).toHaveBeenCalledWith(2_500)
+    request.mockRejectedValue(new Error('offline'))
+    expect(await call('lookup-code', '000001')).toBeNull()
+    request.mockRejectedValue(new DOMException('timed out', 'TimeoutError'))
+    expect(await call('lookup-code', '920002')).toBeNull()
+    request.mockResolvedValue(new Response('', { status: 503 }))
+    expect(await call('lookup-code', '600519')).toBeNull()
+    request.mockResolvedValue(new Response('v_pv_none_match="1";'))
+    expect(await call('lookup-code', '600519')).toBeNull()
+    request.mockResolvedValue(new Response(''))
+    expect(await call('lookup-code', '600519')).toBeNull()
+    expect(request).toHaveBeenNthCalledWith(2, 'https://qt.gtimg.cn/q=sz000001', {
+      signal: expect.any(AbortSignal),
+    })
+    expect(request).toHaveBeenNthCalledWith(3, 'https://qt.gtimg.cn/q=bj920002', {
+      signal: expect.any(AbortSignal),
+    })
   })
 })
