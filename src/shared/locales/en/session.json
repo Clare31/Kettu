@@ -1,4 +1,39 @@
 {
+  "stockContext": {
+    "trigger": "AI context",
+    "title": "Current archive and expected AI context",
+    "archive": "Stock archive",
+    "editArchive": "Edit archive for {{name}}",
+    "status": "Status",
+    "theme": "Main theme",
+    "role": "Research role",
+    "note": "Note",
+    "plan": "Trade plan",
+    "planDate": "Plan {{date}}",
+    "addPlan": "Trade plan",
+    "thesis": "Research note",
+    "longThesis": "Long-term research note",
+    "edit": "Edit",
+    "add": "Add",
+    "record": "Record",
+    "unset": "Not set",
+    "unrecorded": "No note yet",
+    "calendarUnconfirmed": "Trading day unconfirmed",
+    "phase": {
+      "pre": "Pre-market",
+      "intraday": "Intraday",
+      "lunch": "Lunch break",
+      "post": "Post-market",
+      "closed": "Market closed"
+    },
+    "planStatus": {
+      "active": "Active",
+      "upcoming": "Upcoming",
+      "expired": "Target date passed",
+      "unconfirmed": "Unconfirmed"
+    },
+    "preview": "This shows the current archive and what the AI is expected to receive on the next turn. Kettu handles the first session snapshot and subsequent changes automatically. Commands starting with / skip stock context updates."
+  },
   "clamp": {
     "more": "Show more",
     "less": "Show less"

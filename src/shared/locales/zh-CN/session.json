@@ -1,4 +1,39 @@
 {
+  "stockContext": {
+    "trigger": "AI 上下文",
+    "title": "当前档案与预计注入上下文",
+    "archive": "股票档案",
+    "editArchive": "编辑 {{name}} 的档案",
+    "status": "状态",
+    "theme": "主线",
+    "role": "身位",
+    "note": "备注",
+    "plan": "交易预案",
+    "planDate": "预案 {{date}}",
+    "addPlan": "交易预案",
+    "thesis": "研究笔记",
+    "longThesis": "长期研究笔记",
+    "edit": "编辑",
+    "add": "添加",
+    "record": "记录",
+    "unset": "暂未设置",
+    "unrecorded": "暂未记录",
+    "calendarUnconfirmed": "交易日待确认",
+    "phase": {
+      "pre": "盘前",
+      "intraday": "盘中",
+      "lunch": "午间休市",
+      "post": "盘后",
+      "closed": "休市"
+    },
+    "planStatus": {
+      "active": "当前适用",
+      "upcoming": "尚未到目标日",
+      "expired": "已过目标日",
+      "unconfirmed": "待确认"
+    },
+    "preview": "这里展示当前档案和下一轮预计同步给 AI 的内容。后台会自动处理会话首次快照与后续增量更新。以 / 开头的命令不会触发股票增量更新。"
+  },
   "clamp": {
     "more": "展开",
     "less": "收起"

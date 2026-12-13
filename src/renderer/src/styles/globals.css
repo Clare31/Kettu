@@ -18,6 +18,7 @@
 @import './decision.css';
 @import './sync-settings.css';
 @import './theme.css';
+@import '../features/ashare/ashare.css';
 
 /* Streamdown and its code plugin style their elements with Tailwind classes. */
 @source '../../../../node_modules/streamdown/dist/*.js';

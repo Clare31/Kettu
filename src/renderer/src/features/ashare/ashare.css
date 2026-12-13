@@ -1,0 +1,57 @@
+.kettu-stock-session-bar {
+  container-type: inline-size;
+  min-height: calc(var(--spacing) * 9);
+  padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.kettu-stock-session-bar .kettu-stock-status {
+  width: auto;
+}
+
+.kettu-stock-session-bar .kettu-stock-role-pill {
+  align-items: initial;
+}
+
+.kettu-stock-context-chip {
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: var(--text-caption);
+}
+
+.kettu-stock-context-chip[data-status='expired'] {
+  color: var(--attention);
+  background: color-mix(in srgb, var(--attention) 12%, var(--bg-surface));
+}
+
+.kettu-stock-context-chip[data-status='unconfirmed'] {
+  color: var(--text-tertiary);
+}
+
+.kettu-stock-thesis-dot {
+  width: var(--spacing);
+  height: var(--spacing);
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.kettu-stock-context-popover {
+  max-width: var(--available-width);
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
+@container (width < 48rem) {
+  .kettu-stock-session-bar .kettu-stock-role-pill {
+    display: none;
+  }
+}
+
+@container (width < 40rem) {
+  .kettu-stock-session-action-label {
+    display: none;
+  }
+}

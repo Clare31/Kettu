@@ -76,6 +76,7 @@ import { InterruptedRow } from './interrupted-row'
 import { preloadRenderers, useRenderersReady } from './markdown/preload'
 import { LinkSessionContext } from './open-link'
 import { SessionHeader } from './session-header'
+import { StockSessionBar } from '@renderer/features/ashare/stock-session-bar'
 import {
   AccountMovedRow,
   ActionErrorRow,
@@ -764,6 +765,7 @@ function SessionBody({
         {...drop.handlers}
       >
         {header ?? <SessionHeader summary={summary} session={session} />}
+        <StockSessionBar projectPath={folder} />
         <div
           ref={stageRef}
           className="ks-session-stage relative flex min-h-0 flex-1"

@@ -1,5 +1,29 @@
 {
   "stock": {
+    "thesis": {
+      "title": "长期研究笔记",
+      "fields": {
+        "coreLogic": "核心上涨逻辑",
+        "keyDivergence": "关键分歧与持续关注",
+        "invalidation": "逻辑失效条件",
+        "timeline": "逻辑演变记录",
+        "entryDate": "记录日期",
+        "entrySummary": "演变摘要",
+        "details": "详细补充笔记"
+      },
+      "addEntry": "添加演变记录",
+      "removeEntry": "删除演变记录",
+      "detailsHint": "仅本地保存与导出，不自动全量发给 AI。",
+      "exportNotice": "保存后自动导出 research-note.md 供阅读。导出文件是只读视图，直接修改不会写回，请在此窗口编辑。",
+      "updated": "上次更新：{{date}} · {{author}}",
+      "author": { "user": "用户", "agent": "AI" },
+      "clear": "清空笔记",
+      "save": "保存笔记",
+      "saved": "已保存研究笔记",
+      "deleted": "已清空研究笔记",
+      "saveFailed": "未能保存研究笔记",
+      "deleteFailed": "未能清空研究笔记"
+    },
     "archive": "短线档案库",
     "otherProjects": "其他项目",
     "add": "添加股票",

@@ -1,5 +1,29 @@
 {
   "stock": {
+    "thesis": {
+      "title": "Long-term research note",
+      "fields": {
+        "coreLogic": "Core bullish thesis",
+        "keyDivergence": "Key disagreements and what to watch",
+        "invalidation": "Invalidation conditions",
+        "timeline": "Thesis timeline",
+        "entryDate": "Entry date",
+        "entrySummary": "What changed",
+        "details": "Additional research notes"
+      },
+      "addEntry": "Add timeline entry",
+      "removeEntry": "Remove timeline entry",
+      "detailsHint": "Saved and exported locally. The full text is never sent to AI automatically.",
+      "exportNotice": "Saving exports research-note.md as a read-only view. Edits to the export do not sync back. Edit the note here.",
+      "updated": "Last updated {{date}} · {{author}}",
+      "author": { "user": "User", "agent": "AI" },
+      "clear": "Clear note",
+      "save": "Save note",
+      "saved": "Research note saved",
+      "deleted": "Research note cleared",
+      "saveFailed": "Could not save research note",
+      "deleteFailed": "Could not clear research note"
+    },
     "archive": "Trading archive",
     "otherProjects": "Other projects",
     "add": "Add stock",

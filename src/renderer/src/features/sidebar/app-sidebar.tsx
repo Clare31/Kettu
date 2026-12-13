@@ -121,6 +121,7 @@ import { AddSectorDialog } from './add-sector-dialog'
 import { StockArchiveSection } from './stock-archive-section'
 import { StockPlanDialog, StockPlanTrigger } from './stock-plan-dialog'
 import { StockStatusBadge } from './stock-status-badge'
+import { StockThesisDialog } from '@renderer/features/ashare/stock-thesis-dialog'
 import './stock-sidebar.css'
 
 /**
@@ -261,6 +262,7 @@ export function SidebarList() {
       <AddStockDialog />
       <AddSectorDialog />
       <StockPlanDialog />
+      <StockThesisDialog />
       {importing && (
         <ImportSessionsDialog
           project={importing.project}

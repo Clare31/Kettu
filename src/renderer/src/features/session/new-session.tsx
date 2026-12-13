@@ -91,6 +91,9 @@ import {
 } from '@renderer/stores/projects'
 import { hostOfSession, sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
+import { StockPromptTemplates } from '@renderer/features/ashare/stock-prompt-templates'
+import { StockSessionBar } from '@renderer/features/ashare/stock-session-bar'
+import { useStocksStore } from '@renderer/stores/stocks'
 import { useKettuRoles } from '@renderer/stores/kettu-roles'
 import { useHostWorkflows } from '@renderer/stores/workflows'
 import { useTasksStore } from '@renderer/stores/tasks'
@@ -308,6 +311,7 @@ export function NewSessionView({
           </NoDrag>
         )}
       </TopBar>
+      {startPath && <StockSessionBar projectPath={startPath} />}
       <ColumnScroller className="flex flex-col pb-(--top-bar)">
         <section className="ui-as-start kettu-start" data-phase="start">
           <StartStyles />
@@ -1034,6 +1038,9 @@ function DraftComposer({
           o.category === 'thought_level',
       ))
 
+  const stockKind = useStocksStore((s) =>
+    projectPath ? s.metaByPath[projectPath]?.kind : undefined,
+  )
   const handleSelectProvider = (selection: ProviderModelSelection): void => {
     if (selection.provider && selection.protocol) {
       setDraftProvider({
@@ -1104,6 +1111,19 @@ function DraftComposer({
           addDisabled={add.disabled}
           addRequest={box.addRequest}
           {...modeControl}
+          start={
+            !workflowMode && stockKind ? (
+              <StockPromptTemplates
+                kind={stockKind}
+                onInsert={(prompt) => {
+                  const current = editor.current?.text() ?? box.source.text
+                  const next = current.trim() ? `${current.trimEnd()}\n\n${prompt}` : prompt
+                  box.update(next, next.length)
+                  box.focus()
+                }}
+              />
+            ) : undefined
+          }
           extra={<PromptStashControls stash={stash} />}
           models={[]}
           modelSlot={

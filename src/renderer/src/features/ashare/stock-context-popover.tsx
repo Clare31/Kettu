@@ -1,0 +1,176 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { AiBrain01Icon } from '@hugeicons/core-free-icons'
+import { useTranslation } from 'react-i18next'
+import {
+  evaluatePlanDateStatus,
+  formatStockThesisSummary,
+  inferAshareMarketPhase,
+  tradeDateFromEpoch,
+} from '@shared/ashare-stocks'
+import { Button } from '@renderer/components/ui/button'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@renderer/components/ui/popover'
+import { Glyph } from '@renderer/features/shell/glyph'
+import { stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
+
+export function StockContextPopover({ projectPath, now }: { projectPath: string; now: Date }) {
+  const { t } = useTranslation(['session', 'sidebar'])
+  const meta = useStocksStore((state) => state.metaByPath[projectPath])
+  const plan = useStocksStore((state) => state.planByPath[projectPath])
+  const thesis = useStocksStore((state) => state.thesisByPath[projectPath])
+  const [open, setOpen] = useState(false)
+  const transferredFocus = useRef(false)
+  if (!meta) return null
+
+  const market = inferAshareMarketPhase(now)
+  const planStatus = plan ? evaluatePlanDateStatus(plan.tradeDate, now).status : undefined
+  const label = t('stockContext.trigger')
+  const unset = t('stockContext.unset')
+  function edit(target: 'openEditDialog' | 'openPlanDialog' | 'openThesisDialog') {
+    transferredFocus.current = true
+    setOpen(false)
+    useStocksStore.getState()[target](projectPath)
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) transferredFocus.current = false
+        setOpen(next)
+      }}
+    >
+      <PopoverTrigger
+        render={<Button variant="ghost" size="xs" title={label} aria-label={label} />}
+      >
+        <Glyph icon={AiBrain01Icon} size={12} />
+        <span className="kettu-stock-session-action-label">{label}</span>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="kettu-stock-context-popover w-80 p-3 sm:w-96"
+        finalFocus={() => !transferredFocus.current}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <PopoverTitle className="text-small text-primary">{t('stockContext.title')}</PopoverTitle>
+          <span
+            className="kettu-stock-context-chip px-1.5 py-0.5"
+            data-status={market.calendarConfirmed ? undefined : 'unconfirmed'}
+          >
+            {t(`stockContext.phase.${market.phase}`)}
+            {!market.calendarConfirmed && ` · ${t('stockContext.calendarUnconfirmed')}`}
+          </span>
+        </div>
+        <ContextSection
+          title={t('stockContext.archive')}
+          action={t('stockContext.edit')}
+          onEdit={() => edit('openEditDialog')}
+        >
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
+            <ContextField label={t('stockContext.status')}>
+              {t(`sidebar:stock.status.${meta.status}`)}
+            </ContextField>
+            <ContextField label={t('stockContext.theme')}>
+              {stockSectorKey(meta) || unset}
+            </ContextField>
+            <ContextField label={t('stockContext.role')}>
+              {meta.currentRole
+                ? [meta.currentRole.role, meta.currentRole.reason].filter(Boolean).join(' · ')
+                : unset}
+            </ContextField>
+            <ContextField label={t('sidebar:stock.conceptsLabel')}>
+              {meta.concepts?.join(t('summary.nameSeparator')) || unset}
+            </ContextField>
+            <ContextField label={t('stockContext.note')}>{meta.note || unset}</ContextField>
+          </dl>
+        </ContextSection>
+        <ContextSection
+          title={t('stockContext.plan')}
+          action={t(plan ? 'stockContext.edit' : 'stockContext.add')}
+          onEdit={() => edit('openPlanDialog')}
+        >
+          {plan && planStatus ? (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
+              <ContextField label={t('sidebar:stock.plan.fields.tradeDate')}>
+                <span className="mr-2">{plan.tradeDate}</span>
+                <span
+                  className="kettu-stock-context-chip inline-block px-1.5 py-0.5"
+                  data-status={planStatus}
+                >
+                  {t(`stockContext.planStatus.${planStatus}`)}
+                </span>
+              </ContextField>
+              <ContextField label={t('sidebar:stock.plan.fields.buyTrigger')}>
+                {plan.buyTrigger || unset}
+              </ContextField>
+              <ContextField label={t('sidebar:stock.plan.fields.stopLossTrigger')}>
+                {plan.stopLossTrigger || unset}
+              </ContextField>
+            </dl>
+          ) : (
+            <p>{unset}</p>
+          )}
+        </ContextSection>
+        <ContextSection
+          title={t('stockContext.longThesis')}
+          action={t(thesis ? 'stockContext.edit' : 'stockContext.record')}
+          onEdit={() => edit('openThesisDialog')}
+        >
+          {thesis ? (
+            <>
+              <p className="mb-1 text-caption text-tertiary">
+                {t('sidebar:stock.thesis.updated', {
+                  date: tradeDateFromEpoch(thesis.updatedAt),
+                  author: t(`sidebar:stock.thesis.author.${thesis.updatedBy}`),
+                })}
+              </p>
+              <p className="wrap-anywhere">{formatStockThesisSummary(thesis)}</p>
+            </>
+          ) : (
+            <p>{t('stockContext.unrecorded')}</p>
+          )}
+        </ContextSection>
+        <p className="border-t border-subtle pt-2 text-caption text-tertiary">
+          {t('stockContext.preview')}
+        </p>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function ContextSection({
+  title,
+  action,
+  onEdit,
+  children,
+}: {
+  title: string
+  action: string
+  onEdit(): void
+  children: ReactNode
+}) {
+  return (
+    <section className="border-t border-subtle pt-1.5 text-small text-secondary">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="font-medium text-primary">{title}</h3>
+        <Button variant="ghost" size="xs" aria-label={`${action} · ${title}`} onClick={onEdit}>
+          {action}
+        </Button>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function ContextField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-tertiary">{label}</dt>
+      <dd className="wrap-anywhere">{children}</dd>
+    </>
+  )
+}

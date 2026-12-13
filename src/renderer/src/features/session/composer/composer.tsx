@@ -35,6 +35,7 @@ import {
 import { ChatComposer } from '@renderer/components/affect/chat-composer'
 import { toast } from '@renderer/components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import { StockPromptTemplates } from '@renderer/features/ashare/stock-prompt-templates'
 import { useCachePhase } from '@renderer/features/prompt-cache/cache-phase'
 import { fileUrlPath, limitPhrase, relativePath, resetTime } from '@renderer/lib/format'
 import { emitAppEvent, onAppEvent } from '@renderer/app/events'
@@ -63,6 +64,7 @@ import { startConfig } from '@renderer/features/session/new-session/start-option
 import { runningWorkOf, workItems, type WorkItem } from '@renderer/features/sidebar/running-work'
 import { setPaneSelection, useArtifactsStore } from '@renderer/stores/artifacts'
 import { useSettingsStore } from '@renderer/stores/settings'
+import { useStocksStore } from '@renderer/stores/stocks'
 import { showSending, suppressSuggestion, useThreadsStore } from '@renderer/stores/threads'
 import {
   artifactShown,
@@ -313,6 +315,7 @@ export function Composer({
     heldOutside,
   })
   const folder = useSessionFolder(sessionId) ?? session.projectPath
+  const stockKind = useStocksStore((state) => (folder ? state.metaByPath[folder]?.kind : undefined))
   const isScratch = useSessionsStore((s) => !!s.byId[sessionId]?.scratch)
   const box = usePromptBox({
     draft: sessionId,
@@ -1555,6 +1558,19 @@ export function Composer({
               {leftOthers.map((o) => (
                 <OptionMenu key={o.id} option={o} onSelect={set} />
               ))}
+              {stockKind && (
+                <StockPromptTemplates
+                  kind={stockKind}
+                  onInsert={(promptText) => {
+                    const current = box.editor.current?.text() ?? box.source.text
+                    const next = current.trim()
+                      ? `${current.trimEnd()}\n\n${promptText}`
+                      : promptText
+                    box.update(next, next.length)
+                    box.focus()
+                  }}
+                />
+              )}
             </>
           )
         }

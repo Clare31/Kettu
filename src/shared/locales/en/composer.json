@@ -1,4 +1,55 @@
 {
+  "stockTemplates": {
+    "trigger": "Prompt templates",
+    "manage": "Manage templates…",
+    "manageTitle": "Manage prompt templates",
+    "scope": {
+      "stock": "Stock templates",
+      "market": "Market templates"
+    },
+    "untitled": "Untitled template",
+    "add": "Add template",
+    "remove": "Delete template",
+    "titleField": "Template title",
+    "promptField": "Prompt text",
+    "reset": "Restore defaults",
+    "save": "Save templates",
+    "saveFailed": "Could not save templates",
+    "items": {
+      "intraday": {
+        "title": "Analyze intraday chart",
+        "prompt": "Use the intraday chart I provided to assess price and volume, buying support, and turning points. Mark the support and resistance levels visible in the chart and distinguish observed signals from judgments that need verification."
+      },
+      "candles": {
+        "title": "Analyze candlestick chart",
+        "prompt": "Use the candlestick chart I provided to assess the trend, key levels, changes in price and volume, and invalidation conditions. Separate data visible in the chart from information that still needs verification."
+      },
+      "sectorRole": {
+        "title": "Assess sector role",
+        "prompt": "Use the current archive and available evidence to assess this stock's role in its sector, its link to the main theme, and the signals that would justify raising or lowering that assessment."
+      },
+      "tradePlan": {
+        "title": "Draft next trade plan",
+        "prompt": "Draft a plan for the next trading session. Include an upside entry trigger, a downside stop trigger, a position limit, and invalidation conditions. Show me the draft for confirmation."
+      },
+      "stockReview": {
+        "title": "Review after market close",
+        "prompt": "Review today's price, volume, and sector performance. Compare them with the original plan, identify what matched, exceeded, or fell short of expectations, and list what to verify next session."
+      },
+      "marketReview": {
+        "title": "15-minute market review",
+        "prompt": "Prepare a 15-minute post-market review covering the sentiment cycle, leading themes, limit-up leaders, and opening auction signals to watch. Cite the data sources and flag information still to be verified."
+      },
+      "auction": {
+        "title": "Opening auction scenarios",
+        "prompt": "Lay out three opening auction scenarios: strength, divergence, and weakness. For each, give the stocks to watch, confirmation signals, and invalidation conditions."
+      },
+      "rotation": {
+        "title": "Assess theme rotation",
+        "prompt": "Compare the current leading theme with possible successors by persistence, breadth, and performance of key stocks. Explain what evidence supports a rotation and what still needs verification."
+      }
+    }
+  },
   "prompt": {
     "label": "Message {{agent}}",
     "placeholder": {
