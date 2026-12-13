@@ -37,6 +37,7 @@
     "edit": "Edit stock",
     "save": "Save",
     "saving": "Saving…",
+    "reused": "Opened the existing archive for this stock code",
     "created": "Stock archive created",
     "updated": "Stock archive updated",
     "empty": "No stock archives yet.",

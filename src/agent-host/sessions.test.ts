@@ -11761,8 +11761,53 @@ describe('Codex missing speed option and child sub-session auto-start (#3399)', 
       ensureReady: async () => runtime,
       offersFullAccess: () => true,
     }
-    return { agents, prompted, setCalls, configs }
+    return { agents, prompted, setCalls, configs, connection }
   }
+
+  it('sends stock changes only on the wire and preserves the opening snapshot', async () => {
+    const repo = path.join(dir, 'stock')
+    await mkdir(repo)
+    const save = (status: string) =>
+      writeFile(
+        path.join(repo, '.kettu-stock.json'),
+        JSON.stringify({
+          version: 1,
+          kind: 'stock',
+          code: '600519',
+          name: 'Example',
+          symbol: '600519.SH',
+          createdDate: '2026-12-01',
+          status,
+        }),
+      )
+    await save('watching')
+    const fake = makeCodexRuntime(() => [])
+    const prompt = vi.spyOn(fake.connection, 'prompt')
+    const { sessions } = manager({}, { agents: fake.agents })
+    await sessions.load()
+    const content = [{ type: 'text' as const, text: 'Review' }]
+    const session = await sessions.create({ agentId: 'codex', projectPath: repo, prompt: content })
+    const sent = async (n: number) => {
+      await vi.waitFor(async () => {
+        expect(prompt).toHaveBeenCalledTimes(n)
+        expect((await sessions.snapshot(session.id)).session.status).toBe('ready')
+      })
+      return JSON.stringify(prompt.mock.calls[n - 1])
+    }
+    expect(await sent(1)).toContain('重点观察')
+    await save('holding')
+    await sessions.prompt(session.id, content)
+    expect(await sent(2)).toContain('持仓中')
+    await sessions.prompt(session.id, content)
+    expect(await sent(3)).not.toContain('持仓中')
+    const entries = (await sessions.snapshot(session.id)).entries
+    expect(JSON.stringify(entries)).not.toContain('重点观察')
+    const { readdir } = await import('node:fs/promises')
+    const folder = path.join(repo, 'snapshots')
+    const files = await readdir(folder)
+    expect(files).toHaveLength(1)
+    expect(await readFile(path.join(folder, files[0]!), 'utf8')).toContain('watching')
+  })
 
   it('auto-starts a Codex child sub-session without holding when remembered service-tier is unavailable', async () => {
     const repo = path.join(dir, 'repo-3399-child')

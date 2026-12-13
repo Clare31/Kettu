@@ -214,6 +214,90 @@ export interface UpdateStockProjectPatch {
   currentRole?: StockRole | null
 }
 
+export function parseCreateStockProjectInput(raw: unknown): CreateStockProjectInput {
+  const record = recordOf(raw, [
+    'kind',
+    'code',
+    'name',
+    'status',
+    'createdDate',
+    'sector',
+    'concepts',
+    'note',
+    'currentRole',
+  ])
+  if (record.kind !== 'stock' && record.kind !== 'market')
+    throw new Error('Invalid stock project kind')
+  if (!isStockStatus(record.status)) throw new Error('Invalid stock status')
+  if (!isValidTradeDate(record.createdDate)) throw new Error('Invalid stock date')
+  const parsed = parseStockCode(record.code)
+  if (
+    (record.kind === 'stock' && !parsed) ||
+    (record.kind === 'market' && record.code !== 'MARKET')
+  )
+    throw new Error('Invalid stock code')
+  const sector = textOf(record.sector, 40)
+  const concepts =
+    record.concepts === undefined
+      ? []
+      : parseStockConcepts(record.concepts).filter((concept) => concept !== sector)
+  const note = textOf(record.note, 300)
+  const name = textOf(record.name, 60)
+  if (!name) throw new Error('Invalid stock text')
+  if (record.currentRole !== undefined && record.kind !== 'stock')
+    throw new Error('Stock roles require a stock workspace')
+  const currentRole =
+    record.currentRole === undefined ? undefined : parseStockRole(record.currentRole)
+  return {
+    kind: record.kind,
+    code: parsed?.code ?? 'MARKET',
+    name,
+    status: record.status,
+    createdDate: record.createdDate,
+    ...(sector ? { sector } : {}),
+    ...(concepts.length ? { concepts } : {}),
+    ...(note ? { note } : {}),
+    ...(currentRole ? { currentRole } : {}),
+  }
+}
+
+export function parseStockProjectMeta(raw: unknown): StockProjectMeta | null {
+  try {
+    const record = recordOf(raw)
+    if (record.version !== 1) return null
+    const input = parseCreateStockProjectInput({
+      kind: record.kind,
+      code: record.code,
+      name: record.name,
+      status: record.status,
+      createdDate: record.createdDate,
+      sector: record.sector,
+      concepts: record.concepts,
+      note: record.note,
+      currentRole: record.currentRole,
+    })
+    const parsed = input.kind === 'stock' ? parseStockCode(record.code) : null
+    if (record.symbol !== (parsed?.symbol ?? null) || record.code !== (parsed?.code ?? 'MARKET'))
+      return null
+    const meta: StockProjectMeta = {
+      ...input,
+      version: 1,
+      code: parsed?.code ?? 'MARKET',
+      symbol: parsed?.symbol ?? null,
+    }
+    if (record.roleSnapshots !== undefined) {
+      const snapshots = recordOf(record.roleSnapshots)
+      if (Object.keys(snapshots).length > 1_000) return null
+      meta.roleSnapshots = {}
+      for (const [id, role] of Object.entries(snapshots))
+        meta.roleSnapshots[stockSessionKey(id)] = parseStockRole(role)
+    }
+    return meta
+  } catch {
+    return null
+  }
+}
+
 export interface StockUpsertItemInput {
   code: string
   name?: string
@@ -368,6 +452,7 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
 }
 
 export interface CreateStockProjectResult {
+  reused?: boolean
   path: string
   meta: StockProjectMeta
 }

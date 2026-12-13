@@ -144,7 +144,7 @@ function StockForm({
           ...(currentRole ? { currentRole } : meta?.currentRole ? { currentRole: null } : {}),
         })
       } else {
-        await useStocksStore.getState().createStock({
+        const result = await useStocksStore.getState().createStock({
           kind: 'stock',
           code: parsed!.code,
           name,
@@ -155,6 +155,11 @@ function StockForm({
           note,
           ...(currentRole ? { currentRole } : {}),
         })
+        if (result.reused) {
+          useStocksStore.getState().openEditDialog(result.path)
+          toast(t('stock.reused'))
+          return
+        }
       }
       toast(t(path ? 'stock.updated' : 'stock.created'), undefined, { tone: 'success' })
       close()

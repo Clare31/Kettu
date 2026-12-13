@@ -1,6 +1,7 @@
 // Live sessions: the authoritative thread state, prompts, permissions, cancellation, the
 // session lifecycle, sub-sessions, and the session index.
 
+import { prepareStockContext, type StockContextState } from './ashare/context'
 import {
   decodeProviderModelChoice,
   type SessionProviderSwitchResult,
@@ -1370,6 +1371,7 @@ interface StartedModeHold {
 }
 
 interface Live {
+  stockContext?: StockContextState
   id: string
   record: SessionRecord
   /** The library as the agent last attached with it, from `SessionMcp.libraryPrint`. */
@@ -3343,6 +3345,23 @@ export class SessionManager {
       extraRoots: workspace.extraRoots,
       supportsAdditionalDirectories: this.supportsAdditionalDirectories(record, runtime),
       platform: this.deps.platform,
+    })
+  }
+
+  private stockUpdate(live: Live, entryId?: string | null) {
+    if (live.record.scratch || !live.record.projectPath || live.record.origin === 'subagent')
+      return null
+    return prepareStockContext({
+      path: live.record.projectPath,
+      id: live.id,
+      previous: live.stockContext,
+      first:
+        !!entryId &&
+        !live.record.imported &&
+        !live.partial &&
+        !live.windowFrom &&
+        !live.record.lastTurn &&
+        live.thread.order.find((id) => live.thread.byId[id]?.kind === 'user') === entryId,
     })
   }
 
@@ -10203,6 +10222,7 @@ export class SessionManager {
       live.connection.unregister(live.record.acpSessionId, live.target)
     }
     live.connection = connection
+    live.stockContext = undefined
     this.syncIdleRelease()
     connection.register(live.record.acpSessionId, live.target)
     // An agent that reports background tasks says so with a list, empty until it has any.
@@ -11169,6 +11189,7 @@ export class SessionManager {
     }
     // A compacted context lost what went ahead of a prompt, so the next prompt sends it again.
     if (!live.replaying && output.patches.some((patch) => compacted(live.thread, patch))) {
+      live.stockContext = undefined
       live.compactedSinceBaseline = true
       // 压缩完成后标记 Bot 主对话上下文为脏，确保下一轮自动重新注入角色、记忆目录与活跃工作摘要，防止失忆。
       if (live.record.origin === 'bot_main') {
@@ -18592,12 +18613,15 @@ export class SessionManager {
         this.dirtyBotContextSessions.has(live.id)
           ? await this.botMainContextFor(live.id, live.record)
           : null
+      const stockUpdate =
+        isUserMessage && !opensWithCommand(resolved.wire) ? await this.stockUpdate(live) : null
       if (!live.turn || live.turn.ended || !live.connection) return queueAtFront()
       // Ensure the prior reply segment is closed before starting the new user turn.
       if (live.turn && !live.turn.ended && !live.turn.settledByWait) {
         this.emitWaitingTurnEnd(live, live.turn, this.now())
       }
       let steerWire: PromptBlock[] = resolved.wire
+      if (stockUpdate) steerWire = [{ type: 'text', text: stockUpdate.text + '\n\n' }, ...steerWire]
       if (botContext) {
         steerWire = [{ type: 'text', text: `${botContext}\n\n` }, ...steerWire]
       }
@@ -18606,6 +18630,7 @@ export class SessionManager {
       }
       const outcome = await live.connection.steer(live.record.acpSessionId, steerWire)
       if (outcome === 'promptRequired') return queueAtFront()
+      if (stockUpdate) live.stockContext = stockUpdate.state
       if (botContext) this.dirtyBotContextSessions.delete(live.id)
       const now = this.now()
       // A follow-up sent while idle waiting on background work begins a new turn rather than
@@ -18825,6 +18850,8 @@ export class SessionManager {
       this.dirtyBotContextSessions.has(live.id)
         ? await this.botMainContextFor(live.id, live.record)
         : null
+    const stockUpdate =
+      isUserMessage && !opensWithCommand(resolved.wire) ? await this.stockUpdate(live) : null
     if (!live.turn || live.turn.ended || !live.connection) {
       throw new HostError('busy', t('session.noTurn'))
     }
@@ -18832,6 +18859,7 @@ export class SessionManager {
       this.emitWaitingTurnEnd(live, live.turn, this.now())
     }
     let steerWire: PromptBlock[] = resolved.wire
+    if (stockUpdate) steerWire = [{ type: 'text', text: stockUpdate.text + '\n\n' }, ...steerWire]
     if (botContext) {
       steerWire = [{ type: 'text', text: `${botContext}\n\n` }, ...steerWire]
     }
@@ -18851,6 +18879,7 @@ export class SessionManager {
       if (canSend(live.thread.session.status)) this.drainQueue(live)
       return false
     }
+    if (stockUpdate) live.stockContext = stockUpdate.state
     if (botContext) this.dirtyBotContextSessions.delete(live.id)
     const now = this.now()
     const steered: ThreadEntry = {
@@ -20524,6 +20553,11 @@ export class SessionManager {
             wire = [{ type: 'text', text: `${botMentionGuidance}\n\n` }, ...wire]
           }
         }
+        const previousStockContext = live.stockContext
+        const stockUpdate =
+          isUserMessage && !slash ? await this.stockUpdate(live, turn.entryId) : null
+        if (turn.ended) return
+        if (stockUpdate) wire = [{ type: 'text', text: stockUpdate.text + '\n\n' }, ...wire]
         const attached =
           attempt === 0 ? await this.pluginAttachments(live, turn, resolved.wire) : []
         if (turn.ended) return
@@ -20668,6 +20702,13 @@ export class SessionManager {
         }
         this.disarmSilentStallTimer(turn)
         if (turn.ended || live.turn !== turn) return
+        if (
+          stockUpdate &&
+          previousStockContext === live.stockContext &&
+          !turn.cacheCheck.compacted &&
+          result.stopReason === 'end_turn'
+        )
+          live.stockContext = stockUpdate.state
         if (
           (turn.silentStall?.retries ?? 0) > 0 &&
           result.stopReason === 'end_turn' &&

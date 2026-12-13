@@ -9,6 +9,7 @@ import {
 import {
   deleteStockPlan,
   ensureMarketWorkspace,
+  findStockArchive,
   getCustomSectors,
   getPinnedSectors,
   getStocksRoot,
@@ -24,7 +25,7 @@ import {
 async function targetOf(rootPath: string, projectPath: string, code?: string) {
   if (code === 'MARKET') return ensureMarketWorkspace(rootPath)
   if (code) {
-    const found = (await scanStocksRoot(rootPath)).find(({ meta }) => meta.code === code)
+    const found = await findStockArchive(rootPath, code)
     if (!found) throw new Error(`Stock archive ${code} not found`)
     return found
   }

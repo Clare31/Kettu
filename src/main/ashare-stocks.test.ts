@@ -828,3 +828,30 @@ describe('Tencent quote parsing without network', () => {
       expect(await lookupStockByCode(code)).toBeNull()
   })
 })
+
+describe('archive identity', () => {
+  it('shares one code across manual and tool creates without overwriting an active position', async () => {
+    const first = await createStockProject(root, { ...stock, status: 'holding' })
+    const second = await createStockProject(root, { ...stock, name: '另一名称' })
+    expect(second.path).toBe(first.path)
+    expect(second.meta.status).toBe('holding')
+    await updateStockMeta(first.path, { status: 'closed' })
+    expect((await createStockProject(root, stock)).meta.status).toBe('watching')
+    const [manual, tool] = await Promise.all([
+      createStockProject(root, { ...stock, code: '000001' }),
+      upsertStockArchive(root, { code: '000001', name: '平安银行' }),
+    ])
+    expect(manual.path).toBe(tool.path)
+  })
+  it('refuses ambiguous codes without touching either archive', async () => {
+    const first = await createStockProject(root, stock)
+    const copy = join(root, 'copy')
+    await mkdir(copy)
+    await writeFile(join(copy, STOCK_META_FILE), JSON.stringify(first.meta))
+    await expect(upsertStockArchive(root, { code: stock.code, note: 'changed' })).rejects.toThrow(
+      /600519/,
+    )
+    await expect(createStockProject(root, stock)).rejects.toThrow(/600519/)
+    expect((await scanStocksRoot(root)).map((x) => x.meta.note)).toEqual([undefined, undefined])
+  })
+})

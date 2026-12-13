@@ -23,6 +23,8 @@ import {
   parseSectorNames,
   parseStockCode,
   parseStockConcepts,
+  parseCreateStockProjectInput,
+  parseStockProjectMeta,
   parseStockRole,
   parseStockTradePlan,
   parseStockTradePlanInput,
@@ -47,6 +49,7 @@ import {
 } from '@shared/ashare-stocks'
 
 const CONFIG_FILE = 'ashare-stocks-config.json'
+export { parseCreateStockProjectInput, parseStockProjectMeta } from '@shared/ashare-stocks'
 const mutations = new Map<string, Promise<unknown>>()
 
 function recordOf(raw: unknown, keys?: readonly string[]): Record<string, unknown> {
@@ -279,90 +282,6 @@ export async function setStocksRoot(
   return { rootPath, discovered: await scanStocksRoot(rootPath) }
 }
 
-export function parseCreateStockProjectInput(raw: unknown): CreateStockProjectInput {
-  const record = recordOf(raw, [
-    'kind',
-    'code',
-    'name',
-    'status',
-    'createdDate',
-    'sector',
-    'concepts',
-    'note',
-    'currentRole',
-  ])
-  if (record.kind !== 'stock' && record.kind !== 'market')
-    throw new Error('Invalid stock project kind')
-  if (!isStockStatus(record.status)) throw new Error('Invalid stock status')
-  if (!isValidTradeDate(record.createdDate)) throw new Error('Invalid stock date')
-  const parsed = parseStockCode(record.code)
-  if (
-    (record.kind === 'stock' && !parsed) ||
-    (record.kind === 'market' && record.code !== 'MARKET')
-  ) {
-    throw new Error('Invalid stock code')
-  }
-  const sector = cleanText(record.sector, 40)
-  const concepts =
-    record.concepts === undefined
-      ? []
-      : parseStockConcepts(record.concepts).filter((concept) => concept !== sector)
-  const note = cleanText(record.note, 300)
-  if (record.currentRole !== undefined && record.kind !== 'stock')
-    throw new Error('Stock roles require a stock workspace')
-  const currentRole =
-    record.currentRole === undefined ? undefined : parseStockRole(record.currentRole)
-  return {
-    kind: record.kind,
-    code: parsed?.code ?? 'MARKET',
-    name: cleanText(record.name, 60, true),
-    status: record.status,
-    createdDate: record.createdDate,
-    ...(sector ? { sector } : {}),
-    ...(concepts.length ? { concepts } : {}),
-    ...(note ? { note } : {}),
-    ...(currentRole ? { currentRole } : {}),
-  }
-}
-
-export function parseStockProjectMeta(raw: unknown): StockProjectMeta | null {
-  try {
-    const record = recordOf(raw)
-    if (record.version !== 1) return null
-    const input = parseCreateStockProjectInput({
-      kind: record.kind,
-      code: record.code,
-      name: record.name,
-      status: record.status,
-      createdDate: record.createdDate,
-      sector: record.sector,
-      concepts: record.concepts,
-      note: record.note,
-      currentRole: record.currentRole,
-    })
-    const parsed = input.kind === 'stock' ? parseStockCode(record.code) : null
-    if (record.symbol !== (parsed?.symbol ?? null) || record.code !== (parsed?.code ?? 'MARKET'))
-      return null
-    const meta: StockProjectMeta = {
-      ...input,
-      version: 1,
-      code: parsed?.code ?? 'MARKET',
-      symbol: parsed?.symbol ?? null,
-    }
-    if (record.roleSnapshots !== undefined) {
-      const snapshots = recordOf(record.roleSnapshots)
-      if (Object.keys(snapshots).length > 1_000) return null
-      meta.roleSnapshots = {}
-      for (const [id, role] of Object.entries(snapshots)) {
-        meta.roleSnapshots[sessionKey(id)] = parseStockRole(role)
-      }
-    }
-    return meta
-  } catch {
-    return null
-  }
-}
-
 async function readMeta(folder: string): Promise<StockProjectMeta | null> {
   const file = join(folder, STOCK_META_FILE)
   if (!(await assertFile(file))) return null
@@ -451,13 +370,35 @@ async function createWorkspace(
   })
 }
 
+export async function findStockArchive(root: string, code: string) {
+  const matches = (await scanStocksRoot(root)).filter(({ meta }) => meta.code === code)
+  if (matches.length > 1)
+    throw new Error(`股票 ${code} 存在多份档案，请先核对档案目录。未修改任何一份。`)
+  return matches[0]
+}
+
+async function createNamedStock(root: string, input: CreateStockProjectInput) {
+  const code = input.code
+  return createWorkspace(root, input, `${code}-${segment(input.name) || code}`)
+}
+
 export async function createStockProject(
   rootPath: string,
   rawInput: unknown,
 ): Promise<CreateStockProjectResult> {
   const input = parseCreateStockProjectInput(rawInput)
-  const code = input.kind === 'stock' ? parseStockCode(input.code)!.code : 'MARKET'
-  return createWorkspace(rootPath, input, `${code}-${segment(input.name) || code}`)
+  const root = await ensureStocksRootDir(rootPath)
+  if (input.kind === 'market') return ensureMarketWorkspace(root)
+  const code = parseStockCode(input.code)!.code
+  return serialize(`upsert:${root}:${code}`, async () => {
+    const found = await findStockArchive(root, code)
+    if (!found) return createNamedStock(root, { ...input, code })
+    const meta =
+      found.meta.status === 'closed' && input.status !== 'closed'
+        ? await updateStockMeta(found.path, { status: input.status })
+        : found.meta
+    return { path: found.path, meta, reused: true }
+  })
 }
 
 function samePath(a: string, b: string): boolean {
@@ -506,22 +447,25 @@ export async function upsertStockArchive(
   const patch = parseUpdateStockProjectPatch(fields)
   const root = await ensureStocksRootDir(rootPath)
   return serialize(`upsert:${root}:${parsed.code}`, async () => {
-    const existing = (await scanStocksRoot(root)).find(({ meta }) => meta.code === parsed.code)
+    const existing = await findStockArchive(root, parsed.code)
     if (existing) {
       const meta = await updateStockMeta(existing.path, patch)
       return { path: existing.path, meta, created: false }
     }
     const name = patch.name ?? (await lookup(parsed.code))?.name ?? parsed.code
-    const result = await createStockProject(root, {
-      kind: 'stock',
-      code: parsed.code,
-      name,
-      status: patch.status ?? 'watching',
-      createdDate: todayTradeDate(),
-      sector: patch.sector,
-      concepts: patch.concepts,
-      note: patch.note,
-    })
+    const result = await createNamedStock(
+      root,
+      parseCreateStockProjectInput({
+        kind: 'stock',
+        code: parsed.code,
+        name,
+        status: patch.status ?? 'watching',
+        createdDate: todayTradeDate(),
+        sector: patch.sector,
+        concepts: patch.concepts,
+        note: patch.note,
+      }),
+    )
     return { ...result, created: true }
   })
 }
