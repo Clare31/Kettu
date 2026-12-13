@@ -3,14 +3,17 @@ import { link, lstat, mkdir, readFile, unlink, writeFile } from 'node:fs/promise
 import { join } from 'node:path'
 import {
   parseStockProjectMeta,
+  parseStockThesis,
   parseStockTradePlan,
   type StockProjectMeta,
+  type StockThesis,
   type StockTradePlan,
 } from '@shared/ashare-stocks'
 
 export interface StockSnapshot {
   meta: StockProjectMeta
   plan: StockTradePlan | null | undefined
+  thesis?: StockThesis | null | undefined
   at: number
 }
 
@@ -59,9 +62,18 @@ export async function sessionSnapshot(
       !Number.isFinite(new Date(stored.at).getTime())
     )
       return null
+    let thesis: StockThesis | null | undefined = null
+    if (stored.thesis !== undefined && stored.thesis !== null) {
+      try {
+        thesis = parseStockThesis(stored.thesis)
+      } catch {
+        thesis = undefined
+      }
+    }
     return {
       meta,
       at: stored.at,
+      thesis,
       plan:
         stored.plan === undefined
           ? undefined

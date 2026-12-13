@@ -15,6 +15,8 @@ import {
   type StockLookupResult,
   type StockProjectMeta,
   type StocksRootInfo,
+  type StockThesis,
+  type StockThesisInput,
   type StockTradePlan,
   type StockTradePlanInput,
   type UpdateStockProjectPatch,
@@ -55,6 +57,7 @@ interface StocksStore {
   error: string | null
   metaByPath: Record<string, StockProjectMeta>
   planByPath: Record<string, StockTradePlan>
+  thesisByPath: Record<string, StockThesis>
   pinnedSectors: string[]
   customSectors: string[]
   sessionDates: Record<string, SessionDateMeta>
@@ -65,6 +68,7 @@ interface StocksStore {
   addSectorDialogMode: AddSectorMode | null
   editingPath: string | null
   planDialogPath: string | null
+  thesisDialogPath: string | null
   initStocks(): Promise<void>
   refreshForProjects(paths: string[]): Promise<void>
   createStock(input: CreateStockProjectInput): Promise<CreateStockProjectResult>
@@ -73,6 +77,8 @@ interface StocksStore {
   switchStockSector(path: string, nextSector: string): Promise<StockProjectMeta>
   savePlan(path: string, input: StockTradePlanInput): Promise<StockTradePlan>
   deletePlan(path: string): Promise<void>
+  saveThesis(path: string, input: StockThesisInput): Promise<StockThesis>
+  deleteThesis(path: string): Promise<void>
   lookupCode(code: string): Promise<StockLookupResult | null>
   chooseRoot(): Promise<ChooseStocksRootResult | null>
   setSessionDate(id: string, meta: SessionDateMeta): void
@@ -86,9 +92,13 @@ interface StocksStore {
   removeEmptySector(sector: string): Promise<void>
   openPlanDialog(path: string): void
   closePlanDialog(): void
+  openThesisDialog(path: string): void
+  closeThesisDialog(): void
   toggleSectorCollapsed(sectorKey: string): void
   toggleSectorPinned(sector: string): Promise<void>
   undoRole(undoId: string): Promise<void>
+  undoPlan(undoId: string): Promise<void>
+  undoThesis(undoId: string): Promise<void>
   applyExternalChange(event: AshareStocksChangeEvent): Promise<void>
   toggleClosedExpanded(): void
 }
@@ -141,6 +151,7 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   error: null,
   metaByPath: {},
   planByPath: {},
+  thesisByPath: {},
   pinnedSectors: [],
   customSectors: [],
   sessionDates: savedSessionDates(),
@@ -151,6 +162,7 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   addSectorDialogMode: null,
   editingPath: null,
   planDialogPath: null,
+  thesisDialogPath: null,
   initStocks() {
     if (initializing) return initializing
     initializing = (async () => {
@@ -183,13 +195,18 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     )
     const results = await Promise.all(
       chunks.map(async (chunk) =>
-        Promise.all([api.readMetaBatch(chunk), api.readPlanBatch(chunk)]),
+        Promise.all([
+          api.readMetaBatch(chunk),
+          api.readPlanBatch(chunk),
+          api.readThesisBatch(chunk),
+        ]),
       ),
     )
     if (version !== refreshVersion) return
     set({
       metaByPath: Object.assign({}, ...results.map(([meta]) => meta)),
       planByPath: Object.assign({}, ...results.map(([, plans]) => plans)),
+      thesisByPath: Object.assign({}, ...results.map(([, , theses]) => theses)),
       error: null,
     })
   },
@@ -206,13 +223,17 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     set((state) => {
       const metaByPath = { ...state.metaByPath }
       const planByPath = { ...state.planByPath }
+      const thesisByPath = { ...state.thesisByPath }
       delete metaByPath[path]
       delete planByPath[path]
+      delete thesisByPath[path]
       return {
         metaByPath,
         planByPath,
+        thesisByPath,
         editingPath: state.editingPath === path ? null : state.editingPath,
         planDialogPath: state.planDialogPath === path ? null : state.planDialogPath,
+        thesisDialogPath: state.thesisDialogPath === path ? null : state.thesisDialogPath,
       }
     })
   },
@@ -244,6 +265,21 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     })
   },
   lookupCode: (code) => window.kettu.ashareStocks.lookupCode(code),
+  async saveThesis(path, input) {
+    const thesis = await window.kettu.ashareStocks.writeThesis(path, input)
+    ++refreshVersion
+    set((state) => ({ thesisByPath: { ...state.thesisByPath, [path]: thesis } }))
+    return thesis
+  },
+  async deleteThesis(path) {
+    await window.kettu.ashareStocks.deleteThesis(path)
+    ++refreshVersion
+    set((state) => {
+      const thesisByPath = { ...state.thesisByPath }
+      delete thesisByPath[path]
+      return { thesisByPath }
+    })
+  },
   async chooseRoot() {
     const result = await window.kettu.ashareStocks.chooseRoot()
     if (!result) return null
@@ -309,6 +345,8 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   },
   openPlanDialog: (path) => set({ planDialogPath: path }),
   closePlanDialog: () => set({ planDialogPath: null }),
+  openThesisDialog: (path) => set({ thesisDialogPath: path }),
+  closeThesisDialog: () => set({ thesisDialogPath: null }),
   toggleSectorCollapsed(sectorKey) {
     const collapsedSectors = { ...get().collapsedSectors, [sectorKey]: true }
     if (Object.hasOwn(get().collapsedSectors, sectorKey)) delete collapsedSectors[sectorKey]
@@ -336,24 +374,10 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
       }
     })
   },
-  async undoRole(undoId) {
-    try {
-      await window.kettu.ashareStocks.undoRole(undoId)
-    } catch (error) {
-      toast(i18n.t('sidebar:stock.undoFailed'), undefined, {
-        tone: 'warning',
-        description: errorMessage(error),
-      })
-      return
-    }
-    await get()
-      .refreshForProjects(localPaths())
-      .catch((error: unknown) => {
-        set({ error: errorMessage(error) })
-      })
-    toast(i18n.t('sidebar:stock.roleUndone'))
-  },
-  async applyExternalChange({ addedPaths, summary, undoId }) {
+  undoRole: (id) => undoStockChange('role', id),
+  undoPlan: (id) => undoStockChange('plan', id),
+  undoThesis: (id) => undoStockChange('thesis', id),
+  async applyExternalChange({ addedPaths, summary, undoId, undoKind = 'role' }) {
     if (addedPaths?.length) await registerProjects(addedPaths)
     const refreshed = await Promise.allSettled([
       queuePinUpdate(async () => set(await readSectors())),
@@ -362,7 +386,10 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     toast(
       summary,
       undoId
-        ? { label: i18n.t('sidebar:stock.undo'), onClick: () => void get().undoRole(undoId) }
+        ? {
+            label: i18n.t('sidebar:stock.undo'),
+            onClick: () => void get()[undoMethods[undoKind]](undoId),
+          }
         : undefined,
     )
     const failed = refreshed.find((result) => result.status === 'rejected')
@@ -370,6 +397,30 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
   },
   toggleClosedExpanded: () => set((state) => ({ closedExpanded: !state.closedExpanded })),
 }))
+
+const undoMethods = { role: 'undoRole', plan: 'undoPlan', thesis: 'undoThesis' } as const
+const undoMessages = {
+  role: { failed: 'sidebar:stock.undoFailed', success: 'sidebar:stock.roleUndone' },
+  plan: { failed: 'sidebar:stock.planUndoFailed', success: 'sidebar:stock.planUndone' },
+  thesis: { failed: 'sidebar:stock.thesisUndoFailed', success: 'sidebar:stock.thesisUndone' },
+} as const
+
+async function undoStockChange(kind: keyof typeof undoMethods, id: string): Promise<void> {
+  const { failed, success } = undoMessages[kind]
+  try {
+    await window.kettu.ashareStocks[undoMethods[kind]](id)
+  } catch (error) {
+    toast(i18n.t(failed), undefined, { tone: 'warning', description: errorMessage(error) })
+    return
+  }
+  await useStocksStore
+    .getState()
+    .refreshForProjects(localPaths())
+    .catch((error: unknown) => {
+      useStocksStore.setState({ error: errorMessage(error) })
+    })
+  toast(i18n.t(success))
+}
 
 export function stockDisplayName(meta: StockProjectMeta): string {
   return meta.name

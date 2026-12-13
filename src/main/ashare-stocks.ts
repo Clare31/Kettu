@@ -26,10 +26,14 @@ import {
   parseCreateStockProjectInput,
   parseStockProjectMeta,
   parseStockRole,
+  parseStockThesis,
+  parseStockThesisInput,
   parseStockTradePlan,
   parseStockTradePlanInput,
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
+  STOCK_RESEARCH_NOTE_FILE,
+  STOCK_THESIS_FILE,
   stockSessionKey as sessionKey,
   todayTradeDate,
   type ChooseStocksRootResult,
@@ -42,6 +46,7 @@ import {
   type StockRole,
   type StockRoleScope,
   type StocksRootInfo,
+  type StockThesis,
   type StockTradePlan,
   type StockUpsertItemInput,
   type SyncStockChatInput,
@@ -153,8 +158,11 @@ async function mutate<T>(path: unknown, run: (folder: string) => Promise<T>): Pr
   const safePath = stockPathArg(path)
   return serialize(safePath, async () => {
     const folder = await directory(safePath)
-    await assertFile(join(folder, STOCK_META_FILE))
-    return run(folder)
+    const apply = async () => {
+      await assertFile(join(folder, STOCK_META_FILE))
+      return run(folder)
+    }
+    return samePath(safePath, folder) ? apply() : serialize(folder, apply)
   })
 }
 
@@ -700,28 +708,235 @@ export async function writeStockPlan(
   rawInput: unknown,
 ): Promise<StockTradePlan> {
   const plan = parseStockTradePlanInput(rawInput)
-  return mutate(projectPath, async (folder) => {
-    const meta = await requireMeta(folder)
-    const plans = await directory(join(folder, 'plans'), true)
-    await assertFile(join(folder, STOCK_PLAN_FILE))
-    await writeAtomically(join(plans, `${plan.tradeDate}.md`), planMarkdown(meta, plan))
-    await writeJson(join(folder, STOCK_PLAN_FILE), plan)
-    return plan
+  await mutate(projectPath, async (folder) => {
+    await putPlan(folder, plan)
+    forgetUndo(planUndos, folder)
   })
+  return plan
 }
 
 export async function deleteStockPlan(projectPath: unknown): Promise<void> {
   await mutate(projectPath, async (folder) => {
-    const plan = await readPlan(folder)
-    if (!plan) return
-    const plansPath = join(folder, 'plans')
-    if (await statIfExists(plansPath)) {
-      const plans = await directory(plansPath)
-      const markdown = join(plans, `${plan.tradeDate}.md`)
-      if (await assertFile(markdown)) await unlink(markdown)
-    }
-    await unlink(join(folder, STOCK_PLAN_FILE))
+    await removePlan(folder, await readPlan(folder))
+    forgetUndo(planUndos, folder)
   })
+}
+
+async function removeFile(path: string): Promise<void> {
+  if (await assertFile(path)) await unlink(path)
+}
+
+async function putPlan(folder: string, plan: StockTradePlan): Promise<void> {
+  const meta = await requireMeta(folder)
+  const plans = await directory(join(folder, 'plans'), true)
+  const file = join(folder, STOCK_PLAN_FILE)
+  await assertFile(file)
+  await writeAtomically(join(plans, `${plan.tradeDate}.md`), planMarkdown(meta, plan))
+  await writeJson(file, plan)
+}
+
+async function removePlan(folder: string, plan: StockTradePlan | null): Promise<void> {
+  if (!plan) return
+  const plansPath = join(folder, 'plans')
+  if (await statIfExists(plansPath)) {
+    const plans = await directory(plansPath)
+    await removeFile(join(plans, `${plan.tradeDate}.md`))
+  }
+  await removeFile(join(folder, STOCK_PLAN_FILE))
+}
+
+async function readThesis(folder: string): Promise<StockThesis | null> {
+  const file = join(folder, STOCK_THESIS_FILE)
+  if (!(await assertFile(file))) return null
+  return parseStockThesis(JSON.parse(await readFile(file, 'utf8')))
+}
+
+export function readStockThesis(projectPath: unknown): Promise<StockThesis | null> {
+  return mutate(projectPath, readThesis)
+}
+
+export async function readStockThesisBatch(
+  rawPaths: unknown,
+): Promise<Record<string, StockThesis>> {
+  const entries = await Promise.all(
+    stockPathsArg(rawPaths).map(async (path) => {
+      const thesis = await readStockThesis(path).catch(() => null)
+      return thesis ? ([path, thesis] as const) : null
+    }),
+  )
+  return Object.fromEntries(entries.filter((entry) => entry !== null))
+}
+
+function thesisMarkdown(meta: StockProjectMeta, thesis: StockThesis): string {
+  const sections = [
+    `# ${meta.name} · 长期研究笔记`,
+    '> 本文件由 Kettu 自动导出供阅读，修改请通过 Kettu 研究笔记完成，直接编辑本文件不会自动写回。',
+    `更新时间：${new Date(thesis.updatedAt).toISOString()}`,
+    `## 核心逻辑\n\n${thesis.coreLogic}`,
+    thesis.keyDivergence && `## 关键分歧\n\n${thesis.keyDivergence}`,
+    thesis.invalidation && `## 失效条件\n\n${thesis.invalidation}`,
+    thesis.timeline?.length &&
+      `## 演变记录\n\n${thesis.timeline.map(({ date, summary }) => `- ${date} ${summary}`).join('\n')}`,
+    thesis.details && `## 详细笔记\n\n${thesis.details}`,
+  ]
+  return sections.filter(Boolean).join('\n\n') + '\n'
+}
+
+async function putThesis(folder: string, thesis: StockThesis | null): Promise<void> {
+  const meta = await requireMeta(folder)
+  const json = join(folder, STOCK_THESIS_FILE)
+  const markdown = join(folder, STOCK_RESEARCH_NOTE_FILE)
+  await assertFile(json)
+  if (thesis) {
+    await writeAtomically(markdown, thesisMarkdown(meta, thesis))
+    await writeJson(json, thesis)
+  } else {
+    await removeFile(markdown)
+    await removeFile(json)
+  }
+}
+
+export async function writeStockThesis(
+  projectPath: unknown,
+  rawInput: unknown,
+  updatedBy: StockThesis['updatedBy'] = 'user',
+): Promise<StockThesis> {
+  const thesis = parseStockThesisInput(rawInput, updatedBy)
+  await mutate(projectPath, async (folder) => {
+    await putThesis(folder, thesis)
+    forgetUndo(thesisUndos, folder)
+  })
+  return thesis
+}
+
+export async function deleteStockThesis(projectPath: unknown): Promise<void> {
+  await mutate(projectPath, async (folder) => {
+    await putThesis(folder, null)
+    forgetUndo(thesisUndos, folder)
+  })
+}
+
+interface StockFileUndo<T> {
+  folder: string
+  written: T | null
+  restore(folder: string): Promise<T | null>
+}
+
+const planUndos = new Map<string, StockFileUndo<StockTradePlan>>()
+const thesisUndos = new Map<string, StockFileUndo<StockThesis>>()
+
+function forgetUndo<T>(undos: Map<string, StockFileUndo<T>>, folder: string): void {
+  for (const [id, undo] of undos) {
+    if (samePath(undo.folder, folder)) undos.delete(id)
+  }
+}
+
+function rememberUndo<T>(undos: Map<string, StockFileUndo<T>>, undo: StockFileUndo<T>): string {
+  forgetUndo(undos, undo.folder)
+  const id = randomUUID()
+  undos.set(id, undo)
+  if (undos.size > 128) undos.delete(undos.keys().next().value!)
+  return id
+}
+
+async function undoStockFile<T>(
+  undoId: string,
+  undos: Map<string, StockFileUndo<T>>,
+  read: (folder: string) => Promise<T | null>,
+  label: string,
+): Promise<T | null> {
+  const undo = undos.get(undoId)
+  if (!undo) throw new Error(`This ${label} change can no longer be undone`)
+  return mutate(undo.folder, async (folder) => {
+    if (undos.get(undoId) !== undo) throw new Error(`This ${label} change can no longer be undone`)
+    if (JSON.stringify(await read(folder)) !== JSON.stringify(undo.written))
+      throw new Error(`The ${label} changed since this edit`)
+    const restored = await undo.restore(folder)
+    undos.delete(undoId)
+    return restored
+  })
+}
+
+async function changePlanWithUndo(
+  projectPath: unknown,
+  plan: StockTradePlan | null,
+): Promise<{ plan: StockTradePlan | null; undoId: string }> {
+  return mutate(projectPath, async (folder) => {
+    const previous = await readPlan(folder)
+    const affectedDate = plan?.tradeDate ?? previous?.tradeDate
+    const plansPath = join(folder, 'plans')
+    const plans =
+      affectedDate && (await statIfExists(plansPath)) ? await directory(plansPath) : null
+    const markdown = plans && join(plans, `${affectedDate}.md`)
+    const priorMarkdown =
+      markdown && (await assertFile(markdown)) ? await readFile(markdown, 'utf8') : null
+    if (plan) await putPlan(folder, plan)
+    else await removePlan(folder, previous)
+    const undoId = rememberUndo(planUndos, {
+      folder,
+      written: plan,
+      async restore(folder) {
+        if (affectedDate && (plan || priorMarkdown !== null)) {
+          const plans = await directory(join(folder, 'plans'), priorMarkdown !== null)
+          const file = join(plans, `${affectedDate}.md`)
+          if (priorMarkdown === null) await removeFile(file)
+          else await writeAtomically(file, priorMarkdown)
+        }
+        const latest = join(folder, STOCK_PLAN_FILE)
+        if (previous) await writeJson(latest, previous)
+        else await removeFile(latest)
+        return previous
+      },
+    })
+    return { plan, undoId }
+  })
+}
+
+export function saveStockPlanWithUndo(projectPath: unknown, rawInput: unknown) {
+  return changePlanWithUndo(projectPath, parseStockTradePlanInput(rawInput))
+}
+
+export function clearStockPlanWithUndo(projectPath: unknown) {
+  return changePlanWithUndo(projectPath, null)
+}
+
+export function undoStockPlan(undoId: string): Promise<StockTradePlan | null> {
+  return undoStockFile(undoId, planUndos, readPlan, 'trade plan')
+}
+
+async function changeThesisWithUndo(
+  projectPath: unknown,
+  thesis: StockThesis | null,
+): Promise<{ thesis: StockThesis | null; undoId: string }> {
+  return mutate(projectPath, async (folder) => {
+    const previous = await readThesis(folder)
+    await putThesis(folder, thesis)
+    const undoId = rememberUndo(thesisUndos, {
+      folder,
+      written: thesis,
+      async restore(folder) {
+        await putThesis(folder, previous)
+        return previous
+      },
+    })
+    return { thesis, undoId }
+  })
+}
+
+export function saveStockThesisWithUndo(
+  projectPath: unknown,
+  rawInput: unknown,
+  updatedBy: StockThesis['updatedBy'],
+) {
+  return changeThesisWithUndo(projectPath, parseStockThesisInput(rawInput, updatedBy))
+}
+
+export function clearStockThesisWithUndo(projectPath: unknown) {
+  return changeThesisWithUndo(projectPath, null)
+}
+
+export function undoStockThesis(undoId: string): Promise<StockThesis | null> {
+  return undoStockFile(undoId, thesisUndos, readThesis, 'research note')
 }
 
 interface RoleUndo {

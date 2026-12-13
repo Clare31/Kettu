@@ -1,6 +1,16 @@
 export const MARKET_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 export const STOCK_META_FILE = '.kettu-stock.json'
 export const STOCK_PLAN_FILE = 'plan-latest.json'
+export const STOCK_THESIS_FILE = 'thesis.json'
+export const STOCK_RESEARCH_NOTE_FILE = 'research-note.md'
+export const MAX_THESIS_TIMELINE_ITEMS = 30
+export const THESIS_TEXT_LIMITS = {
+  coreLogic: 500,
+  keyDivergence: 400,
+  invalidation: 400,
+  details: 4000,
+  entrySummary: 200,
+} as const
 export const MAX_PINNED_SECTORS = 50
 export const MAX_CUSTOM_SECTORS = 100
 export const MAX_STOCK_CONCEPTS = 10
@@ -177,6 +187,87 @@ export function parseStockTradePlan(raw: unknown): StockTradePlan {
   return plan
 }
 
+export interface StockThesisTimelineEntry {
+  date: string
+  summary: string
+}
+
+export interface StockThesis {
+  version: 1
+  updatedAt: number
+  updatedBy: 'user' | 'agent'
+  coreLogic: string
+  keyDivergence?: string
+  invalidation?: string
+  timeline?: StockThesisTimelineEntry[]
+  details?: string
+}
+
+export type StockThesisInput = Omit<StockThesis, 'version' | 'updatedAt' | 'updatedBy'>
+
+const thesisFields = ['coreLogic', 'keyDivergence', 'invalidation', 'timeline', 'details']
+
+export function parseStockThesisInput(
+  raw: unknown,
+  updatedBy: StockThesis['updatedBy'] = 'user',
+): StockThesis {
+  return parseStockThesis({
+    ...recordOf(raw, thesisFields),
+    version: 1,
+    updatedAt: Date.now(),
+    updatedBy,
+  })
+}
+
+export function parseStockThesis(raw: unknown): StockThesis {
+  const record = recordOf(raw, [...thesisFields, 'version', 'updatedAt', 'updatedBy'])
+  const { version, updatedAt, updatedBy } = record
+  if (
+    version !== 1 ||
+    typeof updatedAt !== 'number' ||
+    !Number.isSafeInteger(updatedAt) ||
+    updatedAt < 0 ||
+    updatedAt > 8_640_000_000_000_000 - 8 * 3_600_000 ||
+    (updatedBy !== 'user' && updatedBy !== 'agent')
+  )
+    throw new Error('Invalid stock research note')
+  const coreLogic = textOf(record.coreLogic, THESIS_TEXT_LIMITS.coreLogic)
+  if (!coreLogic) throw new Error('Core logic is required')
+  const thesis: StockThesis = { version, updatedAt, updatedBy, coreLogic }
+  for (const key of ['keyDivergence', 'invalidation', 'details'] as const) {
+    const value = textOf(record[key], THESIS_TEXT_LIMITS[key], key === 'details')
+    if (value) thesis[key] = value
+  }
+  if (record.timeline !== undefined) {
+    if (!Array.isArray(record.timeline) || record.timeline.length > MAX_THESIS_TIMELINE_ITEMS)
+      throw new Error('Invalid research note timeline')
+    thesis.timeline = Array.from(record.timeline, (item) => {
+      const { date, summary } = recordOf(item, ['date', 'summary'])
+      const text = textOf(summary, THESIS_TEXT_LIMITS.entrySummary)
+      if (!isValidTradeDate(date) || !text) throw new Error('Invalid research note timeline entry')
+      return { date, summary: text }
+    })
+  }
+  return thesis
+}
+
+export function formatStockThesisSummary(thesis: StockThesis): string {
+  const recent = thesis.timeline
+    ?.slice()
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 2)
+    .map(({ date, summary }) => `${date} ${summary}`)
+  return [
+    `长期研究笔记（${tradeDateFromEpoch(thesis.updatedAt)}，研究判断）：核心逻辑：${thesis.coreLogic}`,
+    thesis.keyDivergence && `关键分歧：${thesis.keyDivergence}`,
+    thesis.invalidation && `失效条件：${thesis.invalidation}`,
+    recent?.length && `近期演变：${recent.join('、')}`,
+  ]
+    .filter(Boolean)
+    .join('；')
+}
+
 export interface StockProjectMeta {
   version: 1
   kind: StockProjectKind
@@ -326,14 +417,22 @@ export type AshareToolCall =
       clear?: boolean
       plan?: StockTradePlanInput
     }
+  | {
+      kind: 'save_stock_research_note'
+      projectPath: string
+      code?: string
+      clear?: boolean
+      note?: StockThesisInput
+    }
 
 export type AshareToolAnswer = { ok: true; data: unknown } | { ok: false; error: string }
 
 export interface AshareStocksChangeEvent {
-  kind: 'archive' | 'hot-sectors' | 'role' | 'plan'
+  kind: 'archive' | 'hot-sectors' | 'role' | 'plan' | 'thesis'
   summary: string
   addedPaths?: string[]
   undoId?: string
+  undoKind?: 'role' | 'plan' | 'thesis'
 }
 
 export function stockSessionKey(raw: unknown): string {
@@ -409,7 +508,8 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
       return { kind, pin, unpin }
     }
     case 'set_stock_research_role':
-    case 'save_stock_trade_plan': {
+    case 'save_stock_trade_plan':
+    case 'save_stock_research_note': {
       if (
         typeof projectPath !== 'string' ||
         projectPath.length > 4096 ||
@@ -419,7 +519,9 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
       const target =
         code === undefined
           ? {}
-          : { code: kind === 'save_stock_trade_plan' && code === 'MARKET' ? code : toolCode(code) }
+          : {
+              code: kind !== 'set_stock_research_role' && code === 'MARKET' ? code : toolCode(code),
+            }
       if (kind === 'set_stock_research_role') {
         recordOf(raw, ['kind', 'projectPath', 'sessionId', 'code', 'scope', 'role'])
         const { scope, role } = record
@@ -433,6 +535,14 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
           scope,
           role: role === null ? null : parseStockRole(role),
         }
+      }
+      if (kind === 'save_stock_research_note') {
+        recordOf(raw, ['kind', 'projectPath', 'code', 'clear', 'note'])
+        const { clear, note } = record
+        if (clear === true && note === undefined) return { kind, projectPath, ...target, clear }
+        if (clear !== undefined && clear !== false) throw new Error('Invalid research note action')
+        parseStockThesisInput(note, 'agent')
+        return { kind, projectPath, ...target, note: note as StockThesisInput }
       }
       recordOf(raw, ['kind', 'projectPath', 'code', 'clear', 'plan'])
       const { clear, plan } = record
@@ -553,21 +663,104 @@ export function formatShortTradeDate(tradeDate: string, now: Date = new Date()):
 }
 
 export function inferBeijingSessionPhase(now: Date = new Date()): StockSessionPhase {
+  const { phase } = inferAshareMarketPhase(now)
+  if (phase === 'closed') return 'post'
+  return phase === 'lunch' ? 'intraday' : phase
+}
+
+export const ASHARE_CALENDAR_COVERED_FROM = '2026-01-01'
+export const ASHARE_CALENDAR_COVERED_THROUGH = '2026-12-31'
+export const ASHARE_CALENDAR_SOURCE = 'SSE/SZSE 2026'
+
+const ashareWeekdayClosures = new Set([
+  '2026-01-01',
+  '2026-01-02',
+  '2026-02-16',
+  '2026-02-17',
+  '2026-02-18',
+  '2026-02-19',
+  '2026-02-20',
+  '2026-02-23',
+  '2026-04-06',
+  '2026-05-01',
+  '2026-05-04',
+  '2026-05-05',
+  '2026-06-19',
+  '2026-09-25',
+  '2026-10-01',
+  '2026-10-02',
+  '2026-10-05',
+  '2026-10-06',
+  '2026-10-07',
+])
+
+export function isAshareCalendarCovered(tradeDate: string): boolean {
+  return (
+    isValidTradeDate(tradeDate) &&
+    tradeDate >= ASHARE_CALENDAR_COVERED_FROM &&
+    tradeDate <= ASHARE_CALENDAR_COVERED_THROUGH
+  )
+}
+
+export function isAshareTradingDay(tradeDate: string): boolean | null {
+  if (!isValidTradeDate(tradeDate)) return null
+  const day = new Date(`${tradeDate}T00:00:00Z`).getUTCDay()
+  if (day === 0 || day === 6) return false
+  return isAshareCalendarCovered(tradeDate) ? !ashareWeekdayClosures.has(tradeDate) : null
+}
+
+export type AshareMarketPhase = 'pre' | 'intraday' | 'lunch' | 'post' | 'closed'
+
+export function inferAshareMarketPhase(now: Date = new Date()): {
+  phase: AshareMarketPhase
+  tradeDate: string
+  calendarConfirmed: boolean
+} {
   const date = beijingDate(now)
-  if (date.getUTCDay() === 0 || date.getUTCDay() === 6) return 'post'
+  const tradeDate = date.toISOString().slice(0, 10)
+  const trading = isAshareTradingDay(tradeDate)
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes()
-  if (minutes < 9 * 60 + 30) return 'pre'
-  return minutes < 15 * 60 ? 'intraday' : 'post'
+  let phase: AshareMarketPhase = 'intraday'
+  if (trading === false) phase = 'closed'
+  else if (minutes < 570) phase = 'pre'
+  else if (minutes >= 900) phase = 'post'
+  else if (minutes >= 690 && minutes < 780) phase = 'lunch'
+  return { phase, tradeDate, calendarConfirmed: trading !== null }
+}
+
+export function nextTradeDateInfo(now: Date = new Date()): { date: string; confirmed: boolean } {
+  const date = beijingDate(now)
+  if (date.getUTCHours() >= 15) date.setUTCDate(date.getUTCDate() + 1)
+  for (;;) {
+    const candidate = date.toISOString().slice(0, 10)
+    const trading = isAshareTradingDay(candidate)
+    if (trading !== false) return { date: candidate, confirmed: trading === true }
+    date.setUTCDate(date.getUTCDate() + 1)
+  }
 }
 
 export function nextTradeDate(now: Date = new Date()): string {
-  const date = beijingDate(now)
-  if (date.getUTCHours() >= 15 || date.getUTCDay() === 0 || date.getUTCDay() === 6) {
-    do {
-      date.setUTCDate(date.getUTCDate() + 1)
-    } while (date.getUTCDay() === 0 || date.getUTCDay() === 6)
-  }
-  return date.toISOString().slice(0, 10)
+  return nextTradeDateInfo(now).date
+}
+
+export type PlanDateStatus = 'active' | 'upcoming' | 'expired' | 'unconfirmed'
+
+export function evaluatePlanDateStatus(
+  planTradeDate: string,
+  now: Date = new Date(),
+): {
+  status: PlanDateStatus
+  targetTradeDate: string
+  confirmed: boolean
+} {
+  const { date, confirmed } = nextTradeDateInfo(now)
+  let status: PlanDateStatus
+  if (!isValidTradeDate(planTradeDate)) status = 'unconfirmed'
+  else if (planTradeDate < todayTradeDate(now)) status = 'expired'
+  else if (!confirmed || !isAshareCalendarCovered(planTradeDate)) status = 'unconfirmed'
+  else if (planTradeDate === date) status = 'active'
+  else status = planTradeDate < date ? 'expired' : 'upcoming'
+  return { status, targetTradeDate: date, confirmed: status !== 'unconfirmed' && confirmed }
 }
 
 export function compareStockProjects(

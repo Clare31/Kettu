@@ -1,13 +1,16 @@
 import {
+  formatStockThesisSummary,
   validateAshareToolCall,
   type AshareStocksChangeEvent,
   type AshareToolAnswer,
   type AshareToolCall,
   type DiscoveredStockProject,
   type StockTradePlan,
+  type StockThesis,
 } from '@shared/ashare-stocks'
 import {
-  deleteStockPlan,
+  clearStockPlanWithUndo,
+  clearStockThesisWithUndo,
   ensureMarketWorkspace,
   findStockArchive,
   getCustomSectors,
@@ -15,11 +18,13 @@ import {
   getStocksRoot,
   readStockMeta,
   readStockPlanBatch,
+  readStockThesisBatch,
+  saveStockPlanWithUndo,
+  saveStockThesisWithUndo,
   scanStocksRoot,
   updatePinnedSectors,
   updateStockRole,
   upsertStockArchive,
-  writeStockPlan,
 } from './ashare-stocks'
 
 async function targetOf(rootPath: string, projectPath: string, code?: string) {
@@ -52,8 +57,15 @@ async function readArchives(
   )
   const paths = [market.path, ...stocks.map(({ path }) => path)]
   const plans: Record<string, StockTradePlan> = {}
+  const theses: Record<string, StockThesis> = {}
   for (let i = 0; i < paths.length; i += 500) {
-    Object.assign(plans, await readStockPlanBatch(paths.slice(i, i + 500)))
+    const batch = paths.slice(i, i + 500)
+    const [planBatch, thesisBatch] = await Promise.all([
+      readStockPlanBatch(batch),
+      readStockThesisBatch(batch),
+    ])
+    Object.assign(plans, planBatch)
+    Object.assign(theses, thesisBatch)
   }
   const summary = ({ path, meta }: DiscoveredStockProject) => ({
     path,
@@ -64,6 +76,7 @@ async function readArchives(
     note: meta.note ?? null,
     currentRole: meta.currentRole ?? null,
     tradePlan: plans[path] ?? null,
+    thesisSummary: theses[path] ? formatStockThesisSummary(theses[path]) : null,
   })
   return {
     market: summary(market),
@@ -128,16 +141,36 @@ export async function runAshareToolCall({
       const summary = call.role
         ? `已更新${meta.name}身位：${call.role.role}`
         : `已清除${meta.name}身位`
-      broadcast({ kind: 'role', summary, undoId })
-      return { ok: true, data: { code: meta.code, scope: call.scope, role: call.role } }
+      broadcast({ kind: 'role', summary, undoId, undoKind: 'role' })
+      return {
+        ok: true,
+        data: { code: meta.code, scope: call.scope, role: call.role, undoId, undoKind: 'role' },
+      }
     }
-    if (call.clear) await deleteStockPlan(path)
-    const tradePlan = call.clear ? null : await writeStockPlan(path, call.plan)
+    if (call.kind === 'save_stock_research_note') {
+      const { thesis, undoId } = call.clear
+        ? await clearStockThesisWithUndo(path)
+        : await saveStockThesisWithUndo(path, call.note, 'agent')
+      const summary = thesis ? `已保存${meta.name}长期研究笔记` : `已清除${meta.name}长期研究笔记`
+      broadcast({ kind: 'thesis', summary, undoId, undoKind: 'thesis' })
+      return {
+        ok: true,
+        data: {
+          code: meta.code,
+          thesisSummary: thesis && formatStockThesisSummary(thesis),
+          undoId,
+          undoKind: 'thesis',
+        },
+      }
+    }
+    const { plan: tradePlan, undoId } = call.clear
+      ? await clearStockPlanWithUndo(path)
+      : await saveStockPlanWithUndo(path, call.plan)
     const summary = tradePlan
       ? `已保存${meta.name}交易计划（${tradePlan.tradeDate}）`
       : `已清除${meta.name}交易计划`
-    broadcast({ kind: 'plan', summary })
-    return { ok: true, data: { code: meta.code, tradePlan } }
+    broadcast({ kind: 'plan', summary, undoId, undoKind: 'plan' })
+    return { ok: true, data: { code: meta.code, tradePlan, undoId, undoKind: 'plan' } }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }

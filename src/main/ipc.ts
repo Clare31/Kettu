@@ -46,6 +46,7 @@ import {
   createStockProject,
   deleteStockPlan,
   deleteStockProject,
+  deleteStockThesis,
   ensureMarketWorkspace,
   getCustomSectors,
   getPinnedSectors,
@@ -57,6 +58,7 @@ import {
   parseUpdateStockProjectPatch,
   readStockMetaBatch,
   readStockPlanBatch,
+  readStockThesisBatch,
   removeCustomSector,
   scanStocksRoot,
   setSectorPinned,
@@ -64,9 +66,12 @@ import {
   stockPathArg,
   stockPathsArg,
   syncStockChat,
+  undoStockPlan,
   undoStockRole,
+  undoStockThesis,
   updateStockMeta,
   writeStockPlan,
+  writeStockThesis,
 } from './ashare-stocks'
 import { grantClipboardFiles, grantPaths } from './attachments'
 import type { Artifacts } from './artifacts'
@@ -518,6 +523,14 @@ export function notificationSoundPresetArg(value: unknown): NotificationSoundPre
 
 export function registerAshareStocksIpc(): void {
   const root = () => getStocksRoot(app.getPath('userData'), app.getPath('documents'))
+  const undoIdArg = (undoId: unknown): string => {
+    if (
+      typeof undoId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(undoId)
+    )
+      throw new Error('Invalid stock undo ID')
+    return undoId
+  }
   handle('ashare-stocks:get-root', 0, root)
   handle('ashare-stocks:get-pinned-sectors', 0, () => getPinnedSectors(app.getPath('userData')))
   handle('ashare-stocks:set-sector-pinned', 2, (_, sector, pinned) => {
@@ -534,14 +547,7 @@ export function registerAshareStocksIpc(): void {
     if (typeof sector !== 'string') throw new Error('Invalid stock sector')
     return removeCustomSector(app.getPath('userData'), sector)
   })
-  handle('ashare-stocks:undo-role', 1, (_, undoId) => {
-    if (
-      typeof undoId !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(undoId)
-    )
-      throw new Error('Invalid role undo ID')
-    return undoStockRole(undoId)
-  })
+  handle('ashare-stocks:undo-role', 1, (_, id) => undoStockRole(undoIdArg(id)))
   handle('ashare-stocks:choose-root', 0, async ({ window }) => {
     const options: Electron.OpenDialogOptions = {
       title: '选择股票档案根目录',
@@ -576,6 +582,11 @@ export function registerAshareStocksIpc(): void {
     return writeStockPlan(stockPathArg(path), raw)
   })
   handle('ashare-stocks:delete-plan', 1, (_, path) => deleteStockPlan(stockPathArg(path)))
+  handle('ashare-stocks:undo-plan', 1, (_, id) => undoStockPlan(undoIdArg(id)))
+  handle('ashare-stocks:read-thesis-batch', 1, (_, paths) => readStockThesisBatch(paths))
+  handle('ashare-stocks:write-thesis', 2, (_, path, input) => writeStockThesis(path, input))
+  handle('ashare-stocks:delete-thesis', 1, (_, path) => deleteStockThesis(path))
+  handle('ashare-stocks:undo-thesis', 1, (_, id) => undoStockThesis(undoIdArg(id)))
   handle('ashare-stocks:lookup-code', 1, (_, code) => {
     if (typeof code !== 'string' || code.length > 32 || code.includes('\0'))
       throw new Error('Invalid stock code')

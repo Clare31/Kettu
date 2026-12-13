@@ -100,6 +100,7 @@ describe('the servers a session attaches with', () => {
       'set_hot_sectors',
       'set_stock_research_role',
       'save_stock_trade_plan',
+      'save_stock_research_note',
       'list_workflows',
       'suggest_workflow',
       'create_workflow',
@@ -230,7 +231,7 @@ const texts = (result: CallToolResult): string =>
   result.content.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
 
 describe('A-share MCP tools', () => {
-  it('dispatches all five directly with the calling project and session', async () => {
+  it('dispatches all six directly with the calling project and session', async () => {
     const calls: AshareToolCall[] = []
     const service = await started(async (call) => {
       calls.push(call)
@@ -242,6 +243,7 @@ describe('A-share MCP tools', () => {
       ['set_hot_sectors', { pin: ['消费'] }],
       ['set_stock_research_role', { role: null, scope: 'session' }],
       ['save_stock_trade_plan', { clear: true, code: 'MARKET' }],
+      ['save_stock_research_note', { note: { coreLogic: 'Breakout thesis' } }],
     ] as const
     const summaries = service.toolSummaries()
     for (const [name, args] of inputs) {
@@ -254,6 +256,7 @@ describe('A-share MCP tools', () => {
     expect(calls.map(({ kind }) => kind)).toEqual(ASHARE_TOOL_NAMES)
     expect(calls[3]).toMatchObject({ projectPath: '/repo', sessionId: 's1', role: null })
     expect(calls[4]).toMatchObject({ projectPath: '/repo', clear: true, code: 'MARKET' })
+    expect(calls[5]).toMatchObject({ projectPath: '/repo', note: { coreLogic: 'Breakout thesis' } })
   })
 
   it('blocks invalid payloads and caller overrides before reaching main', async () => {
@@ -273,6 +276,13 @@ describe('A-share MCP tools', () => {
       ['save_stock_trade_plan', { projectPath: '/other', clear: true }],
       ['save_stock_trade_plan', { clear: true, plan: {} }],
       ['save_stock_trade_plan', { plan: { tradeDate: '2026-02-30' } }],
+      ['save_stock_research_note', { projectPath: '/other', clear: true }],
+      ['save_stock_research_note', { clear: true, note: { coreLogic: 'x' } }],
+      ['save_stock_research_note', { note: { coreLogic: 'x', updatedBy: 'user' } }],
+      [
+        'save_stock_research_note',
+        { note: { coreLogic: 'x', timeline: [{ date: '2026-02-30', summary: 'x' }] } },
+      ],
     ]) {
       const result = await rpc<CallToolResult>(service, 'tools/call', { name, arguments: args })
       expect(result.isError).toBe(true)

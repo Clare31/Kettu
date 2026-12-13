@@ -3,9 +3,11 @@ import {
   MAX_PINNED_SECTORS,
   MAX_STOCK_CONCEPTS,
   MAX_STOCK_UPSERT_ITEMS,
+  MAX_THESIS_TIMELINE_ITEMS,
   PLAN_TEXT_LIMITS,
   STOCK_ROLE_LIMITS,
   STOCK_STATUSES,
+  THESIS_TEXT_LIMITS,
   validateAshareToolCall,
   type AshareToolCall,
 } from '@shared/ashare-stocks'
@@ -19,6 +21,13 @@ const textFields = (limits: Record<string, number>) =>
   Object.fromEntries(
     Object.entries(limits).map(([key, maxLength]) => [key, { type: 'string', maxLength }]),
   )
+const planTarget = {
+  type: 'string',
+  pattern: '^(MARKET|[0-9]{6})$',
+  description: 'Six-digit A-share code or "MARKET". Omit to target the current workspace.',
+}
+const date = { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' }
+const { entrySummary, ...thesisFields } = THESIS_TEXT_LIMITS
 
 export const ASHARE_TOOLS: Tool[] = [
   {
@@ -110,11 +119,7 @@ export const ASHARE_TOOLS: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
-        code: {
-          type: 'string',
-          pattern: '^(MARKET|[0-9]{6})$',
-          description: 'Six-digit A-share code or "MARKET". Omit to target the current workspace.',
-        },
+        code: planTarget,
         clear: {
           type: 'boolean',
           description: 'Set true (without plan) to clear the latest trade plan.',
@@ -137,6 +142,40 @@ export const ASHARE_TOOLS: Tool[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'save_stock_research_note',
+    description:
+      'Save or clear the long-term research note: core thesis, key disagreements, invalidation and timeline. A save replaces the full note; preserve the user’s existing views and handwritten details. Do not clear without an explicit request. Pass note or clear: true.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: planTarget,
+        clear: { type: 'boolean' },
+        note: {
+          type: 'object',
+          properties: {
+            ...textFields(thesisFields),
+            timeline: {
+              type: 'array',
+              maxItems: MAX_THESIS_TIMELINE_ITEMS,
+              items: {
+                type: 'object',
+                properties: {
+                  date,
+                  summary: { type: 'string', minLength: 1, maxLength: entrySummary },
+                },
+                required: ['date', 'summary'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['coreLogic'],
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ]
 
 export const ASHARE_TOOL_NAMES = ASHARE_TOOLS.map(({ name }) => name)
@@ -153,7 +192,9 @@ export function parseAshareToolCall(name: string, input: unknown, caller: Caller
   return validateAshareToolCall({
     ...args,
     kind: name,
-    ...(name === 'set_stock_research_role' || name === 'save_stock_trade_plan'
+    ...(name === 'set_stock_research_role' ||
+    name === 'save_stock_trade_plan' ||
+    name === 'save_stock_research_note'
       ? { projectPath: caller.project }
       : {}),
     ...(name === 'set_stock_research_role' ? { sessionId: caller.sessionId } : {}),

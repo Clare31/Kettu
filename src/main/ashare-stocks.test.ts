@@ -16,6 +16,8 @@ import {
   MAX_PINNED_SECTORS,
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
+  STOCK_RESEARCH_NOTE_FILE,
+  STOCK_THESIS_FILE,
   type AshareStocksChangeEvent,
   type AshareToolCall,
   type CreateStockProjectInput,
@@ -24,9 +26,12 @@ import {
 import { runAshareToolCall } from './ashare-actions'
 import {
   addCustomSector,
+  clearStockPlanWithUndo,
+  clearStockThesisWithUndo,
   createStockProject,
   deleteStockPlan,
   deleteStockProject,
+  deleteStockThesis,
   ensureMarketWorkspace,
   ensureStocksRootDir,
   getCustomSectors,
@@ -39,17 +44,24 @@ import {
   readStockMetaBatch,
   readStockPlan,
   readStockPlanBatch,
+  readStockThesis,
+  readStockThesisBatch,
   removeCustomSector,
   scanStocksRoot,
+  saveStockPlanWithUndo,
+  saveStockThesisWithUndo,
   setSectorPinned,
   setStocksRoot,
   syncStockChat,
+  undoStockPlan,
   undoStockRole,
+  undoStockThesis,
   updatePinnedSectors,
   updateStockMeta,
   updateStockRole,
   upsertStockArchive,
   writeStockPlan,
+  writeStockThesis,
 } from './ashare-stocks'
 
 let base: string
@@ -543,7 +555,10 @@ describe('A-share tool storage and broadcasts', () => {
   it('saves and deletes stock and market plans, broadcasting each write', async () => {
     const { path } = await createStockProject(root, stock)
     const call = { kind: 'save_stock_trade_plan', projectPath: path } as const
-    expect(await run({ ...call, plan })).toMatchObject({ ok: true })
+    expect(await run({ ...call, plan })).toMatchObject({
+      ok: true,
+      data: { undoId: expect.any(String), undoKind: 'plan' },
+    })
     expect(await readStockPlan(path)).toMatchObject(plan)
     expect(await run({ ...call, code: stock.code, clear: true })).toMatchObject({ ok: true })
     expect(await readStockPlan(path)).toBeNull()
@@ -554,6 +569,31 @@ describe('A-share tool storage and broadcasts', () => {
     expect(await run({ ...call, code: 'MARKET', clear: true })).toMatchObject({ ok: true })
     expect(events.map(({ kind }) => kind)).toEqual(['plan', 'plan', 'plan', 'plan'])
     expect(events[0]!.summary).toContain(stock.name)
+    expect(events[0]).toMatchObject({ undoId: expect.any(String), undoKind: 'plan' })
+  })
+
+  it('writes and clears research notes by code and reports only summaries in archive reads', async () => {
+    const { path } = await createStockProject(root, stock)
+    const call = { kind: 'save_stock_research_note', projectPath: base } as const
+    const note = { coreLogic: '观察主题延续', details: '完整研究正文' }
+    expect(await run({ ...call, code: stock.code, note })).toMatchObject({
+      ok: true,
+      data: { undoId: expect.any(String), undoKind: 'thesis' },
+    })
+    expect(await run({ ...call, code: 'MARKET', note })).toMatchObject({ ok: true })
+    expect(await readStockThesis(path)).toMatchObject({ ...note, updatedBy: 'agent' })
+    const result = await run({ kind: 'read_stock_archives' })
+    const summary = { thesisSummary: expect.stringContaining(note.coreLogic) }
+    expect(result).toMatchObject({ data: { stocks: [summary], market: summary } })
+    expect(JSON.stringify(result)).not.toContain(note.details)
+    expect(await run({ ...call, projectPath: path, clear: true })).toMatchObject({ ok: true })
+    expect(await readStockThesis(path)).toBeNull()
+    expect(events[2]).toMatchObject({
+      kind: 'thesis',
+      undoKind: 'thesis',
+      undoId: expect.any(String),
+    })
+    expect(await undoStockThesis(events[2]!.undoId!)).toMatchObject(note)
   })
 
   it('rejects malformed batches and invalid targets before writes', async () => {
@@ -567,6 +607,96 @@ describe('A-share tool storage and broadcasts', () => {
     ).toMatchObject({ ok: false })
     expect(await scanStocksRoot(root)).toEqual([])
     expect(events).toEqual([])
+  })
+})
+
+describe('research note storage and stock file undo', () => {
+  const note = { coreLogic: '原始逻辑', details: '手写正文\n第二行' }
+
+  it('writes validated JSON, exports Markdown, reads in batches, and deletes both files', async () => {
+    const { path } = await createStockProject(root, stock)
+    const thesis = await writeStockThesis(path, note)
+    expect(thesis).toMatchObject({ ...note, updatedBy: 'user' })
+    expect(JSON.parse(await readFile(join(path, STOCK_THESIS_FILE), 'utf8'))).toEqual(thesis)
+    const exportPath = join(path, STOCK_RESEARCH_NOTE_FILE)
+    expect(await readFile(exportPath, 'utf8')).toContain(
+      '> 本文件由 Kettu 自动导出供阅读，修改请通过 Kettu 研究笔记完成，直接编辑本文件不会自动写回。',
+    )
+    expect(await readFile(exportPath, 'utf8')).toContain(note.details)
+    expect(await readStockThesisBatch([path, join(base, 'missing')])).toEqual({ [path]: thesis })
+    await deleteStockThesis(path)
+    expect(await readStockThesis(path)).toBeNull()
+    await expect(readFile(exportPath)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('restores prior same-date Markdown, cleans a new date, and undoes a clear', async () => {
+    const { path } = await createStockProject(root, stock)
+    const prior = await writeStockPlan(path, plan)
+    const priorFile = join(path, 'plans', `${plan.tradeDate}.md`)
+    const priorText = await readFile(priorFile, 'utf8')
+    const same = await saveStockPlanWithUndo(path, { ...plan, notes: 'same-date AI edit' })
+    expect(await undoStockPlan(same.undoId)).toEqual(prior)
+    expect(await readFile(priorFile, 'utf8')).toBe(priorText)
+    const next = await saveStockPlanWithUndo(path, { ...plan, tradeDate: '2026-12-15' })
+    expect(await undoStockPlan(next.undoId)).toEqual(prior)
+    expect(await readdir(join(path, 'plans'))).toEqual(['2026-12-14.md'])
+    const cleared = await clearStockPlanWithUndo(path)
+    expect(await readStockPlan(path)).toBeNull()
+    expect(await undoStockPlan(cleared.undoId)).toEqual(prior)
+    expect(await readFile(priorFile, 'utf8')).toBe(priorText)
+  })
+
+  it('restores a note and export and rejects reuse of its undo ID', async () => {
+    const { path } = await createStockProject(root, stock)
+    const previous = await writeStockThesis(path, note)
+    const changed = await saveStockThesisWithUndo(path, { coreLogic: 'AI revised' }, 'agent')
+    expect(await undoStockThesis(changed.undoId)).toEqual(previous)
+    expect(await readFile(join(path, STOCK_RESEARCH_NOTE_FILE), 'utf8')).toContain(note.details)
+    await expect(undoStockThesis(changed.undoId)).rejects.toThrow(/no longer/)
+    const cleared = await clearStockThesisWithUndo(path)
+    expect(await undoStockThesis(cleared.undoId)).toEqual(previous)
+  })
+
+  it('rejects undo after later manual mutations and after an edit made outside Kettu', async () => {
+    const { path } = await createStockProject(root, stock)
+    const changedPlan = await saveStockPlanWithUndo(path, plan)
+    await writeStockPlan(path, { ...plan, notes: 'manual plan' })
+    await expect(undoStockPlan(changedPlan.undoId)).rejects.toThrow(/no longer/)
+    expect(await readStockPlan(path)).toMatchObject({ notes: 'manual plan' })
+
+    const changedThesis = await saveStockThesisWithUndo(path, note, 'agent')
+    await writeStockThesis(path, { coreLogic: 'manual note' })
+    await expect(undoStockThesis(changedThesis.undoId)).rejects.toThrow(/no longer/)
+    expect(await readStockThesis(path)).toMatchObject({ coreLogic: 'manual note' })
+
+    const externalPlan = await saveStockPlanWithUndo(path, plan)
+    await writeFile(
+      join(path, STOCK_PLAN_FILE),
+      JSON.stringify({ ...externalPlan.plan, notes: 'external plan' }),
+    )
+    await expect(undoStockPlan(externalPlan.undoId)).rejects.toThrow(/changed since/)
+    expect(await readStockPlan(path)).toMatchObject({ notes: 'external plan' })
+
+    const externalThesis = await saveStockThesisWithUndo(path, note, 'agent')
+    await writeFile(
+      join(path, STOCK_THESIS_FILE),
+      JSON.stringify({ ...externalThesis.thesis, coreLogic: 'external note' }),
+    )
+    await expect(undoStockThesis(externalThesis.undoId)).rejects.toThrow(/changed since/)
+    expect(await readStockThesis(path)).toMatchObject({ coreLogic: 'external note' })
+  })
+
+  it('serializes a racing manual write and undo without replacing the manual note', async () => {
+    const { path } = await createStockProject(root, stock)
+    const { undoId } = await saveStockThesisWithUndo(path, note, 'agent')
+    const manual = { coreLogic: 'concurrent manual note' }
+    const results = await Promise.allSettled([
+      writeStockThesis(path, manual),
+      undoStockThesis(undoId),
+    ])
+    expect(results[0].status).toBe('fulfilled')
+    expect(await readStockThesis(path)).toMatchObject(manual)
+    expect(await readFile(join(path, STOCK_RESEARCH_NOTE_FILE), 'utf8')).toContain(manual.coreLogic)
   })
 })
 

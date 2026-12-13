@@ -8,6 +8,8 @@ import type {
   StockLookupResult,
   StockProjectMeta,
   StocksRootInfo,
+  StockThesis,
+  StockThesisInput,
   StockTradePlan,
   StockTradePlanInput,
   SyncStockChatInput,
@@ -300,6 +302,17 @@ export interface IpcInvokeContract {
     result: StockTradePlan
   }
   'ashare-stocks:delete-plan': { args: [projectPath: string]; result: void }
+  'ashare-stocks:undo-plan': { args: [undoId: string]; result: StockTradePlan | null }
+  'ashare-stocks:read-thesis-batch': {
+    args: [paths: string[]]
+    result: Record<string, StockThesis>
+  }
+  'ashare-stocks:write-thesis': {
+    args: [projectPath: string, input: StockThesisInput]
+    result: StockThesis
+  }
+  'ashare-stocks:delete-thesis': { args: [projectPath: string]; result: void }
+  'ashare-stocks:undo-thesis': { args: [undoId: string]; result: StockThesis | null }
   'ashare-stocks:lookup-code': { args: [code: string]; result: StockLookupResult | null }
   'app:get-info': { args: []; result: AppInfo }
   'app:default-browser': { args: []; result: DefaultBrowser }
@@ -752,6 +765,11 @@ export interface KettuApi {
     readPlanBatch(paths: string[]): Promise<Record<string, StockTradePlan>>
     writePlan(projectPath: string, input: StockTradePlanInput): Promise<StockTradePlan>
     deletePlan(projectPath: string): Promise<void>
+    undoPlan(undoId: string): Promise<StockTradePlan | null>
+    readThesisBatch(paths: string[]): Promise<Record<string, StockThesis>>
+    writeThesis(projectPath: string, input: StockThesisInput): Promise<StockThesis>
+    deleteThesis(projectPath: string): Promise<void>
+    undoThesis(undoId: string): Promise<StockThesis | null>
     lookupCode(code: string): Promise<StockLookupResult | null>
   }
   app: {

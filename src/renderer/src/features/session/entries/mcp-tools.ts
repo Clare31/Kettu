@@ -28,6 +28,7 @@ const TARGETS = {
   ],
   set_stock_research_role: [],
   save_stock_trade_plan: [],
+  save_stock_research_note: [],
   read_kettu_guide: ['topic'],
   call_kettu_tool: ['tool'],
   create_artifact: ['title'],
@@ -278,6 +279,10 @@ export function mcpLabel(
         : (words(args.code) ?? words(plan.tradeDate))
     if (args.clear === true)
       return { verb: i18n.t('session:tradingProcess.verb.clearPlan'), target, kind: 'tool' }
+  } else if (tool === 'save_stock_research_note') {
+    target = args.code === 'MARKET' ? i18n.t('session:tradingProcess.market') : words(args.code)
+    if (args.clear === true)
+      return { verb: i18n.t('session:tradingProcess.verb.clearThesis'), target, kind: 'tool' }
   }
   for (const spec of TARGETS[tool] as readonly Target[]) {
     if (target) break

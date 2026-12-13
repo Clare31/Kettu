@@ -1,14 +1,17 @@
-import { mkdtemp, rm, writeFile, symlink, readdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, rm, writeFile, symlink, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
+  STOCK_THESIS_FILE,
   type StockProjectMeta,
   type StockTradePlan,
 } from '@shared/ashare-stocks'
 import { buildAshareWorkspacePrompt, readAshareWorkspacePrompt } from './prompt'
+import { prepareStockContext } from './context'
 
 const stock: StockProjectMeta = {
   version: 1,
@@ -139,4 +142,67 @@ it('does not follow a snapshot directory symlink or backfill an old session', as
   await symlink(outside, join(dir, 'snapshots'), 'dir')
   await prepareStockContext({ ...args, first: true })
   expect(await readdir(outside)).toEqual([])
+})
+
+it('injects only the live thesis summary and keeps the original snapshot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ashare-thesis-context-'))
+  dirs.push(dir)
+  const file = join(dir, STOCK_THESIS_FILE)
+  const firstThesis = {
+    version: 1,
+    updatedAt: now.getTime(),
+    updatedBy: 'user',
+    coreLogic: '初始逻辑',
+    details: '不要注入正文',
+  }
+  await writeFile(join(dir, STOCK_META_FILE), JSON.stringify(stock))
+  await writeFile(join(dir, STOCK_PLAN_FILE), JSON.stringify(plan))
+  await writeFile(file, JSON.stringify(firstThesis))
+  const args = { path: dir, id: 'session-1', first: true, now }
+  const initial = await prepareStockContext(args)
+  expect(initial?.text).toContain('初始逻辑')
+  expect(initial?.text).not.toContain(firstThesis.details)
+  await writeFile(
+    file,
+    JSON.stringify({ ...firstThesis, details: '仅改正文', updatedAt: now.getTime() + 1000 }),
+  )
+  expect(await prepareStockContext({ ...args, first: false, previous: initial?.state })).toBeNull()
+  await writeFile(file, JSON.stringify({ ...firstThesis, coreLogic: '更新逻辑' }))
+  const changed = await prepareStockContext({ ...args, first: false, previous: initial?.state })
+  expect(changed?.text).toContain('更新逻辑')
+  expect(changed?.text).not.toMatch(/初始逻辑|已有预案|贵州茅台/)
+  const reopened = await prepareStockContext({ ...args, first: false })
+  expect(reopened?.text).toContain('初始逻辑')
+  expect(reopened?.text).toContain('更新逻辑')
+  await writeFile(file, '{')
+  const bad = await prepareStockContext({ ...args, first: false, previous: changed?.state })
+  expect(bad?.text).toContain('长期研究笔记读取失败，请重新核实')
+  expect(bad?.state.current.join('\n')).toMatch(/贵州茅台[\s\S]*已有预案/)
+  await rm(file)
+  expect(
+    (await prepareStockContext({ ...args, first: false, previous: bad?.state }))?.text,
+  ).toContain('无长期研究笔记')
+})
+
+it('reads a pre-thesis snapshot and labels lunch and unconfirmed weekdays', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ashare-old-snapshot-'))
+  dirs.push(dir)
+  await writeFile(join(dir, STOCK_META_FILE), JSON.stringify(stock))
+  await writeFile(join(dir, STOCK_PLAN_FILE), JSON.stringify(plan))
+  const args = { path: dir, id: 'legacy-snapshot', now: new Date('2026-12-11T03:30:00Z') }
+  const snapshotDir = join(dir, 'snapshots')
+  await mkdir(snapshotDir)
+  const hash = createHash('sha256').update(args.id).digest('hex')
+  await writeFile(
+    join(snapshotDir, `${hash}.json`),
+    JSON.stringify({ version: 1, id: args.id, meta: stock, plan, at: args.now.getTime() }),
+  )
+  const reopened = await prepareStockContext({
+    ...args,
+    first: false,
+    now: new Date('2027-01-04T04:00:00Z'),
+  })
+  expect(reopened?.state.history).toMatch(/已有预案[\s\S]*无长期研究笔记/)
+  expect(reopened?.state.history).toContain('午间休市')
+  expect(reopened?.text).toContain('2027-01-04（午间休市）（交易日待确认）')
 })

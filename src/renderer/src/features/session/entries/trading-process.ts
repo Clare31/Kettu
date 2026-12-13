@@ -19,6 +19,7 @@ const tools = new Set([
   'set_hot_sectors',
   'set_stock_research_role',
   'save_stock_trade_plan',
+  'save_stock_research_note',
 ])
 const market = /market|quote|kline|akshare|eastmoney|sina|gtimg|tushare|sector|limit.?up|行情|板块/i
 const news = /news|catalyst|announcement|cls|cninfo|资讯|公告/i
@@ -30,7 +31,7 @@ export function isAshareToolCall(entry: Pick<ToolEntry, 'title'>): boolean {
 export function isStockArchivePath(projectPath: string, filePath = ''): boolean {
   return (
     Boolean(useStocksStore.getState().metaByPath[projectPath]) ||
-    /(?:^|[\\/])(?:\.kettu-stock\.json|plan-latest\.json|plans[\\/]\d{4}-\d{2}-\d{2}\.md|chats[\\/]\d{4}-\d{2}-\d{2}[^\\/]*\.md)$/i.test(
+    /(?:^|[\\/])(?:\.kettu-stock\.json|plan-latest\.json|thesis\.json|research-note\.md|plans[\\/]\d{4}-\d{2}-\d{2}\.md|chats[\\/]\d{4}-\d{2}-\d{2}[^\\/]*\.md)$/i.test(
       filePath,
     )
   )
@@ -47,6 +48,8 @@ export function friendlyStockFileName(filePath: string, projectPath: string): st
     /(?:^|\/)plans\/\d{4}-\d{2}-\d{2}\.md$/i.test(path)
   )
     return i18n.t('session:tradingProcess.file.plan')
+  if (/(?:^|\/)(?:thesis\.json|research-note\.md)$/i.test(path))
+    return i18n.t('session:tradingProcess.file.thesis')
   const chat = path.match(/(?:^|\/)chats\/\d{4}-(\d{2}-\d{2})[^/]*\.md$/i)
   if (chat) return i18n.t('session:tradingProcess.file.chat', { date: chat[1] })
   if (useStocksStore.getState().metaByPath[projectPath] && /\.md$/i.test(path))
@@ -100,7 +103,7 @@ export function tradingStepGlyph(entry: ToolEntry, projectPath: string): IconSvg
     const tool = mcpCallsOf(entry.title)?.[0]?.tool
     return tool === 'set_hot_sectors'
       ? Layers01Icon
-      : tool === 'save_stock_trade_plan'
+      : tool === 'save_stock_trade_plan' || tool === 'save_stock_research_note'
         ? Notebook01Icon
         : Briefcase01Icon
   }

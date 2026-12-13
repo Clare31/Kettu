@@ -92,9 +92,15 @@
   "tradingProcess": {
     "clearRole": "清除身位",
     "market": "大盘复盘",
-    "file": { "archive": "个股档案", "plan": "明日交易预案", "chat": "历史复盘（{{date}}）" },
+    "file": {
+      "archive": "个股档案",
+      "plan": "明日交易预案",
+      "chat": "历史复盘（{{date}}）",
+      "thesis": "长期研究笔记"
+    },
     "verb": {
       "clearPlan": "清除明日预案",
+      "clearThesis": "清除长期研究笔记",
       "read": "核对",
       "edit": "更新",
       "delete": "清理",
@@ -141,6 +147,7 @@
     "set_hot_sectors": "调整热门主线",
     "set_stock_research_role": "标注个股身位",
     "save_stock_trade_plan": "写入明日预案",
+    "save_stock_research_note": "保存长期研究笔记",
     "read_kettu_guide": "读取 Kettu 指南",
     "call_kettu_tool": "查看 Kettu 工具",
     "create_artifact": "创建产物",

@@ -124,6 +124,11 @@ const api: KettuApi = {
     readPlanBatch: (paths) => invoke('ashare-stocks:read-plan-batch', paths),
     writePlan: (projectPath, input) => invoke('ashare-stocks:write-plan', projectPath, input),
     deletePlan: (projectPath) => invoke('ashare-stocks:delete-plan', projectPath),
+    undoPlan: (undoId) => invoke('ashare-stocks:undo-plan', undoId),
+    readThesisBatch: (paths) => invoke('ashare-stocks:read-thesis-batch', paths),
+    writeThesis: (projectPath, input) => invoke('ashare-stocks:write-thesis', projectPath, input),
+    deleteThesis: (projectPath) => invoke('ashare-stocks:delete-thesis', projectPath),
+    undoThesis: (undoId) => invoke('ashare-stocks:undo-thesis', undoId),
     lookupCode: (code) => invoke('ashare-stocks:lookup-code', code),
   },
   app: {

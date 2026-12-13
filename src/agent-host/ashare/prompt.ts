@@ -2,13 +2,16 @@ import { lstat } from 'node:fs/promises'
 import { readStockJson, type StockSnapshot } from './snapshot'
 import { join } from 'node:path'
 import {
-  inferBeijingSessionPhase,
+  formatStockThesisSummary,
+  inferAshareMarketPhase,
   parseStockProjectMeta,
+  parseStockThesis,
   parseStockTradePlan,
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
-  todayTradeDate,
+  STOCK_THESIS_FILE,
   type StockProjectMeta,
+  type StockThesis,
   type StockTradePlan,
 } from '@shared/ashare-stocks'
 
@@ -16,14 +19,16 @@ export function stockFacts(
   meta: StockProjectMeta,
   plan: StockTradePlan | null | undefined,
   now = new Date(),
+  thesis: StockThesis | null | undefined,
 ): string[] {
-  const phase = { pre: '盘前', intraday: '盘中', post: '盘后', event: '事件' }[
-    inferBeijingSessionPhase(now)
+  const market = inferAshareMarketPhase(now)
+  const phase = { pre: '盘前', intraday: '盘中', lunch: '午间休市', post: '盘后', closed: '休市' }[
+    market.phase
   ]
   const status = { holding: '持仓中', watching: '重点观察', tracking: '跟踪', closed: '已清仓' }[
     meta.status
   ]
-  const date = `${todayTradeDate(now)}（${phase}）`
+  const date = `${market.tradeDate}（${phase}）${market.calendarConfirmed ? '' : '（交易日待确认）'}`
   const planLine = plan
     ? `已有预案（${plan.tradeDate}）：超预期买点=${plan.buyTrigger || '未设'}；不及预期止损=${plan.stopLossTrigger || '未设'}${(
         [
@@ -52,13 +57,21 @@ export function stockFacts(
           planLine,
         ]
       : [`标的：A 股大盘每日复盘 | 日期：${date}`, planLine]
-  return lines
+  return [
+    ...lines,
+    thesis
+      ? formatStockThesisSummary(thesis)
+      : thesis === null
+        ? '无长期研究笔记'
+        : '长期研究笔记读取失败，请重新核实',
+  ]
 }
 
 export function buildAshareWorkspacePrompt(
   meta: StockProjectMeta,
   plan: StockTradePlan | null | undefined,
   now = new Date(),
+  thesis?: StockThesis | null,
 ): string {
   const lines =
     meta.kind === 'stock'
@@ -77,8 +90,9 @@ export function buildAshareWorkspacePrompt(
         ]
   return [
     '<ashare-trading-context>',
-    ...stockFacts(meta, plan, now),
+    ...stockFacts(meta, plan, now, thesis),
     ...lines,
+    '长期研究笔记是有日期的研究判断，新核实的事实优先。通过 save_stock_research_note 更新时保留用户原有核心观点和手写内容，勿整段抹除。',
     '</ashare-trading-context>',
   ].join('\n')
 }
@@ -94,7 +108,13 @@ export async function readCurrentStock(path: string, now: Date): Promise<StockSn
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') plan = undefined
     }
-    return { meta, plan, at: now.getTime() }
+    let thesis: StockThesis | null | undefined = null
+    try {
+      thesis = parseStockThesis(await readStockJson(join(path, STOCK_THESIS_FILE)))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') thesis = undefined
+    }
+    return { meta, plan, thesis, at: now.getTime() }
   } catch {
     return null
   }
@@ -105,5 +125,7 @@ export async function readAshareWorkspacePrompt(
   now = new Date(),
 ): Promise<string | null> {
   const current = path && (await readCurrentStock(path, now))
-  return current ? buildAshareWorkspacePrompt(current.meta, current.plan, now) : null
+  return current
+    ? buildAshareWorkspacePrompt(current.meta, current.plan, now, current.thesis)
+    : null
 }

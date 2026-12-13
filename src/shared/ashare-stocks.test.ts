@@ -1,19 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ASHARE_CALENDAR_COVERED_FROM,
+  ASHARE_CALENDAR_COVERED_THROUGH,
+  ASHARE_CALENDAR_SOURCE,
   compareStockProjects,
+  evaluatePlanDateStatus,
   formatShortTradeDate,
+  formatStockThesisSummary,
+  inferAshareMarketPhase,
   inferBeijingSessionPhase,
   inferStockExchange,
+  isAshareCalendarCovered,
+  isAshareTradingDay,
   isStockSessionPhase,
   isStockStatus,
   isValidTradeDate,
   MAX_STOCK_CONCEPTS,
   nextTradeDate,
+  nextTradeDateInfo,
   normalizeSectorName,
   parseConceptInputText,
   parseStockCode,
   parseStockConcepts,
   parseStockRole,
+  parseStockThesis,
+  parseStockThesisInput,
   parseStockTradePlan,
   STOCK_STATUSES,
   todayTradeDate,
@@ -21,6 +32,129 @@ import {
   validateAshareToolCall,
   type StockProjectMeta,
 } from './ashare-stocks'
+
+describe('A-share trading calendar', () => {
+  it('matches all 19 official weekday closures and the coverage boundaries', () => {
+    expect(ASHARE_CALENDAR_COVERED_FROM).toBe('2026-01-01')
+    expect(ASHARE_CALENDAR_COVERED_THROUGH).toBe('2026-12-31')
+    expect(ASHARE_CALENDAR_SOURCE).toBe('SSE/SZSE 2026')
+    const dates = Array.from({ length: 365 }, (_, day) => new Date(Date.UTC(2026, 0, day + 1)))
+    const closedWeekdays = dates
+      .filter((date) => date.getUTCDay() % 6 !== 0)
+      .map((date) => date.toISOString().slice(0, 10))
+      .filter((date) => isAshareTradingDay(date) === false)
+    expect(closedWeekdays).toEqual(
+      [
+        '01-01',
+        '01-02',
+        '02-16',
+        '02-17',
+        '02-18',
+        '02-19',
+        '02-20',
+        '02-23',
+        '04-06',
+        '05-01',
+        '05-04',
+        '05-05',
+        '06-19',
+        '09-25',
+        '10-01',
+        '10-02',
+        '10-05',
+        '10-06',
+        '10-07',
+      ].map((date) => `2026-${date}`),
+    )
+    expect(isAshareCalendarCovered('2025-12-31')).toBe(false)
+    expect(isAshareCalendarCovered('2026-01-01')).toBe(true)
+    expect(isAshareCalendarCovered('2026-12-31')).toBe(true)
+    expect(isAshareCalendarCovered('2027-01-01')).toBe(false)
+    expect(isAshareTradingDay('2026-12-31')).toBe(true)
+    expect(isAshareTradingDay('2027-01-01')).toBeNull()
+    expect(isAshareTradingDay('2027-01-02')).toBe(false)
+    expect(isAshareTradingDay('2026-02-30')).toBeNull()
+  })
+
+  it.each([
+    ['09:29', 'pre'],
+    ['09:30', 'intraday'],
+    ['11:29', 'intraday'],
+    ['11:30', 'lunch'],
+    ['12:59', 'lunch'],
+    ['13:00', 'intraday'],
+    ['14:59', 'intraday'],
+    ['15:00', 'post'],
+  ])('classifies a trading day at %s Beijing time', (time, phase) => {
+    expect(inferAshareMarketPhase(new Date(`2026-12-11T${time}:00+08:00`))).toEqual({
+      phase,
+      tradeDate: '2026-12-11',
+      calendarConfirmed: true,
+    })
+  })
+
+  it('skips holidays, keeps the next session plan active, and degrades across the year boundary', () => {
+    const holiday = new Date('2026-10-05T12:00:00+08:00')
+    expect(inferAshareMarketPhase(holiday)).toMatchObject({
+      phase: 'closed',
+      calendarConfirmed: true,
+    })
+    expect(nextTradeDateInfo(holiday)).toEqual({ date: '2026-10-08', confirmed: true })
+    expect(evaluatePlanDateStatus('2026-10-08', holiday)).toEqual({
+      status: 'active',
+      targetTradeDate: '2026-10-08',
+      confirmed: true,
+    })
+    expect(evaluatePlanDateStatus('2026-10-09', holiday).status).toBe('upcoming')
+    expect(evaluatePlanDateStatus('2026-10-07', holiday).status).toBe('expired')
+    const yearEnd = new Date('2026-12-31T15:00:00+08:00')
+    expect(nextTradeDateInfo(yearEnd)).toEqual({ date: '2027-01-01', confirmed: false })
+    expect(evaluatePlanDateStatus('2027-01-01', yearEnd).status).toBe('unconfirmed')
+    expect(evaluatePlanDateStatus('2026-12-30', yearEnd).status).toBe('expired')
+    expect(evaluatePlanDateStatus('2027-01-04', holiday).status).toBe('unconfirmed')
+    expect(inferAshareMarketPhase(new Date('2027-01-04T12:00:00+08:00'))).toMatchObject({
+      phase: 'lunch',
+      calendarConfirmed: false,
+    })
+  })
+})
+
+describe('stock thesis validation', () => {
+  it('formats only bounded thesis fields and the two newest entries', () => {
+    const thesis = parseStockThesisInput(
+      {
+        coreLogic: ' strongest thesis ',
+        keyDivergence: 'disagreement',
+        invalidation: 'invalidation',
+        details: 'private details\nsecond line',
+        timeline: [
+          { date: '2026-12-11', summary: 'newest' },
+          { date: '2026-12-09', summary: 'oldest' },
+          { date: '2026-12-10', summary: 'second newest' },
+        ],
+      },
+      'agent',
+    )
+    expect(parseStockThesis(thesis)).toEqual(thesis)
+    expect(thesis.updatedBy).toBe('agent')
+    expect(formatStockThesisSummary(thesis)).toMatch(
+      /核心逻辑：strongest thesis.*关键分歧：disagreement.*失效条件：invalidation.*newest.*second newest/,
+    )
+    expect(formatStockThesisSummary(thesis)).not.toMatch(/oldest|private details|\n/)
+  })
+
+  it('rejects malformed boundaries and metadata overrides', () => {
+    for (const input of [
+      { coreLogic: ' ' },
+      { coreLogic: 'x'.repeat(501) },
+      { coreLogic: 'x', updatedBy: 'agent' },
+      { coreLogic: 'x', timeline: [{ date: '2026-02-30', summary: 'x' }] },
+      { coreLogic: 'x', timeline: [{ date: '2026-02-28', summary: ' ' }] },
+      { coreLogic: 'x', timeline: Array(31).fill({ date: '2026-02-28', summary: 'x' }) },
+    ])
+      expect(() => parseStockThesisInput(input)).toThrow()
+  })
+})
 
 describe('sector names', () => {
   it('trims names and rejects empty, oversized and control-containing values', () => {
