@@ -28,12 +28,14 @@ import {
 } from '@shared/thread'
 import type { ToolCallLabels, ToolCallStatus } from '@renderer/components/affect/tool-call-card'
 import { SWARM_ICON } from '@renderer/features/swarm/swarm-icon'
+import { useSessionsStore } from '@renderer/stores/sessions'
 import { isSwarmToolEntry } from '@renderer/features/swarm/swarm-model'
 import { toolMedia } from '../media/named'
 import { toolTime } from '../tool-times'
 import { toolLabel } from './helpers'
 import { entryPictures, type RowPicture } from './row-pictures'
 import { extractCommandContent } from './shell'
+import { tradingStepGlyph } from './trading-process'
 
 export const KIND_GLYPH: Record<ToolKind, IconSvgElement> = {
   read: File01Icon,
@@ -70,12 +72,19 @@ export interface StepFacts {
   time: boolean
 }
 
-export function stepFacts(sessionId: string, entry: ThreadEntry): StepFacts | null {
+export function stepFacts(
+  sessionId: string,
+  entry: ThreadEntry,
+  projectPath = '',
+): StepFacts | null {
   if (entry.kind === 'tool') {
+    projectPath ||= useSessionsStore.getState().byId[sessionId]?.projectPath ?? ''
     const status = toolCallStatus(entry.status)
     const time = toolTime(sessionId, entry.id)
     return {
-      glyph: isSwarmToolEntry(entry) ? SWARM_ICON : KIND_GLYPH[entry.toolKind],
+      glyph: isSwarmToolEntry(entry)
+        ? SWARM_ICON
+        : (tradingStepGlyph(entry, projectPath) ?? KIND_GLYPH[entry.toolKind]),
       status,
       startedAt: time.startedAt,
       duration: time.durationMs,

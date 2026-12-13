@@ -20,6 +20,7 @@ import { sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { nameHints } from '../project-names'
 import { agyLabel, type AgentSessionName } from './agy-tools'
 import { mcpLabel, type CallNames } from './mcp-tools'
+import { friendlyStockFileName, tradingToolLabel } from './trading-process'
 import { commandOutput, extractCommandContent } from './shell'
 import { stopReasonText } from './turn-end'
 
@@ -85,12 +86,15 @@ export type ToolLabel = {
  * on, or the agent's own title. A finished call's verb is in the past tense ("Edited", "Ran").
  */
 export function toolLabel(
-  entry: Pick<ToolEntry, 'toolKind' | 'title' | 'locations' | 'rawInput'>,
+  entry: Pick<ToolEntry, 'toolKind' | 'title' | 'locations' | 'rawInput'> &
+    Partial<Pick<ToolEntry, 'description' | 'label'>>,
   projectPath: string,
   done = false,
 ): ToolLabel {
   const mcp = mcpLabel(entry, projectPath, CALL_NAMES) ?? agyLabel(entry, AGY_SESSION_NAME)
   if (mcp) return mcp
+  const trading = tradingToolLabel(entry, projectPath, done)
+  if (trading) return trading
   const verbs = done ? 'session:tool.verbDone' : 'session:tool.verb'
   const fileKind = FILE_KINDS[entry.toolKind]
   const location = entry.locations[0]?.path
@@ -197,15 +201,25 @@ export type RunStep =
       /** An edit's diffs, which tell a created file and give the stats. */
       diffs?: Diff[]
       description?: string
+      projectPath?: string
       /** The agent's own name for the work this call is part of. */
       label?: string
     }
 
 /** A tool call as a step of a folded run. */
-export function toolStep(entry: ToolEntry): RunStep {
+export function toolStep(entry: ToolEntry, pathOrIndex?: string | number): RunStep {
+  const projectPath = typeof pathOrIndex === 'string' ? pathOrIndex : undefined
   const base = { kind: 'tool' as const, toolKind: entry.toolKind, status: entry.status }
+  const trading = projectPath
+    ? tradingToolLabel(entry, projectPath, entry.status === 'completed')
+    : null
   const description = {
-    ...(entry.description !== undefined ? { description: entry.description } : {}),
+    ...(projectPath ? { projectPath } : {}),
+    ...(entry.toolKind === 'execute' && trading
+      ? { description: labelText(trading) }
+      : entry.description !== undefined
+        ? { description: entry.description }
+        : {}),
     ...(entry.label !== undefined ? { label: entry.label } : {}),
   }
   if (entry.toolKind !== 'edit') {
@@ -266,7 +280,7 @@ function unitsOf(step: RunStep, created: Set<string>): Unit[] {
 }
 
 /** "Read a.ts", "Read a.ts, b.ts and 6 more", or "Read 3 files" when none has a path. */
-function filesText(part: FilePart, paths: (string | undefined)[]): SummaryPart {
+function filesText(part: FilePart, paths: (string | undefined)[], projectPath = ''): SummaryPart {
   const known = [...new Set(paths.filter((p) => p !== undefined))]
   // Files, not calls: the same file read twice counts once.
   const files = known.length + paths.filter((p) => p === undefined).length
@@ -277,7 +291,10 @@ function filesText(part: FilePart, paths: (string | undefined)[]): SummaryPart {
   const names = shown
     .map((path) => {
       const hint = hints.get(path)
-      return hint ? `${hint}/${basename(path)}` : basename(path)
+      return (
+        friendlyStockFileName(path, projectPath) ??
+        (hint ? `${hint}/${basename(path)}` : basename(path))
+      )
     })
     .join(i18n.t('session:summary.nameSeparator'))
   const more = files - shown.length
@@ -291,6 +308,7 @@ function filesText(part: FilePart, paths: (string | undefined)[]): SummaryPart {
 /** What a kind's units add to a fold line: its words, without the kind they stand for. */
 function partsOf(part: RunPart, units: Unit[]): Omit<SummaryPart, 'kind'>[] {
   const n = units.length
+  const firstStep = units[0]?.step
   switch (part) {
     case 'thought': {
       const ms = units.reduce(
@@ -325,6 +343,7 @@ function partsOf(part: RunPart, units: Unit[]): Omit<SummaryPart, 'kind'>[] {
       const files = filesText(
         part,
         units.map((u) => u.path),
+        firstStep?.kind === 'tool' ? firstStep.projectPath : undefined,
       )
       if (part !== 'create' && part !== 'edit') return [files]
       return [{ ...files, diffs: units.flatMap((u) => u.diffs ?? []) }]

@@ -136,13 +136,13 @@ export function buildRunSnapshot(
   const items: RunItemSnapshot[] = []
   let running = false
   for (const entry of shown) {
-    const facts = stepFacts(sessionId, entry)
+    const facts = stepFacts(sessionId, entry, projectPath ?? '')
     let step: RunStep | null = null
     if (entry.kind === 'thought') {
       step = { kind: 'thought', durationMs: entry.durationMs, streaming: entry.streaming }
       if (entry.streaming) running = true
     } else if (entry.kind === 'tool') {
-      step = toolStep(entry)
+      step = toolStep(entry, projectPath ?? undefined)
       if (entry.status === 'pending' || entry.status === 'in_progress') running = true
     } else if (entry.kind === 'memory' && isMemoryStep(entry)) {
       step = { kind: 'memory' }

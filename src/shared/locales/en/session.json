@@ -105,7 +105,58 @@
     "showFullDiff": "Show full diff",
     "mcp": "{{server}}: {{tool}}"
   },
+  "tradingProcess": {
+    "clearRole": "Clear role",
+    "market": "Market review",
+    "file": { "archive": "Stock archive", "plan": "Trade plan", "chat": "Past review ({{date}})" },
+    "verb": {
+      "clearPlan": "Clear trade plan",
+      "read": "Review",
+      "edit": "Update",
+      "delete": "Clean up",
+      "move": "Organize",
+      "quotes": "Collect market data",
+      "news": "Research news and catalysts",
+      "archive": "Review local archives",
+      "calculate": "Calculate price and volume indicators",
+      "search": "Search market news",
+      "fetch": "Fetch news page"
+    },
+    "done": {
+      "read": "Reviewed",
+      "edit": "Updated",
+      "delete": "Cleaned up",
+      "move": "Organized",
+      "quotes": "Collected market data",
+      "news": "Researched news and catalysts",
+      "archive": "Reviewed local archives",
+      "calculate": "Calculated price and volume indicators",
+      "search": "Searched market news",
+      "fetch": "Fetched news page"
+    },
+    "target": {
+      "quotes": "Market snapshot",
+      "news": "Market news",
+      "archive": "Stock archives",
+      "calculate": "Price and volume",
+      "search": "Market news",
+      "fetch": "News page"
+    },
+    "turn": {
+      "thinking": "Working through the review…",
+      "running": "Collecting and checking data…",
+      "tools": "Collecting and checking data…",
+      "reading": "Reviewing archives and plans…",
+      "searching": "Searching markets and news…",
+      "editing": "Organizing the trade plan…"
+    }
+  },
   "kettuTool": {
+    "read_stock_archives": "Read stock archives",
+    "upsert_stock_archives": "Update stock archives",
+    "set_hot_sectors": "Update hot sectors",
+    "set_stock_research_role": "Set stock role",
+    "save_stock_trade_plan": "Save trade plan",
     "read_kettu_guide": "Read Kettu guide",
     "call_kettu_tool": "Look up Kettu tool",
     "create_artifact": "Create artifact",

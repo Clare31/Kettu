@@ -20,6 +20,14 @@ type Target = string | { path: string } | { list: string; separator: string } | 
 // Each tool's target, the first of its arguments the call gives. What the agent types is left out,
 // since it may be a password.
 const TARGETS = {
+  read_stock_archives: ['code', 'sector', 'status'],
+  upsert_stock_archives: [],
+  set_hot_sectors: [
+    { list: 'pin', separator: '、' },
+    { list: 'unpin', separator: '、' },
+  ],
+  set_stock_research_role: [],
+  save_stock_trade_plan: [],
   read_kettu_guide: ['topic'],
   call_kettu_tool: ['tool'],
   create_artifact: ['title'],
@@ -239,7 +247,40 @@ export function mcpLabel(
       : { verb: tool, target: null, kind: 'tool' }
   }
   let target: string | null = null
+  if (tool === 'upsert_stock_archives') {
+    const items = Array.isArray(args.items) ? args.items : []
+    target =
+      items
+        .map((item: unknown) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return null
+          const record = item as Args
+          return words(record.name) ?? words(record.code)
+        })
+        .filter((item): item is string => item !== null)
+        .slice(0, 2)
+        .join('、') || targetOf({ list: 'pinSectors', separator: '、' }, args, projectPath, names)
+  } else if (tool === 'set_stock_research_role') {
+    const role =
+      args.role && typeof args.role === 'object' && !Array.isArray(args.role)
+        ? words((args.role as Args).role)
+        : null
+    target =
+      [words(args.code), role].filter(Boolean).join(' · ') ||
+      (args.role === null ? i18n.t('session:tradingProcess.clearRole') : null)
+  } else if (tool === 'save_stock_trade_plan') {
+    const plan =
+      args.plan && typeof args.plan === 'object' && !Array.isArray(args.plan)
+        ? (args.plan as Args)
+        : {}
+    target =
+      args.code === 'MARKET'
+        ? i18n.t('session:tradingProcess.market')
+        : (words(args.code) ?? words(plan.tradeDate))
+    if (args.clear === true)
+      return { verb: i18n.t('session:tradingProcess.verb.clearPlan'), target, kind: 'tool' }
+  }
   for (const spec of TARGETS[tool] as readonly Target[]) {
+    if (target) break
     target = targetOf(spec, args, projectPath, names)
     if (target) break
   }

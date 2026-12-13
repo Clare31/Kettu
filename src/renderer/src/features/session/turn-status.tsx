@@ -8,6 +8,8 @@ import { isPageHidden, subscribePageVisibility } from '@renderer/lib/page-visibi
 import { cn } from '@renderer/lib/utils'
 import { useBrowserStore } from '@renderer/stores/browser'
 import { useThreadsStore } from '@renderer/stores/threads'
+import { useSessionsStore } from '@renderer/stores/sessions'
+import { useStocksStore } from '@renderer/stores/stocks'
 import { TurnDots } from './turn-dots'
 import { askedStep, turnPhase, turnTokens, writingId } from './turn-phase'
 
@@ -68,6 +70,10 @@ export const TurnStatus = memo(function TurnStatus({
 }) {
   const { t } = useTranslation(['session', 'control'])
   const tokenUnit = useTokenUnit()
+  const projectPath = useSessionsStore((s) => s.byId[sessionId]?.projectPath ?? null)
+  const isStockSession = useStocksStore((s) =>
+    projectPath ? Boolean(s.metaByPath[projectPath]) : false,
+  )
   const startedAt = useThreadsStore(
     (s) => s.replicas[sessionId]?.state?.session.turnStartedAt ?? null,
   )
@@ -94,7 +100,11 @@ export const TurnStatus = memo(function TurnStatus({
       ? t('control:status.you.tab')
       : page === 'using'
         ? t('control:status.using.browser')
-        : t(`thread.phase.${phase}`, { count })
+        : isStockSession &&
+            !waiting &&
+            ['thinking', 'running', 'tools', 'reading', 'searching', 'editing'].includes(phase)
+          ? t(`tradingProcess.turn.${phase}` as 'tradingProcess.turn.thinking')
+          : t(`thread.phase.${phase}`, { count })
   return (
     <div role="status" className="ks-status" data-after-sent={afterSent ? '' : undefined}>
       {waiting ? <span aria-hidden className="ks-status__attn" /> : <TurnDots phase={phase} />}

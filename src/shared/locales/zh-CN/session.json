@@ -89,7 +89,58 @@
     "showFullDiff": "显示完整差异",
     "mcp": "{{server}}：{{tool}}"
   },
+  "tradingProcess": {
+    "clearRole": "清除身位",
+    "market": "大盘复盘",
+    "file": { "archive": "个股档案", "plan": "明日交易预案", "chat": "历史复盘（{{date}}）" },
+    "verb": {
+      "clearPlan": "清除明日预案",
+      "read": "核对",
+      "edit": "更新",
+      "delete": "清理",
+      "move": "整理",
+      "quotes": "采集行情数据",
+      "news": "检索资讯催化",
+      "archive": "查阅本地档案",
+      "calculate": "测算量价指标",
+      "search": "检索市场资讯",
+      "fetch": "获取资讯页面"
+    },
+    "done": {
+      "read": "已核对",
+      "edit": "已更新",
+      "delete": "已清理",
+      "move": "已整理",
+      "quotes": "已采集行情数据",
+      "news": "已检索资讯催化",
+      "archive": "已查阅本地档案",
+      "calculate": "已测算量价指标",
+      "search": "已检索市场资讯",
+      "fetch": "已获取资讯页面"
+    },
+    "target": {
+      "quotes": "盘面快照",
+      "news": "市场资讯",
+      "archive": "股票档案目录",
+      "calculate": "量价测算",
+      "search": "市场资讯",
+      "fetch": "资讯页面"
+    },
+    "turn": {
+      "thinking": "正在推演复盘逻辑…",
+      "running": "正在采集与核验数据…",
+      "tools": "正在采集与核验数据…",
+      "reading": "正在核对档案与预案…",
+      "searching": "正在检索盘面与资讯…",
+      "editing": "正在整理交易预案…"
+    }
+  },
   "kettuTool": {
+    "read_stock_archives": "查阅短线档案",
+    "upsert_stock_archives": "更新短线档案",
+    "set_hot_sectors": "调整热门主线",
+    "set_stock_research_role": "标注个股身位",
+    "save_stock_trade_plan": "写入明日预案",
     "read_kettu_guide": "读取 Kettu 指南",
     "call_kettu_tool": "查看 Kettu 工具",
     "create_artifact": "创建产物",
