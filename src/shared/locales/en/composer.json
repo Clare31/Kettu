@@ -1,4 +1,19 @@
 {
+  "ashare": {
+    "heading": "Stocks and sectors",
+    "sector": "Sector",
+    "hot": "Hot",
+    "stockCount": "{{total}} stocks",
+    "shown": "Showing {{shown}} of {{total}}",
+    "separator": ", ",
+    "emptySector": "No linked stocks",
+    "missing": "Stock archive not found",
+    "noPlan": "No trade plan",
+    "noThesis": "No research note",
+    "clickToEdit": "Click to edit the archive",
+    "remove": "Remove stock or sector reference",
+    "limit": "You can reference up to {{limit}} distinct stocks or sectors per message."
+  },
   "stockTemplates": {
     "trigger": "Prompt templates",
     "manage": "Manage templates…",

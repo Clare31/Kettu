@@ -2,13 +2,17 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   BubbleChatIcon,
+  ChartIncreaseIcon,
   Folder01Icon,
   GlobalIcon,
+  Layers01Icon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 import type { DelegateTargetAgent } from '@shared/agent-host'
 import { isFullAccessMode } from '@shared/agents'
 import type { GrantedBotSessionRow } from '@shared/bot-session-mentions'
+import type { AshareArchiveRecord } from '@shared/ashare-mentions'
+import type { AshareSectorCandidate } from '@renderer/features/ashare/ashare-mentions'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { Glyph } from '@renderer/features/shell/glyph'
@@ -19,6 +23,8 @@ import { addressText } from '@renderer/features/browser/address'
 import { VIEW_ICONS } from '@renderer/features/plugin-views/icons'
 import { PluginMark } from '@renderer/features/plugin-views/plugin-mark'
 import { cn } from '@renderer/lib/utils'
+import { stockSectorKey } from '@renderer/stores/stocks'
+import type { ReactNode } from 'react'
 import { isSelectableDelegateAgent } from './delegation'
 import {
   markedRuns,
@@ -46,6 +52,84 @@ function Runs({ text, offset, positions }: { text: string; offset: number; posit
 /** Crisp horizontal divider separating delegation targets from workspace resource references. */
 export function MentionDivider() {
   return <div role="separator" data-mention-divider="" className="my-1 border-t border-subtle" />
+}
+
+interface AshareMentionItemProps {
+  id: string
+  highlighted: boolean
+  onHighlight(): void
+  onChoose(): void
+}
+
+function AshareMentionItem({
+  id,
+  highlighted,
+  onHighlight,
+  onChoose,
+  children,
+  title,
+}: AshareMentionItemProps & { children: ReactNode; title: string }) {
+  return (
+    <div
+      role="option"
+      id={id}
+      aria-selected={highlighted}
+      data-highlighted={highlighted ? '' : undefined}
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseMove={onHighlight}
+      onClick={onChoose}
+      title={title}
+      className="flex min-h-7.5 cursor-default items-center gap-2 rounded-md px-2 text-menu outline-none select-none data-highlighted:bg-selected"
+    >
+      {children}
+    </div>
+  )
+}
+
+export function AshareStockMentionItem({
+  row,
+  ...props
+}: AshareMentionItemProps & { row: AshareArchiveRecord }) {
+  const { t } = useTranslation('sidebar')
+  const { meta } = row
+  const role = [stockSectorKey(meta), meta.currentRole?.role].filter(Boolean).join(' · ')
+  return (
+    <AshareMentionItem
+      {...props}
+      title={[meta.name, meta.symbol ?? meta.code, role].filter(Boolean).join(' · ')}
+    >
+      <Glyph icon={ChartIncreaseIcon} className="size-3.75 shrink-0 text-control-on" />
+      <span className="min-w-0 truncate font-medium text-primary">{meta.name}</span>
+      <span className="shrink-0 font-mono text-caption text-tertiary">{meta.code}</span>
+      <span className="kettu-stock-status shrink-0" data-status={meta.status}>
+        {t(`stock.status.${meta.status}`)}
+      </span>
+      {role && <span className="ml-auto min-w-0 truncate text-caption text-tertiary">{role}</span>}
+    </AshareMentionItem>
+  )
+}
+
+export function AshareSectorMentionItem({
+  row,
+  ...props
+}: AshareMentionItemProps & { row: AshareSectorCandidate }) {
+  const { t } = useTranslation('composer')
+  const count = t('ashare.stockCount', { total: row.stockCount })
+  const hint =
+    row.shownLimit < row.stockCount
+      ? t('ashare.shown', { shown: row.shownLimit, total: row.stockCount })
+      : ''
+  return (
+    <AshareMentionItem {...props} title={[row.sector, count, hint].filter(Boolean).join(' · ')}>
+      <Glyph icon={Layers01Icon} className="size-3.75 shrink-0 text-control-on" />
+      <span className="min-w-0 truncate font-medium text-primary">{row.sector}</span>
+      {row.pinned && (
+        <span className="shrink-0 text-caption text-(--attention)">{t('ashare.hot')}</span>
+      )}
+      <span className="ml-auto shrink-0 text-caption text-tertiary">{count}</span>
+      {hint && <span className="min-w-0 truncate text-caption text-tertiary">{hint}</span>}
+    </AshareMentionItem>
+  )
 }
 
 /** Header line for the "Reference files" workspace resource section (supporting files & folders). */

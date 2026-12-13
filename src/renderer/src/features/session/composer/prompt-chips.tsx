@@ -41,11 +41,22 @@ import {
 import { ChipPreview } from './chip-preview'
 import { removeAttachment } from './attachments'
 import { ChipView } from './chip-view'
-import { isSurfaceMention, mentionResolver, type BotMentionRef, type Chip } from './chips'
+import {
+  isSurfaceMention,
+  mentionResolver,
+  type BotMentionRef,
+  type EditorChip as Chip,
+} from './chips'
 import { draftQuotes, useDraftQuotes } from './draft-quotes'
 import { useMentionSurfaces } from './mention-surfaces'
 import { useDraftMentions } from './plugin-mentions'
 import { draftSessionMentions, useDraftSessionMentions } from './session-mentions'
+import {
+  draftAshareMentions,
+  getCurrentAshareArchives,
+  useDraftAshareMentions,
+} from '@renderer/features/ashare/ashare-mentions'
+import { useStocksStore } from '@renderer/stores/stocks'
 import type { ComposerEditorHandle } from './editor'
 import type { ChipHooks } from './editor-chips'
 import { useLinkOpener } from './link-opener'
@@ -136,6 +147,7 @@ export function usePromptChips({
   const plugins = useDraftMentions(draft)
   const quotes = useDraftQuotes(draft)
   const sessionMentions = useDraftSessionMentions(draft)
+  const ashareMentions = useDraftAshareMentions(draft)
   const botsById = useBotsStore((s) => s.byId)
   const bots = useMemo<BotMentionRef[]>(
     () =>
@@ -171,6 +183,13 @@ export function usePromptChips({
     [commands],
   )
   const skillNames = useMemo(() => commands.filter(isSkillCommand).map((c) => c.name), [commands])
+  const resolveAshare = useMemo(
+    () => (id: string) =>
+      ashareMentions.find((item) => item.id === id) ??
+      draftAshareMentions(draft).find((item) => item.id === id) ??
+      null,
+    [draft, ashareMentions],
+  )
 
   // The preview belongs to the text it was opened on: an edit can take its chip away.
   const [hover, setHover] = useState<{ chip: Chip; element: HTMLElement } | null>(null)
@@ -246,6 +265,16 @@ export function usePromptChips({
       }
       return
     }
+    if (chip.kind === 'ashare') {
+      if (chip.ashare.kind === 'stock') {
+        const code = chip.ashare.code
+        const target = getCurrentAshareArchives().find(
+          ({ meta }) => meta.kind === 'stock' && meta.code === code,
+        )
+        if (target) useStocksStore.getState().openEditDialog(target.path)
+      }
+      return
+    }
     if (chip.kind === 'session') {
       const summary = useSessionsStore.getState().byId[chip.session.sessionId]
       const targetPath =
@@ -317,6 +346,7 @@ export function usePromptChips({
       resolve,
       resolveQuote,
       resolveSession,
+      resolveAshare,
       onHover: (chip, element) => handlers.current.onHover(chip, element),
       onOpen: (chip) => handlers.current.open(chip),
       onLinkPasted: (from, to) => handlers.current.onLinkPasted(from, to),
@@ -332,6 +362,7 @@ export function usePromptChips({
       resolve,
       resolveQuote,
       resolveSession,
+      resolveAshare,
       pasted,
       projectPath,
       hostId,

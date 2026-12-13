@@ -1,4 +1,13 @@
 {
+  "ashareReferences": {
+    "label": "Referenced stocks and sectors",
+    "sector": "Sector",
+    "missing": "Stock archive not found",
+    "shown": "Included {{shown}} of {{total}} stocks",
+    "empty": "No linked stocks at send time",
+    "separator": ", ",
+    "truncated": "Some matching stocks were omitted from this message."
+  },
   "stockContext": {
     "trigger": "AI context",
     "title": "Current archive and expected AI context",

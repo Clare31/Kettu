@@ -9,6 +9,11 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { KettuRole, Project, SessionSummary, StartNotice } from '@shared/agent-host'
+import { referencedAshareMentions, serializeAshareMentionsPrompt } from '@shared/ashare-mentions'
+import {
+  draftAshareMentions,
+  getCurrentAshareArchives,
+} from '@renderer/features/ashare/ashare-mentions'
 import { harnessOf } from '@shared/agents'
 import { checkHarnessProviderCompatibility, supportsModelProviders } from '@shared/agent-providers'
 import {
@@ -126,6 +131,7 @@ import {
   readDraftArtifacts,
   readDraftAttachments,
   readDraftBrowserAnnotations,
+  retainStartingAshareMentions,
 } from './composer/drafts'
 import { useAddMenu } from './composer/add-menu'
 import { StartStyles, TrayStyles } from './composer/affect-styles'
@@ -686,7 +692,11 @@ function DraftComposer({
         {
           projectPath: taskPath,
           workflowId: entry.id,
-          text: formatAttachedArtifactsPrompt(taken.prompt, taken.artifacts),
+          text: serializeAshareMentionsPrompt(
+            formatAttachedArtifactsPrompt(taken.prompt, taken.artifacts),
+            taken.ashareMentions,
+            taken.ashareMentions.length ? getCurrentAshareArchives() : [],
+          ),
           agentId,
           autoAgent: false,
           options,
@@ -755,7 +765,7 @@ function DraftComposer({
       const preparedId = prepared?.summary?.id ?? null
       const rawText = editor.current?.text() ?? box.source.text
       const baseText = formatAttachedArtifactsPrompt(rawText, artifacts)
-      const text = aiGenerateMode
+      const unexpandedText = aiGenerateMode
         ? [
             t('newSession.workflow.aiGeneratePromptHeader'),
             aiPrefs.preferMarket ? `- ${t('newSession.workflow.aiPrefMarket')}` : null,
@@ -767,6 +777,12 @@ function DraftComposer({
             .filter((line) => line !== null)
             .join('\n')
         : baseText
+      const ashare = referencedAshareMentions(rawText, draftAshareMentions(draftKey))
+      const text = serializeAshareMentionsPrompt(
+        unexpandedText,
+        ashare,
+        ashare.length ? getCurrentAshareArchives() : [],
+      )
       const surfaces = projectPath ? mentionSurfacesOf(newSessionPanel(projectPath)) : NO_SURFACES
       const content: UserContent[] = [
         ...(text.trim() ? [{ type: 'text' as const, text }] : []),
@@ -780,6 +796,7 @@ function DraftComposer({
         ),
       ]
       displacedRef.current = null
+      const releaseAshare = retainStartingAshareMentions(draftKey, ashare)
       void startNewSession(
         activeAgentId,
         projectPath,
@@ -791,7 +808,7 @@ function DraftComposer({
         paneId,
         { draft: draftKey, text: baseText },
         providerArg,
-      )
+      ).finally(releaseAshare)
     } finally {
       sending.current = false
       setSubmitting(false)

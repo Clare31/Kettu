@@ -13,11 +13,18 @@ import { Popover } from '@base-ui/react/popover'
 import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { DelegateTargetAgent } from '@shared/agent-host'
+import { ASHARE_MENTION_LIMIT, type AshareArchiveRecord } from '@shared/ashare-mentions'
 import { SESSION_MENTION_LIMIT, type GrantedBotSessionRow } from '@shared/bot-session-mentions'
 import { removeMentionTrigger, resolveMentionMenuLayout } from '@shared/mention-menu'
 import { isSkillCommand, type AgentId, type SlashCommand } from '@shared/thread'
 import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { Spinner } from '@renderer/components/ui/spinner'
+import { toast } from '@renderer/components/ui/toast'
+import {
+  addDraftAshareMention,
+  useAshareMentionCandidates,
+  type AshareSectorCandidate,
+} from '@renderer/features/ashare/ashare-mentions'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { SWARM_ICON } from '@renderer/features/swarm/swarm-icon'
 import { isMultiAgentSlashCommand } from '@renderer/features/swarm/swarm-model'
@@ -59,6 +66,8 @@ import {
   PluginGroupNote,
   PluginItem,
   ProjectSessionMentionItem,
+  AshareStockMentionItem,
+  AshareSectorMentionItem,
 } from './mention-popover'
 import { useMentionBrowserTabs, type BrowserTabMentionRow } from './mention-surfaces'
 import {
@@ -113,6 +122,9 @@ import { useBoxText, type PromptBoxState } from './use-prompt-box'
 type BotMentionRow = { kind: 'bot'; bot: BotView }
 type DelegateAgentMentionRow = { kind: 'delegate_agent'; agent: DelegateTargetAgent }
 type ProjectSessionMentionRow = { kind: 'project_session'; session: GrantedBotSessionRow }
+type AshareMentionRow =
+  | { kind: 'ashare_stock'; archive: AshareArchiveRecord }
+  | { kind: 'ashare_sector'; sector: AshareSectorCandidate }
 type BrowseFilesMentionRow = { kind: 'browse_files' }
 const BROWSE_FILES_ROW: BrowseFilesMentionRow = { kind: 'browse_files' }
 
@@ -121,6 +133,7 @@ type PopoverItem =
   | BotMentionRow
   | DelegateAgentMentionRow
   | ProjectSessionMentionRow
+  | AshareMentionRow
   | BrowseFilesMentionRow
   | MentionRow
   | BrowserTabMentionRow
@@ -131,6 +144,7 @@ interface MentionView extends MentionList {
   inBotChat: boolean
   fileBrowseMode: boolean
   projectSessions: ProjectSessionMentionRow[]
+  ashare: AshareMentionRow[]
   showEmptySessionsNote: boolean
   hasBotGrants: boolean
   bots: BotMentionRow[]
@@ -150,6 +164,8 @@ const isDelegateAgentRow = (item: PopoverItem): item is DelegateAgentMentionRow 
   'kind' in item && item.kind === 'delegate_agent'
 const isProjectSessionRow = (item: PopoverItem): item is ProjectSessionMentionRow =>
   'kind' in item && item.kind === 'project_session'
+const isAshareRow = (item: PopoverItem): item is AshareMentionRow =>
+  'kind' in item && (item.kind === 'ashare_stock' || item.kind === 'ashare_sector')
 const isBrowseFilesRow = (item: PopoverItem): item is BrowseFilesMentionRow =>
   'kind' in item && item.kind === 'browse_files'
 const isMentionRow = (item: PopoverItem): item is MentionRow => 'positions' in item
@@ -334,6 +350,17 @@ export function PromptBox({
   const fileBrowseMode =
     shown && canBrowseFiles && mention !== null && fileBrowseStart === mention.start
 
+  const ashareCandidates = useAshareMentionCandidates(
+    projectPath,
+    shown && !fileBrowseMode ? mention!.query : null,
+  )
+  const ashareRows = useMemo<AshareMentionRow[]>(
+    () => [
+      ...ashareCandidates.stocks.map((archive) => ({ kind: 'ashare_stock' as const, archive })),
+      ...ashareCandidates.sectors.map((sector) => ({ kind: 'ashare_sector' as const, sector })),
+    ],
+    [ashareCandidates],
+  )
   const currentDelegateTarget = useDraftDelegateTarget(draft)
   const delegateAgents = useMentionDelegateAgents({
     sessionId: box.sessionId,
@@ -392,6 +419,7 @@ export function PromptBox({
       inBotChat,
       fileBrowseMode,
       projectSessions: projectSessionRows,
+      ashare: ashareRows,
       showEmptySessionsNote,
       hasBotGrants: grantedSessions.hasGrants,
       bots: botRows,
@@ -405,6 +433,7 @@ export function PromptBox({
       inBotChat,
       fileBrowseMode,
       projectSessionRows,
+      ashareRows,
       showEmptySessionsNote,
       grantedSessions.hasGrants,
       botRows,
@@ -422,6 +451,7 @@ export function PromptBox({
   const mentionOpen =
     shown &&
     (fileBrowseMode ||
+      ashareRows.length > 0 ||
       botRows.length > 0 ||
       delegateAgentRows.length > 0 ||
       projectSessionRows.length > 0 ||
@@ -472,6 +502,7 @@ export function PromptBox({
         ? listing.fileBrowseMode
           ? [...listing.rows]
           : [
+              ...listing.ashare,
               ...(listing.inBotChat ? listing.projectSessions : []),
               ...listing.bots,
               ...(!listing.inBotChat ? listing.delegateAgents : []),
@@ -654,11 +685,35 @@ export function PromptBox({
     if (!mention || !canBrowseFiles) return
     setFileBrowseStart(mention.start)
   }
+  const chooseAshare = (row: AshareMentionRow) => {
+    if (!mention) return
+    const current = editor.current?.text() ?? source.text
+    const token = addDraftAshareMention(
+      draft,
+      current,
+      row.kind === 'ashare_stock'
+        ? {
+            kind: 'stock',
+            code: row.archive.meta.code,
+            symbol: row.archive.meta.symbol,
+            name: row.archive.meta.name,
+          }
+        : { kind: 'sector', sector: row.sector.sector },
+    )
+    if (!token) {
+      toast(t('ashare.limit', { limit: ASHARE_MENTION_LIMIT }), undefined, { tone: 'warning' })
+      return
+    }
+    const before = current.slice(0, mention.start) + token
+    const after = current.slice(mention.start + 1 + mention.query.length)
+    update(before + (after.startsWith(' ') ? after : ` ${after}`), before.length + 1)
+  }
   const chooseItem = (item: PopoverItem | undefined) => {
     if (!item) return
     if (isBotRow(item)) chooseBot(item)
     else if (isDelegateAgentRow(item)) chooseDelegateAgent(item)
     else if (isProjectSessionRow(item)) chooseProjectSession(item)
+    else if (isAshareRow(item)) chooseAshare(item)
     else if (isBrowseFilesRow(item)) chooseBrowseFiles()
     else if (isBrowserTabRow(item)) chooseBrowserTab(item)
     else if (isPluginRow(item)) choosePlugin(item)
@@ -783,13 +838,14 @@ export function PromptBox({
     dismiss()
   }
 
-  const mentionSessionsStart = 0
-  const mentionBotsStart = listing && listing.inBotChat ? listing.projectSessions.length : 0
+  const mentionSessionsStart = listing?.ashare.length ?? 0
+  const mentionBotsStart =
+    mentionSessionsStart + (listing?.inBotChat ? listing.projectSessions.length : 0)
   const mentionAgentsStart = mentionBotsStart + (listing ? listing.bots.length : 0)
   const mentionTopCount =
     !listing || listing.fileBrowseMode
       ? 0
-      : (listing.inBotChat ? listing.projectSessions.length : 0) +
+      : mentionBotsStart +
         listing.bots.length +
         (!listing.inBotChat ? listing.delegateAgents.length : 0)
   const mentionBrowseIndex = mentionTopCount
@@ -918,6 +974,42 @@ export function PromptBox({
               >
                 {listing && mentionLayout && (
                   <>
+                    {listing.ashare.length > 0 && (
+                      <>
+                        <div role="group" aria-labelledby={`${listId}-ashare`}>
+                          <div
+                            id={`${listId}-ashare`}
+                            className="flex h-6.5 shrink-0 items-center px-2 text-small font-medium text-tertiary"
+                          >
+                            {t('ashare.heading')}
+                          </div>
+                          {listing.ashare.map((row, index) => {
+                            const props = {
+                              id: optionId(index),
+                              highlighted: index === active,
+                              onHighlight: () => highlightRow(index),
+                              onChoose: () => chooseAshare(row),
+                            }
+                            return row.kind === 'ashare_stock' ? (
+                              <AshareStockMentionItem
+                                key={row.archive.path}
+                                row={row.archive}
+                                {...props}
+                              />
+                            ) : (
+                              <AshareSectorMentionItem
+                                key={row.sector.sector}
+                                row={row.sector}
+                                {...props}
+                              />
+                            )
+                          })}
+                        </div>
+                        {(rows.length > listing.ashare.length ||
+                          listing.showEmptySessionsNote ||
+                          listing.plugins.groups.some(shownNote)) && <MentionDivider />}
+                      </>
+                    )}
                     {mentionLayout.showSessionsGroup && (
                       <div
                         role="group"
@@ -1149,6 +1241,7 @@ export function PromptBox({
                     !isBotRow(item) &&
                     !isDelegateAgentRow(item) &&
                     !isProjectSessionRow(item) &&
+                    !isAshareRow(item) &&
                     !isBrowseFilesRow(item) &&
                     !isMentionRow(item) &&
                     !isBrowserTabRow(item) &&

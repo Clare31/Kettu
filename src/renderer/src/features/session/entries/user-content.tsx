@@ -1,8 +1,15 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { BubbleChatIcon, File01Icon, Link01Icon } from '@hugeicons/core-free-icons'
+import {
+  BubbleChatIcon,
+  ChartIncreaseIcon,
+  File01Icon,
+  Layers01Icon,
+  Link01Icon,
+} from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useTranslation } from 'react-i18next'
 import { readTextThumb } from '@shared/attachments'
+import { parseAshareMentionsPrompt, type ParsedAshareMentionItem } from '@shared/ashare-mentions'
 import { splitSessionMentionsPrompt, type ParsedSessionMention } from '@shared/bot-session-mentions'
 import type { PluginMentionRef } from '@shared/plugin-refs'
 import {
@@ -14,6 +21,8 @@ import {
   type UserContent,
 } from '@shared/thread'
 import { emitAppEvent } from '@renderer/app/events'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import { useAshareStockPath } from '@renderer/features/ashare/ashare-mentions'
 import { basename, bytes, fileUrlPath } from '@renderer/lib/format'
 import type { FilePreviewSource } from '@renderer/features/files/file-hover-cache'
 import { parseLineRangeText, shouldReadAsText } from '@renderer/features/files/file-hover-model'
@@ -28,6 +37,7 @@ import { useProjectFiles } from '@renderer/features/files/file-refs'
 import { hostFilePath } from '@renderer/features/files/file-location'
 import { openFileInDefaultApp, showFileInManager } from '@renderer/features/files/operations'
 import { useSessionsStore } from '@renderer/stores/sessions'
+import { useStocksStore } from '@renderer/stores/stocks'
 import { useBotsStore } from '@renderer/stores/bots'
 import { useBrowserStore } from '@renderer/stores/browser'
 import {
@@ -93,7 +103,7 @@ export function UserContentView({
   markdown?: boolean
 }) {
   const { t } = useTranslation('composer')
-  const rawText = textOf(content)
+  const { text: rawText, ashare } = textOf(content)
   const parsedArtifacts = splitAttachedArtifactsPrompt(rawText)
   const afterArtifacts = parsedArtifacts ? parsedArtifacts.text : rawText
   const parsedBrowser = splitBrowserAnnotationsPrompt(afterArtifacts)
@@ -191,6 +201,7 @@ export function UserContentView({
           ))}
         </div>
       )}
+      {ashare.length > 0 && <SentAshareMentions items={ashare} />}
       {refs.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {refs.map((ref, i) =>
@@ -230,12 +241,97 @@ export function UserContentView({
   )
 }
 
-function textOf(content: readonly UserContent[]): string {
-  return content
-    .filter((c): c is Extract<UserContent, { type: 'text' }> => c.type === 'text')
-    .map((c) => stripLegacyBotContext(c.text))
-    .filter(Boolean)
-    .join('\n\n')
+function textOf(content: readonly UserContent[]): {
+  text: string
+  ashare: ParsedAshareMentionItem[]
+} {
+  const parts = content.flatMap((part) =>
+    part.type === 'text' ? [parseAshareMentionsPrompt(stripLegacyBotContext(part.text))] : [],
+  )
+  const items = new Map<string, ParsedAshareMentionItem>()
+  for (const { items: refs } of parts) {
+    for (const ref of refs) {
+      const key = ref.kind === 'stock' ? `stock:${ref.code}` : `sector:${ref.sector}`
+      if (!items.has(key)) items.set(key, ref)
+    }
+  }
+  return {
+    text: parts
+      .map(({ text }) => text)
+      .filter(Boolean)
+      .join('\n\n'),
+    ashare: [...items.values()],
+  }
+}
+
+function SentAshareMentions({ items }: { items: ParsedAshareMentionItem[] }) {
+  const { t } = useTranslation('session')
+  return (
+    <div
+      role="list"
+      aria-label={t('ashareReferences.label')}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      {items.map((item) => (
+        <span
+          role="listitem"
+          key={item.kind === 'stock' ? `stock:${item.code}` : `sector:${item.sector}`}
+        >
+          <SentAsharePill item={item} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function SentAsharePill({ item }: { item: ParsedAshareMentionItem }) {
+  const { t } = useTranslation('session')
+  const path = useAshareStockPath(item.kind === 'stock' ? (item.code ?? null) : null)
+  const stock = item.kind === 'stock'
+  const children = (
+    <>
+      <HugeiconsIcon
+        icon={stock ? ChartIncreaseIcon : Layers01Icon}
+        strokeWidth={1.9}
+        aria-hidden
+        className="size-3 shrink-0 text-control-on"
+      />
+      <span className="min-w-0 truncate font-medium text-primary">{item.label}</span>
+      <span className="shrink-0 text-caption text-tertiary">
+        {stock ? item.code : t('ashareReferences.sector')}
+      </span>
+    </>
+  )
+  if (stock) {
+    return path ? (
+      <button
+        type="button"
+        className="kettu-ashare-pill cursor-pointer focus-ring"
+        title={item.symbol ?? item.code}
+        onClick={() => useStocksStore.getState().openEditDialog(path)}
+      >
+        {children}
+      </button>
+    ) : (
+      <span className="kettu-ashare-pill" title={t('ashareReferences.missing')}>
+        {children}
+      </span>
+    )
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<button type="button" className="kettu-ashare-pill focus-ring" />}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent className="max-w-80 whitespace-normal">
+        {item.totalCount
+          ? t('ashareReferences.shown', { shown: item.shownCount, total: item.totalCount })
+          : t('ashareReferences.empty')}
+        {item.stocks?.length ? <p>{item.stocks.join(t('ashareReferences.separator'))}</p> : null}
+        {item.truncated && <p>{t('ashareReferences.truncated')}</p>}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** The attachments a sent prompt carried. */
@@ -673,7 +769,7 @@ export function SentAttachments({
   const viewerKey = (attachment: Attachment) => attachmentKey(entryId ?? '', attachment.id)
   // A file or folder the text names is its chip there; images stay above as thumbnails.
   const entry = useSentEntry(sessionId, entryId)
-  const text = entry?.kind === 'user' ? textOf(entry.content) : ''
+  const text = entry?.kind === 'user' ? textOf(entry.content).text : ''
   const resolve = useSentResolver(attachments, NO_SURFACES, [], text)
   const named = useMemo(() => mentioned(text, resolve), [text, resolve])
   const shown = attachments.filter((a) => a.type === 'image' || !named.has(a.id))

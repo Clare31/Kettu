@@ -1,4 +1,13 @@
 {
+  "ashareReferences": {
+    "label": "引用的股票与板块",
+    "sector": "板块",
+    "missing": "未找到股票档案",
+    "shown": "本条消息包含 {{shown}} / {{total}} 只",
+    "empty": "发送时无关联个股",
+    "separator": "、",
+    "truncated": "部分关联个股未包含在本条消息中。"
+  },
   "stockContext": {
     "trigger": "AI 上下文",
     "title": "当前档案与预计注入上下文",

@@ -1,6 +1,18 @@
-import { BubbleChatIcon, GlobalIcon, SparklesIcon } from '@hugeicons/core-free-icons'
+import {
+  BubbleChatIcon,
+  ChartIncreaseIcon,
+  GlobalIcon,
+  Layers01Icon,
+  SparklesIcon,
+} from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { SlashCommand } from '@shared/thread'
+import { ASHARE_SECTOR_STOCK_LIMIT, type AshareMentionRef } from '@shared/ashare-mentions'
+import { formatStockThesisSummary } from '@shared/ashare-stocks'
+import {
+  useAshareSectorStocks,
+  useAshareStockPath,
+} from '@renderer/features/ashare/ashare-mentions'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
 import type { FilePreviewSource } from '@renderer/features/files/file-hover-cache'
 import { parseLineRangeText, shouldReadAsText } from '@renderer/features/files/file-hover-model'
@@ -13,8 +25,9 @@ import { fileUrlPath, relativePath } from '@renderer/lib/format'
 import { hostPlatform, isMac } from '@renderer/lib/platform'
 import type { DraftAttachment } from '@renderer/stores/attachments'
 import { useSettingsStore } from '@renderer/stores/settings'
+import { stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
 import { defaultDestination } from '../link-open'
-import type { Chip } from './chips'
+import type { EditorChip as Chip } from './chips'
 import { commandSourceName } from './command-source'
 
 /** What a chip sends, on hover: scrollable code/image preview, a folder notice, or a link card. */
@@ -42,6 +55,13 @@ export function ChipPreview({
   const { t } = useTranslation('composer')
   const thread = useSettingsStore((s) => s.settings.thread)
   if (chip.kind === 'command') return null
+  if (chip.kind === 'ashare') {
+    return chip.ashare.kind === 'stock' ? (
+      <AshareStockPreview reference={chip.ashare} />
+    ) : (
+      <AshareSectorPreview sector={chip.ashare.sector} />
+    )
+  }
   if (chip.kind === 'quote') {
     const canJump = Boolean(chip.quote.entryId && onOpen)
     return (
@@ -209,5 +229,79 @@ export function ChipPreview({
       missingMessage={item?.error ?? null}
       onOpen={!chip.missing && kind !== 'folder' ? (onOpen ?? null) : null}
     />
+  )
+}
+
+function AshareStockPreview({
+  reference,
+}: {
+  reference: Extract<AshareMentionRef, { kind: 'stock' }>
+}) {
+  const { t } = useTranslation(['composer', 'sidebar', 'session'])
+  const path = useAshareStockPath(reference.code)
+  const meta = useStocksStore((state) => (path ? state.metaByPath[path] : undefined))
+  const plan = useStocksStore((state) => (path ? state.planByPath[path] : undefined))
+  const thesis = useStocksStore((state) => (path ? state.thesisByPath[path] : undefined))
+  return (
+    <div className="grid w-76 max-w-full gap-1.5 p-2.5 text-caption text-secondary">
+      <div className="flex items-center gap-2 text-small">
+        <Glyph icon={ChartIncreaseIcon} className="size-3.5 shrink-0 text-control-on" />
+        <span className="min-w-0 flex-1 truncate font-medium text-primary">
+          {meta?.name ?? reference.name}
+        </span>
+        <span className="shrink-0 font-mono text-tertiary">
+          {meta?.symbol ?? reference.symbol ?? reference.code}
+        </span>
+      </div>
+      {meta ? (
+        <>
+          <div>
+            {[
+              t(`sidebar:stock.status.${meta.status}`),
+              stockSectorKey(meta),
+              meta.currentRole?.role,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+          <div>
+            {plan
+              ? t('session:stockContext.planDate', { date: plan.tradeDate })
+              : t('ashare.noPlan')}
+          </div>
+          <div className="line-clamp-5 wrap-anywhere">
+            {thesis ? formatStockThesisSummary(thesis) : t('ashare.noThesis')}
+          </div>
+          <span className="text-tertiary">{t('ashare.clickToEdit')}</span>
+        </>
+      ) : (
+        <span>{t('ashare.missing')}</span>
+      )}
+    </div>
+  )
+}
+
+function AshareSectorPreview({ sector }: { sector: string }) {
+  const { t } = useTranslation('composer')
+  const stocks = useAshareSectorStocks(sector)
+  const names = stocks.slice(0, ASHARE_SECTOR_STOCK_LIMIT).map(({ name }) => name)
+  return (
+    <div className="grid w-76 max-w-full gap-1.5 p-2.5 text-caption text-secondary">
+      <div className="flex items-center gap-2 text-small">
+        <Glyph icon={Layers01Icon} className="size-3.5 shrink-0 text-control-on" />
+        <span className="min-w-0 flex-1 truncate font-medium text-primary">{sector}</span>
+        <span className="shrink-0 text-tertiary">
+          {t('ashare.stockCount', { total: stocks.length })}
+        </span>
+      </div>
+      <span className="line-clamp-5 wrap-anywhere">
+        {names.length ? names.join(t('ashare.separator')) : t('ashare.emptySector')}
+      </span>
+      {stocks.length > names.length && (
+        <span className="text-tertiary">
+          {t('ashare.shown', { shown: names.length, total: stocks.length })}
+        </span>
+      )}
+    </div>
   )
 }

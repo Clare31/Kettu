@@ -1,4 +1,19 @@
 {
+  "ashare": {
+    "heading": "股票与板块",
+    "sector": "板块",
+    "hot": "热门",
+    "stockCount": "{{total}} 只",
+    "shown": "展示 {{shown}} / {{total}} 只",
+    "separator": "、",
+    "emptySector": "当前无关联个股",
+    "missing": "未找到股票档案",
+    "noPlan": "暂无交易预案",
+    "noThesis": "暂无研究笔记",
+    "clickToEdit": "点击编辑档案",
+    "remove": "移除股票或板块引用",
+    "limit": "每条消息最多引用 {{limit}} 个不同的股票或板块。"
+  },
   "stockTemplates": {
     "trigger": "快捷提问",
     "manage": "管理模板…",

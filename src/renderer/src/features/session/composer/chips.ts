@@ -1,4 +1,5 @@
 import { findSessionMentionTokens, type SessionMentionRef } from '@shared/bot-session-mentions'
+import { findAshareMentionTokens, type AshareMentionRef } from '@shared/ashare-mentions'
 import type { BotAvatar } from '@shared/bots'
 import type { PluginMentionRef } from '@shared/plugin-refs'
 import { findSkillTokens } from '@shared/slash'
@@ -33,7 +34,15 @@ export interface MentionTarget {
   missing?: boolean
 }
 
-export type Chip =
+type AshareChip = {
+  kind: 'ashare'
+  from: number
+  to: number
+  ashare: AshareMentionRef
+  label: string
+}
+
+export type Chip<Inline extends boolean = false> =
   | { kind: 'command'; from: number; to: number; name: string }
   | { kind: 'skill'; from: number; to: number; name: string }
   | ({
@@ -67,8 +76,11 @@ export type Chip =
       session: SessionMentionRef
       label: string
     }
+  | (Inline extends true ? AshareChip : never)
 
-export interface ChipContext {
+export type EditorChip = Chip<true>
+
+export interface ChipContext<Inline extends boolean = false> {
   /** Exclusive leading slash command names (matched only at position 0). */
   commands: readonly string[]
   /** Stackable skill names (matched at any word start in the text). */
@@ -79,6 +91,7 @@ export interface ChipContext {
   resolveQuote?: (id: string) => DraftQuote | null
   /** Resolves an inline project session token id (`[[session:<id>]]`) in a Bot composer draft. */
   resolveSession?: (id: string) => SessionMentionRef | null
+  resolveAshare?: Inline extends true ? (id: string) => AshareMentionRef | null : never
 }
 
 // A full-width at sign is what some input methods type for `@`. A mention starts at a space, the
@@ -180,8 +193,10 @@ export function findLinks(text: string): Extract<Chip, { kind: 'link' }>[] {
 }
 
 /** Every chip in the text, in order: the leading command, inline quotes, mentions, links, and inline skills. */
-export function findChips(text: string, context: ChipContext): Chip[] {
-  const chips: Chip[] = []
+export function findChips(text: string, context: ChipContext): Chip[]
+export function findChips(text: string, context: ChipContext<true>): EditorChip[]
+export function findChips(text: string, context: ChipContext | ChipContext<true>): EditorChip[] {
+  const chips: EditorChip[] = []
   const command = leadingCommand(text, context.commands)
   if (command) chips.push({ kind: 'command', from: 0, to: command, name: text.slice(1, command) })
   const taken = (from: number, to: number) => chips.some((c) => from < c.to && to > c.from)
@@ -197,6 +212,11 @@ export function findChips(text: string, context: ChipContext): Chip[] {
       if (!taken(session.from, session.to)) {
         chips.push({ kind: 'session', ...session })
       }
+    }
+  }
+  if (context.resolveAshare) {
+    for (const ashare of findAshareMentionTokens(text, context.resolveAshare)) {
+      if (!taken(ashare.from, ashare.to)) chips.push({ kind: 'ashare', ...ashare })
     }
   }
   for (const match of text.matchAll(MENTION)) {

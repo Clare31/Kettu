@@ -1,4 +1,10 @@
 import {
+  ASHARE_MENTION_LIMIT,
+  ashareMentionToken,
+  isAshareMentionRef,
+  type AshareMentionRef,
+} from '@shared/ashare-mentions'
+import {
   isSessionMentionRef,
   SESSION_MENTION_LIMIT,
   type SessionMentionRef,
@@ -139,6 +145,7 @@ interface Draft {
   mentions: PluginMentionRef[]
   quotes: DraftQuote[]
   sessionMentions: SessionMentionRef[]
+  ashareMentions: AshareMentionRef[]
   artifacts: AttachedArtifact[]
   browserAnnotations: BrowserElementAnnotation[]
   delegateTarget: DelegateTarget | null
@@ -149,6 +156,24 @@ const MAX_DRAFT_BYTES = 1024 * 1024
 
 const memory = new Map<string, Draft>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
+const startingAshareMentions = new Map<string, readonly AshareMentionRef[]>()
+
+export function retainStartingAshareMentions(
+  draft: string,
+  refs: readonly AshareMentionRef[],
+): () => void {
+  startingAshareMentions.delete(draft)
+  if (refs.length) startingAshareMentions.set(draft, refs)
+  if (startingAshareMentions.size > 32)
+    startingAshareMentions.delete(startingAshareMentions.keys().next().value!)
+  return () => {
+    if (
+      startingAshareMentions.get(draft) === refs &&
+      !refs.some((ref) => readDraft(draft).includes(ashareMentionToken(ref.id)))
+    )
+      startingAshareMentions.delete(draft)
+  }
+}
 
 const PREFIX = 'draft:'
 const key = (sessionId: string) => `${PREFIX}${sessionId}`
@@ -159,6 +184,7 @@ const EMPTY: Draft = {
   mentions: [],
   quotes: [],
   sessionMentions: [],
+  ashareMentions: [],
   artifacts: [],
   browserAnnotations: [],
   delegateTarget: null,
@@ -292,6 +318,16 @@ export function parseDraft(raw: string): Draft {
               })
               .slice(0, SESSION_MENTION_LIMIT * 2)
           : []
+        const seenAshare = new Set<string>()
+        const ashareMentions = Array.isArray(value.ashareMentions)
+          ? value.ashareMentions
+              .filter((item): item is AshareMentionRef => {
+                if (!isAshareMentionRef(item) || seenAshare.has(item.id)) return false
+                seenAshare.add(item.id)
+                return true
+              })
+              .slice(0, ASHARE_MENTION_LIMIT * 2)
+          : []
         const seenArtifacts = new Set<string>()
         const artifacts = Array.isArray(value.artifacts)
           ? value.artifacts.filter((item): item is AttachedArtifact => {
@@ -320,6 +356,7 @@ export function parseDraft(raw: string): Draft {
           mentions,
           quotes,
           sessionMentions,
+          ashareMentions,
           artifacts,
           browserAnnotations,
           delegateTarget,
@@ -336,6 +373,7 @@ export function parseDraft(raw: string): Draft {
     mentions: [],
     quotes: [],
     sessionMentions: [],
+    ashareMentions: [],
     artifacts: [],
     browserAnnotations: [],
     delegateTarget: null,
@@ -375,6 +413,10 @@ export function readDraftQuotes(sessionId: string): DraftQuote[] {
 
 export function readDraftSessionMentions(sessionId: string): SessionMentionRef[] {
   return read(sessionId).sessionMentions
+}
+
+export function readDraftAshareMentions(sessionId: string): AshareMentionRef[] {
+  return read(sessionId).ashareMentions
 }
 
 export function readDraftArtifacts(sessionId: string): AttachedArtifact[] {
@@ -418,7 +460,20 @@ function write(sessionId: string, draft: Draft): void {
 }
 
 export function writeDraft(sessionId: string, text: string): void {
-  write(sessionId, { ...read(sessionId), text: normalizeLineBreaks(text) })
+  const draft = read(sessionId)
+  const starting = startingAshareMentions.get(sessionId)
+  const restored = starting?.filter(
+    (ref) =>
+      text.includes(ashareMentionToken(ref.id)) &&
+      !draft.ashareMentions.some((item) => item.id === ref.id),
+  )
+  write(sessionId, {
+    ...draft,
+    text: normalizeLineBreaks(text),
+    ashareMentions: restored?.length
+      ? [...restored, ...draft.ashareMentions]
+      : draft.ashareMentions,
+  })
 }
 
 export function writeDraftAttachments(sessionId: string, attachments: SavedAttachment[]): void {
@@ -442,6 +497,13 @@ export function writeDraftSessionMentions(
   sessionMentions: SessionMentionRef[],
 ): void {
   write(sessionId, { ...read(sessionId), sessionMentions })
+}
+
+export function writeDraftAshareMentions(
+  sessionId: string,
+  ashareMentions: AshareMentionRef[],
+): void {
+  write(sessionId, { ...read(sessionId), ashareMentions })
 }
 
 export function writeDraftArtifacts(sessionId: string, artifacts: AttachedArtifact[]): void {
@@ -493,6 +555,14 @@ export function flushDraft(sessionId: string): void {
       ...persisted,
       sessionMentions: persisted.sessionMentions.filter((item) =>
         persisted.text.includes(`[[session:${item.id}]]`),
+      ),
+    }
+  }
+  if (persisted.ashareMentions.length > 0) {
+    persisted = {
+      ...persisted,
+      ashareMentions: persisted.ashareMentions.filter((item) =>
+        persisted.text.includes(ashareMentionToken(item.id)),
       ),
     }
   }

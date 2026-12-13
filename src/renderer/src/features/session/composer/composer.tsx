@@ -12,6 +12,8 @@ import {
   type ProviderDownNoticeState,
 } from '@shared/agent-providers'
 import { serializeSessionMentionsPrompt } from '@shared/bot-session-mentions'
+import { serializeAshareMentionsPrompt } from '@shared/ashare-mentions'
+import { getCurrentAshareArchives } from '@renderer/features/ashare/ashare-mentions'
 import {
   botChatCeiling,
   botChatOfSession,
@@ -455,7 +457,12 @@ export function Composer({
     const taken = box.take()
     openSideChat(sessionId)
     if (question !== '') {
-      askSide(sessionId, question, null).catch((reason: unknown) => box.restore(taken)(reason))
+      const text = serializeAshareMentionsPrompt(
+        question,
+        taken.ashareMentions,
+        taken.ashareMentions.length ? getCurrentAshareArchives() : [],
+      )
+      askSide(sessionId, text, null).catch((reason: unknown) => box.restore(taken)(reason))
     }
     return true
   }
@@ -619,7 +626,11 @@ export function Composer({
     })
     const withResources = formatBotHandoffResources(parsed.body, resources)
     const withBrowser = formatBrowserAnnotationsPrompt(withResources, taken.browserAnnotations)
-    const handoffText = formatAttachedArtifactsPrompt(withBrowser, taken.artifacts)
+    const handoffText = serializeAshareMentionsPrompt(
+      formatAttachedArtifactsPrompt(withBrowser, taken.artifacts),
+      taken.ashareMentions,
+      taken.ashareMentions.length ? getCurrentAshareArchives() : [],
+    )
     useBotsStore
       .getState()
       .handoff({
@@ -676,7 +687,11 @@ export function Composer({
     const sent = selection && expandedPrompt.trim() ? selection : null
     const prompt = sent ? selectionPrompt(withArtifacts, sent) : withArtifacts
     if (sent) setPaneSelection(null)
-    const text = commentsMessage(comments, prompt)
+    const text = serializeAshareMentionsPrompt(
+      commentsMessage(comments, prompt),
+      taken.ashareMentions,
+      taken.ashareMentions.length ? getCurrentAshareArchives() : [],
+    )
     // How the message reads in the queue: the count, then the text or else the first comment.
     const summary =
       comments.length > 0

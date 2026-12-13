@@ -5,18 +5,22 @@ import {
   BrowserIcon,
   BubbleChatIcon,
   Cancel01Icon,
+  ChartIncreaseIcon,
   GlobalIcon,
+  Layers01Icon,
   PlugSocketIcon,
   QuoteDownIcon,
   SparklesIcon,
 } from '@hugeicons/core-free-icons'
 import { SiteIconImage } from '@renderer/components/site-icon-image'
 import { BotAvatar } from '@renderer/features/bots/bot-avatar'
+import { useAshareStockPath } from '@renderer/features/ashare/ashare-mentions'
 import { ProjectPathContext } from '@renderer/features/files/file-refs'
 import { FileTypeIcon } from '@renderer/features/files/file-type-icon'
 import { cn } from '@renderer/lib/utils'
 import { loadSiteIcons, useSiteIcon } from '@renderer/stores/site-icons'
-import { shortLinkPath, type Chip } from './chips'
+import { useStocksStore } from '@renderer/stores/stocks'
+import { shortLinkPath, type EditorChip as Chip } from './chips'
 import { Glyph } from '@renderer/features/shell/glyph'
 
 /** How a chip stands: as typed, under the pointer, chosen in the text, or naming what is gone. */
@@ -42,6 +46,7 @@ export function ChipView({
     chip.kind !== 'link' &&
     chip.kind !== 'quote' &&
     chip.kind !== 'session' &&
+    chip.kind !== 'ashare' &&
     !!chip.missing
   return (
     <span
@@ -68,7 +73,7 @@ export function ChipView({
                   ? 'text-tertiary outline-1 -outline-offset-1 outline-border-strong outline-dashed'
                   : state === 'selected'
                     ? 'bg-[color-mix(in_srgb,var(--control-on)_6%,var(--bg-raised))] shadow-[0_0_0_1.5px_var(--control-on)]'
-                    : chip.kind === 'bot' || chip.kind === 'session'
+                    : chip.kind === 'bot' || chip.kind === 'session' || chip.kind === 'ashare'
                       ? 'bg-[color-mix(in_srgb,var(--control-on)_9%,var(--bg-raised))] shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--control-on)_34%,var(--border-default)),var(--elevation-raised)] hover:shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--control-on)_52%,var(--border-strong)),var(--elevation-raised)]'
                       : chip.kind === 'skill'
                         ? 'bg-[color-mix(in_srgb,var(--control-on)_6%,var(--bg-raised))] shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--control-on)_28%,var(--border-default)),var(--elevation-raised)] hover:shadow-[0_0_0_0.5px_color-mix(in_srgb,var(--control-on)_45%,var(--border-strong)),var(--elevation-raised)]'
@@ -158,9 +163,48 @@ function SessionBody({
   )
 }
 
+function AshareBody({
+  chip,
+  surface,
+}: {
+  chip: Extract<Chip, { kind: 'ashare' }>
+  surface: boolean
+}) {
+  const { t } = useTranslation('composer')
+  const ref = chip.ashare
+  const path = useAshareStockPath(ref.kind === 'stock' ? ref.code : null)
+  const name = useStocksStore((state) => (path ? state.metaByPath[path]?.name : undefined))
+  return (
+    <>
+      <Glyph
+        icon={ref.kind === 'stock' ? ChartIncreaseIcon : Layers01Icon}
+        className="size-3.25 shrink-0 text-control-on"
+      />
+      <span className="min-w-0 truncate font-medium text-primary">{name ?? chip.label}</span>
+      {ref.kind === 'stock' ? (
+        <span className="shrink-0 font-mono text-caption text-tertiary">{ref.code}</span>
+      ) : (
+        <span className="shrink-0 text-caption text-tertiary">{t('ashare.sector')}</span>
+      )}
+      {!surface && (
+        <button
+          type="button"
+          tabIndex={-1}
+          data-chip-remove=""
+          aria-label={t('ashare.remove')}
+          className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-tertiary transition-colors hover:bg-selected hover:text-primary"
+        >
+          <Glyph icon={Cancel01Icon} className="size-2.75" />
+        </button>
+      )}
+    </>
+  )
+}
+
 function ChipBody({ chip, missing, surface }: { chip: Chip; missing: boolean; surface: boolean }) {
   if (chip.kind === 'quote') return <QuoteBody chip={chip} />
   if (chip.kind === 'session') return <SessionBody chip={chip} surface={surface} />
+  if (chip.kind === 'ashare') return <AshareBody chip={chip} surface={surface} />
   if (chip.kind === 'command') {
     return (
       <span>

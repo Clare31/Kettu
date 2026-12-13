@@ -28,10 +28,17 @@ import {
 } from '@codemirror/view'
 import { createRoot, type Root } from 'react-dom/client'
 import { findSessionMentionTokens } from '@shared/bot-session-mentions'
+import { ASHARE_TOKEN_RE, findAshareMentionTokens } from '@shared/ashare-mentions'
 import { inlineCodeSpans } from '@shared/inline-code'
 import { findSkillTokens } from '@shared/slash'
 import { RenderedChip, type ChipState } from './chip-view'
-import { findChips, findLinks, mentionEndingAt, type Chip, type ChipContext } from './chips'
+import {
+  findChips,
+  findLinks,
+  mentionEndingAt,
+  type EditorChip as Chip,
+  type ChipContext,
+} from './chips'
 import {
   CLIPBOARD_QUOTES_MIME,
   chipRemovalRange,
@@ -41,7 +48,7 @@ import {
 } from './draft-quotes'
 import { slashAt } from './slash'
 
-export interface ChipHooks extends ChipContext {
+export interface ChipHooks extends ChipContext<true> {
   /** The pointer rests on a chip, or left the one it was on. */
   onHover?: (chip: Chip | null, element: HTMLElement | null) => void
   /** A chip was clicked. */
@@ -425,6 +432,9 @@ function sameChip(a: Chip, b: Chip): boolean {
       a.quote.turnNumber === b.quote.turnNumber
     )
   }
+  if (a.kind === 'ashare' || b.kind === 'ashare') {
+    return a.kind === 'ashare' && b.kind === 'ashare' && a.ashare === b.ashare
+  }
   if (a.kind === 'session' || b.kind === 'session') {
     return (
       a.kind === 'session' &&
@@ -472,7 +482,7 @@ const within = (chip: { from: number; to: number }, range: { from: number; to: n
 
 /** The chips on one line; only the first line can start with an exclusive command. */
 function chipsOfLine(line: Line, hooks: ChipHooks): Chip[] {
-  const context: ChipContext =
+  const context: ChipContext<true> =
     line.number === 1
       ? hooks
       : {
@@ -481,6 +491,7 @@ function chipsOfLine(line: Line, hooks: ChipHooks): Chip[] {
           resolve: hooks.resolve,
           ...(hooks.resolveQuote ? { resolveQuote: hooks.resolveQuote } : {}),
           ...(hooks.resolveSession ? { resolveSession: hooks.resolveSession } : {}),
+          ...(hooks.resolveAshare ? { resolveAshare: hooks.resolveAshare } : {}),
         }
   const chips = findChips(line.text, context)
   if (line.from === 0) return chips
@@ -573,6 +584,7 @@ function draw(
     if (
       chip.kind !== 'quote' &&
       chip.kind !== 'session' &&
+      chip.kind !== 'ashare' &&
       typing &&
       typing.from < chip.to &&
       typing.to > chip.from
@@ -786,7 +798,8 @@ const chipPlugin = ViewPlugin.fromClass(
         hooks?.skills !== before?.skills ||
         hooks?.resolve !== before?.resolve ||
         hooks?.resolveQuote !== before?.resolveQuote ||
-        hooks?.resolveSession !== before?.resolveSession
+        hooks?.resolveSession !== before?.resolveSession ||
+        hooks?.resolveAshare !== before?.resolveAshare
       const deleted = update.docChanged ? wholeChipsDeleted(update, this.found) : null
       if (rescan) this.found = findAll(update.state)
       else if (update.docChanged) this.found = refind(this.found, update)
@@ -861,17 +874,25 @@ const chipPlugin = ViewPlugin.fromClass(
       const hooks = this.view.state.facet(chipHooks)
       const resolveQuote = hooks?.resolveQuote
       const resolveSession = hooks?.resolveSession
-      if (!resolveQuote && !resolveSession) return false
+      const resolveAshare = hooks?.resolveAshare
+      if (!resolveQuote && !resolveSession && !resolveAshare) return false
       const raw = this.view.state.doc.sliceString(sel.from, sel.to)
       const matchedQuotes = resolveQuote ? findQuoteTokens(raw, resolveQuote) : []
       const matchedSessions = resolveSession ? findSessionMentionTokens(raw, resolveSession) : []
-      if (matchedQuotes.length === 0 && matchedSessions.length === 0) return false
+      const matchedAshare = resolveAshare ? findAshareMentionTokens(raw, resolveAshare) : []
+      if (!matchedQuotes.length && !matchedSessions.length && !matchedAshare.length) return false
       const quotes = matchedQuotes.map((item) => item.quote)
       let plain = matchedQuotes.length > 0 ? serializeComposerQuotes(raw, quotes) : raw
       if (matchedSessions.length > 0 && resolveSession) {
         plain = plain.replace(/\[\[session:([A-Za-z0-9_-]+)\]\]/g, (full, id: string) => {
           const found = resolveSession(id)
           return found ? `"${found.title}"` : full
+        })
+      }
+      if (matchedAshare.length && resolveAshare) {
+        plain = plain.replace(ASHARE_TOKEN_RE, (full, id: string) => {
+          const ref = resolveAshare(id)
+          return !ref ? full : ref.kind === 'stock' ? `@${ref.name}` : `@${ref.sector}板块`
         })
       }
       event.clipboardData.setData('text/plain', plain)

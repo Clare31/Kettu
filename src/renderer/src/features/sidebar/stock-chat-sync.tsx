@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { StockChatTurn } from '@shared/ashare-stocks'
+import { parseAshareMentionsPrompt } from '@shared/ashare-mentions'
 import { threadEntries, type ThreadEntry } from '@shared/thread'
 import { host } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
@@ -12,7 +13,9 @@ function turnsFrom(entries: readonly ThreadEntry[]): StockChatTurn[] {
   return entries.flatMap((entry): StockChatTurn[] => {
     if (entry.kind === 'user' && !entry.approval && !entry.kettu) {
       const markdown = entry.content
-        .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+        .flatMap((part) =>
+          part.type === 'text' ? [parseAshareMentionsPrompt(part.text).text] : [],
+        )
         .join('\n\n')
         .trim()
       return markdown
