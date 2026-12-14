@@ -128,7 +128,7 @@ export function AttachmentTile({
                 tabIndex={-1}
                 aria-label={removeLabel}
                 onClick={remove}
-                className="grid size-5 shrink-0 place-items-center rounded-sm text-tertiary hover:text-primary"
+                className="kettu-attachment-file-remove grid size-5 shrink-0 place-items-center rounded-sm"
               >
                 <Glyph icon={Cancel01Icon} className="size-3" />
               </button>
@@ -157,9 +157,9 @@ export function AttachmentTile({
             tabIndex={-1}
             aria-label={removeLabel}
             onClick={remove}
-            className="absolute -top-1.5 -right-1.5 grid size-4.5 place-items-center rounded-full bg-surface text-icon opacity-0 shadow-card transition-opacity duration-(--duration-fast) group-focus-visible/tile:opacity-100 group-hover/tile:opacity-100 hover:text-primary"
+            className="kettu-attachment-remove absolute top-1.5 right-1.5 z-1 grid size-5 place-items-center rounded-full backdrop-blur-xs focus-ring"
           >
-            <Glyph icon={Cancel01Icon} className="size-2.5" />
+            <Glyph icon={Cancel01Icon} className="size-3" />
           </button>
         )}
       </TooltipTrigger>

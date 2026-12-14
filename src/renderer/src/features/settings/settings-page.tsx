@@ -56,7 +56,6 @@ import {
   useConversationSection,
   useGeneralSection,
   useNotificationsSection,
-  useUsageSection,
 } from './section-defs'
 import { useAdvancedSection } from './advanced-section'
 import { useSystemPermissionsSection } from './system-permissions-section'
@@ -137,13 +136,7 @@ function SettingsLayout({
   // The list in clusters: what belongs to this client first, then the host's, then About.
   const all: SectionDef[][] = [
     client,
-    [
-      useAgentsSection(),
-      useHarnessesSection(),
-      useProvidersSection(),
-      useMemorySection(),
-      useUsageSection(),
-    ],
+    [useAgentsSection(), useHarnessesSection(), useProvidersSection(), useMemorySection()],
     [
       useArchivedSection(),
       useArtifactsSection(),

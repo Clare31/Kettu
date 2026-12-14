@@ -298,7 +298,7 @@ function SentAsharePill({ item }: { item: ParsedAshareMentionItem }) {
       />
       <span className="min-w-0 truncate font-medium text-primary">{item.label}</span>
       <span className="shrink-0 text-caption text-tertiary">
-        {stock ? item.code : t('ashareReferences.sector')}
+        {stock ? item.code : t(item.group ? 'ashareReferences.group' : 'ashareReferences.sector')}
       </span>
     </>
   )

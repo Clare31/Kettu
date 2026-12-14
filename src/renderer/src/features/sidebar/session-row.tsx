@@ -1,4 +1,14 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { StockLayout, useResearch } from './stock-research'
+import {
+  useContext,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
@@ -143,6 +153,8 @@ export const SessionRow = memo(function SessionRow({
     summary.scratch ? undefined : state.metaByPath[summary.projectPath],
   )
   const stockSession = Boolean(stockMeta)
+  const layout = useContext(StockLayout)
+  const primary = useResearch((s) => stockSession && s.primary[summary.projectPath] === summary.id)
   const hostId = hostOfSession(summary)
   const otherHost = useOtherHost(hostId)
   // What an offline host's session last said is not known to hold, so it shows no state.
@@ -295,7 +307,10 @@ export const SessionRow = memo(function SessionRow({
   const title = asBot
     ? botSessionTitle(summary.bot, sessionTitle(summary), owner?.name)
     : sessionTitle(summary)
-  const displayTitle = stockMeta ? formatStockSessionTitle(title, stockMeta) : title
+  const displayTitle = stockMeta
+    ? (layout === 'review' || summary.pinnedAt ? stockMeta.name + ' · ' : '') +
+      formatStockSessionTitle(title, stockMeta)
+    : title
   const ownerProject = useProjectsStore((s) =>
     summary.scratch ? undefined : findProjectForSession(s.projects, summary),
   )
@@ -459,7 +474,18 @@ export const SessionRow = memo(function SessionRow({
           onPopupOpenChange={(open) => setBadgeOpen(BADGE_SUBAGENT, open)}
         />
       )}
-      {stockSession && <SessionPhaseControl summary={summary} />}
+      {primary && (
+        <span className="shrink-0 text-caption font-medium text-control-on">
+          {t('stock.primary')}
+        </span>
+      )}
+      {stockSession && (
+        <SessionPhaseControl
+          summary={summary}
+          compact={!!layout && !summary.parentId}
+          iconOnly={!summary.parentId && (layout === 'review' || primary)}
+        />
+      )}
       <RowEnd empty={!hasEndContent}>
         {botBadgeLabel && (
           <span

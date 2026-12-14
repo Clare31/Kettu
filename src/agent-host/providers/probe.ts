@@ -4,6 +4,7 @@ import {
   isLocalEndpoints,
   isModelReasoningLevel,
   isProviderProtocol,
+  providerProtocols,
   type ModelReasoningLevel,
   type ProviderAuthKind,
   type ProviderDiscoveredModel,
@@ -39,7 +40,7 @@ export function modelsEndpointUrl(baseUrl: string, protocol: ProviderProtocol): 
   return `${base}/v1/models`
 }
 
-/** Builds the inference endpoint URL for a minimal 1-token probe. */
+/** Builds the inference endpoint URL for a protocol probe. */
 function inferenceEndpointUrl(baseUrl: string, protocol: ProviderProtocol): string {
   const base = stripTrailingSlash(baseUrl)
   switch (protocol) {
@@ -77,6 +78,15 @@ function hasHeader(headers: Record<string, string>, target: string): boolean {
 }
 
 function sanitizeErrorText(text: string, apiKey: string | null): string {
+  try {
+    const body: unknown = JSON.parse(text)
+    if (isRecord(body)) {
+      const error = isRecord(body.error) ? body.error : body
+      if (typeof error.message === 'string') text = error.message
+    }
+  } catch {
+    // Some gateways return plain text.
+  }
   const redact = createRedactor({
     secrets: () => (apiKey ? [apiKey] : []),
   })
@@ -168,83 +178,13 @@ export interface ProbeProviderOptions {
   headers?: Record<string, string>
   apiKey: string | null
   modelId?: string
+  knownModels?: readonly ProviderDiscoveredModel[]
   probeMode?: ProviderProbeMode
   timeoutMs?: number
   fetch?: Fetch
 }
 
-async function runMinimalProbe(
-  target: { protocol: ProviderProtocol; baseUrl: string },
-  options: ProbeProviderOptions,
-  isLocal: boolean,
-): Promise<ProviderTestResult> {
-  const started = Date.now()
-  const url = inferenceEndpointUrl(target.baseUrl, target.protocol)
-  const headers: Record<string, string> = {
-    ...buildProviderAuthHeaders(target.protocol, options.authKind, options.apiKey, options.headers),
-    'content-type': 'application/json',
-  }
-  const model = options.modelId || 'test'
-  const payload =
-    target.protocol === 'anthropic'
-      ? { model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }
-      : target.protocol === 'responses'
-        ? { model, input: 'hi', max_output_tokens: 1 }
-        : { model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }
-
-  try {
-    const response = await (options.fetch ?? fetch)(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(options.timeoutMs ?? PROBE_TIMEOUT_MS),
-    })
-    const latencyMs = Date.now() - started
-    const bodyText = (await readLimited(response, MAX_ERROR_BODY_BYTES)) ?? ''
-    if (response.status === 401 || response.status === 403) {
-      return {
-        outcome: 'auth_error',
-        isLocal,
-        latencyMs,
-        models: [],
-        httpStatus: response.status,
-        message: sanitizeErrorText(bodyText || `HTTP ${response.status}`, options.apiKey),
-      }
-    }
-    // 2xx or a 400 (e.g. unknown model id after passing auth) confirms the endpoint and key.
-    if (response.ok || (response.status === 400 && !/auth|key|token/i.test(bodyText))) {
-      return {
-        outcome: 'ok',
-        isLocal,
-        latencyMs,
-        models: [],
-        httpStatus: response.status,
-        message: null,
-      }
-    }
-    return {
-      outcome: 'error',
-      isLocal,
-      latencyMs,
-      models: [],
-      httpStatus: response.status,
-      message: sanitizeErrorText(bodyText || `HTTP ${response.status}`, options.apiKey),
-    }
-  } catch (error) {
-    return {
-      outcome: 'unreachable',
-      isLocal,
-      latencyMs: Date.now() - started,
-      models: [],
-      httpStatus: null,
-      message: isLocal
-        ? 'Local gateway is not running or could not be reached.'
-        : sanitizeErrorText((error as Error).message, options.apiKey),
-    }
-  }
-}
-
-export async function testProviderConnection(
+export async function listProviderModels(
   options: ProbeProviderOptions,
 ): Promise<ProviderTestResult> {
   const isLocal = isLocalEndpoints(options.endpoints)
@@ -258,9 +198,6 @@ export async function testProviderConnection(
       httpStatus: null,
       message: 'No protocol endpoint is configured.',
     }
-  }
-  if (options.probeMode === 'minimal_request') {
-    return runMinimalProbe(target, options, isLocal)
   }
 
   const started = Date.now()
@@ -357,4 +294,135 @@ export async function testProviderConnection(
         : sanitizeErrorText((error as Error).message, options.apiKey),
     }
   }
+}
+
+const NON_CHAT_MODEL =
+  /(?:^|[/:_-])(?:embedding|embed|rerank|whisper|tts|dall-e|moderation|sora|bge-|flux)/i
+
+function probeModel(protocol: ProviderProtocol, models: readonly ProviderDiscoveredModel[]) {
+  const candidates = models.filter((model) => !NON_CHAT_MODEL.test(model.id))
+  const explicit = candidates.find((model) => model.protocols?.includes(protocol))
+  if (explicit) return explicit.id
+  const pool = candidates.filter((model) => !model.protocols?.length)
+  const preferred = pool.find(({ id }) => {
+    if (protocol === 'anthropic') return /claude/i.test(id)
+    if (protocol === 'responses') return /(?:^|\/)(?:gpt-|o[1-9]|codex)/i.test(id)
+    return !/claude/i.test(id)
+  })
+  return (preferred ?? pool[0])?.id
+}
+
+async function probeRoute(
+  protocol: ProviderProtocol,
+  baseUrl: string,
+  options: ProbeProviderOptions,
+  model: string | undefined,
+): Promise<ProviderTestResult> {
+  const isLocal = isLocalEndpoints({ [protocol]: baseUrl })
+  const started = Date.now()
+  const headers = buildProviderAuthHeaders(
+    protocol,
+    options.authKind,
+    options.apiKey,
+    options.headers,
+  )
+  try {
+    // Omit messages and input. A missing-field response identifies the route without a generation.
+    const response = await (options.fetch ?? fetch)(inferenceEndpointUrl(baseUrl, protocol), {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(options.timeoutMs ?? PROBE_TIMEOUT_MS),
+    })
+    const status = response.status
+    const text = (await readLimited(response, MAX_ERROR_BODY_BYTES)) ?? ''
+    const denied = status === 401 || status === 403
+    const validation =
+      (status === 400 || status === 422) &&
+      /\b(messages|input|max_tokens|model)\b/i.test(text) &&
+      /missing|required|must (?:be|provide|specify)|cannot be empty|expected/i.test(text) &&
+      !/unauthorized|forbidden|api[_ -]?key|permission denied|authentication|access denied|invalid token/i.test(
+        text,
+      )
+    const ok =
+      (response.ok && !response.headers.get('content-type')?.includes('text/html')) || validation
+    return {
+      outcome: ok ? 'ok' : denied ? 'auth_error' : 'error',
+      isLocal,
+      latencyMs: Date.now() - started,
+      models: [],
+      httpStatus: status,
+      message: ok ? null : sanitizeErrorText(text || 'HTTP ' + status, options.apiKey),
+    }
+  } catch (error) {
+    return {
+      outcome: 'unreachable',
+      isLocal,
+      latencyMs: Date.now() - started,
+      models: [],
+      httpStatus: null,
+      message: sanitizeErrorText((error as Error).message, options.apiKey),
+    }
+  }
+}
+
+export async function testProviderConnection(
+  options: ProbeProviderOptions,
+): Promise<ProviderTestResult> {
+  const protocols = providerProtocols(options)
+  if (!protocols.length) return listProviderModels(options)
+  const started = Date.now()
+  const isLocal = isLocalEndpoints(options.endpoints)
+  const listings = new Map<string, ProviderTestResult>()
+  const detectedProtocols: ProviderProtocol[] = []
+  const models = new Map<string, ProviderDiscoveredModel>()
+  let failure: ProviderTestResult | undefined
+  let forbidden: ProviderTestResult | undefined
+  for (const protocol of protocols) {
+    const baseUrl = options.endpoints[protocol]!.trim()
+    const url = modelsEndpointUrl(baseUrl, protocol)
+    let listing = listings.get(url)
+    if (!listing && options.probeMode !== 'minimal_request') {
+      listing = await listProviderModels({ ...options, endpoints: { [protocol]: baseUrl } })
+      listings.set(url, listing)
+    }
+    if (
+      listing &&
+      listing.outcome !== 'ok' &&
+      listing.outcome !== 'no_models_endpoint' &&
+      listing.httpStatus !== 403
+    ) {
+      failure ??= listing
+      if (listing.httpStatus === 401 || listing.httpStatus === 402) break
+      continue
+    }
+    const model =
+      options.modelId ||
+      probeModel(protocol, listing?.models ?? []) ||
+      probeModel(protocol, options.knownModels ?? [])
+    const result = await probeRoute(protocol, baseUrl, options, model)
+    if (result.outcome === 'ok') {
+      detectedProtocols.push(protocol)
+      for (const item of listing?.models ?? []) models.set(item.id, item)
+      continue
+    }
+    if (result.httpStatus === 401 || result.httpStatus === 402) {
+      failure = result
+      break
+    }
+    if (result.httpStatus === 403) forbidden ??= result
+    else if (listing?.httpStatus === 403) forbidden ??= listing
+    failure ??= result
+  }
+  if (detectedProtocols.length) {
+    return {
+      outcome: 'ok',
+      isLocal,
+      latencyMs: Date.now() - started,
+      models: [...models.values()],
+      message: null,
+      detectedProtocols,
+    }
+  }
+  return forbidden ?? failure!
 }

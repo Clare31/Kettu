@@ -75,6 +75,7 @@ import type {
   BotPairingCode,
   BotRequest,
   BotSessionRef,
+  BotWorkVisibility,
   BotTargetAccessDecision,
   BotView,
   BotWebhookInput,
@@ -2631,6 +2632,10 @@ export interface HostContract {
     }
     result: { permissionResult: NonNullable<ToolEntry['permissionResult']> }
   }
+  'sessions.setBotWorkVisibility': {
+    params: { sessionId: string; visibility: BotWorkVisibility }
+    result: void
+  }
   /** Copies a local Bot work session into a normal user session in the same project, stopping the original. */
   'sessions.copyBotWork': {
     params: { sessionId: string }
@@ -3474,6 +3479,7 @@ export const HOST_METHODS = [
   'sessions.toolRename',
   'sessions.toolMarkRead',
   'sessions.toolRespondPermission',
+  'sessions.setBotWorkVisibility',
   'sessions.copyBotWork',
   'sessions.deleteBotWork',
   'sessions.botWorkDelivery',

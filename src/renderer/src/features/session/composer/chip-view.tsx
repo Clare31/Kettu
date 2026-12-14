@@ -184,7 +184,9 @@ function AshareBody({
       {ref.kind === 'stock' ? (
         <span className="shrink-0 font-mono text-caption text-tertiary">{ref.code}</span>
       ) : (
-        <span className="shrink-0 text-caption text-tertiary">{t('ashare.sector')}</span>
+        <span className="shrink-0 text-caption text-tertiary">
+          {t(ref.group ? 'ashare.group' : 'ashare.sector')}
+        </span>
       )}
       {!surface && (
         <button

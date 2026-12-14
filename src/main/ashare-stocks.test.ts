@@ -596,6 +596,47 @@ describe('A-share tool storage and broadcasts', () => {
     expect(await undoStockThesis(events[2]!.undoId!)).toMatchObject(note)
   })
 
+  it('merges partial AI notes under the folder lock and preserves handwritten text', async () => {
+    const { path } = await createStockProject(root, stock)
+    const original = {
+      coreLogic: 'original',
+      details: 'manual',
+      invalidation: 'stop',
+      timeline: [{ date: '2026-12-10', summary: 'first' }],
+    }
+    await writeStockThesis(path, original)
+    const call = { kind: 'save_stock_research_note', projectPath: path } as const
+    expect(await run({ ...call, note: { coreLogic: 'new' } })).toMatchObject({ ok: true })
+    expect(await readStockThesis(path)).toMatchObject({ ...original, coreLogic: 'new' })
+    const entry = { date: '2026-12-11', summary: 'second' }
+    for (const result of await Promise.all([
+      run({ ...call, note: { timeline: [...original.timeline, entry] } }),
+      run({ ...call, note: { details: 'extra' } }),
+    ]))
+      expect(result).toMatchObject({ ok: true })
+    expect(await readStockThesis(path)).toMatchObject({
+      coreLogic: 'new',
+      details: 'manual\n\nextra',
+      timeline: [...original.timeline, entry],
+    })
+    expect(
+      await run({ kind: 'read_stock_archives', code: stock.code, includeNote: true }),
+    ).toMatchObject({ data: { stocks: [{ thesis: { details: 'manual\n\nextra' } }] } })
+  })
+
+  it('rejects confirmed closures from manual and agent plan writes', async () => {
+    const { path } = await createStockProject(root, stock)
+    await writeStockPlan(path, plan)
+    for (const tradeDate of ['2026-12-13', '2026-10-01', '2027-01-02']) {
+      const invalid = { ...plan, tradeDate }
+      await expect(writeStockPlan(path, invalid)).rejects.toThrow()
+      expect(
+        await run({ kind: 'save_stock_trade_plan', projectPath: path, plan: invalid }),
+      ).toMatchObject({ ok: false })
+    }
+    expect(await readStockPlan(path)).toMatchObject(plan)
+  })
+
   it('rejects malformed batches and invalid targets before writes', async () => {
     const item = { code: stock.code, name: stock.name }
     for (const items of [[], Array(21).fill(item), [item, { code: 'invalid' }]]) {

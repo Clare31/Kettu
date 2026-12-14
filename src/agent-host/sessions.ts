@@ -141,6 +141,7 @@ import {
   type BotMentionGuidanceMode,
   type BotMentionTarget,
   type BotSessionRef,
+  type BotWorkVisibility,
   type BotTargetAccessDecision,
   type BotTargetAccessOutcome,
   type BotWorkDeliveryAnswer,
@@ -6713,7 +6714,7 @@ export class SessionManager {
       lastViewedAt: now,
       parentId: null,
       origin: 'bot_work',
-      bot: params.bot,
+      bot: { ...params.bot, visibility: 'bot_private' },
       description: null,
       branch: null,
     }
@@ -7516,9 +7517,39 @@ export class SessionManager {
     return this.records.get(sessionId)?.origin === 'bot_work'
   }
 
-  /** 拒绝用户对 Bot 所属工作会话执行写操作（发消息、改配置、重命名、删除等）。 */
+  setBotWorkVisibility(sessionId: string, visibility: BotWorkVisibility): void {
+    const record = this.recordOf(sessionId)
+    if (record.origin !== 'bot_work' || record.bot?.role !== 'work') {
+      throw new HostError('restricted', 'Only Bot work sessions support visibility changes.')
+    }
+    if (
+      visibility === 'project' &&
+      (this.isScratchRecord(record) ||
+        !(
+          this.deps.projects.find(record.projectPath) ??
+          (record.projectOwner ? this.deps.projects.findPrimary(record.projectOwner) : undefined)
+        ))
+    ) {
+      throw new HostError('restricted', 'Only registered projects can show Bot work sessions.')
+    }
+    if (record.bot.visibility === visibility) return
+    const nextBot = { ...record.bot, visibility }
+    record.bot = nextBot
+    const stored = this.records.get(sessionId)
+    if (stored) stored.bot = nextBot
+    const live = this.live.get(sessionId)
+    if (live) {
+      live.record.bot = nextBot
+      this.update(live, { bot: nextBot })
+      if (live.saved) this.persist(live)
+    }
+    this.touch(sessionId)
+    this.saveIndex(sessionId)
+  }
+
   assertUserWritable(sessionId: string): void {
-    if (this.records.get(sessionId)?.origin === 'bot_work') {
+    const record = this.records.get(sessionId) ?? this.live.get(sessionId)?.record
+    if (record?.origin === 'bot_work' && record.bot?.visibility !== 'project') {
       throw new HostError('restricted', t('session.botWork.readOnly'))
     }
   }
@@ -9810,6 +9841,7 @@ export class SessionManager {
     return (
       record !== undefined &&
       record.origin !== 'subagent' &&
+      (record.origin !== 'bot_work' || record.bot?.visibility === 'project') &&
       !live?.prepared &&
       !this.missing.has(sessionId) &&
       !this.isArchived(record)

@@ -117,18 +117,10 @@ export function listedOrigin(summary: Pick<SessionSummary, 'origin'>): boolean {
   )
 }
 
-/**
- * 判断会话是否应在项目侧边栏中展示：
- * 包含常规项目会话，以及已完成或至少完成过一轮的 Bot 工作会话（`origin === 'bot_work'`），
- * 使 Bot 面板归档任务后仍可在对应项目侧边栏回看完整历史并独立归档。
- */
-export function projectListedSession(
-  summary: Pick<SessionSummary, 'origin' | 'status' | 'lastTurn'>,
-): boolean {
-  if (listedOrigin(summary)) return true
+export function projectListedSession(summary: Pick<SessionSummary, 'origin' | 'bot'>): boolean {
   return (
-    summary.origin === 'bot_work' &&
-    (summary.status === 'ready' || summary.status === 'closed' || summary.lastTurn != null)
+    listedOrigin(summary) ||
+    (summary.origin === 'bot_work' && summary.bot?.visibility === 'project')
   )
 }
 

@@ -106,7 +106,11 @@ describe('A-share trading calendar', () => {
       confirmed: true,
     })
     expect(evaluatePlanDateStatus('2026-10-09', holiday).status).toBe('upcoming')
-    expect(evaluatePlanDateStatus('2026-10-07', holiday).status).toBe('expired')
+    expect(evaluatePlanDateStatus('2026-10-07', holiday).status).toBe('closed')
+    expect(evaluatePlanDateStatus('2026-12-13', holiday).status).toBe('closed')
+    expect(evaluatePlanDateStatus('2026-12-31', new Date('2026-12-31T15:00:00+08:00')).status).toBe(
+      'expired',
+    )
     const yearEnd = new Date('2026-12-31T15:00:00+08:00')
     expect(nextTradeDateInfo(yearEnd)).toEqual({ date: '2027-01-01', confirmed: false })
     expect(evaluatePlanDateStatus('2027-01-01', yearEnd).status).toBe('unconfirmed')

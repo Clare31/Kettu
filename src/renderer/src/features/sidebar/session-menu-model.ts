@@ -17,6 +17,7 @@ export type SessionMenuItem =
   | 'openInSplit'
   | 'showInFolder'
   | 'copyResume'
+  | 'botVisibility'
   | 'copySessionId'
   | 'exportConversation'
   | 'showInParent'
@@ -100,7 +101,7 @@ export interface SessionMenuContext {
  * not hold.
  */
 export function sessionMenuGroups(
-  summary: Pick<SessionSummary, 'status' | 'parentId' | 'origin'> & {
+  summary: Pick<SessionSummary, 'status' | 'parentId' | 'origin' | 'bot' | 'scratch'> & {
     archivedAt?: number | null
   },
   {
@@ -147,6 +148,8 @@ export function sessionMenuGroups(
             ],
             running ? ['stop'] : canArchive ? ['archive'] : [],
           ]
+    if (local && summary.bot && !summary.scratch && !summary.archivedAt)
+      groups.unshift(['botVisibility'])
     const missing = new Set<SessionMenuItem>(local ? [] : ['showInFolder'])
     return groups
       .map((group) => group.filter((item) => !missing.has(item)))

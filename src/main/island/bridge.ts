@@ -5,6 +5,7 @@
 
 import { ALREADY_ANSWERED, type HostEvent } from '@shared/agent-host'
 import { attentionTarget, attentionText } from '@shared/attention'
+import type { IslandStyle } from '@shared/settings'
 import type { HostAttention } from '@shared/attention'
 import type { IslandState } from '@shared/island'
 import { limitReaders } from '@shared/session-groups'
@@ -80,6 +81,7 @@ export interface IslandBridgeDeps {
   allowed(kind: HostAttention['kind'] | 'update'): boolean
   windowFocused(): boolean
   colorMode(): ColorMode
+  style?: () => IslandStyle
   version: string
   locale(): string
   strings(): Record<string, string>
@@ -148,6 +150,7 @@ export class IslandBridge {
   /** Set while main ends the helper on purpose, so its exit is no crash. */
   private stopping: HelperProcess | null = null
   /** 等待当前受控停止流程结束的回调队列（用于卸载前确保进程退出）。 */
+  private readonly readyWaiters = new Set<(ready: boolean) => void>()
   private stopWaiters: (() => void)[] = []
   private windowShown = false
   private crashes: number[] = []
@@ -166,11 +169,13 @@ export class IslandBridge {
   private local: IslandConnection | null = null
   private locale: string
   private colorMode: ColorMode
+  private style: IslandStyle
   /** The other hosts this computer knows, by id, with their names. */
 
   constructor(private readonly deps: IslandBridgeDeps) {
     this.locale = deps.locale()
     this.colorMode = deps.colorMode()
+    this.style = deps.style?.() ?? 'auto'
   }
 
   private now(): number {
@@ -213,6 +218,11 @@ export class IslandBridge {
   /** The settings changed: the switch, the language or the color mode. */
   settingsChanged(): void {
     this.apply()
+    const style = this.deps.style?.() ?? 'auto'
+    if (style !== this.style) {
+      this.style = style
+      if (this.phase === 'running') this.send({ type: 'style', style })
+    }
     const locale = this.deps.locale()
     if (locale !== this.locale) {
       this.locale = locale
@@ -360,9 +370,28 @@ export class IslandBridge {
     return null
   }
 
+  // A successful spawn does not mean the new binary speaks our protocol.
+  waitUntilReady(): Promise<void> {
+    if (this.showing()) return Promise.resolve()
+    if (this.state().state !== 'starting') return Promise.reject(new Error('Island did not start'))
+    return new Promise((resolve, reject) => {
+      const finish = (ready: boolean) => {
+        clearTimeout(timer)
+        this.readyWaiters.delete(finish)
+        if (ready) resolve()
+        else reject(new Error('Island startup handshake failed'))
+      }
+      const timer = setTimeout(() => finish(false), READY_WAIT_MS)
+      this.readyWaiters.add(finish)
+    })
+  }
+
   private setPhase(phase: Phase): void {
     if (phase === this.phase) return
     this.phase = phase
+    if (phase !== 'handshake' && phase !== 'starting') {
+      for (const finish of this.readyWaiters) finish(phase === 'running')
+    }
     this.deps.status(this.state())
   }
 
@@ -425,6 +454,7 @@ export class IslandBridge {
       locale: this.locale,
       strings: this.deps.strings(),
       colorMode: this.colorMode,
+      style: this.style,
       stuckAfterMs: STUCK_AFTER_MS,
     })
   }

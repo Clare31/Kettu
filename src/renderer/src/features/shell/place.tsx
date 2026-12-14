@@ -2,7 +2,6 @@ import {
   FlowIcon,
   KanbanIcon,
   PencilEdit02Icon,
-  PieChartIcon,
   Settings01Icon,
   StackStarIcon,
   Store01Icon,
@@ -58,8 +57,6 @@ function PageIcon({ place }: { place: HistoryPlace }) {
       return <Glyph icon={Settings01Icon} size={15} />
     case 'overview':
       return <Glyph icon={KanbanIcon} size={15} />
-    case 'usage':
-      return <Glyph icon={PieChartIcon} size={15} />
     case 'routines':
     case 'routine':
       return <Glyph icon={TimeScheduleIcon} size={15} />

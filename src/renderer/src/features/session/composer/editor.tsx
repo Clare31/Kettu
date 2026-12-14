@@ -125,12 +125,16 @@ function attributes(label: string, popover: PopoverAria | null): Extension {
 // 用户拖拽后通过 --box-height 固定高度；未拖拽时随内容自动撑高。
 const theme = EditorView.theme({
   '&': {
+    minHeight: '0',
+    overflow: 'hidden',
     height: 'var(--box-height, auto)',
     maxHeight: 'var(--box-height, min(40svh, 24rem))',
     color: 'var(--text-primary)',
   },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
+    flex: '1 1 auto',
+    minHeight: '0',
     overflow: 'auto',
     fontFamily: 'var(--font-sans)',
     lineHeight: 'var(--box-line-height, 1.55)',
@@ -490,7 +494,7 @@ export function ComposerEditor({
   return (
     <div
       ref={host}
-      className="min-w-0"
+      className="flex min-h-0 min-w-0 flex-col"
       onContextMenuCapture={() => focusOnContextMenu(view.current)}
       style={
         {

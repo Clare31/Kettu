@@ -1320,6 +1320,10 @@ function botRefOf(value: unknown): { bot?: BotSessionRef } {
     bot: {
       botId: value.botId,
       role: value.role,
+      ...(value.role === 'work' &&
+      (value.visibility === 'project' || value.visibility === 'bot_private')
+        ? { visibility: value.visibility }
+        : {}),
       ...(isString(value.requestId) ? { requestId: value.requestId } : {}),
       ...(value.homeHostId === null || isString(value.homeHostId)
         ? { homeHostId: value.homeHostId }

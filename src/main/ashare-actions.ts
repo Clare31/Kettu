@@ -1,5 +1,6 @@
 import {
   formatStockThesisSummary,
+  planDateLabel,
   validateAshareToolCall,
   type AshareStocksChangeEvent,
   type AshareToolAnswer,
@@ -67,6 +68,7 @@ async function readArchives(
     Object.assign(plans, planBatch)
     Object.assign(theses, thesisBatch)
   }
+  const now = new Date()
   const summary = ({ path, meta }: DiscoveredStockProject) => ({
     path,
     code: meta.code,
@@ -76,6 +78,8 @@ async function readArchives(
     note: meta.note ?? null,
     currentRole: meta.currentRole ?? null,
     tradePlan: plans[path] ?? null,
+    planStatus: plans[path] ? planDateLabel(plans[path].tradeDate, now) : null,
+    ...(call.includeNote && meta.code === call.code ? { thesis: theses[path] ?? null } : {}),
     thesisSummary: theses[path] ? formatStockThesisSummary(theses[path]) : null,
   })
   return {
@@ -170,7 +174,16 @@ export async function runAshareToolCall({
       ? `已保存${meta.name}交易计划（${tradePlan.tradeDate}）`
       : `已清除${meta.name}交易计划`
     broadcast({ kind: 'plan', summary, undoId, undoKind: 'plan' })
-    return { ok: true, data: { code: meta.code, tradePlan, undoId, undoKind: 'plan' } }
+    return {
+      ok: true,
+      data: {
+        code: meta.code,
+        tradePlan,
+        planStatus: tradePlan ? planDateLabel(tradePlan.tradeDate, new Date()) : null,
+        undoId,
+        undoKind: 'plan',
+      },
+    }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }

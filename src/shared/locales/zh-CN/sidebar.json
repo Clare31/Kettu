@@ -1,5 +1,15 @@
 {
   "stock": {
+    "research": "个股研究",
+    "review": "交易日复盘",
+    "find": "搜索股票、对话或交易日",
+    "earlier": "更早的对话 · {{count}}",
+    "moreDays": "更多交易日",
+    "primary": "主对话",
+    "setPrimary": "设为主对话",
+    "unsetPrimary": "取消主对话",
+    "noHistory": "还没有研究对话",
+    "noResults": "没有匹配的对话",
     "thesis": {
       "title": "长期研究笔记",
       "fields": {
@@ -110,6 +120,8 @@
       "note": "备注（可选）"
     },
     "plan": {
+      "closed": "所选日期休市，请选择其他交易日。",
+      "unconfirmed": "该年度交易日历待确认，请核对日期。保存后预案将标记为待确认。",
       "title": "明日交易计划",
       "add": "明日计划",
       "edit": "编辑明日计划",
@@ -486,6 +498,9 @@
     "chooseApp": "选择应用…",
     "copyResume": "复制继续会话的命令",
     "copiedResume": "已复制继续会话的命令",
+    "addStockResearch": "加入个股研究记录",
+    "showBotWork": "在项目中显示",
+    "hideBotWork": "移回 Bot 私有记录",
     "copySessionId": "复制会话 ID",
     "copiedSessionId": "已复制会话 ID",
     "showInParent": "在父会话中显示",

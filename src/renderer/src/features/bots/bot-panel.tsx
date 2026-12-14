@@ -87,6 +87,7 @@ import {
 } from '@renderer/stores/bot-panel'
 import { requestsOfBot, useBotsStore } from '@renderer/stores/bots'
 import { useRoutinesStore } from '@renderer/stores/routines'
+import { BotVisibilityAction } from './bot-visibility-action'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useTasksStore } from '@renderer/stores/tasks'
 import { openBotManage, openSession, openTask } from '@renderer/stores/view'
@@ -2508,6 +2509,9 @@ function TaskDetail({
 
       <div className="kbp-scroll">
         <div className="kbp-td">
+          {hasUsableSession && !offline && request.sessionId && (
+            <BotVisibilityAction sessionId={request.sessionId} />
+          )}
           <h3 className="kbp-td__title">{request.title}</h3>
           <div className="kbp-td__state">
             <span className="kbp-td-state" data-tone={stateTone}>

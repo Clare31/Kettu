@@ -13,7 +13,6 @@ import {
   PaintBoardIcon,
   GridTableIcon,
   PencilEdit02Icon,
-  PieChartIcon,
   Presentation01Icon,
   Settings02Icon,
   SidebarLeftIcon,
@@ -58,7 +57,6 @@ import {
   openSession,
   openSettings,
   openTask,
-  openUsage,
   openWorkflowEditor,
   showSearch,
   showShortcuts,
@@ -118,9 +116,6 @@ function runAction(action: SearchAction): void {
       break
     case 'openOverview':
       openOverview()
-      break
-    case 'openUsage':
-      openUsage()
       break
     case 'openArtifacts':
       openArtifacts()
@@ -426,7 +421,6 @@ const ACTION_ICON: Record<SearchAction, IconSvgElement> = {
   newWorkflow: WORKFLOW_ICON,
   openProject: FolderOpenIcon,
   openOverview: KanbanIcon,
-  openUsage: PieChartIcon,
   openArtifacts: StackStarIcon,
   openRoutines: TimeScheduleIcon,
   openMarketplace: Store01Icon,

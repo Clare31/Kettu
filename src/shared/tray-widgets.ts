@@ -10,7 +10,6 @@ export const TRAY_WIDGET_KINDS = [
   'sound',
   'prevent-sleep',
   'theme',
-  'usage',
   'limits',
   'routines',
 ] as const
@@ -43,7 +42,6 @@ export const TRAY_WIDGET_CATALOG: readonly TrayWidgetMeta[] = [
   { kind: 'sound', group: 'switch', sizes: ['1x1', '2x1'], defaultSize: '1x1' },
   { kind: 'prevent-sleep', group: 'switch', sizes: ['2x1', '1x1'], defaultSize: '2x1' },
   { kind: 'theme', group: 'switch', sizes: ['1x1', '2x1'], defaultSize: '1x1' },
-  { kind: 'usage', group: 'data', sizes: ['4x2', '2x2', '4x1'], defaultSize: '4x2' },
   { kind: 'limits', group: 'data', sizes: ['4x2', '4x2-bars', '4x1'], defaultSize: '4x2' },
   { kind: 'routines', group: 'data', sizes: ['4x1', '2x1'], defaultSize: '4x1' },
 ]
@@ -64,13 +62,11 @@ export const TRAY_WIDGET_PRESETS: Record<TrayPresetId, readonly TrayWidgetItem[]
     { kind: 'remote', size: '2x1' },
     { kind: 'island', size: '1x1' },
     { kind: 'sound', size: '1x1' },
-    { kind: 'usage', size: '4x2' },
     { kind: 'limits', size: '4x2' },
   ],
   compact: [
     { kind: 'new-session', size: '4x1' },
     { kind: 'remote', size: '2x1' },
-    { kind: 'usage', size: '2x2' },
     { kind: 'island', size: '1x1' },
     { kind: 'sound', size: '1x1' },
     { kind: 'limits', size: '4x1' },
@@ -82,7 +78,6 @@ export const TRAY_WIDGET_PRESETS: Record<TrayPresetId, readonly TrayWidgetItem[]
     { kind: 'sound', size: '1x1' },
     { kind: 'prevent-sleep', size: '2x1' },
     { kind: 'routines', size: '4x1' },
-    { kind: 'usage', size: '4x1' },
     { kind: 'limits', size: '4x2-bars' },
   ],
 }

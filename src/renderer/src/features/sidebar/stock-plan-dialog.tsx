@@ -3,7 +3,8 @@ import { Notebook01Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
   isValidTradeDate,
-  nextTradeDate,
+  isAshareTradingDay,
+  nextTradeDateInfo,
   parseStockTradePlan,
   type StockProjectMeta,
   type StockTradePlan,
@@ -86,8 +87,9 @@ function PlanForm({
 }) {
   const { t } = useTranslation(['sidebar', 'common'])
   const id = useId()
+  const [target] = useState(() => nextTradeDateInfo())
   const [draft, setDraft] = useState<StockTradePlanInput>(() => ({
-    tradeDate: existing?.tradeDate ?? nextTradeDate(),
+    tradeDate: existing?.tradeDate ?? (target.confirmed ? target.date : ''),
     buyTrigger: existing?.buyTrigger ?? '',
     stopLossTrigger: existing?.stopLossTrigger ?? '',
     supportLevel: existing?.supportLevel ?? '',
@@ -98,8 +100,17 @@ function PlanForm({
   }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const trading = isAshareTradingDay(draft.tradeDate)
+  const hint =
+    trading === false
+      ? 'stock.plan.closed'
+      : trading === null &&
+          (isValidTradeDate(draft.tradeDate) || (!draft.tradeDate && !target.confirmed))
+        ? 'stock.plan.unconfirmed'
+        : null
   const valid =
     isValidTradeDate(draft.tradeDate) &&
+    trading !== false &&
     Boolean(draft.buyTrigger.trim() || draft.stopLossTrigger.trim())
   function field(key: keyof StockTradePlanInput, multiline = false, limit = 80) {
     const props = {
@@ -167,10 +178,21 @@ function PlanForm({
           <Input
             id={`${id}-tradeDate`}
             type="date"
+            aria-invalid={trading === false}
+            aria-describedby={hint ? `${id}-hint` : undefined}
             value={draft.tradeDate}
             onChange={(event) => setDraft((state) => ({ ...state, tradeDate: event.target.value }))}
           />
         </label>
+        {hint && (
+          <p
+            role="status"
+            id={`${id}-hint`}
+            className={cn('text-small', trading === false ? 'text-(--danger)' : 'text-secondary')}
+          >
+            {t(hint)}
+          </p>
+        )}
         {field('buyTrigger', true, 400)}
         {field('stopLossTrigger', true, 400)}
         <div className="grid grid-cols-2 gap-3">

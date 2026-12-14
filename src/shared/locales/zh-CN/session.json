@@ -1,5 +1,6 @@
 {
   "ashareReferences": {
+    "group": "分组",
     "label": "引用的股票与板块",
     "sector": "板块",
     "missing": "未找到股票档案",
@@ -36,6 +37,7 @@
       "closed": "休市"
     },
     "planStatus": {
+      "closed": "休市日",
       "active": "当前适用",
       "upcoming": "尚未到目标日",
       "expired": "已过目标日",

@@ -59,7 +59,7 @@ export function ChipPreview({
     return chip.ashare.kind === 'stock' ? (
       <AshareStockPreview reference={chip.ashare} />
     ) : (
-      <AshareSectorPreview sector={chip.ashare.sector} />
+      <AshareSectorPreview scope={chip.ashare} />
     )
   }
   if (chip.kind === 'quote') {
@@ -232,10 +232,12 @@ export function ChipPreview({
   )
 }
 
-function AshareStockPreview({
+export function AshareStockPreview({
   reference,
+  previewOnly = false,
 }: {
-  reference: Extract<AshareMentionRef, { kind: 'stock' }>
+  previewOnly?: boolean
+  reference: Omit<Extract<AshareMentionRef, { kind: 'stock' }>, 'id'>
 }) {
   const { t } = useTranslation(['composer', 'sidebar', 'session'])
   const path = useAshareStockPath(reference.code)
@@ -272,7 +274,7 @@ function AshareStockPreview({
           <div className="line-clamp-5 wrap-anywhere">
             {thesis ? formatStockThesisSummary(thesis) : t('ashare.noThesis')}
           </div>
-          <span className="text-tertiary">{t('ashare.clickToEdit')}</span>
+          {!previewOnly && <span className="text-tertiary">{t('ashare.clickToEdit')}</span>}
         </>
       ) : (
         <span>{t('ashare.missing')}</span>
@@ -281,15 +283,15 @@ function AshareStockPreview({
   )
 }
 
-function AshareSectorPreview({ sector }: { sector: string }) {
+function AshareSectorPreview({ scope }: { scope: Extract<AshareMentionRef, { kind: 'sector' }> }) {
   const { t } = useTranslation('composer')
-  const stocks = useAshareSectorStocks(sector)
+  const stocks = useAshareSectorStocks(scope)
   const names = stocks.slice(0, ASHARE_SECTOR_STOCK_LIMIT).map(({ name }) => name)
   return (
     <div className="grid w-76 max-w-full gap-1.5 p-2.5 text-caption text-secondary">
       <div className="flex items-center gap-2 text-small">
         <Glyph icon={Layers01Icon} className="size-3.5 shrink-0 text-control-on" />
-        <span className="min-w-0 flex-1 truncate font-medium text-primary">{sector}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-primary">{scope.sector}</span>
         <span className="shrink-0 text-tertiary">
           {t('ashare.stockCount', { total: stocks.length })}
         </span>

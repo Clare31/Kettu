@@ -75,16 +75,9 @@ export function IslandManageRow() {
     : t('notifications.island.install')
 
   const handleOpen = (): void => {
-    if (installed) {
-      openMarketplace({
-        item: nativePluginItemKey(DYNAMIC_ISLAND_PLUGIN_ID),
-        tab: 'installed',
-        hostId: null,
-      })
-      return
-    }
     openMarketplace({
-      tab: 'plugins',
+      item: nativePluginItemKey(DYNAMIC_ISLAND_PLUGIN_ID),
+      tab: installed ? 'installed' : 'plugins',
       hostId: null,
     })
   }

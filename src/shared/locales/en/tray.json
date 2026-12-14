@@ -129,8 +129,8 @@
     "resetsAt": "at {{time}}",
     "in": "in {{duration}}",
     "more": "{{count}} more accounts",
-    "seeUsage": "See Usage",
-    "openUsage": "Click to open Usage",
+    "openSettings": "Open settings",
+    "clickSettings": "Click to open settings",
     "emptyTitle": "No plan limits yet",
     "emptySub": "Sign in to an agent to see plan windows"
   },

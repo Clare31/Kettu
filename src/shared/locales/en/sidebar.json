@@ -1,5 +1,15 @@
 {
   "stock": {
+    "research": "Research",
+    "review": "By trade date",
+    "find": "Search stocks, chats or dates",
+    "earlier": "Earlier chats · {{count}}",
+    "moreDays": "More dates",
+    "primary": "Main",
+    "setPrimary": "Set as main chat",
+    "unsetPrimary": "Unset main chat",
+    "noHistory": "No research chats yet",
+    "noResults": "No matching chats",
     "thesis": {
       "title": "Long-term research note",
       "fields": {
@@ -110,6 +120,8 @@
       "note": "Note (optional)"
     },
     "plan": {
+      "closed": "The market is closed on this date. Choose another trading day.",
+      "unconfirmed": "Trading calendar unavailable. Verify the date before using this plan.",
       "title": "Tomorrow’s trade plan",
       "add": "Tomorrow’s plan",
       "edit": "Edit tomorrow’s plan",
@@ -506,6 +518,9 @@
     "chooseApp": "Choose app…",
     "copyResume": "Copy resume command",
     "copiedResume": "Copied the resume command",
+    "addStockResearch": "Add to stock history",
+    "showBotWork": "Show in project",
+    "hideBotWork": "Move back to Bot only",
     "copySessionId": "Copy session ID",
     "copiedSessionId": "Copied the session ID",
     "showInParent": "Show in parent session",

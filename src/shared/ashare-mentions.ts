@@ -1,6 +1,6 @@
 import {
   compareStockProjects,
-  evaluatePlanDateStatus,
+  planDateLabel,
   formatStockThesisSummary,
   normalizeSectorName,
   parseStockCode,
@@ -14,9 +14,19 @@ export const ASHARE_SECTOR_STOCK_LIMIT = 12
 export const ASHARE_TOTAL_EXPANDED_STOCK_LIMIT = 20
 export const ASHARE_TOKEN_RE = /\[\[ashare:([A-Za-z0-9_-]+)\]\]/g
 
+export const ASHARE_RECENT_LIMIT = 8
+const groups = ['holding', 'watching', 'recent', 'unclassified'] as const
+export type AshareGroup = (typeof groups)[number]
+export type AshareScope = {
+  kind: 'sector'
+  sector: string
+  group?: AshareGroup
+  codes?: readonly string[]
+}
+
 export type AshareMentionRef =
   | { kind: 'stock'; id: string; code: string; symbol: string | null; name: string }
-  | { kind: 'sector'; id: string; sector: string }
+  | (AshareScope & { id: string })
 
 export interface AshareArchiveRecord {
   path: string
@@ -31,6 +41,7 @@ export interface ParsedAshareMentionItem {
   code?: string
   symbol?: string | null
   sector?: string
+  group?: AshareGroup
   totalCount?: number
   shownCount?: number
   stocks?: string[]
@@ -61,7 +72,13 @@ export function isAshareMentionRef(value: unknown): value is AshareMentionRef {
   if (!ref || typeof ref.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(ref.id)) return false
   if (ref.kind === 'sector')
     return (
-      Object.keys(ref).length === 3 &&
+      Object.keys(ref).every((key) => ['kind', 'id', 'sector', 'group', 'codes'].includes(key)) &&
+      (!('group' in ref) || groups.some((g) => g === ref.group)) &&
+      (ref.group === 'recent'
+        ? Array.isArray(ref.codes) &&
+          ref.codes.length <= ASHARE_RECENT_LIMIT &&
+          ref.codes.every((code) => typeof code === 'string' && parseStockCode(code)?.code === code)
+        : !('codes' in ref)) &&
       typeof ref.sector === 'string' &&
       normalizeSectorName(ref.sector) === ref.sector
     )
@@ -81,7 +98,11 @@ export function ashareMentionToken(id: string): string {
 }
 
 export function ashareMentionKey(ref: AshareMentionRef): string {
-  return ref.kind === 'stock' ? `stock:${ref.code}` : `sector:${ref.sector}`
+  return ref.kind === 'stock'
+    ? `stock:${ref.code}`
+    : ref.group
+      ? `group:${ref.group}`
+      : `sector:${ref.sector}`
 }
 
 export function findAshareMentionTokens(
@@ -113,6 +134,21 @@ export function referencedAshareMentions(
     seen.add(key)
     return [ashare]
   })
+}
+
+export function matchesAshareScope(meta: StockProjectMeta, scope: AshareScope): boolean {
+  if (meta.kind !== 'stock') return false
+  switch (scope.group) {
+    case 'holding':
+    case 'watching':
+      return meta.status === scope.group
+    case 'recent':
+      return Boolean(scope.codes?.includes(meta.code))
+    case 'unclassified':
+      return !meta.sector && !meta.currentRole?.theme && !meta.concepts?.length
+    default:
+      return matchesAshareSector(meta, scope.sector)
+  }
 }
 
 export function matchesAshareSector(meta: StockProjectMeta, sector: string): boolean {
@@ -148,7 +184,14 @@ export function expandAshareMentions(
     seen.add(key)
     return true
   })
-  const items = unique.slice(0, ASHARE_MENTION_LIMIT).map((ref): ParsedAshareMentionItem => {
+  const selected = unique.slice(0, ASHARE_MENTION_LIMIT)
+  // Reserve space for named stocks before sectors consume the shared budget.
+  for (const ref of selected) {
+    if (ref.kind !== 'stock') continue
+    const archive = byCode.get(ref.code)
+    if (archive) shown(archive)
+  }
+  const items = selected.map((ref): ParsedAshareMentionItem => {
     if (ref.kind === 'stock') {
       const archive = byCode.get(ref.code)
       const included = archive ? shown(archive) : false
@@ -165,7 +208,7 @@ export function expandAshareMentions(
         missing: !archive,
       }
     }
-    const matches = [...byCode.values()].filter(({ meta }) => matchesAshareSector(meta, ref.sector))
+    const matches = [...byCode.values()].filter(({ meta }) => matchesAshareScope(meta, ref))
     const stocks = matches
       .slice(0, ASHARE_SECTOR_STOCK_LIMIT)
       .filter(shown)
@@ -174,6 +217,7 @@ export function expandAshareMentions(
       kind: 'sector',
       label: ref.sector,
       sector: ref.sector,
+      ...(ref.group && { group: ref.group }),
       totalCount: matches.length,
       shownCount: stocks.length,
       stocks,
@@ -190,13 +234,6 @@ const indexPrefix = '引用索引：'
 const holdingNote = '注：以下“持仓中”等状态为用户档案标签，不代表真实券商账户持仓数量或成本。'
 const archiveHint = '其余可调用 read_stock_archives 查看'
 const statuses = { holding: '持仓中', watching: '重点观察', tracking: '跟踪', closed: '已清仓' }
-const planStatuses = {
-  active: '有效',
-  upcoming: '待生效',
-  expired: '已过目标日',
-  unconfirmed: '待确认',
-}
-
 function safeLine(value: string): string {
   return value
     .replace(/[\r\n\u2028\u2029]+/g, ' ')
@@ -214,9 +251,10 @@ function itemLine(item: ParsedAshareMentionItem): string {
         : ''
     return `- 股票：${item.symbol ?? item.code} ${label}${note}`
   }
-  if (!item.totalCount) return `- 板块：${label}（当前无关联个股）`
+  const kind = item.group ? '分组' : '板块'
+  if (!item.totalCount) return `- ${kind}：${label}（当前无关联个股）`
   const names = item.stocks?.length ? `：${item.stocks.map(safeLine).join('、')}` : ''
-  return `- 板块：${label}（展示 ${item.shownCount}/${item.totalCount} 只${names}${item.truncated ? `；${archiveHint}` : ''}）`
+  return `- ${kind}：${label}（展示 ${item.shownCount}/${item.totalCount} 只${names}${item.truncated ? `；${archiveHint}` : ''}）`
 }
 
 function archiveLines({ meta, plan, thesis }: AshareArchiveRecord, now: Date): string[] {
@@ -226,7 +264,7 @@ function archiveLines({ meta, plan, thesis }: AshareArchiveRecord, now: Date): s
   ]
   if (meta.note) lines.push(`备注：${meta.note}`)
   if (plan) {
-    const state = planStatuses[evaluatePlanDateStatus(plan.tradeDate, now).status]
+    const state = planDateLabel(plan.tradeDate, now)
     const fields = [
       `超预期买点=${plan.buyTrigger || '无'}`,
       `不及预期止损=${plan.stopLossTrigger || '无'}`,
@@ -259,7 +297,8 @@ export function serializeAshareMentionsPrompt(
   for (const token of findAshareMentionTokens(text, (id) => byId.get(id) ?? null)) {
     const label = labels.get(ashareMentionKey(token.ashare)) ?? token.label
     body +=
-      text.slice(cursor, token.from) + `@${label}${token.ashare.kind === 'sector' ? '板块' : ''}`
+      text.slice(cursor, token.from) +
+      `@${label}${token.ashare.kind === 'sector' && !token.ashare.group ? '板块' : ''}`
     cursor = token.to
   }
   body += text.slice(cursor)
@@ -286,6 +325,7 @@ function isParsedItem(value: unknown): value is ParsedAshareMentionItem {
     return false
   if (item.kind === 'sector')
     return (
+      (!('group' in item) || groups.some((g) => g === item.group)) &&
       item.label === item.sector &&
       normalizeSectorName(item.sector) === item.sector &&
       item.stocks.length <= ASHARE_SECTOR_STOCK_LIMIT

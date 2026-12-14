@@ -10,6 +10,7 @@ import {
   type ShortcutFocusContext,
   type ShortcutKeyEventLike,
 } from '@shared/shortcuts'
+import { deepActiveElement, eventOriginTarget } from '@renderer/lib/affect-popover'
 import { recordAction } from '@renderer/lib/action-log'
 import { errorMessage } from '@renderer/lib/host'
 import { isMod, platform } from '@renderer/lib/platform'
@@ -164,7 +165,7 @@ export function useKeyboardShortcuts(): void {
         if (keepHistoryKey(event, platform)) event.preventDefault()
         return
       }
-      const focus = collectFocusContext(event.target, document.activeElement)
+      const focus = collectFocusContext(eventOriginTarget(event), deepActiveElement())
       // 快捷键录制态期间绝不触发任何应用快捷键。
       if (focus.recording) return
 

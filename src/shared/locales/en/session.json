@@ -1,5 +1,6 @@
 {
   "ashareReferences": {
+    "group": "Group",
     "label": "Referenced stocks and sectors",
     "sector": "Sector",
     "missing": "Stock archive not found",
@@ -36,6 +37,7 @@
       "closed": "Market closed"
     },
     "planStatus": {
+      "closed": "Market closed",
       "active": "Active",
       "upcoming": "Upcoming",
       "expired": "Target date passed",

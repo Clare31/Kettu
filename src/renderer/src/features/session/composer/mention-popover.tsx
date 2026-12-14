@@ -24,7 +24,10 @@ import { VIEW_ICONS } from '@renderer/features/plugin-views/icons'
 import { PluginMark } from '@renderer/features/plugin-views/plugin-mark'
 import { cn } from '@renderer/lib/utils'
 import { stockSectorKey } from '@renderer/stores/stocks'
-import type { ReactNode } from 'react'
+import { useRef, useEffect, type ReactNode } from 'react'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
+import { stockInput } from '@renderer/features/ashare/ashare-mentions'
+import { AshareStockPreview } from './chip-preview'
 import { isSelectableDelegateAgent } from './delegation'
 import {
   markedRuns,
@@ -55,6 +58,10 @@ export function MentionDivider() {
 }
 
 interface AshareMentionItemProps {
+  added?: boolean
+  checked?: boolean
+  onHover?: () => void
+  expanded?: boolean
   id: string
   highlighted: boolean
   onHighlight(): void
@@ -67,21 +74,55 @@ function AshareMentionItem({
   onHighlight,
   onChoose,
   children,
+  added,
+  checked,
+  onHover,
+  expanded,
   title,
 }: AshareMentionItemProps & { children: ReactNode; title: string }) {
+  const { t } = useTranslation('composer')
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clear = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+  }
+  useEffect(() => clear, [])
   return (
     <div
       role="option"
+      aria-expanded={expanded}
+      aria-disabled={added}
+      aria-checked={checked}
+      onMouseLeave={clear}
       id={id}
       aria-selected={highlighted}
       data-highlighted={highlighted ? '' : undefined}
       onMouseDown={(event) => event.preventDefault()}
-      onMouseMove={onHighlight}
-      onClick={onChoose}
+      onMouseMove={(e) => {
+        onHighlight()
+        if (expanded || !onHover) return
+        // Only open under the part that stays in the left column after the split.
+        const bounds = e.currentTarget.getBoundingClientRect()
+        if (bounds.width < 480 || e.clientX - bounds.left >= bounds.width * 0.38) {
+          clear()
+          return
+        }
+        if (!timer.current) timer.current = setTimeout(onHover, 240)
+      }}
+      onClick={() => {
+        clear()
+        if (!added) onChoose()
+      }}
       title={title}
       className="flex min-h-7.5 cursor-default items-center gap-2 rounded-md px-2 text-menu outline-none select-none data-highlighted:bg-selected"
     >
+      {checked !== undefined && (
+        <span className="flex size-3.5 shrink-0 items-center rounded-sm border border-subtle">
+          {checked && <Glyph icon={Tick02Icon} className="size-3.5 text-control-on" />}
+        </span>
+      )}
       {children}
+      {added && <span className="shrink-0 text-caption text-tertiary">{t('ashare.added')}</span>}
     </div>
   )
 }
@@ -94,18 +135,24 @@ export function AshareStockMentionItem({
   const { meta } = row
   const role = [stockSectorKey(meta), meta.currentRole?.role].filter(Boolean).join(' · ')
   return (
-    <AshareMentionItem
-      {...props}
-      title={[meta.name, meta.symbol ?? meta.code, role].filter(Boolean).join(' · ')}
-    >
-      <Glyph icon={ChartIncreaseIcon} className="size-3.75 shrink-0 text-control-on" />
-      <span className="min-w-0 truncate font-medium text-primary">{meta.name}</span>
-      <span className="shrink-0 font-mono text-caption text-tertiary">{meta.code}</span>
-      <span className="kettu-stock-status shrink-0" data-status={meta.status}>
-        {t(`stock.status.${meta.status}`)}
-      </span>
-      {role && <span className="ml-auto min-w-0 truncate text-caption text-tertiary">{role}</span>}
-    </AshareMentionItem>
+    <HoverCard>
+      <HoverCardTrigger delay={500} render={<div />}>
+        <AshareMentionItem {...props} title="">
+          <Glyph icon={ChartIncreaseIcon} className="size-3.75 shrink-0 text-control-on" />
+          <span className="min-w-0 truncate font-medium text-primary">{meta.name}</span>
+          <span className="shrink-0 font-mono text-caption text-tertiary">{meta.code}</span>
+          <span className="kettu-stock-status shrink-0" data-status={meta.status}>
+            {t(`stock.status.${meta.status}`)}
+          </span>
+          {role && (
+            <span className="ml-auto min-w-0 truncate text-caption text-tertiary">{role}</span>
+          )}
+        </AshareMentionItem>
+      </HoverCardTrigger>
+      <HoverCardContent side="right" className="pointer-events-none w-fit p-0">
+        <AshareStockPreview reference={stockInput(row)} previewOnly />
+      </HoverCardContent>
+    </HoverCard>
   )
 }
 
@@ -114,20 +161,13 @@ export function AshareSectorMentionItem({
   ...props
 }: AshareMentionItemProps & { row: AshareSectorCandidate }) {
   const { t } = useTranslation('composer')
-  const count = t('ashare.stockCount', { total: row.stockCount })
-  const hint =
-    row.shownLimit < row.stockCount
-      ? t('ashare.shown', { shown: row.shownLimit, total: row.stockCount })
-      : ''
+  const count = t('ashare.stockCount', { total: row.stocks.length })
   return (
-    <AshareMentionItem {...props} title={[row.sector, count, hint].filter(Boolean).join(' · ')}>
+    <AshareMentionItem {...props} title={row.scope.sector}>
       <Glyph icon={Layers01Icon} className="size-3.75 shrink-0 text-control-on" />
-      <span className="min-w-0 truncate font-medium text-primary">{row.sector}</span>
-      {row.pinned && (
-        <span className="shrink-0 text-caption text-(--attention)">{t('ashare.hot')}</span>
-      )}
+      <span className="min-w-0 truncate font-medium text-primary">{row.scope.sector}</span>
       <span className="ml-auto shrink-0 text-caption text-tertiary">{count}</span>
-      {hint && <span className="min-w-0 truncate text-caption text-tertiary">{hint}</span>}
+      <Glyph icon={ArrowRight01Icon} className="size-3.5 shrink-0 text-tertiary" />
     </AshareMentionItem>
   )
 }

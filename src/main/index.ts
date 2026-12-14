@@ -50,7 +50,8 @@ import { locale as currentLocale, islandHelperStrings, setLocale } from './i18n'
 import { IslandBridge } from './island/bridge'
 import { bundledIslandHelperFile, spawnIslandHelper } from './island/helper'
 import { IslandHostPort } from './island/host-port'
-import { ClientNativePluginHost } from './native-plugins/host'
+import { canReadFile } from './native-plugins/manifest'
+import { createDynamicIslandManifestEntry, ClientNativePluginHost } from './native-plugins/host'
 import { registerIpcHandlers, registerSignInIpc, registerTrayIpc } from './ipc'
 import { configurePageRecovery } from './page-recovery'
 import { MediaGrants, mediaScheme, serveMedia } from './media'
@@ -166,6 +167,7 @@ async function start(): Promise<void> {
     readThemeFolder(themesDir),
     readThemeSources(themeSourcesFile),
     readPluginThemes(pluginThemesFile),
+    process.platform === 'darwin' && canReadFile(bundledIslandHelperFile()),
   ])
   let ready = false
   app.on('second-instance', (_event, _argv, _cwd, data) => {
@@ -190,7 +192,8 @@ async function start(): Promise<void> {
     (url) => rendererPage(url) === 'index',
     (contents) => isRevoked(contents) || hasPendingFrame(contents),
   )
-  const [settings, windowState, appState, themeFolder, themeSources, pluginThemes] = await loading
+  const [settings, windowState, appState, themeFolder, themeSources, pluginThemes, legacyIsland] =
+    await loading
   syncLoginItem(settings.get().general.openAtLogin)
   const start = startMode(
     process.platform,
@@ -493,6 +496,8 @@ async function start(): Promise<void> {
   const nativePluginsLog = createLogger('native-plugins')
   // 客户端原生插件（Tier 3）通用宿主：负责按 OS 过滤目录、受管目录装卸、验签与生命周期管理。
   const nativePlugins = new ClientNativePluginHost({
+    // The Swift helper built from this fork predates the standalone 1.x releases.
+    ...(legacyIsland ? { initialCatalog: [createDynamicIslandManifestEntry('0.1.61')] } : {}),
     baseDir: join(app.getPath('userData'), 'native-plugins'),
     appVersion: app.getVersion(),
     route: () => ({
@@ -521,6 +526,7 @@ async function start(): Promise<void> {
         : settings.get().notifications[ATTENTION_SETTING[kind]],
     windowFocused: () => BrowserWindow.getFocusedWindow() !== null,
     colorMode,
+    style: () => settings.get().notifications.islandStyle,
     version: app.getVersion(),
     locale: () => currentLocale(),
     strings: () => islandHelperStrings(),
@@ -600,10 +606,11 @@ async function start(): Promise<void> {
       }
       if (island.state().state === 'failed') {
         island.retry()
-        return
+      } else {
+        await island.stopAndWait()
+        island.settingsChanged()
       }
-      await island.stopAndWait()
-      island.settingsChanged()
+      if (enabled) await island.waitUntilReady()
     },
     stop: async () => {
       await island.stopAndWait()
@@ -612,9 +619,14 @@ async function start(): Promise<void> {
   const nativePluginsReady = nativePlugins.init().catch((error: unknown) => {
     nativePluginsLog.error('初始化客户端原生插件宿主失败', error)
   })
+  const pluginCheck = setTimeout(() => {
+    void nativePluginsReady.then(() => nativePlugins.checkForUpdates()).catch(() => undefined)
+  }, 30_000)
+  pluginCheck.unref()
   nativeTheme.on('updated', () => island.appearanceChanged())
   nativeTheme.on('updated', () => agentHost.pushColorMode(colorMode()))
   app.on('will-quit', () => {
+    clearTimeout(pluginCheck)
     island.quit()
     void nativePlugins.dispose()
   })

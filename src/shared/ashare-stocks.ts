@@ -141,7 +141,10 @@ export const PLAN_TEXT_LIMITS = {
 
 export function parseStockTradePlanInput(raw: unknown): StockTradePlan {
   const record = recordOf(raw, ['tradeDate', ...Object.keys(PLAN_TEXT_LIMITS)])
-  return parseStockTradePlan({ ...record, version: 1, updatedAt: Date.now() })
+  const plan = parseStockTradePlan({ ...record, version: 1, updatedAt: Date.now() })
+  if (isAshareTradingDay(plan.tradeDate) === false)
+    throw new Error(`${plan.tradeDate} 为休市日，请选择交易日。`)
+  return plan
 }
 
 export function parseStockTradePlan(raw: unknown): StockTradePlan {
@@ -207,6 +210,13 @@ export type StockThesisInput = Omit<StockThesis, 'version' | 'updatedAt' | 'upda
 
 const thesisFields = ['coreLogic', 'keyDivergence', 'invalidation', 'timeline', 'details']
 
+export function parseAgentThesisPatch(raw: unknown): Partial<StockThesisInput> {
+  const patch = parseThesisFields(recordOf(raw, thesisFields))
+  if (!patch.timeline?.length) delete patch.timeline
+  if (!Object.keys(patch).length) throw new Error('Empty research note patch')
+  return patch
+}
+
 export function parseStockThesisInput(
   raw: unknown,
   updatedBy: StockThesis['updatedBy'] = 'user',
@@ -231,9 +241,18 @@ export function parseStockThesis(raw: unknown): StockThesis {
     (updatedBy !== 'user' && updatedBy !== 'agent')
   )
     throw new Error('Invalid stock research note')
-  const coreLogic = textOf(record.coreLogic, THESIS_TEXT_LIMITS.coreLogic)
-  if (!coreLogic) throw new Error('Core logic is required')
-  const thesis: StockThesis = { version, updatedAt, updatedBy, coreLogic }
+  const fields = parseThesisFields(record)
+  if (!fields.coreLogic) throw new Error('Core logic is required')
+  return { version, updatedAt, updatedBy, ...fields, coreLogic: fields.coreLogic }
+}
+
+function parseThesisFields(record: Record<string, unknown>): Partial<StockThesisInput> {
+  const thesis: Partial<StockThesisInput> = {}
+  if (record.coreLogic !== undefined) {
+    const coreLogic = textOf(record.coreLogic, THESIS_TEXT_LIMITS.coreLogic)
+    if (!coreLogic) throw new Error('Core logic is required')
+    thesis.coreLogic = coreLogic
+  }
   for (const key of ['keyDivergence', 'invalidation', 'details'] as const) {
     const value = textOf(record[key], THESIS_TEXT_LIMITS[key], key === 'details')
     if (value) thesis[key] = value
@@ -399,7 +418,13 @@ export interface StockUpsertItemInput {
 }
 
 export type AshareToolCall =
-  | { kind: 'read_stock_archives'; code?: string; sector?: string; status?: StockStatus }
+  | {
+      kind: 'read_stock_archives'
+      includeNote?: boolean
+      code?: string
+      sector?: string
+      status?: StockStatus
+    }
   | { kind: 'upsert_stock_archives'; items: StockUpsertItemInput[]; pinSectors?: string[] }
   | { kind: 'set_hot_sectors'; pin?: string[]; unpin?: string[] }
   | {
@@ -422,7 +447,7 @@ export type AshareToolCall =
       projectPath: string
       code?: string
       clear?: boolean
-      note?: StockThesisInput
+      note?: Partial<StockThesisInput>
     }
 
 export type AshareToolAnswer = { ok: true; data: unknown } | { ok: false; error: string }
@@ -465,10 +490,16 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
   const { kind, code, projectPath } = record
   switch (kind) {
     case 'read_stock_archives':
-      recordOf(raw, ['kind', 'code', 'sector', 'status'])
+      recordOf(raw, ['kind', 'code', 'sector', 'status', 'includeNote'])
+      if (
+        record.includeNote !== undefined &&
+        (typeof record.includeNote !== 'boolean' || (record.includeNote && code === undefined))
+      )
+        throw new Error('Full notes require a single stock code')
       return {
         kind,
         ...(code === undefined ? {} : { code: toolCode(code) }),
+        ...(record.includeNote ? { includeNote: true } : {}),
         ...stockFilters(record),
       }
     case 'upsert_stock_archives': {
@@ -541,8 +572,7 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
         const { clear, note } = record
         if (clear === true && note === undefined) return { kind, projectPath, ...target, clear }
         if (clear !== undefined && clear !== false) throw new Error('Invalid research note action')
-        parseStockThesisInput(note, 'agent')
-        return { kind, projectPath, ...target, note: note as StockThesisInput }
+        return { kind, projectPath, ...target, note: parseAgentThesisPatch(note) }
       }
       recordOf(raw, ['kind', 'projectPath', 'code', 'clear', 'plan'])
       const { clear, plan } = record
@@ -672,41 +702,44 @@ export const ASHARE_CALENDAR_COVERED_FROM = '2026-01-01'
 export const ASHARE_CALENDAR_COVERED_THROUGH = '2026-12-31'
 export const ASHARE_CALENDAR_SOURCE = 'SSE/SZSE 2026'
 
-const ashareWeekdayClosures = new Set([
-  '2026-01-01',
-  '2026-01-02',
-  '2026-02-16',
-  '2026-02-17',
-  '2026-02-18',
-  '2026-02-19',
-  '2026-02-20',
-  '2026-02-23',
-  '2026-04-06',
-  '2026-05-01',
-  '2026-05-04',
-  '2026-05-05',
-  '2026-06-19',
-  '2026-09-25',
-  '2026-10-01',
-  '2026-10-02',
-  '2026-10-05',
-  '2026-10-06',
-  '2026-10-07',
+// https://www.sse.com.cn/disclosure/dealinstruc/closed/list/
+const closuresByYear = new Map<string, ReadonlySet<string>>([
+  [
+    '2026',
+    new Set([
+      '2026-01-01',
+      '2026-01-02',
+      '2026-02-16',
+      '2026-02-17',
+      '2026-02-18',
+      '2026-02-19',
+      '2026-02-20',
+      '2026-02-23',
+      '2026-04-06',
+      '2026-05-01',
+      '2026-05-04',
+      '2026-05-05',
+      '2026-06-19',
+      '2026-09-25',
+      '2026-10-01',
+      '2026-10-02',
+      '2026-10-05',
+      '2026-10-06',
+      '2026-10-07',
+    ]),
+  ],
 ])
 
 export function isAshareCalendarCovered(tradeDate: string): boolean {
-  return (
-    isValidTradeDate(tradeDate) &&
-    tradeDate >= ASHARE_CALENDAR_COVERED_FROM &&
-    tradeDate <= ASHARE_CALENDAR_COVERED_THROUGH
-  )
+  return isValidTradeDate(tradeDate) && closuresByYear.has(tradeDate.slice(0, 4))
 }
 
 export function isAshareTradingDay(tradeDate: string): boolean | null {
   if (!isValidTradeDate(tradeDate)) return null
   const day = new Date(`${tradeDate}T00:00:00Z`).getUTCDay()
   if (day === 0 || day === 6) return false
-  return isAshareCalendarCovered(tradeDate) ? !ashareWeekdayClosures.has(tradeDate) : null
+  const closures = closuresByYear.get(tradeDate.slice(0, 4))
+  return closures ? !closures.has(tradeDate) : null
 }
 
 export type AshareMarketPhase = 'pre' | 'intraday' | 'lunch' | 'post' | 'closed'
@@ -743,7 +776,19 @@ export function nextTradeDate(now: Date = new Date()): string {
   return nextTradeDateInfo(now).date
 }
 
-export type PlanDateStatus = 'active' | 'upcoming' | 'expired' | 'unconfirmed'
+export type PlanDateStatus = 'active' | 'upcoming' | 'expired' | 'unconfirmed' | 'closed'
+
+export const PLAN_STATUS_LABELS: Record<PlanDateStatus, string> = {
+  active: '有效',
+  upcoming: '待生效',
+  expired: '已过目标日',
+  unconfirmed: '交易日待确认',
+  closed: '休市日，预案不适用',
+}
+
+export function planDateLabel(tradeDate: string, now: Date) {
+  return PLAN_STATUS_LABELS[evaluatePlanDateStatus(tradeDate, now).status]
+}
 
 export function evaluatePlanDateStatus(
   planTradeDate: string,
@@ -756,10 +801,11 @@ export function evaluatePlanDateStatus(
   const { date, confirmed } = nextTradeDateInfo(now)
   let status: PlanDateStatus
   if (!isValidTradeDate(planTradeDate)) status = 'unconfirmed'
-  else if (planTradeDate < todayTradeDate(now)) status = 'expired'
+  else if (isAshareTradingDay(planTradeDate) === false) status = 'closed'
+  else if (planTradeDate < date) status = 'expired'
   else if (!confirmed || !isAshareCalendarCovered(planTradeDate)) status = 'unconfirmed'
   else if (planTradeDate === date) status = 'active'
-  else status = planTradeDate < date ? 'expired' : 'upcoming'
+  else status = 'upcoming'
   return { status, targetTradeDate: date, confirmed: status !== 'unconfirmed' && confirmed }
 }
 

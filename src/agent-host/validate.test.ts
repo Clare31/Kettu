@@ -14,6 +14,15 @@ function rejects(run: () => unknown): void {
 }
 
 describe('createValidators', () => {
+  it('only accepts explicit Bot work visibility choices', () => {
+    const check = posix['sessions.setBotWorkVisibility']
+    for (const visibility of ['bot_private', 'project']) {
+      expect(check({ sessionId: 'a', visibility })).toEqual({ sessionId: 'a', visibility })
+    }
+    rejects(() => check({ sessionId: 'a', visibility: 'public' }))
+    rejects(() => check({ visibility: 'project' }))
+  })
+
   it('has a validator for every method', () => {
     expect(Object.keys(posix).sort()).toEqual([...HOST_METHODS].sort())
   })

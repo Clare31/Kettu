@@ -2711,10 +2711,18 @@
 }
 .ks-header-chips {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   gap: 6px;
   align-items: center;
-  min-width: 0;
+}
+.ks-header-chips .ks-plan-chip {
+  flex: 0 1 auto;
+  min-width: auto;
+}
+.ks-header-chips .ksw-header-chip,
+.ks-plan-chip__count,
+.ks-header-group:not([data-header-tier='wide']) .ks-plan-chip {
+  flex: none;
 }
 .ks-header-chips:empty {
   display: none;

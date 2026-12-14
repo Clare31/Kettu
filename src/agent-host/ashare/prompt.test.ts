@@ -206,3 +206,15 @@ it('reads a pre-thesis snapshot and labels lunch and unconfirmed weekdays', asyn
   expect(reopened?.state.history).toContain('午间休市')
   expect(reopened?.text).toContain('2027-01-04（午间休市）（交易日待确认）')
 })
+
+it('labels plan validity in both stock and market context', () => {
+  for (const meta of [stock, market]) {
+    expect(buildAshareWorkspacePrompt(meta, plan, now)).toContain('预案（2026-12-14，有效）')
+    expect(buildAshareWorkspacePrompt(meta, plan, new Date('2026-12-14T07:00:00Z'))).toContain(
+      '已过目标日',
+    )
+    expect(buildAshareWorkspacePrompt(meta, { ...plan, tradeDate: '2027-01-04' }, now)).toContain(
+      '待确认',
+    )
+  }
+})

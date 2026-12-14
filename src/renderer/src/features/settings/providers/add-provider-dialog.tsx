@@ -1,6 +1,6 @@
 // 添加纯静态模型服务商向导弹窗（选择预设或自定义，支持本机反代鉴权方式与自定义请求头）。
 
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   Add01Icon,
   Alert02Icon,
@@ -174,9 +174,13 @@ export function AddProviderDialog({
   const [authTouched, setAuthTouched] = useState(false)
   const [headers, setHeaders] = useState<{ name: string; value: string }[]>([])
   const [testing, setTesting] = useState(false)
-  const [probing, setProbing] = useState(false)
-  const [probeOk, setProbeOk] = useState(false)
   const [testResult, setTestResult] = useState<ProviderTestResult | null>(null)
+  const testVersion = useRef(0)
+  const clearTest = () => {
+    testVersion.current++
+    setTesting(false)
+    setTestResult(null)
+  }
   const [models, setModels] = useState<ProviderModel[]>(
     start.kind === 'preset' ? presetModelsToModels(start.preset.models) : [],
   )
@@ -185,6 +189,12 @@ export function AddProviderDialog({
   const [error, setError] = useState<string | null>(null)
 
   const resetToken = `${open ? '1' : '0'}:${start.kind}:${start.kind === 'preset' ? start.preset.id : ''}`
+  useEffect(
+    () => () => {
+      testVersion.current++
+    },
+    [resetToken],
+  )
   const [seenToken, setSeenToken] = useState(resetToken)
   if (seenToken !== resetToken) {
     setSeenToken(resetToken)
@@ -203,8 +213,6 @@ export function AddProviderDialog({
       setAuthTouched(false)
       setHeaders([])
       setTesting(false)
-      setProbing(false)
-      setProbeOk(false)
       setTestResult(null)
       setModels(start.kind === 'preset' ? presetModelsToModels(start.preset.models) : [])
       setModelQuery('')
@@ -262,8 +270,7 @@ export function AddProviderDialog({
     setAuthTouched(false)
     setHeaders([])
     setModels(presetModelsToModels(picked.models))
-    setTestResult(null)
-    setProbeOk(false)
+    clearTest()
     setError(null)
     setStep(2)
   }
@@ -277,35 +284,54 @@ export function AddProviderDialog({
     setAuthTouched(false)
     setHeaders([])
     setModels([])
-    setTestResult(null)
-    setProbeOk(false)
+    clearTest()
     setError(null)
     setStep(2)
   }
 
-  const buildTestInput = (probeMode: 'models' | 'minimal_request'): ProviderTestInput => {
+  const buildTestInput = (): ProviderTestInput => {
     const trimmedKey = apiKey.trim()
     return {
       endpoints: currentEndpoints,
       authKind: effectiveAuthKind,
       headers: preset?.headers ?? headersToRecord(headers),
       apiKey: trimmedKey || null,
-      probeMode,
     }
   }
 
   const runTest = async () => {
+    const version = ++testVersion.current
     setTesting(true)
-    setProbeOk(false)
     setError(null)
     try {
-      const res = await onTest(buildTestInput('models'))
+      const input = buildTestInput()
+      let res = await onTest(input)
+      if (version !== testVersion.current) return
+      // A single relay may expose a different protocol on the same API base.
+      const row = isCustom && endpointRows.length === 1 ? endpointRows[0] : undefined
+      if (row && (res.httpStatus === 403 || res.httpStatus === 404 || res.httpStatus === 405)) {
+        const url = row.url.trim().replace(/\/+$/, '')
+        const alternatives: ProviderEndpoints = {}
+        for (const protocol of PROVIDER_PROTOCOLS) {
+          if (protocol === row.protocol) continue
+          alternatives[protocol] =
+            row.protocol === 'anthropic' && !url.endsWith('/v1') ? url + '/v1' : url
+        }
+        const fallback = await onTest({ ...input, endpoints: alternatives })
+        if (version !== testVersion.current) return
+        if (fallback.outcome === 'ok' && fallback.detectedProtocols?.length) {
+          const protocol = fallback.detectedProtocols[0]!
+          setEndpointRows([{ ...row, protocol, url: alternatives[protocol]! }])
+          res = fallback
+        }
+      }
       setTestResult(res)
       if (res.outcome === 'ok') {
         const base = preset ? presetModelsToModels(preset.models) : models
         setModels(mergeDiscoveredModels(base, res.models))
       }
     } catch (e) {
+      if (version !== testVersion.current) return
       setTestResult({
         outcome: 'error',
         isLocal,
@@ -314,24 +340,7 @@ export function AddProviderDialog({
         message: errorMessage(e),
       })
     } finally {
-      setTesting(false)
-    }
-  }
-
-  const runProbe = async () => {
-    setProbing(true)
-    setError(null)
-    try {
-      const res = await onTest(buildTestInput('minimal_request'))
-      if (res.outcome === 'ok') {
-        setProbeOk(true)
-      } else {
-        setError(res.message ?? t('providers.add.testErrorTitle'))
-      }
-    } catch (e) {
-      setError(errorMessage(e))
-    } finally {
-      setProbing(false)
+      if (version === testVersion.current) setTesting(false)
     }
   }
 
@@ -348,7 +357,7 @@ export function AddProviderDialog({
   const nextUnusedProtocol = PROVIDER_PROTOCOLS.find((p) => !usedProtocols.has(p))
 
   const canProceedStep2 = (() => {
-    if (testing || probing) return false
+    if (testing) return false
     if (isCustom) {
       if (!name.trim()) return false
       if (endpointsProtocols(currentEndpoints).length === 0) return false
@@ -592,7 +601,7 @@ export function AddProviderDialog({
                     autoFocus
                     onChange={(e) => {
                       setApiKey(e.target.value)
-                      setTestResult(null)
+                      clearTest()
                     }}
                   />
                   {!testResult && (
@@ -637,12 +646,9 @@ export function AddProviderDialog({
               {testResult && (
                 <TestResultBanner
                   result={testResult}
-                  probeOk={probeOk}
                   testing={testing}
-                  probing={probing}
                   localCounts={localContextCounts}
                   onRetest={() => void runTest()}
-                  onProbe={() => void runProbe()}
                 />
               )}
               <ControlError error={error} wrap />
@@ -685,7 +691,7 @@ export function AddProviderDialog({
                               item.uid === row.uid ? { ...item, protocol: next } : item,
                             ),
                           )
-                          setTestResult(null)
+                          clearTest()
                         }}
                       />
                       <input
@@ -700,7 +706,7 @@ export function AddProviderDialog({
                               item.uid === row.uid ? { ...item, url: nextUrl } : item,
                             ),
                           )
-                          setTestResult(null)
+                          clearTest()
                         }}
                       />
                       <button
@@ -710,7 +716,7 @@ export function AddProviderDialog({
                         disabled={endpointRows.length <= 1}
                         onClick={() => {
                           setEndpointRows((prev) => prev.filter((item) => item.uid !== row.uid))
-                          setTestResult(null)
+                          clearTest()
                         }}
                       >
                         <Icon icon={Cancel01Icon} size={14} />
@@ -721,12 +727,13 @@ export function AddProviderDialog({
                     <button
                       type="button"
                       className="kmp-add"
-                      onClick={() =>
+                      onClick={() => {
+                        clearTest()
                         setEndpointRows((prev) => [
                           ...prev,
                           { uid: nextUid++, protocol: nextUnusedProtocol, url: '' },
                         ])
-                      }
+                      }}
                     >
                       <Icon icon={Add01Icon} size={14} />
                       {t('providers.add.addEndpoint')}
@@ -751,7 +758,7 @@ export function AddProviderDialog({
                     )}
                     onChange={(e) => {
                       setApiKey(e.target.value)
-                      setTestResult(null)
+                      clearTest()
                     }}
                   />
                   {!testResult && (
@@ -781,7 +788,7 @@ export function AddProviderDialog({
                     onChange={(next) => {
                       setAuthTouched(true)
                       setAuthKind(next)
-                      setTestResult(null)
+                      clearTest()
                     }}
                   />
                 </SettingsField>
@@ -805,27 +812,32 @@ export function AddProviderDialog({
                         className={DIALOG_MONO_FIELD}
                         value={header.name}
                         placeholder={t('providers.add.headerNamePlaceholder')}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          clearTest()
                           setHeaders((prev) =>
                             prev.map((h, i) => (i === index ? { ...h, name: e.target.value } : h)),
                           )
-                        }
+                        }}
                       />
                       <input
                         className={DIALOG_MONO_FIELD}
                         value={header.value}
                         placeholder={t('providers.add.headerValuePlaceholder')}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          clearTest()
                           setHeaders((prev) =>
                             prev.map((h, i) => (i === index ? { ...h, value: e.target.value } : h)),
                           )
-                        }
+                        }}
                       />
                       <button
                         type="button"
                         className="ui-as-icon-btn"
                         aria-label={t('providers.add.removeEndpoint')}
-                        onClick={() => setHeaders((prev) => prev.filter((_, i) => i !== index))}
+                        onClick={() => {
+                          clearTest()
+                          setHeaders((prev) => prev.filter((_, i) => i !== index))
+                        }}
                       >
                         <Icon icon={Cancel01Icon} size={14} />
                       </button>
@@ -837,12 +849,9 @@ export function AddProviderDialog({
               {testResult && (
                 <TestResultBanner
                   result={testResult}
-                  probeOk={probeOk}
                   testing={testing}
-                  probing={probing}
                   localCounts={localContextCounts}
                   onRetest={() => void runTest()}
-                  onProbe={() => void runProbe()}
                 />
               )}
               <ControlError error={error} wrap />
@@ -944,7 +953,7 @@ export function AddProviderDialog({
           )}
           {step === 2 && (
             <>
-              <SetButton onClick={() => setStep(1)} disabled={testing || probing}>
+              <SetButton onClick={() => setStep(1)} disabled={testing}>
                 {t('providers.add.back')}
               </SetButton>
               <SetButton
@@ -977,65 +986,47 @@ export function AddProviderDialog({
 
 function TestResultBanner({
   result,
-  probeOk,
   testing,
-  probing,
   localCounts,
   onRetest,
-  onProbe,
 }: {
   result: ProviderTestResult
-  probeOk: boolean
   testing: boolean
-  probing: boolean
   localCounts: { total: number; known: number; missing: number }
   onRetest: () => void
-  onProbe: () => void
 }) {
   const { t } = useTranslation('settings')
 
-  if (result.outcome === 'ok' || probeOk) {
-    const title = probeOk
-      ? t('providers.add.testProbeOkTitle')
-      : result.isLocal
-        ? t('providers.add.testOkLocalTitle')
-        : t('providers.add.testOkTitle')
-    const desc = probeOk
-      ? t('providers.add.testProbeOkDesc')
-      : result.isLocal
-        ? localCounts.missing > 0
-          ? t('providers.add.testOkLocalDesc', {
-              count: localCounts.total,
-              known: localCounts.known,
-              missing: localCounts.missing,
-            })
-          : t('providers.add.testOkLocalAllKnownDesc', { count: localCounts.total })
-        : t('providers.add.testOkDesc', { count: result.models.length })
+  if (result.outcome === 'ok') {
+    const title = result.isLocal
+      ? t('providers.add.testOkLocalTitle')
+      : t('providers.add.testOkTitle')
+    const protocols = result.detectedProtocols
+      ?.map((protocol) => t(`providers.protocols.${protocol}`))
+      .join(', ')
+    const desc =
+      result.models.length === 0
+        ? t('providers.add.testNoModelsDesc')
+        : result.isLocal
+          ? localCounts.missing > 0
+            ? t('providers.add.testOkLocalDesc', {
+                count: localCounts.total,
+                known: localCounts.known,
+                missing: localCounts.missing,
+              })
+            : t('providers.add.testOkLocalAllKnownDesc', { count: localCounts.total })
+          : t('providers.add.testOkDesc', { count: result.models.length })
 
     return (
       <div className="kmp-result" data-tone="ok" role="status">
         <Icon icon={CheckmarkCircle02Icon} size={16} />
         <span>
           <b>{title}</b>
+          {protocols && <small>{t('providers.add.testProtocols', { protocols })}</small>}
           <small>{desc}</small>
         </span>
         <SetButton variant="ghost" size="sm" loading={testing} onClick={onRetest}>
           {t('providers.add.retestButton')}
-        </SetButton>
-      </div>
-    )
-  }
-
-  if (result.outcome === 'no_models_endpoint') {
-    return (
-      <div className="kmp-result" data-tone="warn" role="status">
-        <Icon icon={Alert02Icon} size={16} />
-        <span>
-          <b>{t('providers.add.testNoModelsTitle')}</b>
-          <small>{t('providers.add.testNoModelsDesc')}</small>
-        </span>
-        <SetButton size="sm" loading={probing} onClick={onProbe}>
-          {t('providers.add.sendProbeButton')}
         </SetButton>
       </div>
     )

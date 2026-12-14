@@ -354,6 +354,15 @@
   .kettu-frame.ui-as-app:not([data-collapsed]):not([data-peek]) > .ui-as-side {
     width: var(--side-col);
   }
+  /* Keep open menus above the resize handle and below the window controls. */
+  .kettu-frame.ui-as-app:not([data-collapsed]):not([data-peek])
+    > .ui-as-side:has(
+      .ui-as-popover,
+      .ui-as-chat-menu,
+      [aria-haspopup='menu'][aria-expanded='true']
+    ) {
+    z-index: 20;
+  }
   .kettu-frame.ui-as-app > .ui-as-resizer[data-edge='left'] {
     left: calc(var(--side-col) - 6px);
   }
@@ -7661,8 +7670,36 @@ body[data-composer-menu-open] .kettu-toasts {
 }
 /* 主输入框正文（含占位提示）与会话正文统一使用 --thread-prose-size，避免发送前后字号跳变。 */
 .kettu-prompt {
+  display: flex;
+  flex-direction: column;
+  max-height: 50svh;
   --prose-size: var(--thread-prose-size, 14px);
   --text-prose: var(--thread-prose-size, 14px);
+}
+.kettu-prompt > :not(.kettu-prompt__editor, .kettu-attachment-tray) {
+  flex-shrink: 0;
+}
+.kettu-prompt__editor {
+  min-height: calc(var(--thread-prose-size, 14px) * 1.55);
+  overflow: hidden;
+}
+/* Override the unlayered button reset in ChatComposer. */
+.kettu-attachment-remove {
+  background: color-mix(in srgb, var(--viewer-scrim) 72%, transparent);
+  color: var(--on-fill);
+  box-shadow: 0 0 0 var(--hairline) color-mix(in srgb, var(--on-fill) 25%, transparent);
+}
+.kettu-attachment-remove:is(:hover, :focus-visible) {
+  background: var(--viewer-scrim);
+}
+.kettu-attachment-remove:active {
+  color: var(--text-tertiary);
+}
+.kettu-attachment-file-remove {
+  color: var(--text-tertiary);
+}
+.kettu-attachment-file-remove:is(:hover, :focus-visible) {
+  color: var(--text-primary);
 }
 .kettu-prompt .cm-editor {
   color: var(--ui-ccc-strong);
@@ -10220,7 +10257,11 @@ button.kettu-ctx__part-row:focus-visible {
 
 /* New session's start hangs from a fixed height instead of centering, so the heading and the
    composer stay put while what lies under them changes: Pick up, or the workflow card. */
+.ui-as-start.kettu-start > .ui-as-start__composer {
+  flex-shrink: 0;
+}
 .ui-as-start.kettu-start {
+  flex-shrink: 0;
   justify-content: flex-start;
   padding-top: max(56px, calc(22vh - 8px));
 }

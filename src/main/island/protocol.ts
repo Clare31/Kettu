@@ -2,6 +2,7 @@
 // only other end. Main sends the view it built and every word the helper shows; the helper sends
 // back only what the user did, which main checks against what it sent before acting on it.
 
+import type { IslandStyle } from '@shared/settings'
 import type { ToolKind } from '@shared/thread'
 
 /** Raised whenever either side's messages change in a way the other must know. */
@@ -155,6 +156,7 @@ export type MainToIsland =
       locale: string
       strings: Record<string, string>
       colorMode: ColorMode
+      style?: IslandStyle
       stuckAfterMs: number
     }
   | ({ type: 'view'; seq: number } & IslandView)
@@ -188,6 +190,7 @@ export type MainToIsland =
   | ({ type: 'answered'; id: string } & AnswerResult)
   | { type: 'strings'; locale: string; strings: Record<string, string> }
   | { type: 'appearance'; colorMode: ColorMode }
+  | { type: 'style'; style: IslandStyle }
   | { type: 'quit' }
 
 export type IslandToMain =

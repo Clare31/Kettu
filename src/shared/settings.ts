@@ -211,6 +211,10 @@ export function isSessionTitleConstraints(value: unknown): value is string {
   )
 }
 
+/** macOS Dynamic Island cutout style: auto-detect, top-attached notch, or floating pill. */
+export const ISLAND_STYLES = ['auto', 'notch', 'pill'] as const
+export type IslandStyle = (typeof ISLAND_STYLES)[number]
+
 export interface SettingsFile {
   version: 1
   agentRegistrationVersion?: 1
@@ -299,6 +303,8 @@ export interface SettingsFile {
     // macOS: the notch island shows what needs the user, in place of the notifications of the
     // kinds it shows, while it runs
     island: boolean
+    // macOS: cutout presentation style — auto-detect, top-attached notch, or floating pill
+    islandStyle: IslandStyle
   }
   // 按 Harness 存储：所选可执行文件、默认 Agent 的自定义名称/目录与可见性。
   // name: 默认 Agent 的自定义展示名，缺省时回退为 Harness 原名。
@@ -438,7 +444,7 @@ export type LinkDestination = 'browser' | 'session'
 export type OpenLinksIn = LinkDestination | 'ask'
 
 /** The pages under New session in the sidebar, in their default order. */
-export const SIDEBAR_PAGES = ['overview', 'artifacts', 'routines', 'marketplace', 'usage'] as const
+export const SIDEBAR_PAGES = ['overview', 'artifacts', 'routines', 'marketplace'] as const
 export type SidebarPage = (typeof SIDEBAR_PAGES)[number]
 
 export function isSidebarPage(value: unknown): value is SidebarPage {
@@ -797,6 +803,7 @@ export const DEFAULT_SETTINGS: SettingsFile = {
     sounds: { ...DEFAULT_NOTIFICATION_SOUNDS },
     badge: true,
     island: true,
+    islandStyle: 'auto',
   },
   agents: {},
   addedAgents: [],

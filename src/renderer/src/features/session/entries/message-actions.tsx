@@ -24,7 +24,6 @@ import { useEditable, useEditFrom } from './edit-from-here'
 import { forkBlocked, forkEntry, isCarriedForkEntry } from './helpers'
 import { completedTurnDuration } from './turn-end'
 import { TurnEndTag } from './turn-end-tag'
-import { TurnUsageTrigger } from './turn-usage'
 import { userText } from './user-text'
 
 function Ago({ at }: { at: number }) {
@@ -199,7 +198,6 @@ export const ReplyFooter = memo(
         : false,
     )
     const [forking, setForking] = useState(false)
-    const [costOpen, setCostOpen] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const hovered = useReplyHover((s) => s.key === replyKey)
     const labels = useCopyLabels(t('replyFooter.copyReply'))
@@ -239,8 +237,6 @@ export const ReplyFooter = memo(
     const completedDuration = completedTurnDuration(end, at)
     const metaTitle = completedDuration?.title ?? (at !== undefined ? fullTime(at) : undefined)
     const hasMeta = at !== undefined || completedDuration !== null
-    const turnUsage = end?.usage && end.usage.models.length > 0 ? end.usage : null
-    const hostId = session ? hostOfSession(session) : null
     const metaNode = hasMeta ? (
       <span className="ks-reply-foot__meta tabular" title={metaTitle}>
         {at !== undefined && <Came at={at} />}
@@ -252,28 +248,6 @@ export const ReplyFooter = memo(
         {completedDuration && <span>{completedDuration.label}</span>}
       </span>
     ) : null
-    const after =
-      metaNode || turnUsage ? (
-        turnUsage ? (
-          <span className="ks-reply-foot__tail">
-            {metaNode}
-            {metaNode && (
-              <span className="ks-reply-foot__sep" aria-hidden>
-                {' · '}
-              </span>
-            )}
-            <TurnUsageTrigger
-              usage={turnUsage}
-              agentId={session?.agentId ?? null}
-              hostId={hostId}
-              open={costOpen}
-              onOpenChange={setCostOpen}
-            />
-          </span>
-        ) : (
-          metaNode
-        )
-      ) : undefined
     return (
       <>
         <ChangesCard sessionId={sessionId} projectPath={projectPath} toolIds={toolIds} />
@@ -286,7 +260,7 @@ export const ReplyFooter = memo(
         )}
         <div
           className={cn('ks-reply-foot', animation)}
-          data-shown={hovered || forking || costOpen ? '' : undefined}
+          data-shown={hovered || forking ? '' : undefined}
         >
           <div className="ks-reply-foot__actions">
             <MessageActions
@@ -309,7 +283,7 @@ export const ReplyFooter = memo(
                     ]
                   : []
               }
-              after={after}
+              after={metaNode ?? undefined}
             />
           </div>
           {error && (

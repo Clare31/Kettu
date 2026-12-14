@@ -121,8 +121,8 @@
     "resetsAt": "{{time}}",
     "in": "{{duration}}后",
     "more": "还有 {{count}} 个账号",
-    "seeUsage": "查看用量",
-    "openUsage": "点按打开用量",
+    "openSettings": "打开设置",
+    "clickSettings": "点按打开设置",
     "emptyTitle": "暂无套餐限额",
     "emptySub": "登录任意 Agent 账号后即可查看额度"
   },

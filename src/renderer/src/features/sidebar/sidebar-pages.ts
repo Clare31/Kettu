@@ -1,6 +1,5 @@
 import {
   KanbanIcon,
-  PieChartIcon,
   StackStarIcon,
   Store01Icon,
   TimeScheduleIcon,
@@ -16,7 +15,6 @@ import {
   openOverview,
   openRoutines,
   openSettingsRow,
-  openUsage,
 } from '@renderer/stores/view'
 
 /** Each page's icon, the same wherever the page is named. */
@@ -25,7 +23,6 @@ export const PAGE_ICON: Record<SidebarPage, IconSvgElement> = {
   artifacts: StackStarIcon,
   routines: TimeScheduleIcon,
   marketplace: Store01Icon,
-  usage: PieChartIcon,
 }
 
 export const OPEN_PAGE: Record<SidebarPage, () => void> = {
@@ -33,7 +30,6 @@ export const OPEN_PAGE: Record<SidebarPage, () => void> = {
   artifacts: openArtifacts,
   routines: openRoutines,
   marketplace: openMarketplace,
-  usage: openUsage,
 }
 
 /** The page's row in Settings › Appearance, as its catalog entry names it. */

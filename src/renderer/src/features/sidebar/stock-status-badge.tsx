@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ArrowDown01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import {
@@ -22,7 +23,7 @@ import { Glyph } from '@renderer/features/shell/glyph'
 import { errorMessage } from '@renderer/lib/host'
 import { stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
 
-export function StockStatusBadge({
+export const StockStatusBadge = memo(function StockStatusBadge({
   projectPath,
   status,
   inlineInButton = false,
@@ -175,4 +176,4 @@ export function StockStatusBadge({
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
+})

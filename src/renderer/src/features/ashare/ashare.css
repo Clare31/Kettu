@@ -21,6 +21,7 @@
   font-size: var(--text-caption);
 }
 
+.kettu-stock-context-chip[data-status='closed'],
 .kettu-stock-context-chip[data-status='expired'] {
   color: var(--attention);
   background: color-mix(in srgb, var(--attention) 12%, var(--bg-surface));
@@ -52,6 +53,13 @@
 
 @container (width < 40rem) {
   .kettu-stock-session-action-label {
+    display: none;
+  }
+}
+
+@container (width < 26rem) {
+  .kettu-stock-session-bar .kettu-stock-code,
+  .kettu-stock-session-bar .kettu-stock-plan-label {
     display: none;
   }
 }

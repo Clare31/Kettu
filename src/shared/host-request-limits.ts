@@ -178,6 +178,7 @@ export const HOST_REQUEST_LIMITS: Readonly<Record<HostMethod, number | null>> = 
   'sessions.previewUndoTurn': HOST_MS,
   'sessions.undoTurn': HOST_MS,
   'sessions.fork': AGENT_MS,
+  'sessions.setBotWorkVisibility': HOST_MS,
   'sessions.copyBotWork': AGENT_MS,
   'sessions.deleteBotWork': AGENT_MS,
   'sessions.botWorkDelivery': AGENT_MS,

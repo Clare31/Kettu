@@ -33,10 +33,10 @@ export const ASHARE_TOOLS: Tool[] = [
   {
     name: 'read_stock_archives',
     description:
-      'Read local A-share archives with concepts, current roles, latest trade plans, the market review and pinned sectors. Optional filters combine. The sector filter matches the primary theme, current role theme, and secondary concepts.',
+      'Read local A-share archives with concepts, current roles, latest trade plans, the market review and pinned sectors. Use includeNote with a single stock code to read its complete note. Optional filters combine. The sector filter matches the primary theme, current role theme, and secondary concepts.',
     inputSchema: {
       type: 'object',
-      properties: { code, sector, status },
+      properties: { code, sector, status, includeNote: { type: 'boolean' } },
       additionalProperties: false,
     },
   },
@@ -145,7 +145,7 @@ export const ASHARE_TOOLS: Tool[] = [
   {
     name: 'save_stock_research_note',
     description:
-      'Save or clear the long-term research note: core thesis, key disagreements, invalidation and timeline. A save replaces the full note; preserve the user’s existing views and handwritten details. Do not clear without an explicit request. Pass note or clear: true.',
+      'Save or clear the long-term research note: core thesis, key disagreements, invalidation and timeline. Send only changed fields. coreLogic is required for a new note. Details and unique timeline entries are appended. Omitted fields are retained. Preserve user views. Do not clear without an explicit request. Pass note or clear: true.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -169,7 +169,7 @@ export const ASHARE_TOOLS: Tool[] = [
               },
             },
           },
-          required: ['coreLogic'],
+          minProperties: 1,
           additionalProperties: false,
         },
       },

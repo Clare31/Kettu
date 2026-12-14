@@ -16,35 +16,25 @@ import { usePendingSession } from '@renderer/stores/pending-sessions'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { useViewStore } from '@renderer/stores/view'
-import {
-  NavShortcut,
-  OverviewBadge,
-  RoutineSignalMark,
-  TightestLimit,
-  TodayCost,
-  TodayTokens,
-} from './nav-ends'
+import { NavShortcut, OverviewBadge, RoutineSignalMark } from './nav-ends'
 import { NavMenu } from './nav-menu'
 import { OPEN_PAGE, PAGE_ICON } from './sidebar-pages'
 
 /**
  * The sidebar's menu for App Shell: New session, then the pages Settings shows, in its order, with
  * the row the main area shows marked, and at the rows' ends New session's shortcut, Overview's
- * count of what is for the user and the Routines and Usage rows' marks.
+ * count of what is for the user and the Routines row's mark.
  */
 export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavigate'> {
   const { t } = useTranslation('sidebar')
-  const { t: tu } = useTranslation('usage')
   const labels = {
     newSession: t('nav.newSession'),
     overview: t('nav.overview'),
     artifacts: t('nav.artifacts'),
     routines: t('nav.routines'),
     marketplace: t('nav.marketplace'),
-    usage: tu('nav.usage'),
   }
   const routines = useRoutinesRow()
-  const usageEnd = useUsageEnd()
   const overviewBadge = useOverviewBadge()
   const focusedPaneId = useViewStore((s) => s.layout.focus)
   const focusedPending = usePendingSession((s) => Boolean(s.byPane[focusedPaneId]))
@@ -57,7 +47,6 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
       return 'artifacts'
     if (main.kind === 'routines' || main.kind === 'routine') return 'routines'
     if (main.kind === 'marketplace') return 'marketplace'
-    if (main.kind === 'usage') return 'usage'
     return null
   })
   const routineRun = useRoutineRunShown()
@@ -80,7 +69,6 @@ export function useSidebarNav(): Pick<AppShellProps, 'nav' | 'active' | 'onNavig
     artifacts: {},
     routines: { end: routines.end, ariaLabel: routines.name },
     marketplace: {},
-    usage: { end: usageEnd },
   }
   const nav: ShellNavItem[] = [
     {
@@ -135,16 +123,4 @@ function useRoutinesRow(): { end: ReactNode; name: string | undefined } {
     end: <RoutineSignalMark signal={signal} runningCount={runningCount} />,
     name: tr('signal.name', { signal: detail }),
   }
-}
-
-/** The Usage row's end: today's tokens, cost or plan limit, as Settings chooses. */
-function useUsageEnd(): ReactNode {
-  const end = useSettingsStore((s) => s.settings.usage.sidebar)
-  return end === 'today' ? (
-    <TodayTokens />
-  ) : end === 'cost' ? (
-    <TodayCost />
-  ) : end === 'limit' ? (
-    <TightestLimit />
-  ) : undefined
 }

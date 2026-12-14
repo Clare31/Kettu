@@ -1,3 +1,7 @@
+import { BotVisibilityAction } from '@renderer/features/bots/bot-visibility-action'
+import { togglePrimary, useResearch } from './stock-research'
+import { useStocksStore } from '@renderer/stores/stocks'
+import { StarIcon } from '@hugeicons/core-free-icons'
 import { type CSSProperties, Fragment, useEffect, useRef, useState } from 'react'
 import {
   Archive01Icon,
@@ -241,6 +245,8 @@ export function SessionMenuItems({
   const local = isLocalProject(summary.projectPath)
   const resume = resumeCommand(summary, hostPath(sessionFolder(summary)))
   const { id } = summary
+  const stock = useStocksStore((s) => s.metaByPath[summary.projectPath])
+  const primary = useResearch((s) => s.primary[summary.projectPath] === id)
   const regeneratingTitle = useSessionsStore((s) => Boolean(s.regeneratingTitles?.[id]))
   const subSessions = useListedSubSessions([id])
   const showFinished = useViewStore((s) => s.showFinishedSubagents)
@@ -308,15 +314,19 @@ export function SessionMenuItems({
         )
       case 'pin':
         return (
-          <DropdownMenuItem
-            key={name}
-            {...props}
-            onClick={() => void pinSession(id, !summary.pinnedAt)}
-          >
-            {summary.pinnedAt ? <MenuGlyph icon={PinOffIcon} /> : <MenuGlyph icon={PinIcon} />}
-            {summary.pinnedAt ? t('row.unpin') : t('row.pin')}
-            {shortcut}
-          </DropdownMenuItem>
+          <Fragment key={name}>
+            {stock && !summary.parentId && !summary.scratch && (!summary.pinnedAt || primary) && (
+              <DropdownMenuItem onClick={() => togglePrimary(summary.projectPath, id)}>
+                <MenuGlyph icon={StarIcon} />
+                {t(primary ? 'stock.unsetPrimary' : 'stock.setPrimary')}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem {...props} onClick={() => void pinSession(id, !summary.pinnedAt)}>
+              {summary.pinnedAt ? <MenuGlyph icon={PinOffIcon} /> : <MenuGlyph icon={PinIcon} />}
+              {summary.pinnedAt ? t('row.unpin') : t('row.pin')}
+              {shortcut}
+            </DropdownMenuItem>
+          </Fragment>
         )
       case 'unread':
         return (
@@ -418,6 +428,8 @@ export function SessionMenuItems({
         )
       case 'openInSplit':
         return <OpenInSplit summary={summary} key={name} />
+      case 'botVisibility':
+        return <BotVisibilityAction key={name} sessionId={id} menu />
       case 'showInFolder':
         return (
           <DropdownMenuItem

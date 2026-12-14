@@ -13,7 +13,13 @@ import { Popover } from '@base-ui/react/popover'
 import { SparklesIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
 import type { DelegateTargetAgent } from '@shared/agent-host'
-import { ASHARE_MENTION_LIMIT, type AshareArchiveRecord } from '@shared/ashare-mentions'
+import { AshareSubmenu, type AshareNavigation } from './ashare-submenu'
+import {
+  ASHARE_MENTION_LIMIT,
+  ashareMentionKey,
+  referencedAshareMentions,
+  type AshareArchiveRecord,
+} from '@shared/ashare-mentions'
 import { SESSION_MENTION_LIMIT, type GrantedBotSessionRow } from '@shared/bot-session-mentions'
 import { removeMentionTrigger, resolveMentionMenuLayout } from '@shared/mention-menu'
 import { isSkillCommand, type AgentId, type SlashCommand } from '@shared/thread'
@@ -21,7 +27,9 @@ import { AgentMark } from '@renderer/components/agents/agent-mark'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { toast } from '@renderer/components/ui/toast'
 import {
-  addDraftAshareMention,
+  addDraftAshareMentions,
+  stockInput,
+  useDraftAshareMentions,
   useAshareMentionCandidates,
   type AshareSectorCandidate,
 } from '@renderer/features/ashare/ashare-mentions'
@@ -361,6 +369,19 @@ export function PromptBox({
     ],
     [ashareCandidates],
   )
+  const navigation = useRef<AshareNavigation>(null)
+  const [branch, setBranch] = useState<AshareSectorCandidate | null>(null)
+  const submenu = branch && ashareCandidates.sectors.includes(branch) ? branch : null
+  if (branch && !submenu) setBranch(null)
+  const refs = useDraftAshareMentions(draft)
+  const used = useMemo(
+    () =>
+      new Set(
+        ashareRows.length ? referencedAshareMentions(source.text, refs).map(ashareMentionKey) : [],
+      ),
+    [refs, source.text, ashareRows],
+  )
+  const scopeKey = (row: AshareSectorCandidate) => ashareMentionKey({ ...row.scope, id: '' })
   const currentDelegateTarget = useDraftDelegateTarget(draft)
   const delegateAgents = useMentionDelegateAgents({
     sessionId: box.sessionId,
@@ -685,21 +706,11 @@ export function PromptBox({
     if (!mention || !canBrowseFiles) return
     setFileBrowseStart(mention.start)
   }
-  const chooseAshare = (row: AshareMentionRow) => {
+  const insertAshare = (inputs: Parameters<typeof addDraftAshareMentions>[2]) => {
     if (!mention) return
     const current = editor.current?.text() ?? source.text
-    const token = addDraftAshareMention(
-      draft,
-      current,
-      row.kind === 'ashare_stock'
-        ? {
-            kind: 'stock',
-            code: row.archive.meta.code,
-            symbol: row.archive.meta.symbol,
-            name: row.archive.meta.name,
-          }
-        : { kind: 'sector', sector: row.sector.sector },
-    )
+    const token = addDraftAshareMentions(draft, current, inputs)
+    if (token === '') return
     if (!token) {
       toast(t('ashare.limit', { limit: ASHARE_MENTION_LIMIT }), undefined, { tone: 'warning' })
       return
@@ -707,6 +718,10 @@ export function PromptBox({
     const before = current.slice(0, mention.start) + token
     const after = current.slice(mention.start + 1 + mention.query.length)
     update(before + (after.startsWith(' ') ? after : ` ${after}`), before.length + 1)
+  }
+  const chooseAshare = (row: AshareMentionRow) => {
+    if (row.kind === 'ashare_sector') setBranch(row.sector)
+    else insertAshare([stockInput(row.archive)])
   }
   const chooseItem = (item: PopoverItem | undefined) => {
     if (!item) return
@@ -774,6 +789,18 @@ export function PromptBox({
     })
     // IME composition: no key reaches a popover, and Enter confirms the candidate, never sends.
     if (handling === 'block') return false
+    if (mentionOpen && !modified) {
+      if (submenu && navigation.current?.keyDown(event.key)) return true
+      if (
+        event.key === 'ArrowRight' &&
+        activeItem &&
+        isAshareRow(activeItem) &&
+        activeItem.kind === 'ashare_sector'
+      ) {
+        setBranch(activeItem.sector)
+        return true
+      }
+    }
     if (chips.keyDown(event)) return true
     if (
       open &&
@@ -822,6 +849,11 @@ export function PromptBox({
   // Base UI closes on a press outside the popup; a press in the box, its anchor, only moves the caret.
   const openChange = (next: boolean, details: Popover.Root.ChangeEventDetails) => {
     if (next) return
+    // Let the editor unwind selection, the submenu and the main list one level at a time.
+    if (details.reason === 'escape-key' && focused && mentionOpen) {
+      details.cancel()
+      return
+    }
     if (details.reason === 'outside-press') {
       const target = details.event.target
       if (target instanceof Node && group.current?.contains(target)) {
@@ -880,7 +912,7 @@ export function PromptBox({
           onLeave={box.focus}
           hidden={chips.hidden}
         />
-        <div className="min-w-0">
+        <div className="kettu-prompt__editor flex min-w-0 flex-col">
           <ComposerEditor
             ref={editor}
             initialText={source.text}
@@ -927,7 +959,8 @@ export function PromptBox({
                 listing
                   ? 'max-h-[min(var(--available-height),380px)]'
                   : 'max-h-[min(var(--available-height),320px)]',
-                'rounded-xl p-1.25',
+                'relative @container rounded-xl p-1.25',
+                submenu && 'h-[380px]',
                 showing === 'slash'
                   ? 'w-[min(var(--anchor-width),540px)]'
                   : 'w-[540px] max-w-(--available-width)',
@@ -963,6 +996,7 @@ export function PromptBox({
                 aria-label={showing !== 'slash' && !listing?.fileBrowseMode ? label : undefined}
                 className={cn(
                   'min-h-0 flex-1 scroll-fade-y overflow-y-auto overscroll-contain',
+                  submenu && '@min-[480px]:w-[38%]',
                   // The names share a column, so every description starts on one line.
                   showing === 'slash' &&
                     'grid auto-rows-max grid-cols-[fit-content(42%)_minmax(0,1fr)_auto] content-start',
@@ -981,27 +1015,54 @@ export function PromptBox({
                             id={`${listId}-ashare`}
                             className="flex h-6.5 shrink-0 items-center px-2 text-small font-medium text-tertiary"
                           >
-                            {t('ashare.heading')}
+                            {listing.ashare[0]?.kind === 'ashare_sector' &&
+                            listing.ashare[0].sector.scope.group
+                              ? t('ashare.quick')
+                              : t('ashare.heading')}
+                            {!submenu && (
+                              <span className="ml-auto truncate text-caption">
+                                {t('ashare.guide')}
+                              </span>
+                            )}
                           </div>
                           {listing.ashare.map((row, index) => {
                             const props = {
                               id: optionId(index),
                               highlighted: index === active,
                               onHighlight: () => highlightRow(index),
-                              onChoose: () => chooseAshare(row),
+                              onChoose: () => {
+                                highlightRow(index)
+                                chooseAshare(row)
+                              },
                             }
+                            const previous = listing.ashare[index - 1]
+                            const section =
+                              row.kind === 'ashare_sector' &&
+                              !row.sector.scope.group &&
+                              (previous?.kind !== 'ashare_sector' ||
+                                previous.sector.scope.group ||
+                                previous.sector.pinned !== row.sector.pinned)
                             return row.kind === 'ashare_stock' ? (
                               <AshareStockMentionItem
                                 key={row.archive.path}
+                                added={used.has('stock:' + row.archive.meta.code)}
                                 row={row.archive}
                                 {...props}
                               />
                             ) : (
-                              <AshareSectorMentionItem
-                                key={row.sector.sector}
-                                row={row.sector}
-                                {...props}
-                              />
+                              <Fragment key={scopeKey(row.sector)}>
+                                {section && (
+                                  <div className="px-2 py-1 text-small text-tertiary">
+                                    {t(row.sector.pinned ? 'ashare.hot' : 'ashare.sector')}
+                                  </div>
+                                )}
+                                <AshareSectorMentionItem
+                                  expanded={submenu === row.sector}
+                                  onHover={submenu ? undefined : () => setBranch(row.sector)}
+                                  row={row.sector}
+                                  {...props}
+                                />
+                              </Fragment>
                             )
                           })}
                         </div>
@@ -1267,7 +1328,19 @@ export function PromptBox({
                     ) : null,
                   )}
               </div>
-              {listing && (
+              {submenu && (
+                <AshareSubmenu
+                  key={scopeKey(submenu)}
+                  ref={navigation}
+                  row={submenu}
+                  used={used}
+                  added={used.has(scopeKey(submenu))}
+                  onBack={() => setBranch(null)}
+                  onWhole={() => insertAshare([submenu.scope])}
+                  onInsert={(stocks) => insertAshare(stocks.map(stockInput))}
+                />
+              )}
+              {listing && !submenu && (
                 <MentionFooter
                   list={listing}
                   more={

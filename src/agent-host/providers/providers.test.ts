@@ -7,6 +7,7 @@ import { redactLogText } from '@shared/log/process-log'
 import type { ProviderPresetManifest } from '@shared/providers'
 import { readProviderBalance } from './balance'
 import { ProviderLibrary } from './library'
+import { testProviderConnection } from './probe'
 import { mergePresetIntoProvider, parseProviderManifest, verifyProviderManifest } from './manifest'
 
 const tempDirs: string[] = []
@@ -301,9 +302,79 @@ describe('ProviderLibrary security, persistence, local gateways, and sync', () =
     expect(cliproxy.authKind).toBe('none')
     const updated = await library.setKey(cliproxy.id, 'cliproxy-local-token')
     expect(updated.authKind).toBe('bearer')
+    seenHeaders.length = 0
     const retested = await library.test({ providerId: cliproxy.id })
     expect(retested.outcome).toBe('ok')
-    expect(seenHeaders[1]?.Authorization).toBe('Bearer cliproxy-local-token')
+    expect(seenHeaders[0]?.Authorization).toBe('Bearer cliproxy-local-token')
+  })
+
+  it('keeps testing configured routes after a forbidden list or protocol without sending text', async () => {
+    const base = 'https://relay.example/v1'
+    const calls: string[] = []
+    const result = await testProviderConnection({
+      endpoints: { chat: base, responses: base },
+      apiKey: 'secret',
+      authKind: 'bearer',
+      fetch: async (url, init) => {
+        calls.push(String(url))
+        if (init?.method === 'POST') expect(JSON.parse(String(init.body))).toEqual({})
+        if (String(url).endsWith('/responses')) {
+          return Response.json({ error: { message: 'missing input' } }, { status: 400 })
+        }
+        return new Response('forbidden', { status: 403 })
+      },
+    })
+    expect(calls).toEqual([base + '/models', base + '/chat/completions', base + '/responses'])
+    expect(result).toMatchObject({ outcome: 'ok', models: [], detectedProtocols: ['responses'] })
+  })
+
+  it('sends only a matching discovered model id and reports denied inference even with a public list', async () => {
+    const base = 'https://relay.example/v1'
+    const bodies: unknown[] = []
+    const result = await testProviderConnection({
+      endpoints: { chat: base, responses: base },
+      apiKey: 'secret-token-123456789',
+      authKind: 'bearer',
+      fetch: async (_url, init) => {
+        if (init?.method === 'GET') {
+          return Response.json({
+            data: [
+              { id: 'text-embedding-3-small' },
+              { id: 'chat-model', protocols: ['chat'] },
+              { id: 'gpt-5', protocols: ['responses'] },
+            ],
+          })
+        }
+        bodies.push(JSON.parse(String(init?.body)))
+        return Response.json(
+          { error: { message: 'access denied for secret-token-123456789' } },
+          { status: 403 },
+        )
+      },
+    })
+    expect(bodies).toEqual([{ model: 'chat-model' }, { model: 'gpt-5' }])
+    expect(result).toMatchObject({ outcome: 'auth_error', httpStatus: 403 })
+    expect(result.message).toContain('access denied')
+    expect(result.message).not.toContain('secret-token-123456789')
+  })
+
+  it('does not replace a forbidden model sync with a successful inference probe', async () => {
+    const library = new ProviderLibrary({
+      userDataPath: await makeTempDir(),
+      saveSecretKey: async () => {},
+      fetch: async (_url, init) =>
+        init?.method === 'GET'
+          ? new Response('listing disabled', { status: 403 })
+          : Response.json({}),
+    })
+    await library.load()
+    const provider = await library.create({
+      name: 'Relay',
+      endpoints: { chat: 'https://relay.example/v1' },
+      models: [{ id: 'custom', contextWindow: null, enabled: true, source: 'custom', price: null }],
+    })
+    await expect(library.syncModels(provider.id)).rejects.toThrow('listing disabled')
+    expect(library.get(provider.id)?.models[0]?.missingUpstream).toBeFalsy()
   })
 
   it('syncs models from /v1/models and reads DeepSeek / OpenRouter balances', async () => {

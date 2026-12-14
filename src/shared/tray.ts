@@ -7,7 +7,7 @@ import type { TrayWidgetItem } from './tray-widgets'
 export * from './tray-widgets'
 
 /** The sidebar's pages the panel opens, in no order of their own: the sidebar's order wins. */
-export const TRAY_PAGES = ['usage', 'routines', 'artifacts', 'marketplace'] as const
+export const TRAY_PAGES = ['routines', 'artifacts', 'marketplace'] as const
 
 export type TrayPage = (typeof TRAY_PAGES)[number]
 
@@ -65,8 +65,6 @@ export const TRAY_HOST_METHODS = [
   'agents.list',
   'agents.refreshLimits',
   'routines.list',
-  'usage.summary',
-  'usage.status',
 ] as const satisfies readonly HostMethod[]
 
 export type TrayHostMethod = (typeof TRAY_HOST_METHODS)[number]
@@ -81,7 +79,6 @@ export const TRAY_HOST_EVENTS = [
   'routine.changed',
   'routine.removed',
   'routine.run',
-  'usage.status',
 ] as const satisfies readonly HostEvent['type'][]
 
 /** The broadcasts the panel's page takes while it shows; none while it is hidden. */

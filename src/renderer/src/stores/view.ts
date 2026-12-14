@@ -72,7 +72,6 @@ type PageView =
       hostId?: string | null
       parentId?: string
     }
-  | { kind: 'usage' } // the usage page, opened from the sidebar
   // The Overview page, opened from the sidebar: every task and session that has something to say.
   | { kind: 'overview' }
   // The Routines page, opened from the sidebar; with a null routine id, New routine, which an
@@ -297,7 +296,6 @@ interface ViewStore {
   /** 在当前已激活的侧边栏页面上再次点击入口时递增的复位计数，用于滚回顶部或清空临时筛选（非持久化）。 */
   sidebarResetSeq: {
     overview: number
-    usage: number
     routines: number
     artifacts: number
   }
@@ -457,7 +455,7 @@ export const useViewStore = create<ViewStore>()(() => ({
   lastMarketplaceView: null,
   lastArtifactsView: null,
   lastRoutinesView: null,
-  sidebarResetSeq: { overview: 0, usage: 0, routines: 0, artifacts: 0 },
+  sidebarResetSeq: { overview: 0, routines: 0, artifacts: 0 },
   projectPath: saved.projectPath ?? null,
   main: { kind: 'launch' },
   layout: readLayout(saved.layout) ?? createLayout(),
@@ -1517,27 +1515,6 @@ export function openOverview(): void {
     }
   })
   if (restoreScroll) returned.add(viewKey({ kind: 'overview' }))
-}
-
-/** 打开用量页：从其他页面切回时保留筛选、分解卡片与滚动位置；原地再点则滚回顶部。 */
-export function openUsage(): void {
-  let restoreScroll = false
-  useViewStore.setState((s) => {
-    if (s.main.kind === 'usage' && !s.settings.open) {
-      return {
-        sidebarResetSeq: { ...s.sidebarResetSeq, usage: s.sidebarResetSeq.usage + 1 },
-      }
-    }
-    if (s.main.kind === 'usage') {
-      return { settings: { ...s.settings, open: false } }
-    }
-    restoreScroll = true
-    return {
-      main: { kind: 'usage' },
-      settings: { ...s.settings, open: false },
-    }
-  })
-  if (restoreScroll) returned.add(viewKey({ kind: 'usage' }))
 }
 
 /**

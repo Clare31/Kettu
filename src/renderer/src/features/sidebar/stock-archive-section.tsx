@@ -1,3 +1,4 @@
+import { StockViews } from './stock-history'
 import type { ReactNode } from 'react'
 import {
   Add01Icon,
@@ -286,7 +287,7 @@ export function StockArchiveSection({
           </Button>
         </div>
       ) : (
-        <>
+        <StockViews projects={stocks.map((item) => item.project)}>
           {markets.map(({ project }) => (
             <div key={project.path}>{renderProject(project)}</div>
           ))}
@@ -313,7 +314,7 @@ export function StockArchiveSection({
               )}
             </div>
           )}
-        </>
+        </StockViews>
       )}
     </section>
   )

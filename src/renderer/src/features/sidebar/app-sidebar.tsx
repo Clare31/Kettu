@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   Add01Icon,
   ArrowRight01Icon,
   ArrowUpDownIcon,
+  ChartLineData01Icon,
   MoreHorizontalIcon,
 } from '@hugeicons/core-free-icons'
 import { AnimatePresence } from 'motion/react'
@@ -49,6 +50,7 @@ import {
   canSortPinnedSessions,
   canSortProjectSessions,
   findProjectForPath,
+  findProjectForSession,
   isProjectArchived,
   isSessionInArchivedProject,
   noProjectKey,
@@ -118,11 +120,25 @@ import { SortableGroup, SortableList } from './sortable-list'
 import { TaskRow } from './task-row'
 import { AddStockDialog } from './add-stock-dialog'
 import { AddSectorDialog } from './add-sector-dialog'
+import { StockHistory } from './stock-history'
 import { StockArchiveSection } from './stock-archive-section'
 import { StockPlanDialog, StockPlanTrigger } from './stock-plan-dialog'
 import { StockStatusBadge } from './stock-status-badge'
 import { StockThesisDialog } from '@renderer/features/ashare/stock-thesis-dialog'
 import './stock-sidebar.css'
+
+const candlestickIcon = [
+  [
+    'path',
+    {
+      d: 'M5 8v3m-2 0h4v7H3zM5 18v3M12 2v3m-2 0h4v9h-4zM12 14v3M19 5v4m-2 0h4v6h-4zM19 15v4',
+      stroke: 'currentColor',
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      key: 'candles',
+    },
+  ],
+] as const
 
 /**
  * The sidebar's list under its menu, in App Shell's look: Pinned, then No project and the projects
@@ -176,15 +192,29 @@ export function SidebarList() {
     ),
   )
   const stop = useMemo(() => tabStopOf(stopKey), [stopKey])
+  const stopProject = useSessionsStore((s) => {
+    if (stop?.kind !== 'session') return stop?.key
+    const summary = s.byId[stop.id]
+    return summary ? findProjectForSession(projects, summary)?.path : tasks[stop.id]?.projectPath
+  })
   // One dialog each serves every project; they mount the first time a project asks for them.
   const [importing, setImporting] = useState<{ project: Project; open: boolean } | null>(null)
   const [editing, setEditing] = useState<{ path: string; open: boolean } | null>(null)
   const [archiving, setArchiving] = useState<{ project: Project; open: boolean } | null>(null)
   const [removing, setRemoving] = useState<{ project: Project; open: boolean } | null>(null)
-  const importSessions = (project: Project) => setImporting({ project, open: true })
-  const editProject = (project: Project) => setEditing({ path: project.path, open: true })
-  const archiveProject = (project: Project) => setArchiving({ project, open: true })
-  const removeProject = (project: Project) => setRemoving({ project, open: true })
+  const importSessions = useCallback(
+    (project: Project) => setImporting({ project, open: true }),
+    [],
+  )
+  const editProject = useCallback(
+    (project: Project) => setEditing({ path: project.path, open: true }),
+    [],
+  )
+  const archiveProject = useCallback(
+    (project: Project) => setArchiving({ project, open: true }),
+    [],
+  )
+  const removeProject = useCallback((project: Project) => setRemoving({ project, open: true }), [])
   const editingProject = editing
     ? (projects.find((item) => item.path === editing.path) ?? null)
     : null
@@ -239,7 +269,7 @@ export function SidebarList() {
               renderProject={(project) => (
                 <ProjectGroup
                   project={project}
-                  stop={stop}
+                  stop={stopProject === project.path ? stop : null}
                   onEdit={editProject}
                   onImport={importSessions}
                   onArchive={archiveProject}
@@ -428,7 +458,7 @@ function SingleHostProjects({
  * A project's folder and its sessions and tasks, the latest first, or with a null project the
  * sessions started with No project on `hostId`, if any. An offline host's offer nothing to start.
  */
-function ProjectGroup({
+const ProjectGroup = memo(function ProjectGroup({
   project,
   stop,
   onEdit,
@@ -483,9 +513,6 @@ function ProjectGroup({
   })
   const open = useViewStore((s) => !s.collapsedProjects[key])
   const allShown = useViewStore((s) => !!s.allRowsShown[key])
-  const shownId = useViewStore((s) =>
-    s.main.kind === 'session' ? s.main.sessionId : s.main.kind === 'task' ? s.main.taskId : null,
-  )
   const [moreOpen, setMoreOpen] = useState(false)
   const [moreMounted, setMoreMounted] = useState(false)
   if (moreOpen && !moreMounted) setMoreMounted(true)
@@ -517,6 +544,18 @@ function ProjectGroup({
     () => sortedSidebarRows(tree, tasks, sortMode, customOrder, 'top'),
     [tree, tasks, sortMode, customOrder],
   )
+
+  // Switching a chart should not invalidate unrelated stock folders.
+  const memberIds = useMemo(
+    () => (stockMeta ? new Set(summaries.map((s) => s.id)) : null),
+    [stockMeta, summaries],
+  )
+  const shownId = useViewStore((s) => {
+    if (s.main.kind === 'task') return s.main.taskId
+    if (s.main.kind !== 'session') return null
+    const id = s.main.sessionId
+    return !memberIds || tasks.length || memberIds.has(id) ? id : null
+  })
 
   const persistSort = useCallback(
     (nextSort: SessionSortMode, order?: readonly string[]) => {
@@ -577,7 +616,10 @@ function ProjectGroup({
   )
   const folderLabel = folderSummary ? folderStatusText(t, folderSummary.counts) : undefined
   if (!project && tree.length === 0) return null
-  const limited = limitRows(rows, allShown, (row) => rowInSight(row, shownId))
+  const limited =
+    stockMeta || !open
+      ? { rows: [], hidden: 0 }
+      : limitRows(rows, allShown, (row) => rowInSight(row, shownId))
   const toggle = () => toggleGroup(key)
   const groupStop = stop?.kind === 'group' && stop.key === key
   const tabStopId = stop?.kind === 'session' ? stop.id : null
@@ -611,11 +653,19 @@ function ProjectGroup({
       }}
       className={cn(
         'ui-as-side__item ui-as-chat-folder',
+        stockMeta && 'group/stock',
         (project?.missing || away) && 'text-(--faint)!',
       )}
     >
       {!project ? (
         <Glyph icon={NO_PROJECT_ICON} />
+      ) : stockMeta ? (
+        <span className="inline-flex shrink-0 text-tertiary group-hover/stock:text-secondary group-focus-visible/stock:text-secondary">
+          <Glyph
+            icon={stockMeta.kind === 'stock' ? candlestickIcon : ChartLineData01Icon}
+            size={17}
+          />
+        </span>
       ) : (
         <ProjectMark icon={project.icon} open={open} folderSize={18} />
       )}
@@ -831,19 +881,36 @@ function ProjectGroup({
       {open && rows.length > 0 && (
         <ul ref={listRef} className="ui-as-chat-folder__chats">
           <RenameScope value={key}>
-            <AnimatePresence initial={false}>
-              {limited.rows.map((row) => (
-                <GroupRow
-                  key={row.id}
-                  row={row}
-                  tabStopId={tabStopId}
-                  indent
-                  sortGroupKey={canSort && rows.length > 1 ? key : undefined}
-                />
-              ))}
-            </AnimatePresence>
+            {stockMeta && projectPath ? (
+              <StockHistory
+                path={projectPath}
+                rows={rows}
+                shownId={shownId}
+                renderRow={(row) => (
+                  <GroupRow
+                    key={row.id}
+                    row={row}
+                    tabStopId={tabStopId}
+                    indent
+                    sortGroupKey={canSort && rows.length > 1 ? key : undefined}
+                  />
+                )}
+              />
+            ) : (
+              <AnimatePresence initial={false}>
+                {limited.rows.map((row) => (
+                  <GroupRow
+                    key={row.id}
+                    row={row}
+                    tabStopId={tabStopId}
+                    indent
+                    sortGroupKey={canSort && rows.length > 1 ? key : undefined}
+                  />
+                ))}
+              </AnimatePresence>
+            )}
           </RenameScope>
-          {(limited.hidden > 0 || allShown) && rows.length > ROWS_SHOWN && (
+          {!stockMeta && (limited.hidden > 0 || allShown) && rows.length > ROWS_SHOWN && (
             <li className="flex">
               <button
                 type="button"
@@ -863,7 +930,7 @@ function ProjectGroup({
       )}
     </>
   )
-}
+})
 
 /** A session's row or a task's, as a group lists it. */
 function GroupRow({

@@ -22,7 +22,6 @@ import { useNow } from '@renderer/lib/use-now'
 import { ControllerContext, PanelApiContext, TipContext } from './context'
 import { WidgetGrid } from './drag-grid'
 import { t } from './i18n'
-import type { TrayUsageRange } from './model'
 import { useTrayStore, type TrayController } from './store'
 import { AddWidgetDrawer, HostDownBar, TrayWidgetView } from './widgets'
 
@@ -57,7 +56,6 @@ function TrayPanel({ api, controller }: { api: TrayPanelApi; controller: TrayCon
   const [prevShown, setPrevShown] = useState(shown)
   const [editing, setEditing] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [usageRange, setUsageRange] = useState<TrayUsageRange>('today')
   const [tip, setTip] = useState<TipState | null>(null)
 
   // Drop edit mode, Add drawer and tooltip whenever the panel hides.
@@ -176,15 +174,7 @@ function TrayPanel({ api, controller }: { api: TrayPanelApi; controller: TrayCon
           items={items}
           editing={editing}
           onChange={handleSave}
-          renderWidget={(item) => (
-            <TrayWidgetView
-              item={item}
-              editing={editing}
-              usageRange={usageRange}
-              onUsageRange={setUsageRange}
-              now={now}
-            />
-          )}
+          renderWidget={(item) => <TrayWidgetView item={item} editing={editing} now={now} />}
         />
 
         {editing && drawerOpen && (

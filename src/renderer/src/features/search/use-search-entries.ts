@@ -89,6 +89,7 @@ function findable(
 ): boolean {
   return (
     summary.origin !== 'subagent' &&
+    (summary.origin !== 'bot_work' || summary.bot?.visibility === 'project') &&
     !summary.prepared &&
     !summary.missing &&
     !sessionArchived(byId, summary.id) &&

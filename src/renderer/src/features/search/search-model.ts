@@ -25,7 +25,6 @@ export type SearchAction =
   | 'newWorkflow'
   | 'openProject'
   | 'openOverview'
-  | 'openUsage'
   | 'openArtifacts'
   | 'openRoutines'
   | 'openMarketplace'
@@ -39,7 +38,6 @@ export const SEARCH_ACTIONS: readonly SearchAction[] = [
   'newWorkflow',
   'openProject',
   'openOverview',
-  'openUsage',
   'openArtifacts',
   'openRoutines',
   'openMarketplace',

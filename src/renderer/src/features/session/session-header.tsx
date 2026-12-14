@@ -486,7 +486,7 @@ function TitleButton({
         }}
         title={`${label} · ${description}`}
         data-unfocused={focused ? undefined : ''}
-        className="ks-title inline-flex h-7 min-w-16 shrink-10 items-center px-1 font-sans text-label font-medium text-foreground select-none"
+        className="ks-title inline-flex h-7 min-w-0 shrink-10 items-center px-1 font-sans text-label font-medium text-foreground select-none"
       >
         <span className="truncate">{label}</span>
       </span>
@@ -504,7 +504,7 @@ function TitleButton({
       data-regenerating-title={regenerating ? '' : undefined}
       aria-busy={regenerating || undefined}
       className={cn(
-        'ks-title -mx-1 h-7 min-w-16 shrink-10 rounded-md px-1 font-sans text-label font-medium focus-visible:outline-[1.5px] focus-visible:-outline-offset-[1.5px] focus-visible:outline-edit-ring focus-visible:outline-solid active:not-aria-[haspopup]:translate-y-0',
+        'ks-title -mx-1 h-7 min-w-0 shrink-10 justify-start rounded-md px-1 font-sans text-label font-medium focus-visible:outline-[1.5px] focus-visible:-outline-offset-[1.5px] focus-visible:outline-edit-ring focus-visible:outline-solid active:not-aria-[haspopup]:translate-y-0',
         regenerating && 'gap-1.5 text-tertiary',
       )}
       onClick={regenerating ? undefined : onRename}

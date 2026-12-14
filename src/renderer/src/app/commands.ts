@@ -17,7 +17,6 @@ import {
   openSettings,
   openSettingsRow,
   openTask,
-  openUsage,
   toggleSidebar,
   type SettingsSection,
 } from '@renderer/stores/view'
@@ -82,7 +81,7 @@ export function useAppCommands(): void {
             openRoutines()
             break
           case 'open-usage':
-            openUsage()
+            openSettings('agents')
             break
           case 'open-artifacts':
             openArtifacts()

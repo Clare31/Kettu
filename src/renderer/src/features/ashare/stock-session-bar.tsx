@@ -50,7 +50,7 @@ function StockSessionBarContent({
     ? t('stockContext.planDate', { date: formatShortTradeDate(plan.tradeDate, now) })
     : ''
   const planLabel = plan
-    ? status === 'expired' || status === 'unconfirmed'
+    ? status && status !== 'active'
       ? `${planDate} · ${t(`stockContext.planStatus.${status}`)}`
       : planDate
     : t('stockContext.addPlan')
@@ -73,7 +73,9 @@ function StockSessionBarContent({
         >
           <span className="truncate text-small font-medium text-primary">{meta.name}</span>
           {meta.kind === 'stock' && (
-            <span className="shrink-0 font-mono text-caption text-tertiary">{meta.code}</span>
+            <span className="kettu-stock-code shrink-0 font-mono text-caption text-tertiary">
+              {meta.code}
+            </span>
           )}
         </Button>
         {meta.kind === 'stock' && (
@@ -94,7 +96,7 @@ function StockSessionBarContent({
           onClick={() => useStocksStore.getState().openPlanDialog(projectPath)}
         >
           <Glyph icon={plan ? Notebook01Icon : PlusSignIcon} size={12} />
-          <span className="truncate">{planLabel}</span>
+          <span className="kettu-stock-plan-label truncate">{planLabel}</span>
         </Button>
       </div>
       <div className="flex shrink-0 items-center gap-1">

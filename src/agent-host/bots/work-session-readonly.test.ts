@@ -324,6 +324,7 @@ describe('SessionManager Bot work session ownership and read-only rules (#3901)'
         refreshLimits: async () => {},
       } as unknown as AgentManager,
       projects: {
+        find: (folder: string) => (folder === projectDir ? { path: projectDir } : undefined),
         list: () => [{ path: projectDir, name: 'project-app', missing: false, lastOpenedAt: 1 }],
         resolveDirectory: async (folder: string) => folder,
         add: async () => {},
@@ -373,6 +374,38 @@ describe('SessionManager Bot work session ownership and read-only rules (#3901)'
       promptCallCount: () => promptCalls,
     }
   }
+
+  it('keeps Bot work private until promoted and preserves the running session across changes', async () => {
+    const h = createSessionHarness()
+    await h.sessions.load()
+    const bot = makeBot()
+    const { sessionId } = await h.sessions.createBotWorkSession({
+      projectPath: projectDir,
+      agentId: 'claude-code',
+      model: null,
+      prompt: 'Review',
+      title: 'Review',
+      level: 'commands',
+      bot: { botId: bot.id, role: 'work' },
+    })
+    try {
+      expect(h.sessions.summary(sessionId).bot?.visibility).toBe('bot_private')
+      expect(() => h.sessions.assertUserWritable(sessionId)).toThrowError(HostError)
+      const before = h.sessions.summary(sessionId)
+      h.sessions.setBotWorkVisibility(sessionId, 'project')
+      expect(h.sessions.summary(sessionId)).toMatchObject({
+        id: sessionId,
+        status: before.status,
+        bot: { botId: bot.id, visibility: 'project' },
+      })
+      expect(() => h.sessions.assertUserWritable(sessionId)).not.toThrow()
+      h.sessions.setBotWorkVisibility(sessionId, 'bot_private')
+      expect(() => h.sessions.assertUserWritable(sessionId)).toThrowError(HostError)
+      expect(h.sessions.summary(sessionId).status).toBe(before.status)
+    } finally {
+      h.finishPrompt()
+    }
+  })
 
   it('rejects assertUserWritable on bot_work, routes risky work permissions to Bot without user attention, and copies without transferring ownership', async () => {
     const h = createSessionHarness()

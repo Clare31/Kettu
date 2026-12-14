@@ -22,7 +22,6 @@ import { useSessionsStore } from '@renderer/stores/sessions'
 import { useSessionFolder } from '@renderer/lib/session-folder'
 
 const OverviewPage = lazy(() => import('@renderer/features/overview/overview-page'))
-const UsagePage = lazy(() => import('@renderer/features/usage/usage-page'))
 const RoutinesPage = lazy(() => import('@renderer/features/routines/routines-page'))
 const RoutinePage = lazy(() => import('@renderer/features/routines/routine-page'))
 const BotWorkbench = lazy(() => import('@renderer/features/bots/bot-workbench'))
@@ -150,15 +149,6 @@ function MainAreaContent() {
       <PageSheet>
         <Suspense fallback={null}>
           <OverviewPage />
-        </Suspense>
-      </PageSheet>
-    )
-  }
-  if (main.kind === 'usage') {
-    return (
-      <PageSheet>
-        <Suspense fallback={null}>
-          <UsagePage />
         </Suspense>
       </PageSheet>
     )

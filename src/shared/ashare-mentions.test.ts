@@ -118,11 +118,12 @@ describe('A-share expansion', () => {
     expect(new Set(result.stocks.map(({ meta }) => meta.code)).size).toBe(20)
     expect(result.items).toMatchObject([
       { totalCount: 15, shownCount: ASHARE_SECTOR_STOCK_LIMIT, truncated: true },
-      { totalCount: 22, shownCount: 12, truncated: true },
+      { totalCount: 22, shownCount: 11, truncated: true },
       { totalCount: 1, shownCount: 1, truncated: false },
-      { totalCount: 1, shownCount: 0, truncated: true, missing: false },
+      { totalCount: 1, shownCount: 1, truncated: false, missing: false },
       { totalCount: 0, shownCount: 0, missing: true },
     ])
+    expect(result.stocks).toContain(archives[20])
     const crowded = expandAshareMentions(
       [sectorRef('a', '甲'), sectorRef('b', '乙'), sectorRef('f', '丁')],
       [
@@ -201,4 +202,34 @@ describe('A-share prompt serialization', () => {
     }
     expect(serializeAshareMentionsPrompt('普通正文', [], [archive])).toBe('普通正文')
   })
+})
+
+it('keeps quick groups distinct from sectors and restores their scope from draft refs', () => {
+  const archives = [
+    stock(1, { status: 'holding' }),
+    stock(2, { sector: '我的持仓' }),
+    stock(3, { concepts: ['消费'], status: 'watching' }),
+  ]
+  const group = { kind: 'sector', id: 'g', sector: '我的持仓', group: 'holding' } as const
+  const recent = {
+    kind: 'sector',
+    id: 'r',
+    sector: '最近研究',
+    group: 'recent',
+    codes: ['600503'],
+  } as const
+  expect(isAshareMentionRef(group)).toBe(true)
+  expect(isAshareMentionRef(recent)).toBe(true)
+  expect(isAshareMentionRef({ ...recent, codes: ['bad'] })).toBe(false)
+  expect(isAshareMentionRef({ ...group, group: 'other' })).toBe(false)
+  const refs = [group, sectorRef('s', '我的持仓'), recent]
+  const result = parseAshareMentionsPrompt(
+    serializeAshareMentionsPrompt(refs.map((r) => token(r.id)).join(' '), refs, archives),
+  )
+  expect(result.text).toBe('@我的持仓 @我的持仓板块 @最近研究')
+  expect(result.items.map((i) => i.stocks)).toEqual([['股票 1'], ['股票 2'], ['股票 3']])
+  expect(
+    expandAshareMentions([{ ...group, group: 'unclassified', sector: '未归类' }], archives).items[0]
+      ?.stocks,
+  ).toEqual(['股票 1'])
 })

@@ -1,4 +1,4 @@
-// All 11 real menu bar panel widgets (across all supported sizes and edge states), the Host Down
+// The menu bar panel widgets (across all supported sizes and edge states), the Host Down
 // banner, and the built-in 340px Add Widget drawer.
 
 import { useContext } from 'react'
@@ -6,7 +6,6 @@ import Alert02Icon from '@hugeicons/core-free-icons/Alert02Icon'
 import AlignBoxTopCenterIcon from '@hugeicons/core-free-icons/AlignBoxTopCenterIcon'
 import ArrowRight01Icon from '@hugeicons/core-free-icons/ArrowRight01Icon'
 import ArrowUpRight01Icon from '@hugeicons/core-free-icons/ArrowUpRight01Icon'
-import Coins01Icon from '@hugeicons/core-free-icons/Coins01Icon'
 import ComputerIcon from '@hugeicons/core-free-icons/ComputerIcon'
 import DarkModeIcon from '@hugeicons/core-free-icons/DarkModeIcon'
 import Moon02Icon from '@hugeicons/core-free-icons/Moon02Icon'
@@ -35,21 +34,10 @@ import { TurnDots } from '@renderer/features/session/turn-dots'
 import { Glyph } from '@renderer/features/shell/glyph'
 import { windowPace } from '@renderer/features/usage/plan-cards'
 import { shownPercent, type LimitLevel, type LimitView } from '@renderer/lib/plan-limit'
-import {
-  agoText,
-  amountText,
-  clockTime,
-  compactTokens,
-  hourBucketLabel,
-  untilText,
-  usdText,
-  weekdayLabel,
-  windowLabel,
-} from './format'
+import { agoText, amountText, clockTime, untilText, windowLabel } from './format'
 import { t } from './i18n'
 import { Mark } from './mark'
 import {
-  buildTrayUsageView,
   islandAction,
   islandTile,
   LIMITS_FADE_MS,
@@ -58,8 +46,6 @@ import {
   routinesSummary,
   trayPages,
   type LimitCell,
-  type TrayUsageBar,
-  type TrayUsageRange,
 } from './model'
 import { ControllerContext, PanelApiContext, useTip } from './context'
 import { useTrayStore } from './store'
@@ -68,7 +54,6 @@ const cx = (...parts: (string | false | null | undefined)[]): string =>
   parts.filter(Boolean).join(' ')
 
 const PAGE_ICON: Record<TrayPage, IconSvgElement> = {
-  usage: PieChartIcon,
   routines: TimeScheduleIcon,
   artifacts: StackStarIcon,
   marketplace: Store01Icon,
@@ -81,7 +66,6 @@ const WIDGET_ICON = {
   island: AlignBoxTopCenterIcon,
   sound: VolumeHighIcon,
   theme: DarkModeIcon,
-  usage: Coins01Icon,
   limits: PieChartIcon,
   routines: TimeScheduleIcon,
 }
@@ -183,8 +167,7 @@ function QuickPagesWidget({ editing }: { editing: boolean }) {
   const hidden = useTrayStore((s) => s.settings!.appearance.sidebarHidden)
   const routines = useTrayStore((s) => s.routines)
   const visible = trayPages(order, hidden)
-  const pages: TrayPage[] =
-    visible.length > 0 ? visible : ['usage', 'routines', 'artifacts', 'marketplace']
+  const pages: TrayPage[] = visible.length > 0 ? visible : ['routines', 'artifacts', 'marketplace']
   const signal = routineMark(Object.values(routines))
 
   return (
@@ -403,411 +386,6 @@ function ThemeWidget({ size, editing }: { size: TrayWidgetSize; editing: boolean
   )
 }
 
-/* ===== Usage Widget (4x2 / 2x2 / 4x1 + loading / unpriced / empty edge states) ===== */
-
-function MiniBars({
-  bars,
-  mode,
-  range,
-  editing,
-  tokenUnit,
-}: {
-  bars: readonly TrayUsageBar[]
-  mode: 'normal' | 'compact' | 'wide'
-  range: TrayUsageRange
-  editing: boolean
-  tokenUnit: 'locale' | 'kmb'
-}) {
-  const max = Math.max(...bars.map((b) => b.value), 0.0001)
-  const maxH = mode === 'compact' ? 20 : mode === 'wide' ? 22 : 28
-  const cls =
-    mode === 'compact'
-      ? 'tray-bars tray-bars--compact'
-      : mode === 'wide'
-        ? 'tray-bars tray-bars--wide'
-        : 'tray-bars'
-
-  return (
-    <div className={cls}>
-      {bars.map((bar) => (
-        <MiniBarCol
-          key={bar.key}
-          bar={bar}
-          height={Math.max(3, Math.round((bar.value / max) * maxH))}
-          compact={mode === 'compact'}
-          range={range}
-          editing={editing}
-          tokenUnit={tokenUnit}
-        />
-      ))}
-    </div>
-  )
-}
-
-function MiniBarCol({
-  bar,
-  height,
-  compact,
-  range,
-  editing,
-  tokenUnit,
-}: {
-  bar: TrayUsageBar
-  height: number
-  compact: boolean
-  range: TrayUsageRange
-  editing: boolean
-  tokenUnit: 'locale' | 'kmb'
-}) {
-  const tipHandlers = useTip(
-    `bar-${range}-${bar.key}`,
-    () => {
-      const label = range === 'today' ? hourBucketLabel(bar.from) : weekdayLabel(bar.from)
-      const val = bar.cost !== null ? usdText(bar.cost) : compactTokens(bar.tokens, tokenUnit)
-      const extra = bar.cost !== null ? compactTokens(bar.tokens, tokenUnit) : ''
-      return (
-        <div className="tray-tip-row">
-          <span className="tray-tip-label">{label}</span>
-          <span className="tray-tip-val tabular">{val}</span>
-          {extra && <span className="tray-tip-time tabular">{extra}</span>}
-        </div>
-      )
-    },
-    true,
-  )
-  return (
-    <div className="tray-bar-col" {...(editing ? {} : tipHandlers)}>
-      <div
-        className={cx('tray-bar', compact && 'tray-bar--sm', bar.peak && 'is-peak')}
-        style={{ height }}
-      />
-    </div>
-  )
-}
-
-function UsageWidget({
-  size,
-  editing,
-  range,
-  onRange,
-  now,
-}: {
-  size: TrayWidgetSize
-  editing: boolean
-  range: TrayUsageRange
-  onRange(next: TrayUsageRange): void
-  now: number
-}) {
-  const api = useContext(PanelApiContext)!
-  const agents = useTrayStore((s) => s.agents)
-  const usageWeek = useTrayStore((s) => s.usageWeek)
-  const usageTodayHours = useTrayStore((s) => s.usageTodayHours)
-  const usageStatus = useTrayStore((s) => s.usageStatus)
-  const usageLoading = useTrayStore((s) => s.usageLoading)
-  const tokenUnit = useTrayStore((s) => s.settings!.usage.tokenUnit)
-
-  const openUsage = () => {
-    if (!editing) api.tray.open({ kind: 'page', page: 'usage' })
-  }
-
-  const scanning = Boolean(usageStatus?.scanning)
-  const todayView = buildTrayUsageView('today', usageWeek, usageTodayHours, agents, now)
-  const weekView = buildTrayUsageView('7d', usageWeek, usageTodayHours, agents, now)
-  const active = size === '4x2' && range === '7d' ? weekView : todayView
-  const showingLoading = (usageLoading || scanning) && active.empty
-
-  // 2x2 compact Bento tile (108px high, aligns flush with two 50px switch rows)
-  if (size === '2x2') {
-    const primary = showingLoading
-      ? '—'
-      : todayView.empty
-        ? '$0.00'
-        : todayView.unpricedOnly
-          ? compactTokens(todayView.tokens, tokenUnit)
-          : usdText(todayView.cost ?? 0)
-    return (
-      <button type="button" onClick={openUsage} className="tray-tile tray-click tray-usage-2x2">
-        <div>
-          <div className="tray-usage-2x2-head">
-            <span>{t('usage.title')}</span>
-            {showingLoading ? (
-              <TurnDots phase="working" className="size-2.5" />
-            ) : (
-              <Glyph icon={ArrowUpRight01Icon} size={12} />
-            )}
-          </div>
-          <div className="tray-usage-2x2-val tabular">{primary}</div>
-          <div className="tray-usage-2x2-sub tabular">
-            {todayView.empty ? (
-              <span>{t('usage.today')}</span>
-            ) : (
-              <>
-                <span>{compactTokens(todayView.tokens, tokenUnit)}</span>
-                {todayView.cachePct !== null && (
-                  <>
-                    <span>·</span>
-                    <span className="tray-save-txt">{todayView.cachePct}%</span>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-        <MiniBars
-          bars={weekView.bars}
-          mode="wide"
-          range="7d"
-          editing={editing}
-          tokenUnit={tokenUnit}
-        />
-      </button>
-    )
-  }
-
-  // 4x1 compact strip (50px high)
-  if (size === '4x1') {
-    if (showingLoading) {
-      return (
-        <div className="tray-tile tray-usage-4x1">
-          <div className="tray-bar-left">
-            <TurnDots phase="working" className="size-3" />
-            <span className="tray-bar-title">{t('usage.scanning')}</span>
-          </div>
-          <div className="tray-skel" style={{ width: 64, height: 18 }} />
-        </div>
-      )
-    }
-    if (todayView.empty) {
-      return (
-        <button type="button" onClick={openUsage} className="tray-tile tray-click tray-usage-4x1">
-          <div>
-            <div className="tray-empty-title">{t('usage.emptyTitle')}</div>
-            <div className="tray-empty-sub">{t('usage.today')}</div>
-          </div>
-          <Glyph icon={ArrowUpRight01Icon} size={13} />
-        </button>
-      )
-    }
-    return (
-      <button type="button" onClick={openUsage} className="tray-tile tray-click tray-usage-4x1">
-        <div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-            <span className="tray-usage-4x1-val tabular">
-              {todayView.unpricedOnly
-                ? compactTokens(todayView.tokens, tokenUnit)
-                : usdText(todayView.cost ?? 0)}
-            </span>
-            <span style={{ fontSize: 11, color: 'var(--tray-ink-3)' }}>
-              {todayView.unpricedOnly ? t('usage.tokensToday') : t('usage.today')}
-            </span>
-            {!todayView.unpricedOnly && todayView.cacheSaved >= 0.01 && (
-              <span className="tray-save-txt tabular" style={{ fontSize: 10.5 }}>
-                -{usdText(todayView.cacheSaved)}
-              </span>
-            )}
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--tray-ink-3)' }} className="tabular">
-            {todayView.unpricedOnly
-              ? t('usage.unpricedHint')
-              : `${compactTokens(todayView.tokens, tokenUnit)} · ${t('usage.turns', {
-                  count: todayView.turns || todayView.requests,
-                })}`}
-          </div>
-        </div>
-        <MiniBars
-          bars={weekView.bars}
-          mode="compact"
-          range="7d"
-          editing={editing}
-          tokenUnit={tokenUnit}
-        />
-      </button>
-    )
-  }
-
-  // 4x2 full card
-  if (showingLoading) {
-    return (
-      <section className="tray-tile tray-card">
-        <div className="tray-card-head">
-          <span className="tray-card-head-left">
-            <span className="tray-card-title">{t('usage.title')}</span>
-            <TurnDots phase="working" className="size-2.5" />
-            <span className="tray-card-age">{t('usage.scanning')}</span>
-          </span>
-          <button
-            type="button"
-            className="tray-card-link"
-            onClick={openUsage}
-            aria-label={t('pages.usage')}
-          >
-            <Glyph icon={ArrowUpRight01Icon} size={12} />
-          </button>
-        </div>
-        <div className="tray-usage-hero">
-          <div>
-            <div className="tray-skel" style={{ width: 74, height: 22 }} />
-            <div className="tray-skel" style={{ width: 116, height: 11, marginTop: 7 }} />
-          </div>
-          <div className="tray-bars">
-            {[12, 20, 15, 26, 18, 22, 14].map((h, i) => (
-              <div key={i} className="tray-skel" style={{ width: 5.5, height: h }} />
-            ))}
-          </div>
-        </div>
-        <div className="tray-skel" style={{ width: '100%', height: 3, marginTop: 11 }} />
-      </section>
-    )
-  }
-
-  if (active.empty) {
-    return (
-      <section className="tray-tile tray-card">
-        <div className="tray-card-head" style={{ marginBottom: 6 }}>
-          <span className="tray-card-title">{t('usage.title')}</span>
-          <div className="tray-tabs">
-            <button
-              type="button"
-              className={range === 'today' ? 'is-active' : undefined}
-              onClick={() => !editing && onRange('today')}
-            >
-              {t('usage.today')}
-            </button>
-            <button
-              type="button"
-              className={range === '7d' ? 'is-active' : undefined}
-              onClick={() => !editing && onRange('7d')}
-            >
-              {t('usage.week')}
-            </button>
-          </div>
-        </div>
-        <div className="tray-empty">
-          <div>
-            <div className="tray-empty-title">
-              {range === 'today' ? t('usage.emptyTitle') : t('usage.emptyWeekTitle')}
-            </div>
-            <div className="tray-empty-sub">{t('usage.emptySub')}</div>
-          </div>
-          <button type="button" className="tray-empty-btn" onClick={openUsage}>
-            {t('usage.open')}
-          </button>
-        </div>
-      </section>
-    )
-  }
-
-  return (
-    <section className="tray-tile tray-card">
-      <div className="tray-card-head">
-        <span className="tray-card-head-left">
-          <span className="tray-card-title">{t('usage.title')}</span>
-          {scanning && <TurnDots phase="working" className="size-2.5" />}
-        </span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div className="tray-tabs">
-            <button
-              type="button"
-              className={range === 'today' ? 'is-active' : undefined}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!editing) onRange('today')
-              }}
-            >
-              {t('usage.today')}
-            </button>
-            <button
-              type="button"
-              className={range === '7d' ? 'is-active' : undefined}
-              onClick={(e) => {
-                e.stopPropagation()
-                if (!editing) onRange('7d')
-              }}
-            >
-              {t('usage.week')}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="tray-card-link"
-            onClick={openUsage}
-            aria-label={t('pages.usage')}
-          >
-            <Glyph icon={ArrowUpRight01Icon} size={12} />
-          </button>
-        </div>
-      </div>
-
-      <div className="tray-usage-hero">
-        <div>
-          <div className="tray-usage-big tabular">
-            {active.unpricedOnly
-              ? compactTokens(active.tokens, tokenUnit)
-              : usdText(active.cost ?? 0)}
-          </div>
-          <div className="tray-usage-sub tabular">
-            <span>
-              {active.unpricedOnly
-                ? t('usage.tokensOnly')
-                : compactTokens(active.tokens, tokenUnit)}
-            </span>
-            {active.cachePct !== null && (
-              <>
-                <span>·</span>
-                <span className="tray-save-txt">
-                  {t('usage.cachePct', { percent: active.cachePct })}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-        <MiniBars
-          bars={active.bars}
-          mode="normal"
-          range={range}
-          editing={editing}
-          tokenUnit={tokenUnit}
-        />
-      </div>
-
-      {active.agents.length > 0 && (
-        <>
-          <div className="tray-seg-bar">
-            {active.agents.map((row) => (
-              <span
-                key={row.agentId}
-                className="tray-seg-slice"
-                style={{ flexGrow: row.share, background: row.color }}
-              />
-            ))}
-          </div>
-          <div className="tray-agent-rows">
-            {active.agents.map((row) => (
-              <button
-                key={row.agentId}
-                type="button"
-                className="tray-agent-row"
-                onClick={openUsage}
-              >
-                <span className="tray-agent-left">
-                  <Mark agent={row.agentId} dot={row.dot} size={12} />
-                  <span className="tray-agent-name">{row.name}</span>
-                </span>
-                <span className="tray-agent-right tabular">
-                  <span className="tray-agent-tokens">{compactTokens(row.tokens, tokenUnit)}</span>
-                  <span className="tray-agent-cost">
-                    {row.cost !== null ? usdText(row.cost) : '—'}
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </section>
-  )
-}
-
 /* ===== Plan Limits Widget (4x2 rings / 4x2-bars / 4x1 strip + edge states) ===== */
 
 function LimitTip({ cell, view, now }: { cell: LimitCell; view: LimitView; now: number }) {
@@ -843,7 +421,7 @@ function LimitTip({ cell, view, now }: { cell: LimitCell; view: LimitView; now: 
           </span>
         </div>
       )}
-      <div className="tray-tip-foot">{t('limits.openUsage')}</div>
+      <div className="tray-tip-foot">{t('limits.clickSettings')}</div>
     </>
   )
 }
@@ -1053,14 +631,14 @@ function PlanLimitsWidget({
   const limits = limitsView(agents, now)
   const stale = limits.readAt !== null && now - limits.readAt >= LIMITS_FADE_MS
 
-  const openUsage = () => {
-    if (!editing) api.tray.open({ kind: 'page', page: 'usage' })
+  const openSettings = () => {
+    if (!editing) api.tray.open({ kind: 'settings' })
   }
 
   if (limits.cells.length === 0) {
     if (size === '4x1') {
       return (
-        <button type="button" onClick={openUsage} className="tray-tile tray-click tray-bar-4x1">
+        <button type="button" onClick={openSettings} className="tray-tile tray-click tray-bar-4x1">
           <span className="tray-bar-left">
             <span className="tray-sw-icon">
               <Glyph icon={PieChartIcon} size={15} />
@@ -1081,8 +659,8 @@ function PlanLimitsWidget({
             <div className="tray-empty-title">{t('limits.emptyTitle')}</div>
             <div className="tray-empty-sub">{t('limits.emptySub')}</div>
           </div>
-          <button type="button" className="tray-empty-btn" onClick={openUsage}>
-            {t('limits.seeUsage')}
+          <button type="button" className="tray-empty-btn" onClick={openSettings}>
+            {t('limits.openSettings')}
           </button>
         </div>
       </section>
@@ -1103,7 +681,7 @@ function PlanLimitsWidget({
             view={limitView}
             now={now}
             editing={editing}
-            onClick={openUsage}
+            onClick={openSettings}
           />
         ))}
       </div>
@@ -1124,8 +702,8 @@ function PlanLimitsWidget({
         <button
           type="button"
           className="tray-card-link"
-          onClick={openUsage}
-          aria-label={t('limits.seeUsage')}
+          onClick={openSettings}
+          aria-label={t('limits.openSettings')}
         >
           <Glyph icon={ArrowUpRight01Icon} size={12} />
         </button>
@@ -1140,7 +718,7 @@ function PlanLimitsWidget({
               view={limitView}
               now={now}
               editing={editing}
-              onClick={openUsage}
+              onClick={openSettings}
             />
           ))}
         </div>
@@ -1153,11 +731,11 @@ function PlanLimitsWidget({
               view={limitView}
               now={now}
               editing={editing}
-              onClick={openUsage}
+              onClick={openSettings}
             />
           ))}
           {limits.more > 0 && (
-            <button type="button" onClick={openUsage} className="tray-limit-cell">
+            <button type="button" onClick={openSettings} className="tray-limit-cell">
               <span className="tray-more-ring tabular">+{limits.more}</span>
               <span className="tray-limit-meta">
                 <span className="tray-limit-name">{t('limits.more', { count: limits.more })}</span>
@@ -1165,7 +743,7 @@ function PlanLimitsWidget({
                   className="tray-limit-stat"
                   style={{ color: 'var(--tray-accent)', fontWeight: 560 }}
                 >
-                  {t('limits.seeUsage')}
+                  {t('limits.openSettings')}
                 </span>
               </span>
             </button>
@@ -1287,14 +865,10 @@ function RoutinesWidget({
 export function TrayWidgetView({
   item,
   editing,
-  usageRange,
-  onUsageRange,
   now,
 }: {
   item: TrayWidgetItem
   editing: boolean
-  usageRange: TrayUsageRange
-  onUsageRange(next: TrayUsageRange): void
   now: number
 }) {
   switch (item.kind) {
@@ -1310,16 +884,6 @@ export function TrayWidgetView({
       return <SoundWidget size={item.size} editing={editing} />
     case 'theme':
       return <ThemeWidget size={item.size} editing={editing} />
-    case 'usage':
-      return (
-        <UsageWidget
-          size={item.size}
-          editing={editing}
-          range={usageRange}
-          onRange={onUsageRange}
-          now={now}
-        />
-      )
     case 'limits':
       return <PlanLimitsWidget size={item.size} editing={editing} now={now} />
     case 'routines':

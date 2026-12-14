@@ -417,6 +417,12 @@ export interface IpcInvokeContract {
     args: [id: NativePluginId, enabled: boolean]
     result: NativePluginRecord
   }
+  'native-plugins:check-updates': {
+    args: [id?: NativePluginId | null]
+    result: NativePluginRecord[]
+  }
+  'native-plugins:update': { args: [id: NativePluginId]; result: NativePluginRecord }
+  'native-plugins:rollback': { args: [id: NativePluginId]; result: NativePluginRecord }
   'native-plugins:restart': { args: [id: NativePluginId]; result: NativePluginRecord }
   'agent-host:restart': { args: []; result: void }
   'artifact:open': { args: [id: string]; result: ArtifactOpenResult }
@@ -1012,6 +1018,9 @@ export interface KettuApi {
     install(id: NativePluginId): Promise<NativePluginRecord>
     uninstall(id: NativePluginId): Promise<NativePluginRecord>
     setEnabled(id: NativePluginId, enabled: boolean): Promise<NativePluginRecord>
+    checkUpdates(id?: NativePluginId): Promise<NativePluginRecord[]>
+    update(id: NativePluginId): Promise<NativePluginRecord>
+    rollback(id: NativePluginId): Promise<NativePluginRecord>
     restart(id: NativePluginId): Promise<NativePluginRecord>
     onChanged(listener: (snapshot: NativePluginsSnapshot) => void): () => void
   }

@@ -8,7 +8,6 @@ import {
   Notification01Icon,
   PackageIcon,
   PaintBoardIcon,
-  PieChartIcon,
   Settings02Icon,
   StackStarIcon,
 } from '@hugeicons/core-free-icons'
@@ -26,7 +25,7 @@ import { errorMessage } from '@renderer/lib/host'
 import { useHostContext } from '@renderer/lib/host-features'
 import { formatShortcut, isMac, isWeb, isWindows, platform } from '@renderer/lib/platform'
 import { useAppInfo } from '@renderer/lib/use-app-info'
-import { agentName, awaitsPackage, harnessStatuses, usableAgents } from '@renderer/stores/agents'
+import { awaitsPackage, harnessStatuses, usableAgents } from '@renderer/stores/agents'
 import {
   BrowserDefaultEngine,
   BrowserExternalConnectionRow,
@@ -121,15 +120,6 @@ import { useAllowedSites } from './allowed-sites'
 import { SidebarCard } from './sidebar-pages'
 import { ToolbarCard } from './toolbar-settings'
 import { ThemeTiles } from './theme-section'
-import {
-  ClearRecord,
-  FromComputer,
-  LogRow,
-  SidebarEnd,
-  SyncLogs,
-  TokenUnitChoice,
-} from './usage-section'
-
 // The sections of the Settings page as data, so search and the match counts read the same rows
 // the page draws.
 
@@ -643,72 +633,6 @@ export function useNotificationsSection(): SectionDef {
     title: t('sections.notifications'),
     description: t('pages.notifications', onHost),
     icon: Notification01Icon,
-    rows,
-  }
-}
-
-export function useUsageSection(): SectionDef {
-  const { t } = useTranslation('usage')
-  const onHost = useHostContext()
-  const { hostId, useSettingsStore, useUsageStore } = useHostScope()
-  const fromComputer = useSettingsStore((s) => s.settings.usage.fromComputer)
-  // Strings only: the status is a new object at every step of a scan.
-  const logIds = useUsageStore(useShallow((s) => (s.status?.logs ?? []).map((log) => log.agentId)))
-  const logPlaces = useUsageStore(
-    useShallow((s) => (s.status?.logs ?? []).map((log) => log.locations.join(' '))),
-  )
-  const sources = group('sources', t('settings.groups.sources'))
-  const rows: RowDef[] = [
-    {
-      id: 'from-computer',
-      setting: 'usage.from-computer',
-      params: onHost,
-      group: sources,
-      render: () => <FromComputer />,
-    },
-  ]
-  if (fromComputer) {
-    const logGroup = group('logs', t('settings.groups.logs'), {
-      count: logIds.length,
-      actions: <SyncLogs />,
-    })
-    rows.push(
-      ...logIds.map((agentId, i): RowDef => ({
-        id: `logs-${agentId}`,
-        setting: 'usage.logs',
-        item: { name: agentName(agentId, hostId), description: logPlaces[i] ?? '' },
-        group: logGroup,
-        layout: 'custom',
-        render: () => <LogRow agentId={agentId} />,
-      })),
-    )
-  }
-  const display = group('display', t('settings.groups.display'))
-  rows.push(
-    {
-      id: 'sidebar',
-      setting: 'usage.sidebar',
-      group: display,
-      render: () => <SidebarEnd />,
-    },
-    {
-      id: 'token-unit',
-      setting: 'usage.token-unit',
-      group: display,
-      render: () => <TokenUnitChoice />,
-    },
-    {
-      id: 'clear-record',
-      setting: 'usage.clear-record',
-      group: group('danger', t('settings.groups.danger')),
-      render: () => <ClearRecord />,
-    },
-  )
-  return {
-    id: 'usage',
-    title: t('settings.title'),
-    description: t('settings.description'),
-    icon: PieChartIcon,
     rows,
   }
 }

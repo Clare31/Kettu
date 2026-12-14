@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   formatStockThesisSummary,
   inferAshareMarketPhase,
+  planDateLabel,
   parseStockProjectMeta,
   parseStockThesis,
   parseStockTradePlan,
@@ -30,7 +31,7 @@ export function stockFacts(
   ]
   const date = `${market.tradeDate}（${phase}）${market.calendarConfirmed ? '' : '（交易日待确认）'}`
   const planLine = plan
-    ? `已有预案（${plan.tradeDate}）：超预期买点=${plan.buyTrigger || '未设'}；不及预期止损=${plan.stopLossTrigger || '未设'}${(
+    ? `已有预案（${plan.tradeDate}，${planDateLabel(plan.tradeDate, now)}）：超预期买点=${plan.buyTrigger || '未设'}；不及预期止损=${plan.stopLossTrigger || '未设'}${(
         [
           ['支撑', plan.supportLevel],
           ['压力', plan.resistanceLevel],
@@ -59,6 +60,7 @@ export function stockFacts(
       : [`标的：A 股大盘每日复盘 | 日期：${date}`, planLine]
   return [
     ...lines,
+    '仅标为有效的预案适用于当前目标交易日。其他预案仅供回顾或待核实。',
     thesis
       ? formatStockThesisSummary(thesis)
       : thesis === null
@@ -92,7 +94,7 @@ export function buildAshareWorkspacePrompt(
     '<ashare-trading-context>',
     ...stockFacts(meta, plan, now, thesis),
     ...lines,
-    '长期研究笔记是有日期的研究判断，新核实的事实优先。通过 save_stock_research_note 更新时保留用户原有核心观点和手写内容，勿整段抹除。',
+    '长期研究笔记是有日期的研究判断，新核实的事实优先。通过 save_stock_research_note 仅提交变更字段，详细笔记和演变记录追加保存，保留原有手写内容。',
     '</ashare-trading-context>',
   ].join('\n')
 }

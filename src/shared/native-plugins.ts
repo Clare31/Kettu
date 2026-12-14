@@ -88,6 +88,8 @@ export interface NativePluginManifestEntry {
   minProtocolVersion: number
   /** 插件支持的最高本地 IPC 协议版本。 */
   maxProtocolVersion: number
+  minKettuVersion?: string
+  releaseNotes?: Record<string, string>
   /** 可选条目级 Ed25519 签名（base64 或 base64url），用于单文件/社区独立验签。 */
   signature?: string
   /** 可选签名主体说明（例如 `KettuAI · Team 5PY8L3B2PV`）。 */
@@ -113,6 +115,17 @@ export interface SignedReleaseManifest {
 }
 
 /** 客户端原生插件在当前电脑上的安装状态。 */
+export interface SignedNativePluginChannelManifest {
+  schemaVersion: 2
+  pluginId: NativePluginId
+  /** Release timestamp in ISO-8601 format. */
+  releasedAt: string
+  /** Recent releases across compatible protocol windows, newest first. */
+  releases: NativePluginManifestEntry[]
+  /** Ed25519 signature over `kettu-native-plugin-channel-v1\n` + canonical JSON (base64 or base64url). */
+  signature: string
+}
+
 export type NativePluginInstallState =
   'not-installed' | 'downloading' | 'verifying' | 'installed' | 'error'
 
@@ -193,6 +206,10 @@ export interface NativePluginRecord {
   installedVersion: string | null
   /** 上一个保留的可用版本号，用于升级异常时回滚。 */
   previousVersion: string | null
+  latestVersion?: string | null
+  updateAvailable?: boolean
+  updateNotes?: Record<string, string> | null
+  checkingUpdate?: boolean
   /** 受管目录内的二进制路径（未安装时为 null）。 */
   installedPath: string | null
   /** 本机实际占用的磁盘字节数（未安装时为 null）。 */
@@ -288,6 +305,42 @@ export function nativePluginLocaleText(
 }
 
 /** 将字节数格式化为紧凑可读的体积文案（如 `1.3 MB`、`840 KB`）。 */
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]{1,64}))?$/
+
+/**
+ * Compares two semver strings (`a` vs `b`); returns `-1`, `0`, or `1`.
+ * Falls back to lexicographical ordering if either string is non-semver.
+ */
+export function compareNativePluginVersions(a: string, b: string): number {
+  const ma = SEMVER_RE.exec(a.trim())
+  const mb = SEMVER_RE.exec(b.trim())
+  if (!ma || !mb) return a === b ? 0 : a < b ? -1 : 1
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(ma[i]) - Number(mb[i])
+    if (diff !== 0) return Math.sign(diff)
+  }
+  const pa = ma[4]
+  const pb = mb[4]
+  if (pa === undefined && pb === undefined) return 0
+  if (pa === undefined) return 1
+  if (pb === undefined) return -1
+  const ia = pa.split('.')
+  const ib = pb.split('.')
+  for (let i = 0; i < Math.max(ia.length, ib.length); i++) {
+    const x = ia[i]
+    const y = ib[i]
+    if (x === undefined) return -1
+    if (y === undefined) return 1
+    if (x === y) continue
+    const nx = /^\d+$/.test(x)
+    const ny = /^\d+$/.test(y)
+    if (nx && ny) return Math.sign(Number(x) - Number(y))
+    if (nx !== ny) return nx ? -1 : 1
+    return x < y ? -1 : 1
+  }
+  return 0
+}
+
 export function formatNativePluginBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   if (bytes < 1024) return `${Math.round(bytes)} B`

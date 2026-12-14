@@ -100,13 +100,6 @@ import {
 import { forgetViewers, receiveViewers } from '@renderer/stores/viewers'
 import { initDebug } from '@renderer/stores/debug'
 import {
-  followUsageHosts,
-  loadToday,
-  loadUsageStatus,
-  receiveUsageStatus,
-  usageChanged,
-} from '@renderer/stores/usage'
-import {
   closeHiddenArtifacts,
   lastSessionId,
   layoutSessions,
@@ -257,7 +250,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
   if (event.type === 'memory.changed') memoryChanged(hostId)
   if (event.type === 'plugins.changed') refreshHostPlugins(hostId)
   // The rest is each host's own: another host's goes to its Settings, if they have shown it.
-  if (hostId !== null && event.type === 'usage.changed') usageChanged(hostId)
   if (event.type === 'settings.open') {
     // A row of the desktop app's own comes only from this computer's host.
     openCatalogRow(event.section, event.item, event.row, hostId)
@@ -266,12 +258,6 @@ export function onHostEvent(event: HostEvent, hostId: string | null = null): voi
   switch (event.type) {
     case 'environment.changed':
       useAgentsStore.setState({ environment: event.info })
-      break
-    case 'usage.changed':
-      usageChanged()
-      break
-    case 'usage.status':
-      receiveUsageStatus(event.status)
       break
     case 'market.discoveryChanged':
       if (useMarketplaceStore.getState().discovery)
@@ -333,13 +319,7 @@ function loadAgents(): Promise<void> {
 export async function loadHostState(): Promise<void> {
   useIdleReleaseStore.getState().reload(null)
   refreshLocalArtifacts()
-  await Promise.allSettled([
-    loadSessionState(),
-    loadAgents(),
-    loadUsageStatus(),
-    loadToday(),
-    loadHostModelProviders(null),
-  ])
+  await Promise.allSettled([loadSessionState(), loadAgents(), loadHostModelProviders(null)])
 }
 
 /**
@@ -573,7 +553,6 @@ export function bootstrap(): Promise<unknown> {
     clearArtifactViewerState(hidden)
   })
   followShownSession()
-  followUsageHosts()
   // A project list that fills after launch, as after a failed first read, leaves the launch view.
   useProjectsStore.subscribe((state, previous) => {
     if (launched && state.projects !== previous.projects) finishLaunch()

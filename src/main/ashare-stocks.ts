@@ -26,6 +26,7 @@ import {
   parseCreateStockProjectInput,
   parseStockProjectMeta,
   parseStockRole,
+  parseAgentThesisPatch,
   parseStockThesis,
   parseStockThesisInput,
   parseStockTradePlan,
@@ -904,12 +905,32 @@ export function undoStockPlan(undoId: string): Promise<StockTradePlan | null> {
   return undoStockFile(undoId, planUndos, readPlan, 'trade plan')
 }
 
+function mergeAgentNote(previous: StockThesis | null, raw: unknown) {
+  const patch = parseAgentThesisPatch(raw)
+  if (!previous) return parseStockThesisInput(patch, 'agent')
+  const { coreLogic, keyDivergence, invalidation, details, timeline } = previous
+  const merged = { coreLogic, keyDivergence, invalidation, details, timeline, ...patch }
+  if (details && patch.details && !patch.details.startsWith(details)) {
+    merged.details = details.endsWith(patch.details) ? details : details + '\n\n' + patch.details
+  }
+  if (patch.timeline) {
+    const entries = [...(timeline ?? [])]
+    for (const item of patch.timeline) {
+      if (!entries.some((old) => old.date === item.date && old.summary === item.summary))
+        entries.push(item)
+    }
+    merged.timeline = entries
+  }
+  return parseStockThesisInput(merged, 'agent')
+}
+
 async function changeThesisWithUndo(
   projectPath: unknown,
-  thesis: StockThesis | null,
+  update: (previous: StockThesis | null) => StockThesis | null,
 ): Promise<{ thesis: StockThesis | null; undoId: string }> {
   return mutate(projectPath, async (folder) => {
     const previous = await readThesis(folder)
+    const thesis = update(previous)
     await putThesis(folder, thesis)
     const undoId = rememberUndo(thesisUndos, {
       folder,
@@ -928,11 +949,15 @@ export function saveStockThesisWithUndo(
   rawInput: unknown,
   updatedBy: StockThesis['updatedBy'],
 ) {
-  return changeThesisWithUndo(projectPath, parseStockThesisInput(rawInput, updatedBy))
+  return changeThesisWithUndo(projectPath, (previous) =>
+    updatedBy === 'agent'
+      ? mergeAgentNote(previous, rawInput)
+      : parseStockThesisInput(rawInput, updatedBy),
+  )
 }
 
 export function clearStockThesisWithUndo(projectPath: unknown) {
-  return changeThesisWithUndo(projectPath, null)
+  return changeThesisWithUndo(projectPath, () => null)
 }
 
 export function undoStockThesis(undoId: string): Promise<StockThesis | null> {

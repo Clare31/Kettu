@@ -1059,7 +1059,6 @@ const ENTRIES = {
   'appearance.sidebar-artifacts': sidebarPage('artifacts'),
   'appearance.sidebar-routines': sidebarPage('routines'),
   'appearance.sidebar-marketplace': sidebarPage('marketplace'),
-  'appearance.sidebar-usage': sidebarPage('usage'),
   'appearance.effort-control': {
     section: 'appearance',
     row: 'effort-control',

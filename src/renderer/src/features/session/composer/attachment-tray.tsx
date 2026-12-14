@@ -180,7 +180,10 @@ export function AttachmentTray({
           aria-label={t('attachments.label')}
           aria-orientation="horizontal"
           onKeyDown={onKeyDown}
-          className={cn('flex w-full flex-wrap gap-2 pt-0.5 pb-1.5', className)}
+          className={cn(
+            'kettu-attachment-tray mb-2 flex max-h-[min(24svh,13.5rem)] min-h-12 w-full shrink flex-wrap gap-2 overflow-y-auto overscroll-contain pt-0.5 pb-1',
+            className,
+          )}
         >
           <AnimatePresence initial={false}>
             {items.map((item, i) => (

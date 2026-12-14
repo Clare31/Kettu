@@ -1799,7 +1799,10 @@ export function countHostWorkingSessions(
 }
 
 /** Bot ownership metadata carried on a SessionSummary / SessionView. */
+export type BotWorkVisibility = 'bot_private' | 'project'
+
 export interface BotSessionRef {
+  visibility?: BotWorkVisibility
   botId: string
   /** main for the Bot's isolated coordinator thread; work for dispatched or external threads. */
   role: 'main' | 'work'
@@ -2739,6 +2742,7 @@ export function isBotSessionRef(value: unknown): value is BotSessionRef {
     'botName',
     'botHandle',
     'sourceKind',
+    'visibility',
   ])
   for (const key of Object.keys(o)) {
     if (!knownKeys.has(key)) return false
@@ -2748,6 +2752,8 @@ export function isBotSessionRef(value: unknown): value is BotSessionRef {
     o.botId.length > 0 &&
     o.botId.length <= 128 &&
     (o.role === 'main' || o.role === 'work') &&
+    (o.visibility === undefined ||
+      (o.role === 'work' && (o.visibility === 'project' || o.visibility === 'bot_private'))) &&
     (o.requestId === undefined ||
       (typeof o.requestId === 'string' && o.requestId.length > 0 && o.requestId.length <= 128)) &&
     (o.homeHostId === undefined ||

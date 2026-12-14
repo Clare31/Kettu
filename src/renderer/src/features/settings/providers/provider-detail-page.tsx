@@ -208,7 +208,12 @@ function ProviderDetailBody({
       .run(async () => {
         const res = await actions.test({ providerId: provider.id })
         await actions.refresh()
-        if (res.outcome !== 'ok' && res.message) {
+        if (res.detectedProtocols?.length) {
+          const protocols = res.detectedProtocols
+            .map((protocol) => t(`providers.protocols.${protocol}`))
+            .join(', ')
+          toast(t('providers.add.testProtocols', { protocols }))
+        } else if (res.outcome !== 'ok' && res.message) {
           setActionError(res.message)
         }
       })

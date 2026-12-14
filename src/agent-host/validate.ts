@@ -3163,6 +3163,12 @@ export function createValidators(platform: Platform): Validators {
     },
     'sessions.toolMarkRead': session,
     'sessions.toolRespondPermission': (params) => permissionResponseParams(params),
+    'sessions.setBotWorkVisibility': (params) => {
+      const o = fields(params)
+      if (o.visibility !== 'project' && o.visibility !== 'bot_private')
+        throw invalidParams('Invalid Bot work visibility')
+      return { sessionId: sessionId(o), visibility: o.visibility }
+    },
     'sessions.copyBotWork': session,
     'sessions.deleteBotWork': session,
     'sessions.botWorkDelivery': (params) => {

@@ -44,7 +44,7 @@ import {
   verifyProviderManifest,
   type SignedProviderManifest,
 } from './manifest'
-import { testProviderConnection } from './probe'
+import { listProviderModels, testProviderConnection } from './probe'
 
 const STORE_VERSION = 1
 const MANIFEST_REFRESH_TIMEOUT_MS = 15_000
@@ -638,6 +638,7 @@ export class ProviderLibrary implements ProviderLibraryService {
       headers,
       apiKey,
       modelId: input.modelId,
+      knownModels: input.endpoints ? undefined : existing?.models.filter((model) => model.enabled),
       probeMode: input.probeMode,
       fetch: this.fetchFn,
     })
@@ -682,12 +683,11 @@ export class ProviderLibrary implements ProviderLibraryService {
     const current = this.entries.get(providerId)
     if (!current) throw new HostError('not_found', `Provider "${providerId}" was not found.`)
     const apiKey = this.secretKeys.get(providerId) ?? null
-    const probe = await testProviderConnection({
+    const probe = await listProviderModels({
       endpoints: current.endpoints,
       authKind: current.authKind,
       headers: current.headers,
       apiKey,
-      probeMode: 'models',
       fetch: this.fetchFn,
     })
 

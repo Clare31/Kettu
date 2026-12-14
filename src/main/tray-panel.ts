@@ -63,7 +63,6 @@ export function panelHeight(value: unknown): number | null {
 export type OpenTarget = TrayTarget | { kind: 'session'; sessionId: string; entryId?: string }
 
 const PAGE_COMMANDS = {
-  usage: 'open-usage',
   routines: 'open-routines',
   artifacts: 'open-artifacts',
   marketplace: 'open-marketplace',

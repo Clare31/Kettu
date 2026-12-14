@@ -7001,6 +7001,8 @@ export class AgentHost {
               : { optionId: optionId!, ...(note === undefined ? {} : { note }) },
         ),
       }),
+      'sessions.setBotWorkVisibility': ({ sessionId, visibility }) =>
+        sessions.setBotWorkVisibility(sessionId, visibility),
       'sessions.copyBotWork': async ({ sessionId }) => ({
         session: await sessions.copyBotWorkSession(sessionId),
       }),

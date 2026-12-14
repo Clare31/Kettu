@@ -203,7 +203,7 @@ function SessionBody({
     openAgentSettings(agentId)
   }
   const isSubagent = summary.origin === 'subagent'
-  const isBotWork = isBotWorkSession(summary)
+  const isBotWork = isBotWorkSession(summary) && summary.bot?.visibility !== 'project'
   const swarmMember = session?.subagent?.swarmMember ?? null
   const hasOwnSwarm = !isSubagent && !isBotMain && Boolean(session?.swarm || summary.swarm)
   const phone = usePhoneWindow()
