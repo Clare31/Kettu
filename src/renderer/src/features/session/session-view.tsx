@@ -765,7 +765,7 @@ function SessionBody({
         {...drop.handlers}
       >
         {header ?? <SessionHeader summary={summary} session={session} />}
-        <StockSessionBar projectPath={folder} />
+        <StockSessionBar key={sessionId} projectPath={folder} sessionId={sessionId} />
         <div
           ref={stageRef}
           className="ks-session-stage relative flex min-h-0 flex-1"

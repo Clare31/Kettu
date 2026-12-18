@@ -7,6 +7,7 @@ const MarkdownImpl = lazy(loadMarkdown)
 export interface MarkdownProps {
   markdown: string
   streaming?: boolean
+  textLineage?: symbol
   className?: string
   components?: import('streamdown').Components
   remarkPlugins?: import('streamdown').StreamdownProps['remarkPlugins']

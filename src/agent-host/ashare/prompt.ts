@@ -1,5 +1,4 @@
 import { lstat } from 'node:fs/promises'
-import { readStockJson, type StockSnapshot } from './snapshot'
 import { join } from 'node:path'
 import {
   formatStockThesisSummary,
@@ -15,6 +14,8 @@ import {
   type StockThesis,
   type StockTradePlan,
 } from '@shared/ashare-stocks'
+import { ashareResearchGuide } from './research-guide'
+import { readStockJson, type StockSnapshot } from './snapshot'
 
 export function stockFacts(
   meta: StockProjectMeta,
@@ -50,9 +51,9 @@ export function stockFacts(
     meta.kind === 'stock'
       ? [
           `标的：${meta.symbol ?? meta.code} ${meta.name} | 状态：${status} | 日期：${date}`,
-          `当前主线：${meta.currentRole?.theme || meta.sector || '未归类'}${meta.concepts?.length ? ` | 关联概念：${meta.concepts.join('、')}` : ''}`,
+          `档案分类（待盘面验证）：${meta.sector || '未归类'}${meta.concepts?.length ? ` | 关联概念：${meta.concepts.join('、')}` : ''}`,
           meta.currentRole
-            ? `当前身位：${meta.currentRole.role}${meta.currentRole.reason ? `（${meta.currentRole.reason}）` : ''}`
+            ? `档案身位：${meta.currentRole.theme} · ${meta.currentRole.role}${meta.currentRole.reason ? `（${meta.currentRole.reason}）` : ''}`
             : '当前身位：未设',
           `档案备注：${meta.note || '无'}`,
           planLine,
@@ -78,23 +79,21 @@ export function buildAshareWorkspacePrompt(
   const lines =
     meta.kind === 'stock'
       ? [
-          '定位为用户的 A 股短线主线/题材复盘与快进快出决策副驾，聚焦情绪周期、主线轮动、个股身位承接、量价强弱与盈亏比，不套用冗长价值投资研报或程序员文档口吻。',
-          '零编造：未经工具查证或用户贴图提供的实时价格、涨跌幅、成交额、封单和龙虎榜数据不得杜撰；说明待核验或请用户贴同花顺分时/K 线图。',
-          '复盘或盘中贴图优先按核心定调（强/分歧/弱及操作倾向）→题材与身位→关键量价位→明日 If-Then 预案（超预期买点、不及预期止损、失效条件）作答；简单追问直给结论，涨跌幅带正负号，多标的对比用表格。',
+          '作为 A 股个股研究助手，结合用户的问题解释短线与波段走势。涨跌幅带正负号，多标的对比可用表格。',
           '更新板块、身位或预案时调用 upsert_stock_archives、set_hot_sectors、set_stock_research_role、save_stock_trade_plan，不要手工改写档案或预案文件。',
-          '工具描述和思考过程使用投研语言，如核对个股档案、采集行情数据、检索资讯催化、测算量价支撑、写入明日预案，避免代码路径和编程术语。',
         ]
       : [
-          '以 15 分钟盘后复盘为主：情绪周期定位（冰点/启动/发酵/高潮/分歧/退潮）→主线题材与连板梯队（高度板/情绪先锋/中军/补涨）→明日开盘竞价锚点（超预期进攻信号/不及预期防守信号）。',
-          '零编造：未经工具查证或用户提供的数据不得杜撰，说明待核验或请用户提供行情截图。',
+          '作为 A 股大盘研究助手，以 15 分钟盘后复盘为主，聚焦情绪周期、主线轮动、连板梯队与次日竞价。',
           '同步热门主线、添加自选股或保存大盘策略预案时，调用 set_hot_sectors、upsert_stock_archives、save_stock_trade_plan(code="MARKET")。',
-          '工具描述与思考过程使用投研语言，避免编程术语。',
         ]
   return [
     '<ashare-trading-context>',
     ...stockFacts(meta, plan, now, thesis),
     ...lines,
+    '用投研语言说明查询进展，避免代码路径和编程术语。只有用户要求更新时才写入档案或预案。',
     '长期研究笔记是有日期的研究判断，新核实的事实优先。通过 save_stock_research_note 仅提交变更字段，详细笔记和演变记录追加保存，保留原有手写内容。',
+    '优先用已提供的档案，缺失、可能变化或用户要求刷新时再查。批量筛选用 read_stock_archives(view="compact") 按 nextOffset 翻页，单股详查用 code。历史行情不能当实时数据。写入工具未直接列出时先查 read_kettu_guide，再用 call_kettu_tool 调用。',
+    ...ashareResearchGuide(meta.kind),
     '</ashare-trading-context>',
   ].join('\n')
 }

@@ -66,10 +66,12 @@ function makeHarness(tmpDir: string) {
     mode?: string | null
   }[] = []
   const createdAutoTitles = new Map<string, boolean | undefined>()
+  const createdHoldOpenings = new Map<string, boolean | undefined>()
+  const holdOrder: string[] = []
   const restored: string[] = []
 
   const bridge: BotSessionBridge = {
-    createMainSession: vi.fn(async ({ bot, title, level, mode, autoTitle }) => {
+    createMainSession: vi.fn(async ({ bot, title, level, mode, autoTitle, holdOpening }) => {
       const sessionId = `chat-${++seq}`
       sessions.set(sessionId, {
         botId: bot.id,
@@ -85,10 +87,20 @@ function makeHarness(tmpDir: string) {
         ...(mode !== undefined ? { mode } : {}),
       })
       createdAutoTitles.set(sessionId, autoTitle)
+      createdHoldOpenings.set(sessionId, holdOpening)
+      if (holdOpening) holdOrder.push(`create-hold:${sessionId}`)
       return { sessionId }
+    }),
+    holdOpening: vi.fn((sessionId) => {
+      holdOrder.push(`hold:${sessionId}`)
+      return true
+    }),
+    releaseOpeningHold: vi.fn((sessionId) => {
+      holdOrder.push(`release:${sessionId}`)
     }),
     createWorkSession: vi.fn(async () => ({ sessionId: `work-${++seq}`, branch: null })),
     sendMessage: vi.fn(async (sessionId, content, options) => {
+      holdOrder.push(`send:${sessionId}`)
       const text = content.map((c: UserContent) => (c.type === 'text' ? c.text : '')).join('\n')
       sent.push({ sessionId, text, kettu: options?.kettu === true })
       const session = sessions.get(sessionId)
@@ -188,6 +200,8 @@ function makeHarness(tmpDir: string) {
     levels,
     created,
     createdAutoTitles,
+    createdHoldOpenings,
+    holdOrder,
     restored,
     makeManager,
     disposeAll: async () => {
@@ -380,6 +394,43 @@ describe('BotManager chats', () => {
     await rm(tmpDir, { recursive: true, force: true })
   })
 
+  it('holds newly opened Bot chats across persistence until sendMessage finishes or throws (#5539)', async () => {
+    const manager = h.makeManager()
+    const bot = await manager.create({
+      name: 'Race Bot',
+      agentId: 'codex',
+      grants: [{ kind: 'project', hostId: null, path: '/Users/dev/app', level: 'commands' }],
+    })
+
+    const main = await manager.sendMain({ botId: bot.id, text: 'First main prompt' })
+    expect(h.createdHoldOpenings.get(main.sessionId)).toBe(true)
+    expect(h.holdOrder).toEqual([
+      `create-hold:${main.sessionId}`,
+      `send:${main.sessionId}`,
+      `release:${main.sessionId}`,
+    ])
+
+    h.holdOrder.length = 0
+    const { chatId: sideChatId } = await manager.newChat(bot.id)
+    const sent = await manager.sendChat({
+      botId: bot.id,
+      chatId: sideChatId,
+      text: 'First side prompt',
+    })
+    expect(h.createdHoldOpenings.get(sent.sessionId)).toBe(true)
+    expect(h.holdOrder).toEqual([
+      `create-hold:${sent.sessionId}`,
+      `send:${sent.sessionId}`,
+      `release:${sent.sessionId}`,
+    ])
+
+    h.holdOrder.length = 0
+    vi.mocked(h.bridge.sendMessage).mockRejectedValueOnce(new Error('send boom'))
+    await expect(
+      manager.sendChat({ botId: bot.id, chatId: sideChatId, text: 'Failing prompt' }),
+    ).rejects.toThrow('send boom')
+    expect(h.holdOrder).toEqual([`hold:${sent.sessionId}`, `release:${sent.sessionId}`])
+  })
   it('moves earlier topics into chats that carry on, once', async () => {
     const first = h.makeManager()
     const bot = await first.create({ name: 'Dev', handle: 'dev', agentId: 'claude-code' })

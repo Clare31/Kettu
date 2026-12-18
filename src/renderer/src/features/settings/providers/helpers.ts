@@ -8,6 +8,21 @@ import {
 } from '@shared/providers'
 import { money } from '@renderer/lib/format'
 import { currentLocale } from '@renderer/lib/i18n'
+import type { ProviderProtocolProbe } from '@shared/agent-providers'
+
+export function protocolProbeLabel(
+  probe: ProviderProtocolProbe,
+  t: import('i18next').TFunction<'settings'>,
+): string {
+  if (probe.status === 'ok') {
+    return probe.latencyMs === null
+      ? t('providers.test.okShort')
+      : t('providers.test.latency', { ms: probe.latencyMs })
+  }
+  if (probe.status === 'unsupported') return t('providers.test.notOffered')
+  if (probe.errorKind === 'insufficient_balance') return t('providers.test.insufficientBalance')
+  return probe.httpStatus === null ? t('providers.test.failedShort') : `HTTP ${probe.httpStatus}`
+}
 
 export const CONTEXT_WINDOW_PRESETS: readonly number[] = [
   32_000, 64_000, 128_000, 200_000, 256_000, 400_000, 1_000_000,

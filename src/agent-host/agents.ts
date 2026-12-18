@@ -1368,7 +1368,7 @@ export class AgentManager {
   toolListing(agentId: AgentId): ToolListing {
     const def = this.slots.get(agentId)?.def
     if (def?.toolGateway) return 'core'
-    return def?.defersMcpTools ? 'all' : 'tiered'
+    return def?.defersMcpTools ? 'all' : 'core'
   }
 
   private slot(agentId: AgentId): Slot {

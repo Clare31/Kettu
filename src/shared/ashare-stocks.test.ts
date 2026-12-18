@@ -77,7 +77,8 @@ describe('A-share trading calendar', () => {
   })
 
   it.each([
-    ['09:29', 'pre'],
+    ['09:14', 'pre'],
+    ['09:15', 'intraday'],
     ['09:30', 'intraday'],
     ['11:29', 'intraday'],
     ['11:30', 'lunch'],
@@ -273,8 +274,8 @@ describe('stock codes', () => {
 
 describe('Beijing calendar', () => {
   it.each([
-    ['2026-12-11T01:29:59Z', 'pre'],
-    ['2026-12-11T01:30:00Z', 'intraday'],
+    ['2026-12-11T01:14:59Z', 'pre'],
+    ['2026-12-11T01:15:00Z', 'intraday'],
     ['2026-12-11T03:30:00Z', 'intraday'],
     ['2026-12-11T06:59:59Z', 'intraday'],
     ['2026-12-11T07:00:00Z', 'post'],

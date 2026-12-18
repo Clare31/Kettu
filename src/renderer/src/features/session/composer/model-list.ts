@@ -275,9 +275,10 @@ export function modelLists(
     if (read && picked.length < MAIN_MODELS && !picked.includes(read)) picked.push(read)
   }
   const favorites = (kept.pinned ?? []).flatMap((v) => byValue.get(v) ?? [])
-  favorites.forEach(take)
+  picked.push(...new Set(favorites))
+  for (const value of kept.recent?.slice(0, 3) ?? []) take(byValue.get(value))
   const self = (read: ModelRead) => read
-  if (picked.length === 0) {
+  if (favorites.length === 0) {
     const currentModels = all.filter((r) => !r.older)
     if (several) for (const value of kept.recent ?? []) take(byValue.get(value))
     else

@@ -164,3 +164,22 @@
 .kmp-money + .k-muted {
   margin-left: 8px;
 }
+.kmp-native-endpoint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kmp-native-probe {
+  color: var(--shell-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kmp-native-probe[data-state='error'] {
+  color: var(--destructive);
+}

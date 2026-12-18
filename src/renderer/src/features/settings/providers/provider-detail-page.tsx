@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Add01Icon, Edit02Icon, RefreshIcon } from '@hugeicons/core-free-icons'
 import { useTranslation } from 'react-i18next'
-import type { AgentProviderBinding } from '@shared/agent-providers'
+import type { AgentProviderBinding, ProviderConnectionTestResult } from '@shared/agent-providers'
+import { PROVIDER_PROTOCOLS } from '@shared/providers'
 import type {
   ModelProvider,
   ProviderBalancePart,
   ProviderModel,
+  ProviderEndpoints,
   ProviderSyncModelsResult,
 } from '@shared/providers'
 import type { AgentId } from '@shared/thread'
@@ -45,6 +47,7 @@ import {
   formatCurrencyAmount,
   formatModelPriceAmount,
   hostOfEndpoints,
+  protocolProbeLabel,
 } from './helpers'
 import {
   EditEndpointsDialog,
@@ -101,7 +104,13 @@ export function ProviderDetailPage({ providerId }: { providerId: string }) {
     )
   }
 
-  return <ProviderDetailBody provider={provider} actions={actions} />
+  return (
+    <ProviderDetailBody
+      key={`${hostId ?? ''}:${provider.id}`}
+      provider={provider}
+      actions={actions}
+    />
+  )
 }
 
 function ProviderDetailBody({
@@ -128,6 +137,10 @@ function ProviderDetailBody({
   const balanceRefresh = useRefresh()
 
   const [actionError, setActionError] = useState<string | null>(null)
+  const [lastProbe, setLastProbe] = useState<{
+    endpoints: ProviderEndpoints
+    result: ProviderConnectionTestResult
+  } | null>(null)
   const [keyDialogOpen, setKeyDialogOpen] = useState(false)
   const [endpointsDialogOpen, setEndpointsDialogOpen] = useState(false)
   const [modelDialogTarget, setModelDialogTarget] = useState<{
@@ -207,6 +220,7 @@ function ProviderDetailBody({
     void testRefresh
       .run(async () => {
         const res = await actions.test({ providerId: provider.id })
+        setLastProbe({ endpoints: provider.endpoints, result: res })
         await actions.refresh()
         if (res.detectedProtocols?.length) {
           const protocols = res.detectedProtocols
@@ -381,46 +395,40 @@ function ProviderDetailBody({
             </RowFrame>
           )}
 
-          <RowFrame text={<RowText name={t('providers.protocols.anthropicFull')} />}>
-            {provider.endpoints.anthropic ? (
-              <span className="k-fact k-mono" data-selectable="">
-                {provider.endpoints.anthropic}
-              </span>
-            ) : (
-              <span className="k-muted">{t('providers.detail.connection.notConfigured')}</span>
-            )}
-          </RowFrame>
-
-          <RowFrame text={<RowText name={t('providers.protocols.chatFull')} />}>
-            {provider.endpoints.chat ? (
-              <span className="k-fact k-mono" data-selectable="">
-                {provider.endpoints.chat}
-              </span>
-            ) : (
-              <span className="k-muted">{t('providers.detail.connection.notConfigured')}</span>
-            )}
-          </RowFrame>
-
-          <RowFrame
-            text={
-              <RowText
-                name={t('providers.protocols.responsesFull')}
-                description={
-                  !provider.endpoints.responses
-                    ? t('providers.detail.connection.noResponsesForCodex', { name: provider.name })
-                    : undefined
-                }
-              />
-            }
-          >
-            {provider.endpoints.responses ? (
-              <span className="k-fact k-mono" data-selectable="">
-                {provider.endpoints.responses}
-              </span>
-            ) : (
-              <span className="k-muted">{t('providers.detail.connection.notConfigured')}</span>
-            )}
-          </RowFrame>
+          {PROVIDER_PROTOCOLS.map((protocol) => {
+            const endpoint = provider.endpoints[protocol]
+            const probe =
+              provider.status.state !== 'unknown' && lastProbe?.endpoints[protocol] === endpoint
+                ? lastProbe?.result.protocols?.[protocol]
+                : undefined
+            return (
+              <RowFrame
+                key={protocol}
+                text={<RowText name={t(`providers.protocols.${protocol}Full`)} />}
+              >
+                {endpoint ? (
+                  <span className="kmp-native-endpoint">
+                    <span className="k-fact k-mono" data-selectable="" title={endpoint}>
+                      {endpoint}
+                    </span>
+                    {testRefresh.phase === 'turning' ? (
+                      <span className="k-muted">{t('providers.detail.testing')}</span>
+                    ) : probe ? (
+                      <span
+                        className="kmp-native-probe"
+                        data-state={probe.status}
+                        title={probe.message ?? undefined}
+                      >
+                        {protocolProbeLabel(probe, t)}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span className="k-muted">{t('providers.test.notOffered')}</span>
+                )}
+              </RowFrame>
+            )
+          })}
 
           {isPreset && (
             <RowFrame

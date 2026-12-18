@@ -14,6 +14,18 @@ function rejects(run: () => unknown): void {
 }
 
 describe('createValidators', () => {
+  it('rejects invalid stock memory sources and oversized corrections', () => {
+    const generate = posix['sessions.summarizeStock']
+    rejects(() => generate({ projectPath: '/a', ids: [] }))
+    rejects(() => generate({ projectPath: '/a', ids: ['a', 'a'] }))
+    rejects(() => generate({ projectPath: 'relative', ids: ['a'] }))
+    rejects(() =>
+      posix['sessions.setStockMemory']({
+        sessionId: 'b',
+        memory: { ids: ['a'], text: 'x'.repeat(16001), edited: true },
+      }),
+    )
+  })
   it('only accepts explicit Bot work visibility choices', () => {
     const check = posix['sessions.setBotWorkVisibility']
     for (const visibility of ['bot_private', 'project']) {
@@ -1240,6 +1252,23 @@ describe('createValidators', () => {
     rejects(() => remove({ projectPath: '/p', paths: ['/'] }))
     rejects(() => remove({ projectPath: '/p', paths: Array(10_001).fill('a') }))
   })
+
+  it('validates sessions.show optional focused boolean', () => {
+    expect(posix['sessions.show']({ sessionIds: ['sess-1'] })).toEqual({
+      sessionIds: ['sess-1'],
+    })
+    expect(posix['sessions.show']({ sessionIds: ['sess-1'], focused: true })).toEqual({
+      sessionIds: ['sess-1'],
+      focused: true,
+    })
+    expect(posix['sessions.show']({ sessionIds: ['sess-1'], focused: false })).toEqual({
+      sessionIds: ['sess-1'],
+      focused: false,
+    })
+    for (const bad of ['false', 0, null, {}]) {
+      rejects(() => posix['sessions.show']({ sessionIds: ['sess-1'], focused: bad }))
+    }
+  })
 })
 
 describe('routine requests', () => {
@@ -2109,6 +2138,11 @@ describe('session requests', () => {
       content: [{ type: 'text', text: 'hello' }],
       language: 'zh-CN',
     })
+    expect(posix['sessions.retry']({ sessionId: 's1', resumePartial: true })).toEqual({
+      sessionId: 's1',
+      resumePartial: true,
+    })
+    expect(() => posix['sessions.retry']({ sessionId: 's1', resumePartial: 'yes' })).toThrow()
     expect(
       posix['sessions.switchAgent']({
         sessionId: 's1',

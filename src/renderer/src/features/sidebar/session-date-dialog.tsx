@@ -76,7 +76,7 @@ export function SessionDateDialog({
             role="group"
             aria-label={t('stock.sessionDate.phase')}
           >
-            {STOCK_SESSION_PHASES.map((phase) => (
+            {STOCK_SESSION_PHASES.filter((value) => value !== 'event').map((phase) => (
               <Button
                 key={phase}
                 type="button"

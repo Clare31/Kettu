@@ -1,3 +1,4 @@
+import { useStockDrafts, setStockDraft } from '@renderer/stores/stock-memory'
 import {
   REMOVED_WHILE_STARTING,
   type ReturnedMessage,
@@ -382,6 +383,7 @@ export async function createSession(
       ...(options && Object.keys(options).length > 0 ? { options } : {}),
       ...(provider !== undefined ? { provider } : {}),
       ...(prompt !== null ? { prompt, ...(language ? { language } : {}) } : {}),
+      ...(submittedDraft?.stockMemory ? { stockMemory: submittedDraft.stockMemory } : {}),
       ...(effectivePreparedId ? { preparedId: effectivePreparedId } : {}),
       ...(role ? { role } : {}),
     }
@@ -389,6 +391,11 @@ export async function createSession(
       ? hostAt(hostId, 'sessions.create', createParams)
       : host('sessions.create', createParams))
     // 仅清理仍属于本次启动请求的预热会话与临时草稿选项，避免误伤并发新建会话的配置。
+    if (
+      submittedDraft?.stockMemory &&
+      useStockDrafts.getState()[draftKey] === submittedDraft.stockMemory
+    )
+      setStockDraft(draftKey, null)
     sessionStarted(hostId, agentId, summary.id, effectivePreparedId)
     if (role && useRoleChoice.getState().ref === role) roleStarted()
     if (picksSnapshot) {

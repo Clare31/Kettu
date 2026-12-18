@@ -33,10 +33,18 @@ export const ASHARE_TOOLS: Tool[] = [
   {
     name: 'read_stock_archives',
     description:
-      'Read local A-share archives with concepts, current roles, latest trade plans, the market review and pinned sectors. Use includeNote with a single stock code to read its complete note. Optional filters combine. The sector filter matches the primary theme, current role theme, and secondary concepts.',
+      'Read local A-share archives with concepts, current roles, latest trade plans, the market review and pinned sectors. Use compact for lists (30 per page, continue at nextOffset until null), standard for plans and summaries (default), full or includeNote for complete notes with one code. Optional filters combine. The sector filter matches the primary theme, current role theme, and secondary concepts.',
     inputSchema: {
       type: 'object',
-      properties: { code, sector, status, includeNote: { type: 'boolean' } },
+      properties: {
+        code,
+        sector,
+        status,
+        view: { type: 'string', enum: ['compact', 'standard', 'full'] },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        includeNote: { type: 'boolean' },
+      },
       additionalProperties: false,
     },
   },

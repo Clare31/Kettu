@@ -11,9 +11,9 @@ import {
   type ProviderEndpoints,
   type ProviderProbeMode,
   type ProviderProtocol,
-  type ProviderTestResult,
 } from '@shared/providers'
 import { createRedactor } from '@shared/log/redact'
+import type { ProviderConnectionTestResult, ProviderProtocolProbes } from '@shared/agent-providers'
 import type { Fetch } from '../proxy-fetch'
 import { readLimited } from '../registry'
 
@@ -21,6 +21,12 @@ const PROBE_TIMEOUT_MS = 15_000
 const MAX_MODELS_RESPONSE_BYTES = 2 * 1024 * 1024
 const MAX_ERROR_BODY_BYTES = 4 * 1024
 const ANTHROPIC_VERSION = '2023-06-01'
+const INSUFFICIENT_BALANCE =
+  /insufficient[_\s-]?(?:account[_\s-]?)?(?:balance|quota|credit)|quota[_\s-]?exceeded|out of credits|pre-?deduct.*quota|\u4f59\u989d\u4e0d\u8db3|\u989d\u5ea6\u4e0d\u8db3|\u9884\u6263\u8d39\u989d\u5ea6\u5931\u8d25/i
+
+function isBalanceError(status: number, text: string): boolean {
+  return status === 402 || ([400, 403, 422].includes(status) && INSUFFICIENT_BALANCE.test(text))
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -186,7 +192,7 @@ export interface ProbeProviderOptions {
 
 export async function listProviderModels(
   options: ProbeProviderOptions,
-): Promise<ProviderTestResult> {
+): Promise<ProviderConnectionTestResult> {
   const isLocal = isLocalEndpoints(options.endpoints)
   const target = pickProbeTarget(options.endpoints)
   if (!target) {
@@ -218,8 +224,10 @@ export async function listProviderModels(
     const latencyMs = Date.now() - started
     if (response.status === 401 || response.status === 403) {
       const bodyText = (await readLimited(response, MAX_ERROR_BODY_BYTES)) ?? ''
+      const balance = isBalanceError(response.status, bodyText)
       return {
-        outcome: 'auth_error',
+        outcome: balance ? 'error' : 'auth_error',
+        ...(balance ? { errorKind: 'insufficient_balance' as const } : {}),
         isLocal,
         latencyMs,
         models: [],
@@ -242,6 +250,9 @@ export async function listProviderModels(
       const bodyText = (await readLimited(response, MAX_ERROR_BODY_BYTES)) ?? ''
       return {
         outcome: 'error',
+        ...(isBalanceError(response.status, bodyText)
+          ? { errorKind: 'insufficient_balance' as const }
+          : {}),
         isLocal,
         latencyMs,
         models: [],
@@ -317,7 +328,7 @@ async function probeRoute(
   baseUrl: string,
   options: ProbeProviderOptions,
   model: string | undefined,
-): Promise<ProviderTestResult> {
+): Promise<ProviderConnectionTestResult> {
   const isLocal = isLocalEndpoints({ [protocol]: baseUrl })
   const started = Date.now()
   const headers = buildProviderAuthHeaders(
@@ -336,6 +347,7 @@ async function probeRoute(
     })
     const status = response.status
     const text = (await readLimited(response, MAX_ERROR_BODY_BYTES)) ?? ''
+    const balance = isBalanceError(status, text)
     const denied = status === 401 || status === 403
     const validation =
       (status === 400 || status === 422) &&
@@ -344,10 +356,20 @@ async function probeRoute(
       !/unauthorized|forbidden|api[_ -]?key|permission denied|authentication|access denied|invalid token/i.test(
         text,
       )
-    const ok =
-      (response.ok && !response.headers.get('content-type')?.includes('text/html')) || validation
+    const html = response.headers.get('content-type')?.includes('text/html')
+    const unsupported = status === 404 || status === 405 || status === 501 || (response.ok && html)
+    const ok = !balance && ((response.ok && !html) || validation)
     return {
-      outcome: ok ? 'ok' : denied ? 'auth_error' : 'error',
+      outcome: ok
+        ? 'ok'
+        : balance
+          ? 'error'
+          : denied
+            ? 'auth_error'
+            : unsupported
+              ? 'no_models_endpoint'
+              : 'error',
+      ...(balance ? { errorKind: 'insufficient_balance' as const } : {}),
       isLocal,
       latencyMs: Date.now() - started,
       models: [],
@@ -368,50 +390,53 @@ async function probeRoute(
 
 export async function testProviderConnection(
   options: ProbeProviderOptions,
-): Promise<ProviderTestResult> {
-  const protocols = providerProtocols(options)
-  if (!protocols.length) return listProviderModels(options)
+): Promise<ProviderConnectionTestResult> {
+  const configured = providerProtocols(options)
+  if (!configured.length) return listProviderModels(options)
   const started = Date.now()
   const isLocal = isLocalEndpoints(options.endpoints)
-  const listings = new Map<string, ProviderTestResult>()
+  const listings = new Map<string, ProviderConnectionTestResult>()
+  const protocols: ProviderProtocolProbes = {}
   const detectedProtocols: ProviderProtocol[] = []
   const models = new Map<string, ProviderDiscoveredModel>()
-  let failure: ProviderTestResult | undefined
-  let forbidden: ProviderTestResult | undefined
-  for (const protocol of protocols) {
+  let failure: ProviderConnectionTestResult | undefined
+  let authFailure: ProviderConnectionTestResult | undefined
+  let balanceFailure: ProviderConnectionTestResult | undefined
+  for (const protocol of configured) {
     const baseUrl = options.endpoints[protocol]!.trim()
-    const url = modelsEndpointUrl(baseUrl, protocol)
+    const url = `${protocol === 'anthropic' ? 'anthropic:' : ''}${modelsEndpointUrl(baseUrl, protocol)}`
     let listing = listings.get(url)
     if (!listing && options.probeMode !== 'minimal_request') {
       listing = await listProviderModels({ ...options, endpoints: { [protocol]: baseUrl } })
       listings.set(url, listing)
     }
-    if (
-      listing &&
-      listing.outcome !== 'ok' &&
-      listing.outcome !== 'no_models_endpoint' &&
-      listing.httpStatus !== 403
-    ) {
-      failure ??= listing
-      if (listing.httpStatus === 401 || listing.httpStatus === 402) break
-      continue
-    }
     const model =
       options.modelId ||
       probeModel(protocol, listing?.models ?? []) ||
       probeModel(protocol, options.knownModels ?? [])
-    const result = await probeRoute(protocol, baseUrl, options, model)
+    const result =
+      listing?.errorKind === 'insufficient_balance' || listing?.outcome === 'unreachable'
+        ? listing
+        : await probeRoute(protocol, baseUrl, options, model)
+    protocols[protocol] = {
+      status:
+        result.outcome === 'ok'
+          ? 'ok'
+          : result.outcome === 'no_models_endpoint'
+            ? 'unsupported'
+            : 'error',
+      latencyMs: result.latencyMs,
+      httpStatus: result.httpStatus ?? null,
+      message: result.message,
+      ...(result.errorKind ? { errorKind: result.errorKind } : {}),
+    }
     if (result.outcome === 'ok') {
       detectedProtocols.push(protocol)
       for (const item of listing?.models ?? []) models.set(item.id, item)
       continue
     }
-    if (result.httpStatus === 401 || result.httpStatus === 402) {
-      failure = result
-      break
-    }
-    if (result.httpStatus === 403) forbidden ??= result
-    else if (listing?.httpStatus === 403) forbidden ??= listing
+    if (result.errorKind === 'insufficient_balance') balanceFailure ??= result
+    if (result.outcome === 'auth_error') authFailure ??= result
     failure ??= result
   }
   if (detectedProtocols.length) {
@@ -422,7 +447,13 @@ export async function testProviderConnection(
       models: [...models.values()],
       message: null,
       detectedProtocols,
+      protocols,
     }
   }
-  return forbidden ?? failure!
+  const failed = balanceFailure ?? authFailure ?? failure!
+  return {
+    ...failed,
+    outcome: failed.outcome === 'no_models_endpoint' ? 'error' : failed.outcome,
+    protocols,
+  }
 }

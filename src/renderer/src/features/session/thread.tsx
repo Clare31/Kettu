@@ -31,6 +31,7 @@ import { findSwarmReceiptAnchor } from '@renderer/features/swarm/swarm-model'
 import { SwarmReceiptCard } from '@renderer/features/swarm/swarm-receipt-card'
 import { cn } from '@renderer/lib/utils'
 import { DEFAULT_SETTINGS } from '@shared/settings'
+import { useFindStore } from '@renderer/stores/find'
 import { REVEAL_TTL_MS, useRevealStore } from '@renderer/stores/reveal'
 import { useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
@@ -638,6 +639,7 @@ export const Thread = memo(function Thread({
   )
   const [returnTo, setReturnTo] = useState(returning)
   const [returnPositioned, setReturnPositioned] = useState(() => returning === null)
+  const findActive = useFindStore((s) => !!s.shown[sessionId] || !!s.revealed[sessionId])
   const [followBottom, setFollowBottom] = useState(() => returning === null)
   const detachedRef = useRef(returning !== null)
   const userScrolledRef = useRef(false)
@@ -1194,6 +1196,8 @@ export const Thread = memo(function Thread({
           onPointerDown={onViewportPointerDown}
           onKeyDown={onViewportKeyDown}
           aria-label={t('thread.label')}
+          data-find-active={findActive ? '' : undefined}
+          data-return-item={returnTo ? '' : undefined}
           className={cn(
             'outline-none [scroll-timeline:--scroll-fade-y_y]',
             !returnPositioned && 'invisible',

@@ -9,6 +9,31 @@
     "separator": ", ",
     "truncated": "Some matching stocks were omitted from this message."
   },
+  "stockMemory": {
+    "manual": "Write manually",
+    "base": "Stock profile",
+    "tab": "Chat memory · {{count}}",
+    "trigger": "AI context, {{count}} sources",
+    "sources": "Sources",
+    "manage": "Manage sources",
+    "missing": "Source unavailable",
+    "summary": "Research summary",
+    "pending": "Pending",
+    "edited": "Edited · Pending",
+    "synced": "Synced",
+    "failed": "Failed · Will retry",
+    "sendHint": "Sent with your next regular message. Changes apply to future messages.",
+    "empty": "No chat memory yet. Choose chats for this stock.",
+    "review": "Review and edit summary",
+    "choose": "Select chat memory",
+    "hint": "Select one or more chats. The light model skips images and inherited AI summaries.",
+    "none": "No chats available",
+    "confirm": "Use summary",
+    "remove": "Remove memory",
+    "independent": "Start independently",
+    "generating": "Generating…",
+    "generate": "Summarize ({{count}})"
+  },
   "stockContext": {
     "trigger": "AI context",
     "title": "Current archive and expected AI context",
@@ -543,7 +568,7 @@
     "undo": "Undo",
     "undoLabel": "Undo “{{title}}”",
     "undone": "Undone",
-    "globalAlwaysAsks": "Global memory always asks",
+    "globalAlwaysAsks": "This global memory change needs confirmation",
     "proposal": {
       "remember": {
         "action": "remember something about you",

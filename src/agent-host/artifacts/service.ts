@@ -56,6 +56,7 @@ import type { MarketServer } from '@shared/marketplace'
 import { SERVICE_NAME } from '../service-name'
 import {
   CORE_TOOLS,
+  declared,
   described,
   FIND_TOOL,
   findTools,
@@ -351,7 +352,7 @@ export interface ArtifactServiceDeps extends ArtifactToolsDeps {
   wrote?(sessionId: string, write: ArtifactWrite): void
   /** Runs a browser tool call of `caller`'s on main; without it every `browser_*` call fails. */
   browserCall?(request: BrowserCallRequest, caller: string): Promise<BrowserCallAnswer>
-  ashareCall?(call: AshareToolCall): Promise<AshareToolAnswer>
+  ashareCall?(call: AshareToolCall, sessionId: string): Promise<AshareToolAnswer>
   /** How a browser tab the user opened is allowed for the agent. */
   browserAccess?: BrowserAccessDeps
   /** The session whose browser a call drives: a subagent's use the session it runs under. */
@@ -1261,7 +1262,8 @@ export class ArtifactService {
         description: firstSentence(tool.description ?? ''),
         group,
         asks: ASKING_TOOLS.has(tool.name),
-        bytes: Buffer.byteLength(JSON.stringify(tool), 'utf8'),
+        // 仅按实际发送给模型的声明字段（name / description / inputSchema）估算体积，排除本地校验用 outputSchema 等元数据。
+        bytes: Buffer.byteLength(JSON.stringify(declared(tool)), 'utf8'),
         off,
         ...(tool._meta?.['anthropic/alwaysLoad'] === true ? { alwaysLoad: true } : {}),
         ...(CORE_TOOLS.has(tool.name) ? { core: true } : {}),
@@ -2446,7 +2448,7 @@ export class ArtifactService {
       try {
         const call = parseAshareToolCall(name, input, caller)
         if (!this.deps.ashareCall) throw new Error('Stock archives are unavailable')
-        const answer = await this.deps.ashareCall(call)
+        const answer = await this.deps.ashareCall(call, caller.sessionId)
         if (!answer.ok) return { isError: true, content: [{ type: 'text', text: answer.error }] }
         return { content: [], structuredContent: answer.data as Record<string, unknown> }
       } catch (error) {

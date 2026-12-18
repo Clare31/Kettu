@@ -48,7 +48,8 @@ export function ProjectCard({
   const markRef = useRef<HTMLSpanElement>(null)
   const nameRef = useRef<HTMLSpanElement>(null)
   const nameTrackRef = useRef<HTMLSpanElement>(null)
-  const tagsRef = useRef<HTMLSpanElement>(null)
+  const scopeRef = useRef<HTMLSpanElement>(null)
+  const scopeTextRef = useRef<HTMLSpanElement>(null)
   const endRef = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -108,23 +109,31 @@ export function ProjectCard({
     const mark = markRef.current
     const name = nameRef.current
     const nameTrack = nameTrackRef.current
-    const tags = tagsRef.current
+    const scope = scopeRef.current
+    const scopeLabel = scopeTextRef.current
     const end = endRef.current
-    if (!row1 || !mark || !name || !nameTrack || !tags || !end) return
+    if (!row1 || !mark || !name || !nameTrack || !scope || !scopeLabel || !end) return
 
     const measure = (): void => {
-      const rowWidth = row1.clientWidth
+      const rowWidth = Math.floor(row1.getBoundingClientRect().width)
       if (rowWidth <= 0) return
-      const markWidth = mark.offsetWidth
-      const endWidth = end.offsetWidth
-      const nameNatural = nameTrack.scrollWidth
-      const tagsWidth = tags.scrollWidth
-      // 4 inline items (mark, name, tags, end) take 3 * 7px flex gaps; wrapped Row 1 (3 items) takes 2 * 7px.
-      const fitsInline = markWidth + nameNatural + tagsWidth + endWidth + 21 <= rowWidth
+      const gap = parseFloat(getComputedStyle(row1).columnGap) || 0
+      const markWidth = Math.ceil(mark.getBoundingClientRect().width)
+      const endWidth = Math.ceil(end.getBoundingClientRect().width)
+      const nameNatural = Math.ceil(
+        Math.max(nameTrack.getBoundingClientRect().width, nameTrack.scrollWidth),
+      )
+      const scopeStyle = getComputedStyle(scope)
+      const scopeWidth = Math.ceil(
+        Math.max(scopeLabel.getBoundingClientRect().width, scopeLabel.scrollWidth) +
+          (parseFloat(scopeStyle.paddingLeft) || 0) +
+          (parseFloat(scopeStyle.paddingRight) || 0),
+      )
+      const fitsInline = markWidth + nameNatural + scopeWidth + endWidth + 3 * gap <= rowWidth
       const wrapTags = !fitsInline
       const availableForName = wrapTags
-        ? Math.max(0, rowWidth - markWidth - endWidth - 14)
-        : Math.max(0, rowWidth - markWidth - tagsWidth - endWidth - 21)
+        ? Math.max(0, rowWidth - markWidth - endWidth - 2 * gap)
+        : Math.max(0, rowWidth - markWidth - scopeWidth - endWidth - 3 * gap)
       const overflowPx = Math.max(0, Math.ceil(nameNatural - availableForName))
       setRowLayout((current) =>
         current.wrapTags === wrapTags && current.overflowPx === overflowPx
@@ -138,7 +147,7 @@ export function ProjectCard({
     const observer = new ResizeObserver(measure)
     observer.observe(row1)
     observer.observe(nameTrack)
-    observer.observe(tags)
+    observer.observe(scope)
     observer.observe(end)
     return () => observer.disconnect()
   }, [projectName, scopeText, ctx?.percent, ctxPending])
@@ -183,8 +192,12 @@ export function ProjectCard({
               {projectName}
             </span>
           </span>
-          <span ref={tagsRef} className="kb-proj__tags">
-            <span className="kb-proj__scope">{scopeText}</span>
+          <span className="kb-proj__tags">
+            <span ref={scopeRef} className="kb-proj__scope" title={scopeText}>
+              <span ref={scopeTextRef} className="kb-proj__scope-text">
+                {scopeText}
+              </span>
+            </span>
           </span>
           <span ref={endRef} className="kb-proj__end">
             {(ctx || ctxPending) && (

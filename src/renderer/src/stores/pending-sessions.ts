@@ -4,6 +4,7 @@ import type { OptionValues } from '@renderer/stores/agent-options'
 import { findPane, type Layout } from '@renderer/features/split/layout'
 
 export interface SubmittedNewSessionDraft {
+  stockMemory?: import('@shared/stock-memory').StockMemory
   /** 提交首条消息时对应的新建会话草稿键。 */
   draft: string
   /** 提交时的纯文本内容（已包含产出品前缀，供失败回填比对）。 */

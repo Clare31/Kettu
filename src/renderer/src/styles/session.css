@@ -707,8 +707,61 @@
   background: var(--thread-fox);
   box-shadow: 0 0 0 3px var(--thread-fox-halo);
 }
+.markdown > .markdown-chunk {
+  display: flow-root;
+}
+.markdown > .markdown-chunk[data-chunk-contain]:not([data-has-display-math]) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 360px;
+  overflow-clip-margin: 10px;
+}
+.markdown > .markdown-chunk[data-chunk-contain]:is(:hover, :focus-within),
+:is([data-find-active], [data-return-item], [data-popover-open], [data-sticky-open])
+  .markdown
+  > .markdown-chunk[data-chunk-contain] {
+  content-visibility: visible;
+}
+.markdown
+  > .markdown-chunk
+  + .markdown-chunk
+  > :is(ul, ol, pre, [data-block-frame], [data-math-block]):first-child {
+  margin-top: 0;
+}
+.markdown
+  > .markdown-chunk
+  + .markdown-chunk
+  > :is([data-streamdown='blockquote'], [data-alert]):first-child {
+  margin-top: 0.1333em;
+}
+.markdown > .markdown-chunk + .markdown-chunk > [data-table-frame]:first-child {
+  margin-top: 0.1em;
+}
+.markdown > .markdown-chunk + .markdown-chunk > [data-streamdown='horizontal-rule']:first-child {
+  margin-top: 0.5333em;
+}
+.markdown > .markdown-chunk + .markdown-chunk > [data-streamdown='heading-1']:first-child {
+  margin-top: calc(1.2em - 0.8em / 1.3333);
+}
+.markdown > .markdown-chunk + .markdown-chunk > [data-streamdown='heading-2']:first-child {
+  margin-top: calc(1.3333em - 0.8em / 1.1);
+}
+.markdown
+  > .markdown-chunk
+  + .markdown-chunk
+  > :is(
+    [data-streamdown='heading-3'],
+    [data-streamdown='heading-4'],
+    [data-streamdown='heading-5'],
+    [data-streamdown='heading-6']
+  ):first-child {
+  margin-top: 0.4em;
+}
 .ks-status__label {
   position: relative;
+}
+.ks-status__label:has(> [data-dot-beat]) {
+  contain: paint style;
+  isolation: isolate;
 }
 /* Composited transform-only sweep (matching ToolCallCard's Glint) so active turn status avoids
    per-frame main-thread background-position repaints while preserving the label's textContent. */
@@ -730,6 +783,16 @@
   white-space: nowrap;
   color: var(--thread-shimmer);
   animation: ks-status-glint-back 1.6s linear infinite;
+}
+.ks-status__glint[data-dot-beat] {
+  --ks-glint-progress: 0;
+  contain: paint;
+  animation: none;
+  transform: translateX(calc(var(--ks-glint-progress) * 200% - 100%));
+}
+.ks-status__glint[data-dot-beat]::after {
+  animation: none;
+  transform: translateX(calc(100% - var(--ks-glint-progress) * 200%));
 }
 @keyframes ks-status-glint {
   from {
@@ -754,6 +817,11 @@
 }
 :root[data-reduce-motion='always'] .ks-status__glint {
   display: none;
+}
+@container style(--motion-none: on) {
+  .ks-status__glint {
+    display: none;
+  }
 }
 @keyframes ks-fade-in {
   from {

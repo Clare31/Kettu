@@ -1,4 +1,15 @@
 {
+  "resumePrompt": "请接着上一次用户提问和已完成的分析继续，复用已有结果，不要重复执行写入操作。",
+  "repeatPrompt": "请重新回答最近一次用户提问，复用已有证据，不要重复执行写入操作。",
+  "nextModel": "下一轮使用 {{model}}",
+  "cancelNext": "取消切换",
+  "transfer": "将向 {{target}} 发送本次对话所需记录、已选记忆、个股档案及工具结果。目标可能使用其他上游服务商。确认继续？",
+  "waitTurn": "请等待本轮结束后再交接。",
+  "chooseOther": "换模型",
+  "resumePartial": "继续分析",
+  "unavailable": "连接异常",
+  "switchBusy": "正在切换模型…",
+  "confirmWrite": "本轮已调用工具，重新回答可能重复写入或计费。确认重试？",
   "ashare": {
     "group": "分组",
     "holding": "我的持仓",

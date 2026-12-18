@@ -7,7 +7,10 @@ import {
   type ModelProvider,
   type ProviderBalance,
   type ProviderEndpoints,
+  type ProviderModel,
   type ProviderProtocol,
+  type ProviderStatus,
+  type ProviderTestResult,
 } from './providers'
 import type { AgentId, HarnessId, SessionProviderView } from './thread'
 
@@ -130,14 +133,85 @@ export function checkHarnessProviderCompatibility(
   harnessId: HarnessId,
   endpoints: ProviderEndpoints,
 ): HarnessCompatibilityResult {
-  const supported = supportedProtocolsForHarness(harnessId)
-  const available = PROVIDER_PROTOCOLS.filter((proto) => {
-    const url = endpoints[proto]
-    return typeof url === 'string' && url.trim() !== ''
+  return resolveProviderRoute(harnessId, { endpoints })
+}
+
+export interface ProviderProtocolProbe {
+  status: 'ok' | 'unsupported' | 'error'
+  latencyMs: number | null
+  httpStatus: number | null
+  message: string | null
+  errorKind?: 'insufficient_balance'
+}
+
+export type ProviderProtocolProbes = Partial<Record<ProviderProtocol, ProviderProtocolProbe>>
+
+export const PROTOCOL_CONVERSION_PREFERENCE: Record<ProviderProtocol, readonly ProviderProtocol[]> =
+  {
+    anthropic: ['chat', 'responses'],
+    responses: ['chat', 'anthropic'],
+    chat: ['anthropic', 'responses'],
+  }
+
+export function resolveConvertedProtocolProbe(
+  protocol: ProviderProtocol,
+  probes?: ProviderProtocolProbes | null,
+  available: readonly ProviderProtocol[] = PROVIDER_PROTOCOLS,
+): { upstream: ProviderProtocol; latencyMs: number | null } | null {
+  if (!probes || probes[protocol]?.status === 'ok') return null
+  for (const upstream of PROTOCOL_CONVERSION_PREFERENCE[protocol]) {
+    const probe = probes[upstream]
+    if (available.includes(upstream) && probe?.status === 'ok') {
+      return { upstream, latencyMs: probe.latencyMs }
+    }
+  }
+  return null
+}
+
+export interface ProviderConnectionTestResult extends ProviderTestResult {
+  protocols?: ProviderProtocolProbes
+  errorKind?: 'insufficient_balance'
+}
+
+export function usableProviderProtocols(
+  endpoints: ProviderEndpoints,
+  probes?: ProviderProtocolProbes | null,
+  model?: Pick<ProviderModel, 'protocols'> | null,
+): ProviderProtocol[] {
+  const configured = PROVIDER_PROTOCOLS.filter((proto) => !!endpoints[proto]?.trim())
+  const observed = configured.some((proto) => probes?.[proto]?.status === 'ok')
+  return configured.filter((proto) => {
+    if (model?.protocols?.length && !model.protocols.includes(proto)) return false
+    const status = probes?.[proto]?.status
+    return !observed || status === undefined || status === 'ok'
   })
+}
+
+export function resolveProviderRoute(
+  harnessId: HarnessId,
+  provider: Pick<ModelProvider, 'endpoints'> & {
+    status?: (Partial<ProviderStatus> & { protocols?: ProviderProtocolProbes }) | null
+  },
+  model?: Pick<ProviderModel, 'protocols'> | null,
+  bridgeAvailable = false,
+):
+  | HarnessCompatibilityResult
+  | { compatible: true; protocol: ProviderProtocol; upstream: ProviderProtocol } {
+  const supported = supportedProtocolsForHarness(harnessId)
+  const available = usableProviderProtocols(provider.endpoints, provider.status?.protocols, model)
   for (const proto of supported) {
     if (available.includes(proto)) {
       return { compatible: true, protocol: proto }
+    }
+  }
+  if (bridgeAvailable) {
+    for (const protocol of supported) {
+      const converted = resolveConvertedProtocolProbe(
+        protocol,
+        provider.status?.protocols,
+        available,
+      )
+      if (converted) return { compatible: true, protocol, upstream: converted.upstream }
     }
   }
   return {

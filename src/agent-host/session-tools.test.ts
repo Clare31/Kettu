@@ -315,6 +315,67 @@ describe("send_message to a Bot's job", () => {
     expect(remoteFail.isError).toBe(true)
     expect(order).toEqual(['rearm:devbox:remote-own', 'rollback'])
   })
+
+  it('suppresses generic inter-session reports on send_message when BotManager already reports work completion (#5479)', async () => {
+    const send = vi.fn<SessionToolsDeps['send']>(async () => ({ delivered: 'sent' }))
+    const rearmBotWork = vi.fn<NonNullable<SessionToolsDeps['rearmBotWork']>>(async () => ({
+      rollback: async () => {},
+    }))
+    const botReportsWorkTo = vi.fn<NonNullable<SessionToolsDeps['botReportsWorkTo']>>(
+      (hostId, sessionId, callerId) =>
+        callerId === 'bot-main' &&
+        hostId === null &&
+        (sessionId === 'job-priv' || sessionId === 'job-collab'),
+    )
+
+    const sessions: ToolSession[] = [
+      { ...session('bot-main', null), origin: 'bot_main', botId: 'bot-a' },
+      { ...session('bot-side', null), origin: 'bot_main', botId: 'bot-a' },
+      { ...session('job-priv', null), origin: 'bot_work', botId: 'bot-a' },
+      {
+        ...session('job-collab', null),
+        origin: 'bot_work',
+        botId: 'bot-a',
+        projectPath: '/granted',
+      },
+    ]
+    const t = new SessionTools({
+      info: (sid: string) => sessions.find((item) => item.id === sid) ?? null,
+      name: (sid: string) => sid,
+      send,
+      rearmBotWork,
+      botReportsWorkTo,
+      starterRank: () => null,
+      botIdOfSession: (sid: string) => sessions.find((item) => item.id === sid)?.botId ?? null,
+      botUserSessionLevel: (_caller: string, target: { projectPath: string }) =>
+        target.projectPath === '/granted' ? 'commands' : null,
+      botSender: () => ({ name: 'Dev Bot' }),
+    } as unknown as SessionToolsDeps)
+
+    const botMain: Caller = { sessionId: 'bot-main', project: '/repo' }
+    const botSide: Caller = { sessionId: 'bot-side', project: '/repo' }
+
+    await t.call(botMain, 'send_message', { id: 'job-priv', text: 'Continue privately' })
+    expect(send).toHaveBeenLastCalledWith(
+      'job-priv',
+      'Continue privately',
+      expect.objectContaining({ sessionId: 'bot-main', report: false }),
+      false,
+    )
+
+    await t.call(botMain, 'send_message', { id: 'job-collab', text: 'Continue collaboratively' })
+    expect(send).toHaveBeenLastCalledWith(
+      'job-collab',
+      'Continue collaboratively',
+      expect.objectContaining({ sessionId: 'bot-main', report: false }),
+      false,
+    )
+
+    await t.call(botSide, 'send_message', { id: 'job-priv', text: 'Side follow-up' })
+    const sideFrom = send.mock.calls.at(-1)?.[2]
+    expect(sideFrom?.sessionId).toBe('bot-side')
+    expect(sideFrom?.report).toBeUndefined()
+  })
 })
 
 function work(sessionId: string, running: Partial<RunningWork> = {}): RunningWork {

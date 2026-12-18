@@ -12,7 +12,7 @@ import {
 } from './tools'
 
 /** The most the listed entries take, in UTF-8 bytes. */
-export const INDEX_BYTES = 12_000
+export const INDEX_BYTES = 4_000
 /** A hand-edited entry's line is cut to this, so one cannot take the whole budget. */
 const LINE_CHARS = 300
 
@@ -50,11 +50,11 @@ const SAVE_WITH_PROJECT =
 
 const SCOPE_WITH_PROJECT =
   'Write to project memory by default; use global memory only for things about the user that ' +
-  'hold in every project, and the user must approve each global write. Never save secrets.'
+  'hold in every project. Global writes outside an interactive session require approval. Never save secrets.'
 
 const SAVE_WITHOUT_PROJECT =
   `Save with ${REMEMBER_TOOL} only things about the user that hold in every project, such as ` +
-  'their preferences and corrections; the user must approve each global write. Keep one fact ' +
+  'their preferences and corrections. Global writes outside an interactive session require approval. Keep one fact ' +
   `per entry, and change an existing entry with ${UPDATE_MEMORY_TOOL} rather than adding a near ` +
   'copy.'
 

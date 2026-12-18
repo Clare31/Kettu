@@ -9,6 +9,31 @@
     "separator": "、",
     "truncated": "部分关联个股未包含在本条消息中。"
   },
+  "stockMemory": {
+    "manual": "手动填写",
+    "base": "基础档案",
+    "tab": "对话记忆 · {{count}}",
+    "trigger": "AI 上下文，已选 {{count}} 个对话",
+    "sources": "记忆来源",
+    "manage": "管理来源",
+    "missing": "来源已移除",
+    "summary": "研究摘要",
+    "pending": "待同步",
+    "edited": "已修改 · 待同步",
+    "synced": "已同步",
+    "failed": "同步失败 · 下次重试",
+    "sendHint": "保存后随下一条普通消息同步。修改只影响后续对话。",
+    "empty": "未继承其他对话。可从同一标的选择研究记录。",
+    "review": "预览和编辑研究摘要",
+    "choose": "选择上下文记忆",
+    "hint": "可多选。轻量模型只总结所选对话的原文，跳过图片和已继承的 AI 摘要。",
+    "none": "暂无可选对话",
+    "confirm": "确认使用",
+    "remove": "移除记忆",
+    "independent": "独立对话",
+    "generating": "正在生成…",
+    "generate": "生成摘要（{{count}}）"
+  },
   "stockContext": {
     "trigger": "AI 上下文",
     "title": "当前档案与预计注入上下文",
@@ -527,7 +552,7 @@
     "undo": "撤销",
     "undoLabel": "撤销“{{title}}”",
     "undone": "已撤销",
-    "globalAlwaysAsks": "全局记忆始终需确认",
+    "globalAlwaysAsks": "这次全局记忆修改需要确认",
     "proposal": {
       "remember": {
         "action": "记住一件关于你的事",

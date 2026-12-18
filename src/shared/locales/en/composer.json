@@ -1,4 +1,15 @@
 {
+  "resumePrompt": "Continue the interrupted analysis using the latest user question and completed results. Do not repeat completed writes.",
+  "repeatPrompt": "Answer the latest user question again using the available evidence. Do not repeat completed writes.",
+  "nextModel": "Next turn · {{model}}",
+  "cancelNext": "Cancel switch",
+  "transfer": "Send the current conversation, selected memories, stock records and tool results to {{target}}? The destination may use another upstream provider.",
+  "waitTurn": "Wait for this turn to finish before handing over.",
+  "chooseOther": "Change model",
+  "resumePartial": "Continue analysis",
+  "unavailable": "Connection failed",
+  "switchBusy": "Switching model…",
+  "confirmWrite": "This turn used tools. Answering again may repeat writes or incur charges. Continue?",
   "ashare": {
     "group": "Group",
     "holding": "My holdings",

@@ -30,7 +30,23 @@ export function useRailBox(
     }
     measure()
     const resizeDefer = createShellResizeDeferrer(view, measure)
-    const observer = new ResizeObserver(() => {
+    let lastBorderWidth = -1
+    let lastContentWidth = -1
+    const observer = new ResizeObserver((entries) => {
+      let changed = false
+      for (const entry of entries) {
+        if (entry.target === view) {
+          changed = true
+          continue
+        }
+        const borderWidth = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+        const contentWidth = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width
+        if (borderWidth === lastBorderWidth && contentWidth === lastContentWidth) continue
+        lastBorderWidth = borderWidth
+        lastContentWidth = contentWidth
+        changed = true
+      }
+      if (!changed) return
       if (resizeDefer.defer()) return
       measure()
     })

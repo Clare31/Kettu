@@ -9,6 +9,7 @@ import { showColorMode } from '@renderer/lib/color-mode'
 import { applyLanguage } from '@renderer/lib/i18n'
 import { applyUserFonts } from '@renderer/lib/user-fonts'
 import { useSettingsStore, type SettingsStore } from './settings-store'
+import { onColorsChange, useThemesStore } from './themes'
 import { setThreadWidth } from './thread-width'
 
 export { useSettingsStore, type SettingsStore }
@@ -27,13 +28,14 @@ const reducedMotionQuery =
 const reducedMotionListeners = new Set<() => void>()
 let reducedMotionListening = false
 
-function subscribeOsReducedMotion(listener: () => void): () => void {
-  if (!reducedMotionQuery) return () => {}
+export function subscribeReducedMotion(listener: () => void): () => void {
   if (!reducedMotionListening) {
     reducedMotionListening = true
-    reducedMotionQuery.addEventListener('change', () => {
+    const notify = () => {
       for (const cb of reducedMotionListeners) cb()
-    })
+    }
+    reducedMotionQuery?.addEventListener('change', notify)
+    if (typeof MutationObserver !== 'undefined') onColorsChange(notify)
   }
   reducedMotionListeners.add(listener)
   return () => {
@@ -41,8 +43,25 @@ function subscribeOsReducedMotion(listener: () => void): () => void {
   }
 }
 
-function getOsReducedMotion(): boolean {
-  return reducedMotionQuery?.matches ?? false
+let motionTheme: ReturnType<typeof useThemesStore.getState>['shown'] | undefined
+let motionThemeMode: string | undefined
+let themeDisablesMotion = false
+
+function themeNoMotion(): boolean {
+  if (typeof document === 'undefined') return false
+  const theme = useThemesStore.getState().shown
+  const root = document.documentElement
+  const mode = root.dataset.theme
+  if (theme !== motionTheme || mode !== motionThemeMode) {
+    motionTheme = theme
+    motionThemeMode = mode
+    themeDisablesMotion = getComputedStyle(root).getPropertyValue('--motion-none').trim() === 'on'
+  }
+  return themeDisablesMotion
+}
+
+function prefersSystemReducedMotion(): boolean {
+  return (reducedMotionQuery?.matches ?? false) || themeNoMotion()
 }
 
 /** Applies the selected code font size preset onto `:root`. */
@@ -106,15 +125,17 @@ export async function initSettings(): Promise<void> {
 export function prefersReducedMotion(): boolean {
   return (
     useSettingsStore.getState().settings.appearance.reduceMotion === 'always' ||
-    (typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    prefersSystemReducedMotion()
   )
 }
 
 /** 响应式订阅减少动态效果状态（合并应用内设置与系统 `prefers-reduced-motion`）。 */
 export function usePrefersReducedMotion(): boolean {
   const always = useSettingsStore((s) => s.settings.appearance.reduceMotion === 'always')
-  const osReduced = useSyncExternalStore(subscribeOsReducedMotion, getOsReducedMotion, () => false)
-  return always || osReduced
+  const systemReduced = useSyncExternalStore(
+    subscribeReducedMotion,
+    prefersSystemReducedMotion,
+    () => false,
+  )
+  return always || systemReduced
 }

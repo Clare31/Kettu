@@ -510,6 +510,15 @@ describe('A-share tool storage and broadcasts', () => {
         ],
       },
     })
+    const compact = { kind: 'read_stock_archives', view: 'compact', limit: 1 } as const
+    const page = await run(compact)
+    expect(page).toMatchObject({ data: { total: 2, nextOffset: 1 } })
+    if (!page.ok) throw new Error(page.error)
+    expect(page.data).not.toHaveProperty('stocks.0.thesisSummary')
+    expect(page.data).not.toHaveProperty('stocks.0.tradePlan')
+    expect(await run({ ...compact, offset: 1 })).toMatchObject({ data: { nextOffset: null } })
+    expect(await run({ ...compact, limit: 0 })).toMatchObject({ ok: false })
+    expect(await run({ ...compact, view: 'full' })).toMatchObject({ ok: false })
     for (const sector of ['消费', '高端消费']) {
       expect(await run({ kind: 'read_stock_archives', sector })).toMatchObject({
         data: { stocks: [{ code: stock.code, concepts: ['白酒', '国企改革'] }] },

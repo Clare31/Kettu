@@ -3959,6 +3959,13 @@
         "confirm": "导入"
       }
     },
+    "test": {
+      "okShort": "正常",
+      "latency": "{{ms}} 毫秒",
+      "notOffered": "未提供",
+      "failedShort": "连接失败",
+      "insufficientBalance": "余额不足"
+    },
     "detail": {
       "back": "模型服务商",
       "sourcePreset": "预设",

@@ -153,6 +153,7 @@ export interface SessionView {
   title: string | null
   /** 会话选用的模型服务商；为 null 或缺省时不注入服务商覆盖。 */
   provider?: SessionProviderView | null
+  nextModel?: { model: string; provider?: SessionProviderView } | null
   config: ConfigOption[]
   commands: SlashCommand[]
   usage: SessionUsage | null
@@ -1765,8 +1766,8 @@ export type McpChangeOutcome =
 
 /**
  * An agent's addition of a server to Kettu's MCP library, or its switches of library servers: a
- * card while it waits for the user (`outcome` null), then the line it leaves. Every one asks, in
- * Full access too.
+ * card while it waits for the user (`outcome` null), or directly the line it leaves when an
+ * interactive session applies a library switch without asking. Adding a server always asks.
  */
 export interface McpChangeEntry {
   kind: 'mcp_change'
@@ -2055,10 +2056,10 @@ export interface BotHandoffEntry {
 /** What a publish or an unlisting asks the user, whether in a session's card or a dialog. */
 
 /**
- * An agent's write to Kettu's memory, at its tool call. A direct project or Bot write is done when
- * it appears and `undo` names the record that takes it back, null once undone; a global write or a
- * confirmation-gated Bot write is only proposed, `draft` holding what would be written until the
- * user answers.
+ * An agent's write to Kettu's memory, at its tool call. A direct write is done when it appears and
+ * `undo` names the record that takes it back, null once undone; a confirmation-gated write
+ * (read-only/plan/delegated/external global write or external Bot write) is proposed, with `draft`
+ * holding what would be written until the user answers.
  */
 export interface MemoryWriteEntry {
   kind: 'memory'
@@ -2078,21 +2079,16 @@ export interface MemoryWriteEntry {
 }
 
 /**
- * Whether a memory thread entry is a user-confirmation proposal (any global memory entry, or a Bot
- * memory entry with a proposal status) rather than an immediate write step.
+ * Whether a memory thread entry is a user-confirmation proposal (`proposed`, `accepted`, or
+ * `declined`) rather than an immediate write step (`written` or `undone`).
  */
 export function isMemoryProposal(entry: Pick<MemoryWriteEntry, 'layer' | 'status'>): boolean {
-  return (
-    entry.layer === 'global' ||
-    entry.status === 'proposed' ||
-    entry.status === 'accepted' ||
-    entry.status === 'declined'
-  )
+  return entry.status === 'proposed' || entry.status === 'accepted' || entry.status === 'declined'
 }
 
 /**
- * Whether a memory thread entry is an immediate write step (`written` or `undone` in project or
- * Bot memory) that renders as a step card and folds into a work run.
+ * Whether a memory thread entry is an immediate write step (`written` or `undone`) that renders as
+ * a step card and folds into a work run.
  */
 export function isMemoryStep(entry: Pick<MemoryWriteEntry, 'layer' | 'status'>): boolean {
   return !isMemoryProposal(entry)
@@ -2372,6 +2368,15 @@ const AGY_INLINE_WARNING = /^\n\u26a0 ([^\n]+)\n$/
  * ordinary `agent_message_chunk` (`"\n⚠ <message>\n"` without an emoji variation selector).
  */
 export function parseAgyInlineWarning(text: string): string | null {
+  if (
+    text.length < 5 ||
+    text.charCodeAt(0) !== 10 ||
+    text.charCodeAt(1) !== 0x26a0 ||
+    text.charCodeAt(2) !== 32 ||
+    text.charCodeAt(text.length - 1) !== 10
+  ) {
+    return null
+  }
   const match = AGY_INLINE_WARNING.exec(text)
   const message = match?.[1]?.trim()
   return message ? message : null
@@ -2793,6 +2798,7 @@ export function applyPatches(
         ) {
           delete merged.rawInputDigest
         }
+        preserveUnchangedTextLineage(entry, merged, patch.changes)
         writableById()[patch.id] = merged
         break
       }
@@ -2850,7 +2856,9 @@ export function applyPatchInPlace(state: ThreadState, patch: Patch): ThreadState
     case 'entry.update': {
       const entry = state.byId[patch.id]
       if (!entry) throw new UnknownEntryError(patch.id)
-      state.byId[patch.id] = { ...entry, ...patch.changes } as ThreadEntry
+      const merged = { ...entry, ...patch.changes } as ThreadEntry
+      preserveUnchangedTextLineage(entry, merged, patch.changes)
+      state.byId[patch.id] = merged
       return state
     }
     case 'session.update':
@@ -2926,35 +2934,68 @@ export function appendToolOutput(entry: ThreadEntry, text: string): ThreadEntry 
   }
   if (text === '') return entry
   const last = entry.content[entry.content.length - 1]
-  if (last?.type === 'markdown') {
-    const prev = unwrapFencedOutput(last.markdown) + (last.trailingNewline ? '\n' : '')
-    const next = cutToolOutput(prev + text)
-    const item: ToolContent = {
-      type: 'markdown',
-      markdown: fenceToolOutput(next),
-      ...(next.endsWith('\n') ? { trailingNewline: true } : {}),
-    }
-    return { ...entry, content: [...entry.content.slice(0, -1), item] }
-  }
-  const next = cutToolOutput(text)
+  const replacesLast = last?.type === 'markdown'
+  const previous =
+    replacesLast && text.length <= TOOL_OUTPUT_LIMIT
+      ? unwrapFencedOutput(last.markdown) + (last.trailingNewline ? '\n' : '')
+      : ''
+  const next = cutToolOutput(previous + text)
   const item: ToolContent = {
     type: 'markdown',
     markdown: fenceToolOutput(next),
     ...(next.endsWith('\n') ? { trailingNewline: true } : {}),
   }
-  return { ...entry, content: [...entry.content, item] }
+  return {
+    ...entry,
+    content: [...(replacesLast ? entry.content.slice(0, -1) : entry.content), item],
+  }
+}
+
+const textLineages = new WeakMap<ThreadEntry, symbol>()
+
+export function entryTextLineage(entry: ThreadEntry): symbol {
+  let token = textLineages.get(entry)
+  if (!token) {
+    token = Symbol('entry-text-lineage')
+    textLineages.set(entry, token)
+  }
+  return token
+}
+
+function preserveUnchangedTextLineage(
+  prev: ThreadEntry,
+  next: ThreadEntry,
+  changes: EntryChanges,
+): void {
+  if (
+    (prev.kind === 'agent' || prev.kind === 'thought') &&
+    (!('markdown' in changes) || changes.markdown === prev.markdown)
+  ) {
+    textLineages.set(next, entryTextLineage(prev))
+  } else if (
+    prev.kind === 'compaction' &&
+    (!('summary' in changes) || changes.summary === prev.summary)
+  ) {
+    textLineages.set(next, entryTextLineage(prev))
+  }
 }
 
 function appendText(entry: ThreadEntry, text: string): ThreadEntry {
+  const lineage = entryTextLineage(entry)
+  let next: ThreadEntry
   switch (entry.kind) {
     case 'agent':
     case 'thought':
-      return { ...entry, markdown: entry.markdown + text }
+      next = { ...entry, markdown: entry.markdown + text }
+      break
     case 'compaction':
-      return { ...entry, summary: entry.summary + text }
+      next = { ...entry, summary: entry.summary + text }
+      break
     default:
       throw new Error(`entry.appendText does not apply to ${entry.kind} entries`)
   }
+  textLineages.set(next, lineage)
+  return next
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

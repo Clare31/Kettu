@@ -98,6 +98,40 @@ describe("A Bot main chat's permissions in its workspace", () => {
     await rm(tmpDir, { recursive: true, force: true })
   })
 
+  it('allows direct configuration only in owner-direct chats outside plan and read-only mode', async () => {
+    const mode: ConfigOption = {
+      id: 'mode',
+      name: 'Mode',
+      category: 'mode',
+      type: 'select',
+      value: 'default',
+      choices: [
+        { value: 'default', name: 'Default' },
+        { value: 'plan', name: 'Plan' },
+      ],
+    }
+    const { sessions } = createHarness({ initialConfig: [mode] })
+    await sessions.load()
+    const bot = makeBot()
+    const params = { bot, workspaceDir, workspaceScoped: true, title: bot.name }
+    const { sessionId } = await sessions.createBotMainSession(params)
+    expect(sessions.directConfigAccess(sessionId)).toBe(true)
+    await sessions.setConfigOption(sessionId, 'mode', 'plan')
+    expect(sessions.directConfigAccess(sessionId)).toBe(false)
+    const external = await sessions.createBotMainSession({ ...params, outside: true })
+    expect(sessions.directConfigAccess(external.sessionId)).toBe(false)
+
+    const codex = createHarness({
+      agentId: 'codex',
+      initialConfig: [
+        { ...mode, value: 'read-only', choices: [{ value: 'read-only', name: 'Read only' }] },
+      ],
+    }).sessions
+    await codex.load()
+    const readOnly = await codex.create({ agentId: 'codex', projectPath: projectDir })
+    expect(codex.directConfigAccess(readOnly.id)).toBe(false)
+  })
+
   function createHarness(options?: {
     botMainScope?: ConstructorParameters<typeof SessionManager>[0]['botMainScope']
     botChatLevel?: ConstructorParameters<typeof SessionManager>[0]['botChatLevel']

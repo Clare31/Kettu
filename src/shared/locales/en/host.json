@@ -199,6 +199,12 @@
     }
   },
   "notice": {
+    "modelUnavailable": "Model unavailable",
+    "emptyReply": "No reply received. Retry or choose another model.",
+    "rateLimited": "Rate limited. Wait or change models.",
+    "accessDenied": "Check the API key and model permissions.",
+    "timeoutReply": "Request timed out. The provider may still be processing it.",
+    "disconnected": "Service or connection interrupted",
     "historyUnavailable": {
       "title": "Earlier history is not available",
       "description": "{{agent}} cannot replay sessions, so this one continues without its history."

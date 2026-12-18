@@ -27,7 +27,7 @@ import { agentName, agentsOn, useAgentsStore } from '@renderer/stores/agents'
 import type { OtherHost } from '@renderer/stores/hosts'
 import { contentAttachments } from './composer/attachments'
 import { SentAttachments, UserContentView } from './entries/user-content'
-import { TurnDots } from './turn-dots'
+import { StatusGlint, TurnDots } from './turn-dots'
 import { TurnClock } from './turn-status'
 
 /**
@@ -116,7 +116,7 @@ function StatusGlintLabel({ text, className }: { text: string; className?: strin
       data-text={text}
     >
       {text}
-      <span className="ks-status__glint" aria-hidden="true" data-text={text} />
+      <StatusGlint text={text} />
     </span>
   )
 }

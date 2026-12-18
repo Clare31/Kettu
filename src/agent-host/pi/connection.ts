@@ -1207,6 +1207,9 @@ export class PiConnection implements AgentConnection {
       if (session.options.providerLaunch?.piProvider) {
         extra[PROVIDERS_VARIABLE] = JSON.stringify([session.options.providerLaunch.piProvider])
       }
+    } else if (session.options.hidden === 'titles' || session.options.hidden === 'suggest') {
+      session.permissionNonce = null
+      args.push('--no-extensions')
     } else {
       session.permissionNonce = null
       if (this.extension && session.options.hidden !== 'side') {

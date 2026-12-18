@@ -2,6 +2,7 @@
 // Which way each agent answers, the words every way gives it, the hidden session that answers
 // for an agent without a side question of its own, and the side chat as the thread stores it.
 
+import { loweredLevel } from '@shared/effort'
 import { harnessOf } from '@shared/agents'
 import type { AgentId, SideChatEntry, SideChatRoute, SideChatSaw } from '@shared/thread'
 import { removesHiddenSessions, removesHiddenSessionsForVersion } from './acp/hidden-sessions'
@@ -272,6 +273,7 @@ export async function answerHidden(
 }
 
 export interface ForkAnswerRequest {
+  minimizeEffort?: boolean
   /** Forks the session where no thread shows the fork; rejects when the agent cannot. */
   open(signal?: AbortSignal): Promise<OpenedSession>
   prompt: string
@@ -352,6 +354,13 @@ export async function answerFork(
     sessionId = setup.sessionId
     signal.throwIfAborted()
     await useModel(connection, setup, request.model)
+    if (request.minimizeEffort) {
+      const option = setup.config.find((item) => item.category === 'thought_level')
+      const effort = loweredLevel(option)
+      if (option && effort !== null) {
+        await connection.setConfigOption(setup.sessionId, option.id, effort)
+      }
+    }
     const messages = await connection.collect(setup.sessionId, request.prompt)
     if (timeout.aborted) {
       throw new LocalizedError({ key: 'light.noAnswer', params: { seconds: timeoutMs / 1000 } })

@@ -22,6 +22,7 @@ import type {
   AgentProviderSelectionInput,
   AgentProvidersConfig,
   DiscoveredConfigProvider,
+  ProviderConnectionTestResult,
   SessionProviderSwitchResult,
 } from './agent-providers'
 import type {
@@ -35,7 +36,6 @@ import type {
   ProviderSyncApplyInput,
   ProviderSyncModelsResult,
   ProviderTestInput,
-  ProviderTestResult,
   ProviderUpdatePatch,
 } from './providers'
 import type { GenUiState } from './genui'
@@ -1108,6 +1108,11 @@ export interface StoredWorktreeSummary {
 }
 
 export interface SessionSummary {
+  stockMemory?: {
+    ids: string[]
+    revision: string
+    status: import('./stock-memory').StockMemoryStatus
+  }
   id: string
   agentId: AgentId
   projectPath: string
@@ -1824,6 +1829,7 @@ export interface HostContract {
       /** 显式指定本次会话使用的模型服务商；传 null 表示显式切回官方账号；省略时沿用默认配置且不强制隔离。 */
       provider?: SessionProviderView | null
       prompt?: UserContent[]
+      stockMemory?: import('./stock-memory').StockMemory
       preparedId?: string
       // A new worktree, cut from `base`, to work in; `branch` is the user's name for its branch,
       // and `repositories` lists selected source repository roots for multi-repository projects.
@@ -2434,6 +2440,22 @@ export interface HostContract {
   // What the session made, for its card in the sidebar; empty for a session without a thread.
   'sessions.outputs': { params: { sessionId: string }; result: SessionOutputs }
   // Summarizes the messages without a title; empty while a summary of the session runs.
+  'sessions.summarizeStock': {
+    params: { projectPath: string; ids: string[]; correction?: string }
+    result: string
+  }
+  'sessions.getStockMemory': {
+    params: { sessionId: string }
+    result: import('./stock-memory').StockMemory | null
+  }
+  'sessions.setStockMemory': {
+    params: {
+      sessionId: string
+      memory: import('./stock-memory').StockMemory | null
+      revision: string
+    }
+    result: void
+  }
   'sessions.outlineTitles': { params: { sessionId: string }; result: { titles: OutlineTitle[] } }
   // Translates a displayed thinking summary into `language` (a BCP 47 tag) using the configured
   // thinking translation model (or falling back to the lightweight task model) without mutating
@@ -2450,7 +2472,8 @@ export interface HostContract {
   'sessions.watch': { params: { sessionId: string }; result: void }
   'sessions.unwatch': { params: { sessionId: string }; result: void }
   // The sessions a port shows in front, none for a page; a turn that ends out of view is unread.
-  'sessions.show': { params: { sessionIds: string[] }; result: void }
+  // `focused` reports whether that window has OS focus (defaults to true when omitted).
+  'sessions.show': { params: { sessionIds: string[]; focused?: boolean }; result: void }
   'sessions.prompt': {
     params: { sessionId: string; content: UserContent[]; language?: string }
     result: void
@@ -2481,7 +2504,7 @@ export interface HostContract {
     params: { sessionId: string; taskId: string; maxBytes?: number; beforeOffset?: number }
     result: TaskLogResult
   }
-  'sessions.retry': { params: { sessionId: string }; result: void }
+  'sessions.retry': { params: { sessionId: string; resumePartial?: boolean }; result: void }
   // Drops the continuation Kettu planned after the plan window that stopped the last turn resets.
   'sessions.cancelContinue': { params: { sessionId: string }; result: void }
   // Explicitly resumes a session interrupted by a host restart, update, or crash.
@@ -2545,6 +2568,7 @@ export interface HostContract {
       options?: Record<string, string | boolean>
       /** 交接目标使用的模型服务商；传 null 表示显式切回官方账号。 */
       provider?: SessionProviderView | null
+      recoverTurn?: boolean
       summarize?: boolean
       language?: string
     }
@@ -3225,7 +3249,10 @@ export interface HostContract {
   }
   'providers.clearKey': { params: { providerId: string }; result: ProviderEntry }
   'providers.remove': { params: { providerId: string }; result: void }
-  'providers.test': { params: ProviderTestInput; result: ProviderTestResult }
+  'providers.test': {
+    params: ProviderTestInput
+    result: ProviderConnectionTestResult
+  }
   'providers.refreshBalance': {
     params: { providerId: string }
     result: ProviderBalanceReading | null
@@ -3434,6 +3461,9 @@ export const HOST_METHODS = [
   'sessions.search',
   'sessions.find',
   'sessions.outputs',
+  'sessions.summarizeStock',
+  'sessions.getStockMemory',
+  'sessions.setStockMemory',
   'sessions.outlineTitles',
   'sessions.translateThought',
   'sessions.watch',

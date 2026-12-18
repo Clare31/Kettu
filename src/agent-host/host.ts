@@ -1119,7 +1119,7 @@ export class AgentHost {
         await this.plugins.setSetting(pluginId, key, value)
       },
       local: () => this.settingsLocal(),
-      fullAccess: (sessionId) => this.sessions.settingsFullAccess(sessionId),
+      directAccess: (sessionId) => this.sessions.directConfigAccess(sessionId),
       ask: (sessionId, ask) => this.sessions.settingsAsked(sessionId, ask, SETTINGS_WAIT_MS),
       recorded: (sessionId, items) => this.sessions.settingsRecorded(sessionId, items),
       settle: (sessionId, entryId, outcome) =>
@@ -1217,6 +1217,8 @@ export class AgentHost {
           patch: { marketplace: { mcpEdit: { put: servers } } },
         })
       },
+      directSwitch: (sessionId) => this.sessions.directConfigAccess(sessionId),
+      recorded: (sessionId, ask, restore) => this.sessions.mcpRecorded(sessionId, ask, restore),
       ask: (sessionId, ask) => this.sessions.mcpAsked(sessionId, ask, MCP_WAIT_MS),
       settle: (sessionId, entryId, outcome, restore) =>
         this.sessions.mcpSettled(sessionId, entryId, outcome, restore),
@@ -1693,7 +1695,8 @@ export class AgentHost {
     })
     this.artifactService = new ArtifactService({
       platform,
-      ashareCall: (call) => this.ashareCall(call),
+      ashareCall: (call, sessionId) =>
+        this.sessions.runStockTool(sessionId, call, () => this.ashareCall(call)),
       workflow: {
         library: this.workflowLibrary,
         report: (sessionId, input, options) => this.tasks.report(sessionId, input, options),
@@ -1736,6 +1739,8 @@ export class AgentHost {
           this.bots.botIdOfMainSession(caller.sessionId) ??
           this.sessions.botIdOfSession(caller.sessionId),
         requiresConfirmation: (caller) => this.sessions.isExternalBotSession(caller.sessionId),
+        directGlobal: (caller) =>
+          !caller.external && this.sessions.directConfigAccess(caller.sessionId),
         written: (sessionId, write) => this.sessions.memoryWritten(sessionId, write),
         proposed: (sessionId, proposal) =>
           this.sessions.memoryProposed(sessionId, proposal, (entryId) => {
@@ -1882,6 +1887,8 @@ export class AgentHost {
           this.bots.handoffFollowUp(callerSessionId, targetSessionId, text),
         rearmBotWork: (targetHostId, sessionId) =>
           this.bots.rearmForRework(targetHostId, sessionId),
+        botReportsWorkTo: (targetHostId, sessionId, callerSessionId) =>
+          this.bots.reportsWorkSessionTo(targetHostId, sessionId, callerSessionId),
         botTargets: (botId, sessionId) => this.bots.listTargets(botId, sessionId),
         botDispatch: async (params) => {
           const started = await this.bots.dispatchAsking(
@@ -2251,7 +2258,15 @@ export class AgentHost {
       },
       mcp: {
         servers: (sessionId, record, connection, suggests, plan = true) => {
-          const listing = this.agents.toolListing(record.agentId)
+          // Third-party custom providers on Claude Code often do not support Anthropic's Tool
+          // Search `defer_loading` beta and fall back to eagerly declaring every MCP tool schema
+          // on every turn. Use Kettu's compact `core` gateway listing for them so only core tools
+          // are declared upfront while all remaining enabled Kettu tools stay reachable through
+          // `call_kettu_tool`.
+          const listing =
+            record.provider && harnessOf(record.agentId) === 'claude-code'
+              ? 'core'
+              : this.agents.toolListing(record.agentId)
           const skills = this.marketSkills.loadsSkills(record.agentId)
           return this.agents.mcpServersByName(record.agentId)
             ? this.artifactService.folderServers(
@@ -2380,13 +2395,18 @@ export class AgentHost {
           this.fileAccessTools.sessionLeft(sessionId)
           this.browserSites.delete(sessionId)
         },
-        guide: (agentId, suggests, plan = true) =>
-          this.artifactService.guidePrompt(
+        guide: (agentId, suggests, plan = true, record) => {
+          const listing =
+            record?.provider && harnessOf(agentId) === 'claude-code'
+              ? 'core'
+              : this.agents.toolListing(agentId)
+          return this.artifactService.guidePrompt(
             this.marketSkills.loadsSkills(agentId),
-            this.agents.toolListing(agentId),
+            listing,
             suggests,
             plan,
-          ),
+          )
+        },
         turnEnded: (sessionId) => {
           this.artifacts.stopUsing(sessionId)
           this.browserTurnEnded(sessionId)
@@ -2497,6 +2517,7 @@ export class AgentHost {
             await this.env.ready()
             return this.env.agentEnv(agentId)
           },
+          ownPids: () => new Set(this.agents.processes().map((entry) => entry.pid)),
           log,
         }),
       idleRelease: this.idleRelease,
@@ -2550,6 +2571,9 @@ export class AgentHost {
         this.bots?.hasActiveWorkForMainSession(sessionId) ?? false,
       botWorkHasActiveRequest: (sessionId) =>
         this.bots?.hasActiveRequestForWorkSession(sessionId) ?? false,
+      botWorkSuperseded: (sessionId) => this.bots?.isWorkSessionSuperseded(sessionId) ?? false,
+      botWorkReportsTo: (workSessionId, callerSessionId) =>
+        this.bots?.reportsWorkSessionTo(null, workSessionId, callerSessionId) ?? false,
       workflowStepActive: (sessionId) => this.tasks?.isActiveStepSession(sessionId) ?? false,
       botWorkPermissionRequested: (snapshot) => {
         void this.bots?.onWorkPermissionRequested(snapshot).catch((error: unknown) => {
@@ -2769,6 +2793,8 @@ export class AgentHost {
         this.agents.refreshLimits(agentId, { skipCooldown: true, probePlan: false }),
       sessions: {
         createMainSession: (params) => this.sessions.createBotMainSession(params),
+        holdOpening: (sessionId) => this.sessions.holdBotMainOpening(sessionId),
+        releaseOpeningHold: (sessionId) => this.sessions.releaseBotMainOpening(sessionId),
         botMainSessions: (botId) => this.sessions.botMainSessions(botId),
         chatSessionState: (sessionId, botId) => this.sessions.botChatState(sessionId, botId),
         restoreBotChat: (sessionId) => this.sessions.restoreBotChat(sessionId),
@@ -2804,6 +2830,9 @@ export class AgentHost {
           this.options.send({ type: 'host:media-revoke', sessionId })
         },
         cancelSession: (sessionId) => this.sessions.cancel(sessionId),
+        cancelContinue: async (sessionId) => {
+          if (this.sessions.has(sessionId)) await this.sessions.cancelContinue(sessionId)
+        },
         stopSession: async (sessionId) => {
           await this.sessions.stopFromTool(sessionId)
         },
@@ -6761,6 +6790,13 @@ export class AgentHost {
       'sessions.search': ({ query }) => sessions.search(query),
       'sessions.find': ({ sessionId, query }) => sessions.find(sessionId, query),
       'sessions.outputs': ({ sessionId }) => sessions.outputs(sessionId),
+      'sessions.summarizeStock': ({ projectPath, ids, correction }) =>
+        sessions.summarizeStock(projects.match(projectPath).path, ids, correction),
+      'sessions.getStockMemory': ({ sessionId }) => sessions.getStockMemory(sessionId),
+      'sessions.setStockMemory': ({ sessionId, memory, revision }) => {
+        sessions.assertUserWritable(sessionId)
+        sessions.setStockMemory(sessionId, memory, revision)
+      },
       'sessions.outlineTitles': ({ sessionId }) => sessions.outlineTitles(sessionId),
       'sessions.translateThought': (params) => this.translateThought(params),
       'sessions.watch': ({ sessionId }, { portId }) => {
@@ -6773,7 +6809,8 @@ export class AgentHost {
         }
       },
       'sessions.unwatch': ({ sessionId }, { portId }) => sessions.unwatch(sessionId, portId),
-      'sessions.show': ({ sessionIds }, { portId }) => sessions.show(sessionIds, portId),
+      'sessions.show': ({ sessionIds, focused }, { portId }) =>
+        sessions.show(sessionIds, portId, focused),
       'sessions.prompt': ({ sessionId, content, language }, { portId }) => {
         sessions.assertUserWritable(sessionId)
         this.shareSurfaces(sessionId, content)
@@ -6797,7 +6834,7 @@ export class AgentHost {
           ...(maxBytes !== undefined ? { maxBytes } : {}),
           ...(beforeOffset !== undefined ? { beforeOffset } : {}),
         }),
-      'sessions.retry': async ({ sessionId }, { portId }) => {
+      'sessions.retry': async ({ sessionId, resumePartial }, { portId }) => {
         if (sessions.isBotWork(sessionId)) {
           await sessions.assertUserRetryableBotWork(sessionId)
           const rearm = await this.bots.rearmForRework(null, sessionId)
@@ -6811,7 +6848,7 @@ export class AgentHost {
           return
         }
         sessions.assertUserWritable(sessionId)
-        return sessions.retry(sessionId, portId)
+        return sessions.retry(sessionId, portId, resumePartial)
       },
       'sessions.cancelContinue': ({ sessionId }) => {
         sessions.assertUserWritable(sessionId)

@@ -12,16 +12,29 @@ import { StockStatusBadge } from '@renderer/features/sidebar/stock-status-badge'
 import { stockSectorKey, useStocksStore } from '@renderer/stores/stocks'
 import { StockContextPopover } from './stock-context-popover'
 
-export function StockSessionBar({ projectPath }: { projectPath: string }) {
+interface BarProps {
+  projectPath: string
+  sessionId?: string
+  draftKey?: string
+}
+export function StockSessionBar({ projectPath, sessionId, draftKey }: BarProps) {
   const meta = useStocksStore((state) => (projectPath ? state.metaByPath[projectPath] : undefined))
-  return meta ? <StockSessionBarContent projectPath={projectPath} meta={meta} /> : null
+  return meta ? (
+    <StockSessionBarContent
+      projectPath={projectPath}
+      meta={meta}
+      sessionId={sessionId}
+      draftKey={draftKey}
+    />
+  ) : null
 }
 
 function StockSessionBarContent({
   projectPath,
   meta,
-}: {
-  projectPath: string
+  sessionId,
+  draftKey,
+}: BarProps & {
   meta: StockProjectMeta
 }) {
   const { t } = useTranslation(['session', 'sidebar'])
@@ -111,7 +124,12 @@ function StockSessionBarContent({
           <span className="kettu-stock-session-action-label">{thesisLabel}</span>
           {hasThesis && <span className="kettu-stock-thesis-dot" aria-hidden="true" />}
         </Button>
-        <StockContextPopover projectPath={projectPath} now={now} />
+        <StockContextPopover
+          projectPath={projectPath}
+          now={now}
+          sessionId={sessionId}
+          draftKey={draftKey}
+        />
       </div>
     </div>
   )

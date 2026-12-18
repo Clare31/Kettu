@@ -33,6 +33,7 @@ import {
   type PromptResult,
   type RewindPoint,
   type RewoundSession,
+  type SampleNextMessageResult,
   type SessionOptions,
   type SessionSetup,
   type SessionTarget,
@@ -50,7 +51,7 @@ import {
   type MapperEffect,
   type MapperOutput,
 } from '../session-updates'
-import { SIDE_INSTRUCTIONS, sideTurnText } from '../side-chat'
+import { forkPrompt } from '../side-chat'
 import { projectRoots } from '../project-settings'
 import {
   chatGptPlanLabel,
@@ -522,7 +523,26 @@ interface Running {
 
 type ThreadEvent = 'turn' | 'active' | 'inactive'
 
+function isUnsupportedRpcError(error: unknown): boolean {
+  return (
+    error instanceof AgentRequestError &&
+    error.kind === 'agent_error' &&
+    (error.code === METHOD_NOT_FOUND ||
+      /\b(method not found|unknown method|unhandled method|not supported|unsupported|not implemented)\b/i.test(
+        error.message,
+      ))
+  )
+}
+interface ThreadSampleResponse {
+  responseId: string
+  sourceTurnId: string
+  text?: string | null
+  inputTokens?: number | null
+  cachedInputTokens?: number | null
+  outputTokens?: number | null
+}
 interface ThreadRecord {
+  lastCompletedTurnId: string | null
   id: string
   /** The folder the session was opened in; null for a thread Kettu only saw. */
   cwd: string | null
@@ -578,6 +598,7 @@ function threadRecord(
     id,
     settings,
     ...fields,
+    lastCompletedTurnId: null,
     additionalDirectories: [...(fields.additionalDirectories ?? [])],
     running: null,
     prompting: null,
@@ -649,6 +670,8 @@ export class CodexConnection implements AgentConnection {
   private modelsRead: Promise<Model[]> | null = null
   /** Whether app-server accepts `includeHidden` on `model/list`; cleared if an older server rejects it. */
   private modelsIncludeHidden = true
+  /** Set once this Codex process refuses `thread/sample` (< 0.164), skipping further prediction samples. */
+  private threadSampleUnsupported = false
   private initialized = false
   /** The Codex home folder `initialize` reported, for recognizing user-level config files. */
   private codexHome: string | null = null
@@ -1536,8 +1559,9 @@ export class CodexConnection implements AgentConnection {
     const servers = (options.mcpServers ?? []).map((server) =>
       server.type === 'stdio' ? server : { ...server, autoAllow: [] },
     )
-    const own = developerInstructions(options).developerInstructions
     this.hooks.traffic('out', { method: 'sideQuestion', sessionId })
+    // Keep `developerInstructions` identical to the parent thread so OpenAI prompt caching stays
+    // warm across the entire inherited history; `SIDE_INSTRUCTIONS` goes in the tail user turn.
     const response = await this.call<ThreadResponse>('thread/fork', {
       threadId: sessionId,
       cwd,
@@ -1545,7 +1569,7 @@ export class CodexConnection implements AgentConnection {
       sandbox: 'read-only',
       ...(source ? { model: source.model } : {}),
       config: await this.buildSessionConfig(cwd, { ...options, mcpServers: servers }),
-      developerInstructions: own ? `${own}\n\n${SIDE_INSTRUCTIONS}` : SIDE_INSTRUCTIONS,
+      ...developerInstructions(options),
       ephemeral: true,
       excludeTurns: true,
     })
@@ -1573,7 +1597,7 @@ export class CodexConnection implements AgentConnection {
     const stop = (): void => void this.cancel(threadId).catch(() => {})
     signal.addEventListener('abort', stop)
     try {
-      const result = await this.prompt(threadId, [{ type: 'text', text: sideTurnText(ask) }])
+      const result = await this.prompt(threadId, [{ type: 'text', text: forkPrompt(ask) }])
       return {
         text: answer(),
         synthetic: false,
@@ -1586,6 +1610,106 @@ export class CodexConnection implements AgentConnection {
       await this.removeHidden(threadId, (message) =>
         this.hooks.ignored(threadId, `side question fork not removed: ${message}`),
       )
+    }
+  }
+
+  /**
+   * Samples a next-message suggestion via Codex 0.164+ native `thread/sample` without forking the
+   * thread or mutating its prompt prefix. Older servers lacking `thread/sample` degrade silently.
+   */
+  async sampleNextMessage(
+    sessionId: string,
+    prompt: string,
+    signal: AbortSignal,
+    expectedTurnId?: string | null,
+  ): Promise<SampleNextMessageResult | null> {
+    if (this.threadSampleUnsupported || this.isClosed || signal.aborted) return null
+    const record = this.threads.get(sessionId)
+    if (!record || record.hidden || record.running || record.prompting) return null
+    const turnId = expectedTurnId ?? record.lastCompletedTurnId
+    if (!turnId) return null
+    if (
+      expectedTurnId &&
+      record.lastCompletedTurnId &&
+      record.lastCompletedTurnId !== expectedTurnId
+    ) {
+      return null
+    }
+    let requestId: RequestId | null = null
+    const cancelRemote = (): void => {
+      if (requestId !== null && !this.isClosed) {
+        void this.rpc.request('thread/sample/cancel', { requestId }).catch(() => {})
+      }
+    }
+    const pending = this.rpc.request<ThreadSampleResponse>(
+      'thread/sample',
+      {
+        threadId: sessionId,
+        expectedTurnId: turnId,
+        prompt,
+        effort: 'low',
+        threadSource: 'composer_predictions',
+        turnTrigger: 'composer_predictions',
+        responsesapiClientMetadata: { generation_trigger: 'composer_prediction' },
+      },
+      (id) => {
+        requestId = id
+      },
+    )
+    // Suppress unhandled rejection if abort wins the race before the RPC settles.
+    pending.catch(() => {})
+    let onAbort: (() => void) | null = null
+    try {
+      const response = await Promise.race([
+        pending,
+        new Promise<never>((_, reject) => {
+          onAbort = () => {
+            cancelRemote()
+            reject(signal.reason ?? new Error('Aborted'))
+          }
+          if (signal.aborted) onAbort()
+          else signal.addEventListener('abort', onAbort, { once: true })
+        }),
+      ])
+      if (
+        signal.aborted ||
+        record.running ||
+        record.prompting ||
+        response.sourceTurnId !== turnId ||
+        record.lastCompletedTurnId !== turnId
+      )
+        return null
+      const inputTokens = typeof response.inputTokens === 'number' ? response.inputTokens : null
+      const cachedInputTokens =
+        typeof response.cachedInputTokens === 'number' ? response.cachedInputTokens : 0
+      const outputTokens = typeof response.outputTokens === 'number' ? response.outputTokens : null
+      const tokens: TokenTotals | null =
+        inputTokens !== null && outputTokens !== null
+          ? {
+              total: inputTokens + outputTokens,
+              input: Math.max(0, inputTokens - cachedInputTokens),
+              output: outputTokens,
+              thought: null,
+              cacheRead: cachedInputTokens > 0 ? cachedInputTokens : null,
+              cacheWrite: null,
+            }
+          : null
+      return {
+        text: typeof response.text === 'string' ? response.text : null,
+        sourceTurnId: response.sourceTurnId,
+        tokens,
+        model: record.settings.model || null,
+      }
+    } catch (error) {
+      if (signal.aborted) return null
+      const mapped = this.toError(error)
+      if (isUnsupportedRpcError(mapped)) {
+        this.threadSampleUnsupported = true
+        return null
+      }
+      throw mapped
+    } finally {
+      if (onAbort) signal.removeEventListener('abort', onAbort)
     }
   }
 
@@ -1997,6 +2121,7 @@ export class CodexConnection implements AgentConnection {
   private turnStarted(threadId: string, turn: Turn): void {
     const record = this.thread(threadId)
     record.running = { id: turn.id, usage: null, error: null }
+    record.lastCompletedTurnId = null
     record.plan = null
     const prompting = record.prompting
     if (prompting && prompting.turnId === null) {
@@ -2119,6 +2244,7 @@ export class CodexConnection implements AgentConnection {
     const record = this.thread(threadId)
     const running = record.running?.id === turn.id ? record.running : null
     record.running = null
+    record.lastCompletedTurnId = turn.status === 'completed' && turn.id ? turn.id : null
     const usage = running?.usage ?? null
     const tokens = usage ? totals(usage) : null
     if (this.parents.has(threadId)) {
@@ -2137,6 +2263,7 @@ export class CodexConnection implements AgentConnection {
       stopReason: turn.status === 'interrupted' ? 'cancelled' : 'end_turn',
       tokens,
       models: tokens && record.settings.model ? [{ model: record.settings.model, tokens }] : [],
+      ...(turn.id ? { turnId: turn.id } : {}),
     })
     if (plan && turn.status === 'completed' && record.settings.collaboration === 'plan') {
       // The host ends the turn, and with it the turn's requests, once the prompt has answered.
@@ -2407,6 +2534,7 @@ export class CodexConnection implements AgentConnection {
     record: ThreadRecord,
     start: (prompting: Prompting) => Promise<string | null>,
   ): Promise<PromptResult> {
+    record.lastCompletedTurnId = null
     const done = new Promise<PromptResult>((resolve, reject) => {
       record.prompting = { turnId: null, cancel: false, resolve, reject }
     })

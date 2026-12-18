@@ -97,6 +97,7 @@ import {
 import { hostOfSession, sessionTitle, useSessionsStore } from '@renderer/stores/sessions'
 import { useSettingsStore } from '@renderer/stores/settings'
 import { StockPromptTemplates } from '@renderer/features/ashare/stock-prompt-templates'
+import { useStockDrafts } from '@renderer/stores/stock-memory'
 import { StockSessionBar } from '@renderer/features/ashare/stock-session-bar'
 import { useStocksStore } from '@renderer/stores/stocks'
 import { useKettuRoles } from '@renderer/stores/kettu-roles'
@@ -317,7 +318,7 @@ export function NewSessionView({
           </NoDrag>
         )}
       </TopBar>
-      {startPath && <StockSessionBar projectPath={startPath} />}
+      {startPath && <StockSessionBar key={draftKey} projectPath={startPath} draftKey={draftKey} />}
       <ColumnScroller className="flex flex-col pb-(--top-bar)">
         <section className="ui-as-start kettu-start" data-phase="start">
           <StartStyles />
@@ -806,7 +807,7 @@ function DraftComposer({
         role?.ref ?? null,
         hostId,
         paneId,
-        { draft: draftKey, text: baseText },
+        { draft: draftKey, text: baseText, stockMemory: useStockDrafts.getState()[draftKey] },
         providerArg,
       ).finally(releaseAshare)
     } finally {

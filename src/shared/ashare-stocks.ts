@@ -420,6 +420,9 @@ export interface StockUpsertItemInput {
 export type AshareToolCall =
   | {
       kind: 'read_stock_archives'
+      view?: 'compact' | 'standard' | 'full'
+      offset?: number
+      limit?: number
       includeNote?: boolean
       code?: string
       sector?: string
@@ -490,7 +493,33 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
   const { kind, code, projectPath } = record
   switch (kind) {
     case 'read_stock_archives':
-      recordOf(raw, ['kind', 'code', 'sector', 'status', 'includeNote'])
+      recordOf(raw, ['kind', 'code', 'sector', 'status', 'includeNote', 'view', 'offset', 'limit'])
+      if (
+        record.view !== undefined &&
+        record.view !== 'compact' &&
+        record.view !== 'standard' &&
+        record.view !== 'full'
+      )
+        throw new Error('Invalid archive view')
+      if (record.view === 'full' && code === undefined)
+        throw new Error('Full notes require a single stock code')
+      if (record.view === 'compact' && record.includeNote)
+        throw new Error('Compact view excludes notes')
+      if (
+        record.offset !== undefined &&
+        (typeof record.offset !== 'number' ||
+          !Number.isSafeInteger(record.offset) ||
+          record.offset < 0)
+      )
+        throw new Error('Invalid archive offset')
+      if (
+        record.limit !== undefined &&
+        (typeof record.limit !== 'number' ||
+          !Number.isSafeInteger(record.limit) ||
+          record.limit < 1 ||
+          record.limit > 100)
+      )
+        throw new Error('Invalid archive limit')
       if (
         record.includeNote !== undefined &&
         (typeof record.includeNote !== 'boolean' || (record.includeNote && code === undefined))
@@ -499,6 +528,9 @@ export function validateAshareToolCall(raw: unknown): AshareToolCall {
       return {
         kind,
         ...(code === undefined ? {} : { code: toolCode(code) }),
+        ...(record.view ? { view: record.view } : {}),
+        ...(record.limit !== undefined ? { limit: record.limit } : {}),
+        ...(record.offset !== undefined ? { offset: record.offset } : {}),
         ...(record.includeNote ? { includeNote: true } : {}),
         ...stockFilters(record),
       }
@@ -755,7 +787,7 @@ export function inferAshareMarketPhase(now: Date = new Date()): {
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes()
   let phase: AshareMarketPhase = 'intraday'
   if (trading === false) phase = 'closed'
-  else if (minutes < 570) phase = 'pre'
+  else if (minutes < 555) phase = 'pre'
   else if (minutes >= 900) phase = 'post'
   else if (minutes >= 690 && minutes < 780) phase = 'lunch'
   return { phase, tradeDate, calendarConfirmed: trading !== null }

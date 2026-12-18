@@ -334,6 +334,15 @@ export interface SessionToolsDeps {
     targetHostId: string | null,
     sessionId: string,
   ): Promise<{ rollback(): Promise<void> } | null>
+  /**
+   * Whether BotManager already reports completion of `(targetHostId, sessionId)` back to
+   * `callerSessionId`, so generic inter-session reporting should be suppressed.
+   */
+  botReportsWorkTo?(
+    targetHostId: string | null,
+    sessionId: string,
+    callerSessionId: string,
+  ): boolean
   /** Lists authorized computers, projects, and extra folders for a Bot main session. */
   botTargets?(botId: string, sessionId: string): Promise<BotHostTarget[]>
   /** Routes `start_session` from a Bot main conversation through Bot quotas, queue, and ledger. */
@@ -3941,6 +3950,9 @@ export class SessionTools {
         )
       }
     }
+    const localReportFlag =
+      reported &&
+      (session.origin !== 'bot_work' || !this.deps.botReportsWorkTo?.(null, session.id, ownerId))
     if (botId) {
       const level = await this.guardBot(
         caller,
@@ -3958,7 +3970,7 @@ export class SessionTools {
         const from: FromSession = {
           sessionId: caller.sessionId,
           title: this.deps.name(caller.sessionId),
-          ...(reported ? {} : { report: false }),
+          ...(localReportFlag ? {} : { report: false }),
           bot,
         }
         let delivery: ToolDelivery
@@ -3990,7 +4002,7 @@ export class SessionTools {
         {
           sessionId: ownerId,
           title: caller.external ? caller.external.label : this.deps.name(caller.sessionId),
-          ...(reported ? {} : { report: false }),
+          ...(localReportFlag ? {} : { report: false }),
         },
         urgent,
       )

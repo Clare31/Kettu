@@ -5,6 +5,7 @@ import {
   coalescePatches,
   EMPTY_RETRY_CONTENT,
   entryMessageId,
+  entryTextLineage,
   failedAfterTurnEnd,
   failedTurnRetryContent,
   hasTrailingRetryableNotice,
@@ -241,6 +242,17 @@ describe('applyPatches', () => {
     expect(md.startsWith('```\n…\n')).toBe(true)
     expect(md.endsWith('tail-line\n```')).toBe(true)
 
+    const tail = 'b'.repeat(TOOL_OUTPUT_LIMIT - 1) + '\n'
+    const oversized = applyPatches(withNewline, [
+      { op: 'entry.appendOutput', id: 't:1', text: 'xx' + tail },
+    ])
+    const output = (oversized.byId['t:1'] as ToolEntry).content[0]
+    if (output?.type !== 'markdown') throw new Error('Expected fenced tool output')
+    expect(output.trailingNewline).toBe(true)
+    expect(output.markdown.length).toBe(TOOL_OUTPUT_LIMIT + 9)
+    expect(output.markdown.startsWith('```\n…\nb')).toBe(true)
+    expect(output.markdown.endsWith('b\n```')).toBe(true)
+
     // partial 模式下跳过未知条目；非 partial 抛 UnknownEntryError；非 tool 条目抛 Error
     expect(
       applyPatches(state([agent]), [{ op: 'entry.appendOutput', id: 't:missing', text: 'x' }], {
@@ -276,6 +288,24 @@ describe('pages', () => {
 })
 
 describe('applyPatchInPlace', () => {
+  it('keeps text lineage through appends and metadata updates, then resets it on replacement', () => {
+    const initial = state()
+    const original = entryTextLineage(initial.byId['m:1']!)
+    const appended = applyPatchInPlace(initial, { op: 'entry.appendText', id: 'm:1', text: 'lo' })
+    const finished = applyPatchInPlace(appended, {
+      op: 'entry.update',
+      id: 'm:1',
+      changes: { streaming: false },
+    })
+    expect(entryTextLineage(finished.byId['m:1']!)).toBe(original)
+    const replaced = applyPatchInPlace(finished, {
+      op: 'entry.update',
+      id: 'm:1',
+      changes: { markdown: 'World' },
+    })
+    expect(entryTextLineage(replaced.byId['m:1']!)).not.toBe(original)
+  })
+
   const patches: Patch[] = [
     { op: 'entry.appendText', id: 'm:1', text: 'lo' },
     { op: 'entry.add', entry: { kind: 'user', id: 'e:2', content: [] } },

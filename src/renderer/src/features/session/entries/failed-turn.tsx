@@ -29,19 +29,60 @@ export function FailedTurnActions({
   const content = useThreadsStore((s) => failedTurnRetryContent(s.replicas[sessionId], entryId))
   const [retrying, setRetrying] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
+  const { t } = useTranslation('composer')
+  const progress = useThreadsStore((s) => {
+    const thread = s.replicas[sessionId]?.state
+    if (!content || !thread) return null
+    let partial = false
+    for (let i = thread.order.length - 1; i >= 0; i--) {
+      const item = thread.byId[thread.order[i]!]
+      if (item?.kind === 'user') break
+      if (item?.kind === 'tool') return 'tool'
+      if (item?.kind === 'agent' && item.markdown.trim()) partial = true
+    }
+    return partial ? 'partial' : null
+  })
   if (!content) return null
-  const retry = () => {
+  const retry = (resume = false) => {
+    if (retrying || (!resume && progress === 'tool' && !window.confirm(t('confirmWrite')))) return
     setRetrying(true)
     setFailed(null)
     // Held after a success: the actions go once the turn that starts reaches the replica.
-    retryTurn(sessionId, content).catch((e: unknown) => {
+    const detail: { id: string; resume: boolean; request?: Promise<void> } = {
+      id: sessionId,
+      resume,
+    }
+    window.dispatchEvent(new CustomEvent('kettu-recover-turn', { detail }))
+    const request =
+      detail.request ??
+      (resume
+        ? host('sessions.retry', { sessionId, resumePartial: true })
+        : retryTurn(sessionId, content))
+    request.catch((e: unknown) => {
       setFailed(errorMessage(e))
       setRetrying(false)
     })
   }
   return (
     <>
-      <FailedActions className="col-start-2 mt-2" onRetry={retry} retrying={retrying} />
+      <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1">
+        <FailedActions onRetry={() => retry()} retrying={retrying} />
+        {progress && (
+          <Button variant="quiet" size="xs" disabled={retrying} onClick={() => retry(true)}>
+            {t('resumePartial')}
+          </Button>
+        )}
+        <Button
+          variant="quiet"
+          size="xs"
+          disabled={retrying}
+          onClick={() =>
+            window.dispatchEvent(new CustomEvent('kettu-recover-model', { detail: sessionId }))
+          }
+        >
+          {t('chooseOther')}
+        </Button>
+      </div>
       {failed && <p className="col-start-2 mt-1 text-small text-danger">{failed}</p>}
     </>
   )

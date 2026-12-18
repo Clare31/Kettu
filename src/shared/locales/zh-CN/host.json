@@ -199,6 +199,12 @@
     }
   },
   "notice": {
+    "modelUnavailable": "模型不可用，请选择其他模型",
+    "emptyReply": "未收到有效回复，请重试或更换模型。",
+    "rateLimited": "请求过于频繁，请稍后重试或更换模型",
+    "accessDenied": "请检查密钥和模型访问权限",
+    "timeoutReply": "请求超时，服务商可能仍在处理",
+    "disconnected": "服务异常或连接中断",
     "historyUnavailable": {
       "title": "更早的历史记录不可用",
       "description": "{{agent}} 无法回放会话，这个会话将在没有历史记录的情况下继续。"

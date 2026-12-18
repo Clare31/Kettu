@@ -26,6 +26,7 @@ const FALLBACK_TEXT_CHARS = 64 * 1024
  * device tool in its list agy 1.5.14 ran `xcrun` for the user's simulators, so `device_list` is one.
  */
 export const CORE_TOOLS: ReadonlySet<string> = new Set([
+  'read_stock_archives',
   'read_kettu_guide',
   'list_skills',
   'create_artifact',
@@ -41,7 +42,6 @@ export const CORE_TOOLS: ReadonlySet<string> = new Set([
   'get_session',
   'remember',
   'list_workflows',
-  'suggest_workflow',
   'browser_navigate',
   'request_file_access',
 ])

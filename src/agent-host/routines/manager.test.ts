@@ -142,6 +142,7 @@ function setup(overrides?: {
   platform?: Platform
   timings?: { minuteMs: number }
   onCancel?: (sessionId: string, manager: RoutinesManager) => Promise<void> | void
+  summaryOf?: (sessionId: string) => SessionSummary | null
   sessionSummary?: (
     params: Parameters<RoutineSessions['createRun']>[0],
     id: string,
@@ -194,7 +195,7 @@ function setup(overrides?: {
       manager.hooks.sessionGone(sessionId)
     },
     has: (sessionId) => live.has(sessionId),
-    summary: () => null,
+    summary: (sessionId) => overrides?.summaryOf?.(sessionId) ?? null,
   }
   const manager: RoutinesManager = new RoutinesManager({
     userDataPath: '/data',
@@ -815,5 +816,34 @@ describe('RoutinesManager', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('settles timed_out and cancelled runs immediately when sessions.cancel returns on an idle session (#5510)', async () => {
+    const shortRoutine: Routine = { ...ROUTINE, timeLimitMinutes: 15 }
+    const h = setup({
+      initialRoutines: [shortRoutine],
+      timings: { minuteMs: 1 },
+      onCancel: () => {},
+      summaryOf: (id) => ({ id, status: 'ready' }) as SessionSummary,
+    })
+    const sessionId = await h.running()
+
+    await vi.waitFor(() => expect(h.cancelledSessions).toEqual([sessionId]), { timeout: 1000 })
+    await settle()
+    expect(h.shown.get(ID)?.activeRun).toBeNull()
+    expect(h.shown.get(ID)?.lastRun?.status).toBe('timed_out')
+
+    const hCancel = setup({
+      initialRoutines: [ROUTINE],
+      onCancel: () => {},
+      summaryOf: (id) => ({ id, status: 'ready' }) as SessionSummary,
+    })
+    await hCancel.running()
+    const activeRunId = hCancel.shown.get(ID)?.activeRun?.id
+    expect(activeRunId).toBeTruthy()
+    await hCancel.manager.cancelRun(activeRunId!)
+    await settle()
+    expect(hCancel.shown.get(ID)?.activeRun).toBeNull()
+    expect(hCancel.shown.get(ID)?.lastRun?.status).toBe('cancelled')
   })
 })

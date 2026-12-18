@@ -395,6 +395,7 @@ let shownBotChat: string | null = null
 let shownBotHost: string | null = null
 // 主窗口处于隐藏、最小化或应用隐藏态时页面仍保活，但不上报前台查看的会话，直到恢复可见。
 let windowHidden = false
+let windowFocused = isWeb || typeof document === 'undefined' || document.hasFocus()
 
 /** 同步主窗口的隐藏/恢复可见状态，刷新当前前台会话上报。 */
 export function setWindowHidden(hidden: boolean): void {
@@ -442,10 +443,14 @@ function showFront(again = false): void {
       ? [...layoutIds, botMainSessionId]
       : layoutIds,
   )
-  const key = sessionIds.map((id) => `${sessionHost(id) ?? ''}\0${id}`).join('\n')
+  const focused = !windowHidden && windowFocused
+  const key =
+    sessionIds.length === 0
+      ? ''
+      : `${focused}\n${sessionIds.map((id) => `${sessionHost(id) ?? ''}\0${id}`).join('\n')}`
   if (key !== shownSessions || again) {
     shownSessions = key
-    void host('sessions.show', { sessionIds }).catch(() => {})
+    void host('sessions.show', { sessionIds, focused }).catch(() => {})
   }
   const shownChatUnread =
     activeBotId !== null &&
@@ -574,7 +579,11 @@ export function bootstrap(): Promise<unknown> {
   // What the desktop app's main does for its windows; the web client has none of it.
   if (!isWeb) {
     window.kettu.app.onFullScreen?.(setWindowFullScreen)
-    window.kettu.app.onWindowFocus?.((focused) => setWindowBlurred(!focused))
+    window.kettu.app.onWindowFocus?.((focused) => {
+      windowFocused = focused
+      setWindowBlurred(!focused)
+      showFront()
+    })
     initDebug().catch((error: unknown) => console.error('Could not read debug mode', error))
     initBrowser()
     followWindowTitle()

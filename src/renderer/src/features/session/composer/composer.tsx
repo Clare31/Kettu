@@ -250,6 +250,14 @@ export function Composer({
   // A phone has no keys to name.
   const phone = usePhoneWindow()
   const [modelMenuOpen, setModelMenuOpen] = useState(false)
+  const [changingModel, setChangingModel] = useState(false)
+  useEffect(() => {
+    const open = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === sessionId) setModelMenuOpen(true)
+    }
+    window.addEventListener('kettu-recover-model', open)
+    return () => window.removeEventListener('kettu-recover-model', open)
+  }, [sessionId])
   // The models the agent offers may have changed since the session started.
   useEffect(() => {
     if (!modelMenuOpen) return
@@ -358,7 +366,13 @@ export function Composer({
   const can = (holds: boolean, blocked: AttachmentsBlock | null) => ({
     canDelegateSend:
       activeDelegate !== null && !starting && !heldOutside && !delegating && holds && !blocked,
-    canSend: idle && holds && !blocked && (!mustSwitch || pending !== null),
+    canSend:
+      (idle ||
+        ((status === 'failed' || status === 'auth_required') &&
+          !!(pending || providerSwitch?.mode === 'handoff'))) &&
+      holds &&
+      !blocked &&
+      (!mustSwitch || pending !== null),
     // During an active turn the primary shortcut queues or steers by setting; while idle-waiting
     // on background work, follow-ups go straight into the session via `sessions.queue`.
     canQueue:
@@ -654,6 +668,7 @@ export function Composer({
   // with a selected delegation recipient spawns a child session directly; a message that hands the
   // session to another agent goes as that agent's first turn.
   const send = (now = { canDelegateSend, canSend, canQueue }) => {
+    if (changingModel) return
     if (openSwarmBoardLocally()) return
     if (activeDelegate) {
       if (now.canDelegateSend) delegateNow()
@@ -743,6 +758,14 @@ export function Composer({
   const switchNow = () => {
     const now = useAgentSwitchStore.getState().pending[sessionId]
     if (!now) return
+    if (
+      !window.confirm(
+        t('transfer', {
+          target: now.provider ? providerNameOf(now.provider.providerId) : now.agentId,
+        }),
+      )
+    )
+      return
     const { taken, sent, content, commentIds } = takeContent()
     useSuggestionsStore.getState().stopEditing(sessionId)
     const releaseSuggestion = suppressSuggestion(sessionId)
@@ -829,6 +852,52 @@ export function Composer({
       })
   }
 
+  const recoverHandoff = useEffectEvent(
+    (event: CustomEvent<{ id: string; resume: boolean; request?: Promise<void> }>) => {
+      if (event.detail.id !== sessionId || event.detail.request) return
+      if (changingModel) {
+        event.detail.request = Promise.reject(new Error(t('switchBusy')))
+        return
+      }
+      if (!pending && providerSwitch?.mode !== 'handoff') return
+      const target = pending?.provider ?? effectiveProvider
+      if (
+        pending &&
+        !window.confirm(
+          t('transfer', {
+            target: pending.provider
+              ? providerNameOf(pending.provider.providerId)
+              : pending.agentId,
+          }),
+        )
+      ) {
+        event.detail.request = Promise.reject(new Error(t('cancelNext')))
+        return
+      }
+      const options =
+        pending?.values ??
+        (!target && model && providerSwitch ? { [model.id]: providerSwitch.targetModel } : {})
+      event.detail.request = host('sessions.switchAgent', {
+        sessionId,
+        agentId: pending?.agentId ?? session.agentId,
+        provider: pending ? pending.provider : target,
+        options,
+        recoverTurn: true,
+        content: [
+          { type: 'text', text: event.detail.resume ? t('resumePrompt') : t('repeatPrompt') },
+        ],
+      }).then(() => {
+        setPendingSwitch(sessionId, null)
+        setProviderSwitch(null)
+      })
+    },
+  )
+  useEffect(() => {
+    const listener = (e: Event) =>
+      recoverHandoff(e as CustomEvent<{ id: string; resume: boolean; request?: Promise<void> }>)
+    window.addEventListener('kettu-recover-turn', listener)
+    return () => window.removeEventListener('kettu-recover-turn', listener)
+  }, [])
   const handleSelectProvider = (selection: ProviderModelSelection): void => {
     setConfigError(null)
     setProviderDown(null)
@@ -874,12 +943,23 @@ export function Composer({
         : t('providers.officialGroup')
     const targetProviderName = selection.provider ? selection.provider.name : officialLabel
 
-    if (selection.mode.kind === 'in-place') {
+    if (changingModel) return
+    if (activeRunning && (selection.mode.kind === 'handoff' || !currentView || !nextView)) {
+      setConfigError(t('waitTurn'))
+      return
+    }
+    if (
+      (currentView?.providerId !== nextView?.providerId || selection.mode.kind === 'handoff') &&
+      !window.confirm(t('transfer', { target: targetProviderName }))
+    )
+      return
+    if ((activeRunning && nextView) || selection.mode.kind === 'in-place') {
+      setChangingModel(true)
       setProviderSwitch(null)
       void host('sessions.setProvider', {
         sessionId,
         provider: nextView,
-        sameProtocol: false,
+        sameProtocol: selection.mode.kind === 'same-protocol',
       })
         .then(() => {
           if (nextView === null && model && selection.modelId) {
@@ -888,6 +968,7 @@ export function Composer({
           return true
         })
         .catch((e: unknown) => setConfigError(errorMessage(e)))
+        .finally(() => setChangingModel(false))
       return
     }
 
@@ -900,15 +981,18 @@ export function Composer({
         previousTarget,
         previousModelValue,
       }
+      setChangingModel(true)
       setProviderSwitch(nextNotice)
       void host('sessions.setProvider', {
         sessionId,
         provider: nextView,
         sameProtocol: true,
-      }).catch((e: unknown) => {
-        setProviderSwitch(null)
-        setConfigError(errorMessage(e))
       })
+        .catch((e: unknown) => {
+          setProviderSwitch(null)
+          setConfigError(errorMessage(e))
+        })
+        .finally(() => setChangingModel(false))
       return
     }
 
@@ -1394,6 +1478,38 @@ export function Composer({
       }}
       data-editing-workflow={editingSuggestion ? '' : undefined}
     >
+      {changingModel && (
+        <div role="status" className="px-3 py-1 text-small text-muted-foreground">
+          {t('switchBusy')}
+        </div>
+      )}
+      {session.nextModel && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 px-3 py-1 text-small text-muted-foreground"
+        >
+          {t('nextModel', {
+            model: session.nextModel.provider
+              ? providerNameOf(session.nextModel.provider.providerId) +
+                ' · ' +
+                session.nextModel.model
+              : session.nextModel.model,
+          })}
+          <button
+            type="button"
+            className="hover:text-foreground"
+            onClick={() => {
+              if (session.provider)
+                void host('sessions.setProvider', { sessionId, provider: session.provider }).catch(
+                  (e: unknown) => setConfigError(errorMessage(e)),
+                )
+              else if (model) void set(model.id, model.value)
+            }}
+          >
+            {t('cancelNext')}
+          </button>
+        </div>
+      )}
       <AnimatePresence initial={false}>
         {activeProviderDown ? (
           <ProviderDownNotice
@@ -1638,7 +1754,7 @@ export function Composer({
               outOfCredit={!!outOfCredit}
               source={agent?.version ? `${agent.harnessName} ${agent.version}` : null}
               onSwitchAgent={() => setChoosingAgent(true)}
-              canSwitchAgent={idle}
+              canSwitchAgent={idle || status === 'failed' || status === 'auth_required'}
               activeProvider={effectiveProvider}
               hasTurns={hasTurns}
               onSelectProvider={handleSelectProvider}

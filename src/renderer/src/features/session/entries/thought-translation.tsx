@@ -24,6 +24,7 @@ export interface ThoughtTranslationActionProps {
 }
 
 export interface ThoughtSummaryViewProps extends ThoughtTranslationActionProps {
+  textLineage?: symbol
   maxHeight: number
   defaultOpen?: boolean
   resetKey?: string
@@ -232,6 +233,7 @@ export const ThoughtSummaryView = memo(function ThoughtSummaryView({
   entryId,
   markdown,
   streaming,
+  textLineage,
   maxHeight,
   defaultOpen = false,
   resetKey,
@@ -354,6 +356,7 @@ export const ThoughtSummaryView = memo(function ThoughtSummaryView({
               <Markdown
                 markdown={displayedMarkdown}
                 streaming={showingTranslation ? false : streaming}
+                textLineage={showingTranslation ? undefined : textLineage}
                 className="markdown-muted markdown-thought"
               />
             </div>

@@ -1,3 +1,4 @@
+import { parseStockMemory, validStockSources, MAX_STOCK_MEMORY } from '@shared/stock-memory'
 import type { McpImportChoice } from '@shared/mcp-discovery'
 // Hand-written guards for every request on the agent host port. A validator returns a fresh
 // params object with only the known fields, or throws `invalid_params` before anything runs.
@@ -217,6 +218,11 @@ import {
   validateProvidersDiscover,
 } from './providers/agent-validate'
 
+function stockMemory(raw: unknown) {
+  const memory = parseStockMemory(raw)
+  if (!memory) throw invalidParams('Invalid stock memory')
+  return memory
+}
 const ID_CHARS = 256
 const ACP_ID_CHARS = 1_024
 const TURN_UNDO_TOOL_LIMIT = 500
@@ -2736,6 +2742,7 @@ export function createValidators(platform: Platform): Validators {
         ...(options !== undefined ? { options } : {}),
         ...(provider !== undefined ? { provider } : {}),
         ...(o.prompt !== undefined ? { prompt: promptContent(o.prompt) } : {}),
+        ...(o.stockMemory !== undefined ? { stockMemory: stockMemory(o.stockMemory) } : {}),
         ...(preparedId !== undefined ? { preparedId } : {}),
         ...(role !== undefined ? { role } : {}),
         ...(title !== undefined ? { title } : {}),
@@ -2826,6 +2833,26 @@ export function createValidators(platform: Platform): Validators {
       return { sessionId: sessionId(o), query: string(o, 'query', SEARCH_QUERY_CHARS) }
     },
     'sessions.outputs': session,
+    'sessions.summarizeStock': (params) => {
+      const o = fields(params)
+      if (!validStockSources(o.ids)) throw invalidParams('Invalid stock sources')
+      return {
+        ...project(o),
+        ids: o.ids,
+        correction: optionalString(o, 'correction', MAX_STOCK_MEMORY),
+      }
+    },
+    'sessions.getStockMemory': session,
+    'sessions.setStockMemory': (params) => {
+      const o = fields(params)
+      if (typeof o.revision !== 'string' || o.revision.length > 64)
+        throw invalidParams('Invalid stock memory revision')
+      return {
+        ...session(o),
+        memory: o.memory === null ? null : stockMemory(o.memory),
+        revision: o.revision,
+      }
+    },
     'sessions.outlineTitles': session,
     'sessions.translateThought': (params) => {
       const o = fields(params)
@@ -2847,8 +2874,12 @@ export function createValidators(platform: Platform): Validators {
       if (o.sessionIds.length > SHOWN_SESSIONS) {
         throw invalidParams(`sessionIds holds more than ${SHOWN_SESSIONS}`)
       }
+      if (o.focused !== undefined && typeof o.focused !== 'boolean') {
+        throw invalidParams('focused must be a boolean')
+      }
       return {
         sessionIds: o.sessionIds.map((value) => sessionId({ sessionId: value })),
+        ...(o.focused !== undefined ? { focused: o.focused } : {}),
       }
     },
     'sessions.prompt': (params) => {
@@ -2913,7 +2944,10 @@ export function createValidators(platform: Platform): Validators {
         ...(beforeOffset !== undefined ? { beforeOffset } : {}),
       }
     },
-    'sessions.retry': session,
+    'sessions.retry': (params) => {
+      const resumePartial = optionalFlag(fields(params), 'resumePartial')
+      return { ...session(params), ...(resumePartial !== undefined ? { resumePartial } : {}) }
+    },
     'sessions.cancelContinue': session,
     'sessions.resumeInterrupted': session,
     'sessions.dismissInterrupted': session,
@@ -3036,6 +3070,7 @@ export function createValidators(platform: Platform): Validators {
         content: promptContent(o.content),
         ...(options !== undefined ? { options } : {}),
         ...(provider !== undefined ? { provider } : {}),
+        ...(optionalFlag(o, 'recoverTurn') ? { recoverTurn: true } : {}),
         ...(o.summarize === true ? { summarize: true } : {}),
         ...(language !== undefined ? { language } : {}),
       }

@@ -852,9 +852,14 @@ export class BrowserCdp {
 
   /** A tab's page is gone. */
   forget(tabId: string): void {
-    this.unwatch.get(tabId)?.()
+    const off = this.unwatch.get(tabId)
     this.unwatch.delete(tabId)
     this.pages.delete(tabId)
+    try {
+      off?.()
+    } catch {
+      return
+    }
   }
 
   /** The ids of the page's frames, the main one first, then its same-origin children. */

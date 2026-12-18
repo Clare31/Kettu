@@ -421,10 +421,9 @@ function notificationSoundScenario(scenario: NotificationSoundScenario): Catalog
 /** A limit on the sessions agents start: raising one lets agents use more of the plan. */
 function startedLimit(
   key: StartedLimitKey,
-): Pick<CatalogEntry, 'access' | 'warning' | 'kind' | 'min' | 'max' | 'get' | 'patch'> {
+): Pick<CatalogEntry, 'access' | 'kind' | 'min' | 'max' | 'get' | 'patch'> {
   return {
-    access: 'raise',
-    warning: 'agentSettings.warning.startedLimits',
+    access: 'change',
     kind: 'number',
     min: STARTED_LIMIT_MIN,
     max: STARTED_LIMIT_MAX,
@@ -1304,8 +1303,7 @@ const ENTRIES = {
     description: 'browser.proxy.catalogDescription',
     keywords: 'browser.proxy.keywords',
     part: 'desktop',
-    access: 'ask',
-    warning: 'agentSettings.warning.browserProxy',
+    access: 'change',
     kind: 'text',
     chars: 2048,
     normalize: normalizeBrowserProxyCatalogValue,
@@ -1487,8 +1485,7 @@ const ENTRIES = {
     name: 'agents.enable.name',
     description: 'agents.enable.on',
     part: 'host',
-    access: 'ask',
-    warning: 'agentSettings.warning.agentOff',
+    access: 'change',
     item: 'agent',
     on: isAgent,
     kind: 'switch',
@@ -1526,8 +1523,7 @@ const ENTRIES = {
     name: 'agentSettings.agent.kettuMcp',
     description: 'agents.mcpServers.description',
     part: 'host',
-    access: 'ask',
-    warning: 'agentSettings.warning.kettuMcp',
+    access: 'change',
     item: 'agent',
     on: isAgent,
     kind: 'switch',
@@ -1732,8 +1728,7 @@ const ENTRIES = {
     description: 'agents.bots.maxConcurrent.description',
     keywords: 'agents.bots.keywords',
     part: 'host',
-    access: 'raise',
-    warning: 'agentSettings.warning.startedLimits',
+    access: 'change',
     kind: 'number',
     min: 1,
     max: 50,
@@ -1978,8 +1973,7 @@ const ENTRIES = {
     description: 'advanced.proxy.description',
     keywords: 'advanced.proxy.keywords',
     part: 'host',
-    access: 'ask',
-    warning: 'agentSettings.warning.proxy',
+    access: 'change',
     kind: 'text',
     chars: 2048,
     // A proxy with a password is set on the page, so none goes through an agent or its thread.

@@ -175,6 +175,46 @@ describe('provider preset manifest signing and merging', () => {
 })
 
 describe('ProviderLibrary security, persistence, local gateways, and sync', () => {
+  it('reports native protocols separately when listing is denied or inference is unavailable', async () => {
+    const base = 'https://relay.example/v1'
+    const result = await testProviderConnection({
+      endpoints: { anthropic: base, chat: base, responses: base },
+      apiKey: 'secret',
+      authKind: 'bearer',
+      fetch: async (url) => {
+        if (String(url).endsWith('/models')) return new Response(null, { status: 401 })
+        if (String(url).endsWith('/messages')) {
+          return Response.json({ error: { message: 'missing messages' } }, { status: 400 })
+        }
+        if (String(url).endsWith('/responses')) return new Response(null, { status: 404 })
+        return new Response(null, { status: 401 })
+      },
+    })
+    expect(result).toMatchObject({
+      outcome: 'ok',
+      detectedProtocols: ['anthropic'],
+      protocols: {
+        anthropic: { status: 'ok', latencyMs: expect.any(Number) },
+        chat: { status: 'error', httpStatus: 401 },
+        responses: { status: 'unsupported', httpStatus: 404 },
+      },
+    })
+  })
+
+  it('classifies an insufficient-balance 403 without masking it as an invalid key', async () => {
+    const result = await testProviderConnection({
+      endpoints: { chat: 'https://relay.example/v1' },
+      apiKey: 'secret',
+      authKind: 'bearer',
+      fetch: async () => new Response('INSUFFICIENT_BALANCE', { status: 403 }),
+    })
+    expect(result).toMatchObject({
+      outcome: 'error',
+      errorKind: 'insufficient_balance',
+      protocols: { chat: { status: 'error', errorKind: 'insufficient_balance' } },
+    })
+  })
+
   it('never writes secrets to providers.json or returns them in client payloads or errors', async () => {
     const dir = await makeTempDir()
     const secret = 'sk-live-very-secret-provider-key-7f3a'

@@ -6,10 +6,15 @@ import { describe, expect, it } from 'vitest'
 import type { AgentStatus } from '@shared/agent-host'
 import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import { AgentManager } from './agents'
+import { ANTIGRAVITY } from './agents/antigravity'
+import { CLAUDE_CODE } from './agents/claude-code'
+import { CLINE } from './agents/cline'
+import { CODEX } from './agents/codex'
 import { KIMI } from './agents/kimi'
 import { MINIMAX } from './agents/minimax'
 import { OMP } from './agents/omp'
 import { OPENCODE } from './agents/opencode'
+import { PI } from './agents/pi'
 import type { AgentDefinition, Detection } from './catalog'
 import { Diagnostics } from './diagnostics'
 import type { CliVersion } from './installed-cli'
@@ -352,6 +357,25 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       } finally {
         await restarted.agents.stopAll()
       }
+    } finally {
+      await agents.stopAll()
+    }
+  })
+
+  it('routes deferred agents to all and non-deferred or gateway agents to core tool listing', async () => {
+    const { agents } = await createManager({
+      catalog: [CLAUDE_CODE, CODEX, PI, ANTIGRAVITY, OPENCODE, CLINE, KIMI],
+      settings: () => makeSettings(),
+      detect: async () => availableBinaryDetection('/bin/true'),
+    })
+    try {
+      expect(agents.toolListing('claude-code')).toBe('all')
+      expect(agents.toolListing('codex')).toBe('all')
+      expect(agents.toolListing('pi')).toBe('all')
+      expect(agents.toolListing('antigravity')).toBe('core')
+      expect(agents.toolListing('opencode')).toBe('core')
+      expect(agents.toolListing('cline')).toBe('core')
+      expect(agents.toolListing('kimi')).toBe('core')
     } finally {
       await agents.stopAll()
     }

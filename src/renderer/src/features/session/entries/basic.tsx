@@ -16,7 +16,12 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { RoutineRef } from '@shared/routines'
 import { parseGenUiActionNotice } from '@shared/genui'
-import { isKettuDividerEvent, parseAgyInlineWarning, sessionReportFrom } from '@shared/thread'
+import {
+  entryTextLineage,
+  isKettuDividerEvent,
+  parseAgyInlineWarning,
+  sessionReportFrom,
+} from '@shared/thread'
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import {
   Collapsible,
@@ -41,7 +46,7 @@ import { CarriedImage } from '../media/carried-image'
 import { CarriedMedia } from '../media/carried-media'
 import { EntryIdContext, SessionIdContext } from '../media/grants'
 import { TurnDots } from '../turn-dots'
-import { writingId } from '../turn-phase'
+import { replicaWritingId } from '../turn-phase'
 import { useEntry, useEntryAnimation } from '../use-thread'
 import { ConfigWarningEntry } from './config-warning'
 import { CutTurnEnd } from './cut-turn'
@@ -222,7 +227,7 @@ export const AgentEntry = memo(function AgentEntry({ sessionId, entryId }: Entry
   const { t } = useTranslation('session')
   const entry = useEntry(sessionId, entryId, 'agent')
   const animation = useEntryAnimation(sessionId, entryId)
-  const writing = useThreadsStore((s) => writingId(s.replicas[sessionId]?.state) === entryId)
+  const writing = useThreadsStore((s) => replicaWritingId(s.replicas[sessionId]) === entryId)
   // A reply shown already written never shows its label, so only one written while shown has the
   // dots, for the label to fade out when it is done.
   const [wrote, setWrote] = useState(writing)
@@ -230,7 +235,9 @@ export const AgentEntry = memo(function AgentEntry({ sessionId, entryId }: Entry
   if (!entry) return null
   // Legacy threads recorded before host-side interception kept agy's inline warnings as agent text.
   const inlineWarning =
-    entry.attachments.length === 0 ? parseAgyInlineWarning(entry.markdown) : null
+    !entry.streaming && entry.attachments.length === 0
+      ? parseAgyInlineWarning(entry.markdown)
+      : null
   if (inlineWarning) {
     return (
       <Alert variant="error" className={cn('ks-notice', animation)} data-entry-id={entryId}>
@@ -263,7 +270,11 @@ export const AgentEntry = memo(function AgentEntry({ sessionId, entryId }: Entry
         <SessionIdContext value={sessionId}>
           <EntryIdContext value={entryId}>
             <ReplyContext value={sessionId}>
-              <Markdown markdown={entry.markdown} streaming={entry.streaming} />
+              <Markdown
+                markdown={entry.markdown}
+                streaming={entry.streaming}
+                textLineage={entryTextLineage(entry)}
+              />
             </ReplyContext>
           </EntryIdContext>
         </SessionIdContext>
@@ -310,6 +321,7 @@ export const ThoughtEntry = memo(function ThoughtEntry({ sessionId, entryId }: E
       entryId={entryId}
       markdown={entry.markdown}
       streaming={entry.streaming}
+      textLineage={entryTextLineage(entry)}
       maxHeight={90}
       defaultOpen={thoughtExpand === 'expanded'}
       resetKey={thoughtExpand}
@@ -493,7 +505,11 @@ export const CompactionEntry = memo(function CompactionEntry({ sessionId, entryI
           <div className="mb-1 text-[10px] leading-4 font-medium tracking-[0.5px] uppercase">
             {t('compaction.summary')}
           </div>
-          <Markdown markdown={entry.summary} className="markdown-muted" />
+          <Markdown
+            markdown={entry.summary}
+            textLineage={entryTextLineage(entry)}
+            className="markdown-muted"
+          />
         </div>
       </CollapsibleContent>
     </Collapsible>

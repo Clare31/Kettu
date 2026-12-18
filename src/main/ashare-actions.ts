@@ -45,8 +45,7 @@ async function readArchives(
   userDataDir: string,
   call: Extract<AshareToolCall, { kind: 'read_stock_archives' }>,
 ) {
-  const market = await ensureMarketWorkspace(rootPath)
-  const stocks = (await scanStocksRoot(rootPath)).filter(
+  const matches = (await scanStocksRoot(rootPath)).filter(
     ({ meta }) =>
       meta.kind === 'stock' &&
       (!call.code || meta.code === call.code) &&
@@ -56,6 +55,23 @@ async function readArchives(
         meta.concepts?.includes(call.sector)) &&
       (!call.status || meta.status === call.status),
   )
+  const offset = call.offset ?? 0
+  const limit = call.limit ?? (call.view === 'compact' ? 30 : matches.length)
+  const stocks = matches.slice(offset, offset + limit)
+  const end = offset + stocks.length
+  const page = { total: matches.length, offset, nextOffset: end < matches.length ? end : null }
+  if (call.view === 'compact')
+    return {
+      ...page,
+      stocks: stocks.map(({ meta }) => ({
+        code: meta.code,
+        name: meta.name,
+        status: meta.status,
+        sector: meta.sector ?? null,
+        currentRole: meta.currentRole ?? null,
+      })),
+    }
+  const market = await ensureMarketWorkspace(rootPath)
   const paths = [market.path, ...stocks.map(({ path }) => path)]
   const plans: Record<string, StockTradePlan> = {}
   const theses: Record<string, StockThesis> = {}
@@ -79,10 +95,13 @@ async function readArchives(
     currentRole: meta.currentRole ?? null,
     tradePlan: plans[path] ?? null,
     planStatus: plans[path] ? planDateLabel(plans[path].tradeDate, now) : null,
-    ...(call.includeNote && meta.code === call.code ? { thesis: theses[path] ?? null } : {}),
+    ...((call.includeNote || call.view === 'full') && meta.code === call.code
+      ? { thesis: theses[path] ?? null }
+      : {}),
     thesisSummary: theses[path] ? formatStockThesisSummary(theses[path]) : null,
   })
   return {
+    ...(call.limit !== undefined || call.offset !== undefined ? page : {}),
     market: summary(market),
     stocks: stocks.map((stock) => ({ ...summary(stock), concepts: stock.meta.concepts ?? [] })),
     pinnedSectors: await getPinnedSectors(userDataDir),

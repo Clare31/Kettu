@@ -79,3 +79,54 @@
 button.kettu-ashare-pill:hover {
   background: var(--bg-hover);
 }
+
+.stock-memory-tabs::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--spacing) / 2) auto calc(var(--spacing) / 2) calc(var(--spacing) / 2);
+  width: calc(50% - var(--spacing) / 2);
+  border-radius: var(--radius-md);
+  background: var(--segment-thumb);
+  box-shadow: var(--segment-thumb-shadow);
+}
+.stock-memory-tabs[data-memory='true']::before {
+  transform: translateX(100%);
+}
+.stock-memory-tabs [data-slot='tabs-trigger'][data-active] {
+  background: transparent;
+  box-shadow: none;
+}
+.stock-memory-row[data-checked='true'] {
+  background: var(--control-on-tint);
+}
+.stock-memory-row[data-checked='true'] .stock-memory-phase {
+  color: var(--control-on);
+}
+.stock-memory-sync::before {
+  content: '';
+  width: calc(var(--spacing) * 1.5);
+  height: calc(var(--spacing) * 1.5);
+  border-radius: 50%;
+  background: var(--attention-dot);
+}
+.stock-memory-sync[data-sync='synced']::before {
+  background: var(--success);
+}
+.stock-memory-sync[data-sync='failed']::before {
+  background: var(--danger);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stock-memory-tabs::before {
+    transition: transform var(--duration-base) var(--ease-standard);
+  }
+  .stock-memory-enter,
+  .stock-memory-row [data-slot='checkbox-indicator'] {
+    @apply animate-in fade-in-0 duration-(--duration-fast) ease-standard;
+  }
+  .stock-memory-enter {
+    @apply slide-in-from-bottom-1;
+  }
+  .stock-memory-row [data-slot='checkbox-indicator'] {
+    @apply zoom-in-75;
+  }
+}

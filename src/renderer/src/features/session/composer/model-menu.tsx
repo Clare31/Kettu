@@ -184,10 +184,11 @@ export function ModelMenu({
   const switchLine = useSwitchLine(harness)
   const effortControl = useSettingsStore((s) => s.settings.appearance.effortControl)
   const choices = model?.choices
+  const recent = useAgentOptionsStore((s) => optionsOn(s, hostId)[agentId]?.recent)
   const favorites = useAgentOptionsStore((s) => optionsOn(s, hostId)[agentId]?.pinned)
   const lists = useMemo(
-    () => modelLists(choices ?? [], modelValue, { pinned: favorites }),
-    [choices, modelValue, favorites],
+    () => modelLists(choices ?? [], modelValue, { pinned: favorites, recent }),
+    [choices, modelValue, favorites, recent],
   )
 
   const [innerOpen, setInnerOpen] = useState(false)
@@ -351,7 +352,7 @@ export function ModelMenu({
         rows.push({
           id: encodeProviderModelChoice(provider.id, entry.id),
           name: entry.name || entry.id,
-          description: desc,
+          description: unreachable ? t('unavailable') : desc,
           icon: (
             <ProviderMark
               name={provider.name}

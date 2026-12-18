@@ -99,6 +99,21 @@ it('keeps first-turn data separate from live changes and legacy session roles', 
   const initial = await prepareStockContext(args)
   expect(initial?.text).toContain('中军')
   expect(await prepareStockContext({ ...args, previous: initial?.state })).toBeNull()
+  const withMemory = { ...args, memory: 'morning analysis', memoryRevision: 'v1' }
+  const injected = await prepareStockContext({ ...withMemory, previous: initial?.state })
+  expect(injected?.text).toContain('morning analysis')
+  expect(await prepareStockContext({ ...withMemory, previous: injected?.state })).toBeNull()
+  const edited = await prepareStockContext({
+    ...args,
+    previous: injected?.state,
+    memory: 'corrected analysis',
+    memoryRevision: 'v2',
+  })
+  expect(edited?.text).toContain('corrected analysis')
+  expect(edited?.text).not.toContain('morning analysis')
+  const cleared = await prepareStockContext({ ...args, previous: edited?.state })
+  expect(cleared?.text).toContain('已移除')
+  expect(await prepareStockContext({ ...args, previous: cleared?.state })).toBeNull()
   await writeFile(
     file,
     JSON.stringify({

@@ -259,6 +259,39 @@ describe('A-share MCP tools', () => {
     expect(calls[5]).toMatchObject({ projectPath: '/repo', note: { coreLogic: 'Breakout thesis' } })
   })
 
+  it('keeps archive reads direct and validates every stock write behind the core gateway', async () => {
+    const calls: AshareToolCall[] = []
+    const service = await started(async (call) => {
+      calls.push(call)
+      return { ok: true, data: { kind: call.kind } }
+    })
+    const listed = await answer<{ tools: Tool[] }>(service, 'tools/list', {}, 'core')
+    expect(
+      listed.result?.tools.filter((t) => ASHARE_TOOL_NAMES.includes(t.name)).map((t) => t.name),
+    ).toEqual(['read_stock_archives'])
+    for (const tool of ASHARE_TOOL_NAMES.slice(1)) {
+      expect((await viaGateway(service, { tool })).isError).toBeFalsy()
+      expect(
+        (await viaGateway(service, { tool, arguments: { sessionId: 'another' } })).isError,
+      ).toBe(true)
+    }
+    expect(calls).toEqual([])
+    const result = await viaGateway(service, {
+      tool: 'set_stock_research_role',
+      arguments: { role: null, scope: 'session' },
+    })
+    expect(result.isError).toBeFalsy()
+    expect(calls).toEqual([
+      {
+        kind: 'set_stock_research_role',
+        role: null,
+        scope: 'session',
+        projectPath: '/repo',
+        sessionId: 's1',
+      },
+    ])
+  })
+
   it('blocks invalid payloads and caller overrides before reaching main', async () => {
     const calls: AshareToolCall[] = []
     const service = await started(async (call) => {
@@ -1999,7 +2032,13 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
       off: true,
     })
     expect(summaries.find((t) => t.name === 'read_kettu_guide')?.locked).toBe(true)
-    expect(summaries.find((t) => t.name === 'create_artifact')?.bytes).toBeGreaterThan(100)
+    const createSummary = summaries.find((t) => t.name === 'create_artifact')
+    const createTool = tools.find((t) => t.name === 'create_artifact')!
+    // toolSummaries.bytes 仅统计实际声明给模型的字段（declared），不含 outputSchema 等本地校验元数据。
+    expect(createSummary?.bytes).toBe(
+      Buffer.byteLength(JSON.stringify(declared(createTool)), 'utf8'),
+    )
+    expect(createSummary?.bytes).toBeLessThan(Buffer.byteLength(JSON.stringify(createTool), 'utf8'))
 
     // 3. 系统提示词与 autoAllow 同步移除被禁用的能力与 PLAN_PROMPT
     const [server] = service.servers('s1', '/repo', 'all', false, true, true)

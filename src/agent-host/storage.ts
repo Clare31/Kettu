@@ -1,5 +1,6 @@
 // The host's JSON files: versioned, migrated at load, written atomically and debounced.
 
+import { parseStockMemory, type StockMemory } from '@shared/stock-memory'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -468,6 +469,8 @@ export interface SessionRole {
 }
 
 export interface SessionRecord {
+  stockMemory?: StockMemory
+  stockMemoryRevision?: string
   id: string
   agentId: AgentId
   acpSessionId: string
@@ -1665,6 +1668,13 @@ export function parseSessionsFile(data: Record<string, unknown>): SessionsFile |
       ...sessionProviderOf(item.provider),
       ...(item.explicitOfficial === true ? { explicitOfficial: true as const } : {}),
       ...configValuesOf(item.config),
+      ...(item.stockMemory
+        ? {
+            stockMemory: parseStockMemory(item.stockMemory),
+            stockMemoryRevision:
+              typeof item.stockMemoryRevision === 'string' ? item.stockMemoryRevision : undefined,
+          }
+        : {}),
       ...(isTime(item.pinnedAt) ? { pinnedAt: item.pinnedAt } : {}),
       ...(isTime(item.archivedAt) ? { archivedAt: item.archivedAt } : {}),
       ...leftSubSessionsOf(item.leftSubSessions),

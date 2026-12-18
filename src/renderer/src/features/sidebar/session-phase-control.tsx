@@ -76,7 +76,7 @@ export function SessionPhaseControl({
                     .setSessionDate(summary.id, { tradeDate: date, phase: value })
               }}
             >
-              {STOCK_SESSION_PHASES.map((value) => (
+              {STOCK_SESSION_PHASES.filter((value) => value !== 'event').map((value) => (
                 <DropdownMenuRadioItem key={value} value={value}>
                   {t(`stock.phase.${value}`)}
                 </DropdownMenuRadioItem>
