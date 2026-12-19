@@ -56,8 +56,15 @@ export type HarnessId =
 export const HARNESS_IDS: readonly HarnessId[] = [
   'claude-code',
   'codex',
-  'opencode',
   'pi',
+  'antigravity',
+  'gemini',
+  'omp',
+  'fake-agent',
+]
+
+const RETIRED_HARNESS_IDS: readonly HarnessId[] = [
+  'opencode',
   'auggie',
   'codebuddy',
   'deepagents',
@@ -70,8 +77,6 @@ export const HARNESS_IDS: readonly HarnessId[] = [
   'sigit',
   'agoragentic',
   'autohand',
-  'antigravity',
-  'gemini',
   'copilot',
   'qwen',
   'grok',
@@ -84,7 +89,6 @@ export const HARNESS_IDS: readonly HarnessId[] = [
   'amp',
   'goose',
   'kilo',
-  'omp',
   'hermes',
   'muse',
   'codewhale',
@@ -103,7 +107,6 @@ export const HARNESS_IDS: readonly HarnessId[] = [
   'fast-agent',
   'minion',
   'zcode',
-  'fake-agent',
 ]
 
 /**
@@ -136,14 +139,7 @@ export function isMultiVendorAgent(id: AgentId): boolean {
  * The harnesses that carry agents besides their default one: a variable moves their folder, or
  * for Google Antigravity a flag of its launch.
  */
-export const MULTI_AGENT_HARNESSES: readonly HarnessId[] = [
-  'claude-code',
-  'codex',
-  'deepseek',
-  'codebuddy',
-  'antigravity',
-  'zcode',
-]
+export const MULTI_AGENT_HARNESSES: readonly HarnessId[] = ['claude-code', 'codex', 'antigravity']
 
 /**
  * The harnesses whose added agents sign in only with an API key: their other sign-ins are kept for
@@ -169,11 +165,32 @@ export function isHarnessId(value: unknown): value is HarnessId {
   return typeof value === 'string' && (HARNESS_IDS as readonly string[]).includes(value)
 }
 
+export function isStoredHarnessId(value: unknown): value is HarnessId {
+  return (
+    isHarnessId(value) ||
+    (typeof value === 'string' && (RETIRED_HARNESS_IDS as readonly string[]).includes(value))
+  )
+}
+
+/** Identity validation for persisted records, including accounts from retired integrations. */
+export function isStoredAgentId(value: unknown): value is AgentId {
+  if (isStoredHarnessId(value)) return true
+  if (typeof value !== 'string') return false
+  const harness = ADDED_AGENT.exec(value)?.[1]
+  return (
+    harness !== undefined &&
+    (harness === 'deepseek' ||
+      harness === 'codebuddy' ||
+      harness === 'zcode' ||
+      (MULTI_AGENT_HARNESSES as readonly string[]).includes(harness))
+  )
+}
+
 export function isAgentId(value: unknown): value is AgentId {
   if (isHarnessId(value)) return true
   if (typeof value !== 'string') return false
   const harness = ADDED_AGENT.exec(value)?.[1]
-  return harness !== undefined && (MULTI_AGENT_HARNESSES as readonly string[]).includes(harness)
+  return isHarnessId(harness) && MULTI_AGENT_HARNESSES.includes(harness)
 }
 
 export function harnessOf(id: AgentId): HarnessId {

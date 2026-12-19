@@ -32,6 +32,13 @@ const call = (at: number, extra: Partial<McpCallRecord> = {}): McpCallRecord => 
 })
 
 describe('the MCP call record', () => {
+  it('keeps historical calls from retired agents', async () => {
+    const { calls } = await store(() => NOW)
+    const old = call(NOW, { agentId: 'deepseek~old' })
+    await calls.add(old)
+    expect(await calls.list({ serverId: old.serverId })).toEqual([old])
+  })
+
   it("writes a call's metadata alone, whatever else the caller hands it", async () => {
     const { dir, calls } = await store(() => NOW)
     const record = {

@@ -1,5 +1,6 @@
 // The host's JSON files: versioned, migrated at load, written atomically and debounced.
 
+import { isStoredAgentId } from '@shared/agents'
 import { parseStockMemory, type StockMemory } from '@shared/stock-memory'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
@@ -35,7 +36,6 @@ import { parseProjectIcon, type ProjectIcon } from '@shared/project-icon'
 import { parseProjectScripts, type ProjectScript } from '@shared/project-scripts'
 import type { SessionTaskRef } from '@shared/workflow'
 import {
-  isAgentId,
   isQueuedComments,
   isUserContent,
   parseFromChannel,
@@ -795,7 +795,7 @@ function routineOf(value: unknown): Routine | null {
     typeof prompt !== 'string' ||
     prompt.length === 0 ||
     prompt.length > PROMPT_CHARS ||
-    !isAgentId(agentId) ||
+    !isStoredAgentId(agentId) ||
     !(value.projectPath === null || typeof value.projectPath === 'string') ||
     !Array.isArray(value.options) ||
     value.options.length > ROUTINE_OPTION_LIMIT ||
@@ -1343,7 +1343,7 @@ function earlierOf(value: unknown): { earlier?: EarlierAgent[] } {
   if (!Array.isArray(value)) return {}
   const earlier = value.flatMap((item): EarlierAgent[] =>
     isRecord(item) &&
-    isAgentId(item.agentId) &&
+    isStoredAgentId(item.agentId) &&
     isString(item.acpSessionId) &&
     isString(item.endedAt) &&
     item.endedAt !== ''
@@ -1601,7 +1601,7 @@ export function parseSessionsFile(data: Record<string, unknown>): SessionsFile |
     if (
       !isRecord(item) ||
       !isString(item.id) ||
-      !isAgentId(item.agentId) ||
+      !isStoredAgentId(item.agentId) ||
       !isString(item.acpSessionId) ||
       !isString(item.projectPath) ||
       !nullableString(item.title) ||
@@ -1855,7 +1855,7 @@ function limitOf(value: unknown): PlanLimit | null {
 export function parseAgentsFile(data: Record<string, unknown>): AgentsFile | string {
   if (!isRecord(data.agents)) return 'agents is not an object'
   const agents: AgentsFile['agents'] = {}
-  for (const id of Object.keys(data.agents).filter(isAgentId)) {
+  for (const id of Object.keys(data.agents).filter(isStoredAgentId)) {
     const entry = data.agents[id]
     if (!isRecord(entry)) continue
     const limits = Array.isArray(entry.limits)
@@ -1907,7 +1907,7 @@ function initOf(value: unknown): RememberedInit | null {
 export function parseAgentUpdatesFile(data: Record<string, unknown>): AgentUpdatesFile | string {
   if (!isRecord(data.agents)) return 'agents is not an object'
   const agents: AgentUpdatesFile['agents'] = {}
-  for (const id of Object.keys(data.agents).filter(isAgentId)) {
+  for (const id of Object.keys(data.agents).filter(isStoredAgentId)) {
     const entry = data.agents[id]
     if (!isRecord(entry)) continue
     const latest = isRecord(entry.latest) ? entry.latest : null
@@ -2374,7 +2374,7 @@ function parseAgentProvidersFile(data: Record<string, unknown>): AgentProvidersF
   }
   const agents: Partial<Record<AgentId, AgentProvidersConfig>> = {}
   for (const [id, raw] of Object.entries(data.agents)) {
-    if (!isAgentId(id)) continue
+    if (!isStoredAgentId(id)) continue
     const parsed = parseAgentProvidersConfig(raw)
     if (parsed) agents[id] = parsed
   }

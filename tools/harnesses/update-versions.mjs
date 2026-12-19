@@ -61,11 +61,23 @@ export function cutAgent(agent) {
  * @param {{ payload: string, signature: string } | null} [manifest]
  */
 export function bundle(listing, kettu, manifest = null) {
+  const supported = new Set([
+    'claude-acp',
+    'codex-acp',
+    'pi-acp',
+    'gemini',
+    'antigravity-acp',
+    'omp',
+  ])
   const agents = listing.agents
-    .filter((agent) => isObject(agent) && typeof agent.id === 'string')
+    .filter((agent) => isObject(agent) && supported.has(agent.id))
     .map(cutAgent)
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  return { registry: { agents }, kettu, ...(manifest ? { manifest } : {}) }
+  return {
+    registry: { agents },
+    kettu: Object.fromEntries(Object.entries(kettu).filter(([id]) => id === 'claude-code')),
+    ...(manifest ? { manifest } : {}),
+  }
 }
 
 /**

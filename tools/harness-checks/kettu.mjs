@@ -5,7 +5,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { build, runnerImport } from 'vite'
+import { runnerImport } from 'vite'
 
 export const ROOT = path.resolve(import.meta.dirname, '../..')
 
@@ -16,10 +16,7 @@ const MODULES = {
   'src/agent-host/find-command.ts': ['findCommand', 'isExecutableFile'],
   'src/agent-host/shell-env.ts': ['satisfiesNode'],
   'src/agent-host/versions.ts': ['compareVersions', 'versionAtLeast'],
-  'src/agent-host/dsh/listing.ts': ['readListing', 'listingRows'],
   'src/agent-host/harness-versions.ts': ['BUNDLED'],
-  'src/agent-host/opencode/connection.ts': ['OpenCodeConnection'],
-  'src/agent-host/cline/connection.ts': ['ClineConnection'],
 }
 
 const ALIASES = [{ find: '@shared', replacement: path.join(ROOT, 'src/shared') }]
@@ -44,30 +41,6 @@ export async function loadKettu() {
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-}
-
-/**
- * A script of Kettu's own that the app builds into a bundle of its own and runs as a process, such
- * as the one that loads Cline's SDK, built into `outDir`; the path to the bundle.
- */
-export async function bundle(file, outDir) {
-  const name = `${path.basename(file, path.extname(file))}.cjs`
-  await build({
-    root: ROOT,
-    configFile: false,
-    logLevel: 'silent',
-    resolve: { alias: ALIASES },
-    ssr: { noExternal: true },
-    build: {
-      ssr: path.join(ROOT, file),
-      outDir,
-      emptyOutDir: true,
-      minify: false,
-      copyPublicDir: false,
-      rolldownOptions: { output: { format: 'cjs', entryFileNames: name } },
-    },
-  })
-  return path.join(outDir, name)
 }
 
 /**

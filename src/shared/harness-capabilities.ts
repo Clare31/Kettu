@@ -42,11 +42,8 @@ export type CapabilityNoteKey =
   | 'acpStdioOnlyNoHttp'
   | 'agyForkHistoryFallback'
   | 'agyForkMinVersion'
-  | 'clineModelRequestsOnly'
-  | 'clineSdkOnly'
   | 'codexEstimatesOnly'
   | 'codexPaginatedThreadsOnly'
-  | 'deepseekBalanceOnly'
   | 'dependsOnAcpAdapter'
   | 'limitsAdministratorManaged'
   | 'limitsHarnessDoesNotOffer'
@@ -126,28 +123,10 @@ const ACP_DYNAMIC_ADDITIONAL_DIRS: HarnessCapabilityEntry = {
   note: 'dependsOnAcpAdapter',
 }
 
-const NO_SILENT_DELETE: HarnessCapabilityEntry = {
-  status: 'unavailable',
-  gapReason: 'upstream',
-  note: 'noSilentSessionDelete',
-}
-
 const LIMITS_VENDOR_DISALLOWS: HarnessCapabilityEntry = {
   status: 'unavailable',
   gapReason: 'upstream',
   note: 'limitsVendorDisallows',
-}
-
-const LIMITS_HARNESS_NO_OFFER: HarnessCapabilityEntry = {
-  status: 'unavailable',
-  gapReason: 'upstream',
-  note: 'limitsHarnessDoesNotOffer',
-}
-
-const LIMITS_ADMIN_MANAGED: HarnessCapabilityEntry = {
-  status: 'unavailable',
-  gapReason: 'upstream',
-  note: 'limitsAdministratorManaged',
 }
 
 const LIMITS_PROVIDER_MANAGED: HarnessCapabilityEntry = {
@@ -191,7 +170,7 @@ function acpProfile(
  * Exhaustive integration capability matrix keyed by every built-in `HarnessId`.
  * Adding a new harness to `HARNESS_IDS` requires a matching entry here at compile time.
  */
-export const HARNESS_CAPABILITIES: Readonly<Record<HarnessId, HarnessCapabilityMap>> = {
+export const HARNESS_CAPABILITIES: Readonly<Partial<Record<HarnessId, HarnessCapabilityMap>>> = {
   'claude-code': {
     steering: SUPPORTED,
     rewind: SUPPORTED,
@@ -228,20 +207,6 @@ export const HARNESS_CAPABILITIES: Readonly<Record<HarnessId, HarnessCapabilityM
     sideChat: SUPPORTED,
     workflowsAndRoutines: SUPPORTED,
   },
-  opencode: {
-    steering: SUPPORTED,
-    rewind: SUPPORTED,
-    fileRewind: SUPPORTED,
-    fork: SUPPORTED,
-    imageInput: SUPPORTED,
-    mcp: SUPPORTED,
-    additionalDirectories: UPSTREAM_UNAVAILABLE,
-    contextBreakdown: UNAVAILABLE,
-    usageHistory: SUPPORTED,
-    planLimits: SUPPORTED,
-    sideChat: SUPPORTED,
-    workflowsAndRoutines: SUPPORTED,
-  },
   pi: {
     steering: SUPPORTED,
     rewind: SUPPORTED,
@@ -260,63 +225,6 @@ export const HARNESS_CAPABILITIES: Readonly<Record<HarnessId, HarnessCapabilityM
     sideChat: SUPPORTED,
     workflowsAndRoutines: SUPPORTED,
   },
-  cline: {
-    steering: {
-      status: 'partial',
-      note: 'clineSdkOnly',
-    },
-    rewind: {
-      status: 'partial',
-      gapReason: 'upstream',
-      note: 'clineSdkOnly',
-    },
-    fileRewind: UNAVAILABLE,
-    fork: UPSTREAM_UNAVAILABLE,
-    imageInput: SUPPORTED,
-    mcp: SUPPORTED,
-    additionalDirectories: UPSTREAM_UNAVAILABLE,
-    contextBreakdown: UNAVAILABLE,
-    usageHistory: {
-      status: 'partial',
-      gapReason: 'kettu',
-      note: 'clineModelRequestsOnly',
-    },
-    planLimits: SUPPORTED,
-    sideChat: NO_SILENT_DELETE,
-    workflowsAndRoutines: SUPPORTED,
-  },
-  deepseek: {
-    steering: UPSTREAM_UNAVAILABLE,
-    rewind: UPSTREAM_UNAVAILABLE,
-    fileRewind: UPSTREAM_UNAVAILABLE,
-    fork: UPSTREAM_UNAVAILABLE,
-    imageInput: SUPPORTED,
-    mcp: SUPPORTED,
-    additionalDirectories: UPSTREAM_UNAVAILABLE,
-    contextBreakdown: UNAVAILABLE,
-    usageHistory: UNAVAILABLE,
-    planLimits: {
-      status: 'partial',
-      gapReason: 'upstream',
-      note: 'deepseekBalanceOnly',
-    },
-    sideChat: NO_SILENT_DELETE,
-    workflowsAndRoutines: SUPPORTED,
-  },
-  zcode: {
-    steering: UPSTREAM_UNAVAILABLE,
-    rewind: UPSTREAM_UNAVAILABLE,
-    fileRewind: UPSTREAM_UNAVAILABLE,
-    fork: UPSTREAM_UNAVAILABLE,
-    imageInput: SUPPORTED,
-    mcp: UPSTREAM_UNAVAILABLE,
-    additionalDirectories: UPSTREAM_UNAVAILABLE,
-    contextBreakdown: UNAVAILABLE,
-    usageHistory: UNAVAILABLE,
-    planLimits: LIMITS_NOT_YET_SUPPORTED,
-    sideChat: NO_SILENT_DELETE,
-    workflowsAndRoutines: SUPPORTED,
-  },
   antigravity: acpProfile(SUPPORTED, {
     steering: SUPPORTED,
     mcp: SUPPORTED,
@@ -330,61 +238,13 @@ export const HARNESS_CAPABILITIES: Readonly<Record<HarnessId, HarnessCapabilityM
     sideChat: SUPPORTED,
   }),
 
-  // ACP harnesses with verified plan-limits readers.
-  auggie: acpProfile(SUPPORTED),
-  copilot: acpProfile(SUPPORTED),
-  cursor: acpProfile(SUPPORTED),
-  devin: acpProfile(SUPPORTED),
-  droid: acpProfile(SUPPORTED),
-  grok: acpProfile(SUPPORTED, { usageHistory: SUPPORTED }),
-  junie: acpProfile(SUPPORTED, {
-    sideChat: {
-      status: 'partial',
-      note: 'sideChatHiddenCopyOnly',
-    },
-  }),
-  kilo: acpProfile(SUPPORTED),
-  kimi: acpProfile(SUPPORTED),
-  minimax: acpProfile(SUPPORTED),
-  'mistral-vibe': acpProfile(SUPPORTED),
-  qoder: acpProfile(SUPPORTED),
-  'qoder-cn': acpProfile(SUPPORTED),
-
   // ACP harnesses with verified upstream plan-limits constraints.
   gemini: acpProfile(LIMITS_VENDOR_DISALLOWS),
-  codebuddy: acpProfile(LIMITS_HARNESS_NO_OFFER, { contextBreakdown: SUPPORTED }),
-  muse: acpProfile(LIMITS_HARNESS_NO_OFFER),
-  poolside: acpProfile(LIMITS_HARNESS_NO_OFFER),
-  qwen: acpProfile(LIMITS_HARNESS_NO_OFFER),
-  'cortex-code': acpProfile(LIMITS_ADMIN_MANAGED),
-  codewhale: acpProfile(LIMITS_PROVIDER_MANAGED),
-  'crow-cli': acpProfile(LIMITS_PROVIDER_MANAGED),
-  deepagents: acpProfile(LIMITS_PROVIDER_MANAGED),
-  dirac: acpProfile(LIMITS_PROVIDER_MANAGED),
-  'fast-agent': acpProfile(LIMITS_PROVIDER_MANAGED),
-  goose: acpProfile(LIMITS_PROVIDER_MANAGED),
-  harn: acpProfile(LIMITS_PROVIDER_MANAGED),
-  minion: acpProfile(LIMITS_PROVIDER_MANAGED),
-  sigit: acpProfile(LIMITS_PROVIDER_MANAGED),
-  vtcode: acpProfile(LIMITS_PROVIDER_MANAGED),
-
-  // ACP harnesses whose plan limits Kettu has not wired yet (`limitsReason: 'not-yet-supported'`).
-  agoragentic: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  amp: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  autohand: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  bob: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  'corust-agent': acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  dimcode: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  glm: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  hermes: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  kimchi: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  nova: acpProfile(LIMITS_NOT_YET_SUPPORTED),
   omp: acpProfile(LIMITS_NOT_YET_SUPPORTED),
-  stakpak: acpProfile(LIMITS_NOT_YET_SUPPORTED),
 }
 
 /** Looks up the static capability map for a default or added agent via its underlying harness. */
-export function harnessCapabilities(id: AgentId): HarnessCapabilityMap {
+export function harnessCapabilities(id: AgentId): HarnessCapabilityMap | undefined {
   return HARNESS_CAPABILITIES[harnessOf(id)]
 }
 
@@ -455,7 +315,7 @@ export function resolveHarnessCapabilities(
   const harness = harnessOf(id)
   const map = HARNESS_CAPABILITIES[harness]
   return HARNESS_CAPABILITY_IDS.map((capId) => {
-    const base = map[capId]
+    const base = map?.[capId] ?? UNAVAILABLE
     const resolved = runtime ? refineWithRuntime(harness, capId, base, runtime) : base
     return { id: capId, ...resolved }
   })

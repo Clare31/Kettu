@@ -16,15 +16,6 @@ const run = promisify(execFile)
 const NAMES = {
   'claude-code': 'Claude Agent SDK',
   codex: 'Codex',
-  deepseek: 'DeepSeek Harness',
-  'qoder-cn': 'Qoder CN',
-  muse: 'Muse Code',
-}
-
-/** The preferred interfaces, whose failures send a version back to the harness's other protocol. */
-const INTERFACES = {
-  'opencode-server': 'OpenCode server',
-  'cline-sdk': 'Cline SDK',
 }
 
 const { values, positionals } = parseArgs({
@@ -44,7 +35,7 @@ const runUrl =
 
 let failed = 0
 // A run from before the preferred interfaces were checked has none of theirs.
-const all = [...data.results, ...(data.interfaces ?? [])]
+const all = data.results.filter((result) => Object.hasOwn(NAMES, result.harness))
 for (const result of all.filter((entry) => entry.status === 'fail' && entry.failures >= 2)) {
   const title = `Harness check fails: ${subjectOf(result)} ${result.version}`
   try {
@@ -85,7 +76,6 @@ async function exists(title) {
 }
 
 function subjectOf(result) {
-  if (result.protocol) return INTERFACES[result.protocol] ?? `${result.harness} ${result.protocol}`
   return NAMES[result.harness] ?? result.harness
 }
 

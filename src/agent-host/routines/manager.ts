@@ -1,3 +1,4 @@
+import { isAgentId } from '@shared/agents'
 // The routines: their JSON file, the runs they record, and the lifecycle of each run.
 
 import { randomBytes } from 'node:crypto'
@@ -33,7 +34,7 @@ import {
   windowParts,
 } from '@shared/plan-limits'
 import type { AgentId, ConfigOption } from '@shared/thread'
-import { HostError } from '../errors'
+import { HostError, invalidParams } from '../errors'
 import { currentLocale, t } from '../i18n'
 import { pathKey } from '../paths'
 import type { JsonFile, LogFn, RoutinesFile } from '../storage'
@@ -210,7 +211,12 @@ export class RoutinesManager {
 
   async load(): Promise<void> {
     const file = await this.deps.file.load()
-    for (const routine of file.routines) this.routines.set(routine.id, routine)
+    for (const routine of file.routines) {
+      this.routines.set(
+        routine.id,
+        isAgentId(routine.agentId) ? routine : { ...routine, enabled: false },
+      )
+    }
     if (this.deps.file.status === 'corrupt') {
       this.problem = { reason: 'corrupt', backup: this.deps.file.backupPath }
     } else if (this.deps.file.status === 'newer') {
@@ -368,6 +374,9 @@ export class RoutinesManager {
     }
     if (changes.timeLimitMinutes !== undefined) next.timeLimitMinutes = changes.timeLimitMinutes
     if (changes.keptRunSessions !== undefined) next.keptRunSessions = changes.keptRunSessions
+    if (changes.enabled === true && !isAgentId(next.agentId)) {
+      throw invalidParams(t('agent.retiredSelect', { agent: next.agentId }))
+    }
     const turnedOn = changes.enabled === true && !routine.enabled
     if (changes.enabled !== undefined) next.enabled = changes.enabled
     // Turning on or changing the schedule never catches up the time it was off or different.
@@ -448,6 +457,9 @@ export class RoutinesManager {
   async runNow(routineId: string): Promise<RoutineRun> {
     if (!this.loaded) await this.load()
     const routine = this.presentOf(routineId)
+    if (!isAgentId(routine.agentId)) {
+      throw invalidParams(t('agent.retiredSelect', { agent: routine.agentId }))
+    }
     if (this.activeOf(routineId)) throw new HostError('busy', t('routines.busy'))
     if (this.stopped) throw new HostError('busy', t('routines.stopping'))
     const run = this.launch(routine, 'manual', null, 1)

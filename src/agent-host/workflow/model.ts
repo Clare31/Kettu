@@ -1,7 +1,7 @@
 // A task as the agent host keeps it in the thread database, and the database calls on it. Only the
 // host writes these records; the check on reading guards what the engine relies on.
 
-import { isAgentId } from '@shared/agents'
+import { isStoredAgentId } from '@shared/agents'
 import { isTaskPermissionPolicy, type TaskPermissionPolicy } from '@shared/permission-modes'
 import {
   DELIVERABLE_DETAIL_CHARS,
@@ -245,9 +245,9 @@ function isBlocked(value: unknown): value is BlockedReason {
   if (!isRecord(value)) return false
   switch (value.kind) {
     case 'limit':
-      return isAgentId(value.agentId) && isNullableTime(value.resetsAt)
+      return isStoredAgentId(value.agentId) && isNullableTime(value.resetsAt)
     case 'unusable':
-      return isAgentId(value.agentId) && isString(value.why)
+      return isStoredAgentId(value.agentId) && isString(value.why)
     case 'tools':
       return isStringList(value.missing)
     case 'no_agent':
@@ -305,7 +305,7 @@ function isRound(value: unknown): value is RoundRecord {
     isString(value.stepId) &&
     Number.isSafeInteger(value.n) &&
     ROUND_STATES.has(value.state) &&
-    (value.by === null || isStepPick(value.by)) &&
+    (value.by === null || isStepPick(value.by, true)) &&
     isPickedBy(value.pickedBy) &&
     isNullableString(value.reason) &&
     isNullableString(value.sessionId) &&
@@ -369,7 +369,7 @@ function isWaiting(value: unknown): value is WaitingRecord {
 function isHeld(value: unknown): boolean {
   return (
     isRecord(value) &&
-    isStepPick(value.by) &&
+    isStepPick(value.by, true) &&
     isPickedBy(value.pickedBy) &&
     isNullableString(value.reason) &&
     isNullableString(value.roundId)
@@ -432,18 +432,18 @@ export function taskRecordOf(value: unknown): TaskRecord | null {
     isPace(value.pace) &&
     isNullableString(value.paceReason) &&
     isRecord(first) &&
-    isAgentId(first.agentId) &&
+    isStoredAgentId(first.agentId) &&
     isRecord(first.options) &&
-    (value.origin === undefined || value.origin === null || isStepPick(value.origin)) &&
+    (value.origin === undefined || value.origin === null || isStepPick(value.origin, true)) &&
     (value.permission === undefined ||
       value.permission === null ||
       isTaskPermissionPolicy(value.permission)) &&
     (value.stepModel === undefined ||
       value.stepModel === null ||
-      isTaskStepModelPolicy(value.stepModel)) &&
+      isTaskStepModelPolicy(value.stepModel, true)) &&
     (value.ignorePlanLimits === undefined || typeof value.ignorePlanLimits === 'boolean') &&
     isRecord(value.pins) &&
-    Object.values(value.pins).every(isStepPick) &&
+    Object.values(value.pins).every((pick) => isStepPick(pick, true)) &&
     STATUSES.has(value.status) &&
     (value.end === null || value.end === 'done' || value.end === 'dropped') &&
     Array.isArray(value.rounds) &&

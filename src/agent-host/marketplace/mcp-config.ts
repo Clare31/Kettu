@@ -1,11 +1,10 @@
 import { parse as parseToml } from '@decimalturn/toml-patch'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { parseDocument } from 'yaml'
 import type { MarketServer, McpSpec, McpValue } from '@shared/marketplace'
 import type { McpConfigSource, McpDiscoveryFileError } from '@shared/mcp-discovery'
 
 type Dictionary = Record<string, unknown>
-export type ConfigLayout = 'standard' | 'claude' | 'codex' | 'opencode' | 'vscode' | 'zed' | 'yaml'
+export type ConfigLayout = 'standard' | 'claude' | 'codex' | 'opencode' | 'vscode' | 'zed'
 export interface McpConfigFile extends McpConfigSource {
   layout: ConfigLayout
   projects?: readonly string[]
@@ -157,28 +156,12 @@ export function configuredMcp(
 }
 
 function readDocument(text: string, layout: ConfigLayout): Dictionary {
-  if (layout === 'codex' || layout === 'yaml') {
+  if (layout === 'codex') {
     let result: unknown
     try {
-      if (layout === 'codex') result = parseToml(text)
-      else {
-        const document = parseDocument(text, {
-          customTags: [
-            {
-              tag: 'tag:yaml.org,2002:js',
-              resolve: (value: string) => {
-                const name = /^process\.env\.([a-zA-Z_][a-zA-Z_0-9]*)$/.exec(value)?.[1]
-                return name ? '${' + name + '}' : null
-              },
-            },
-          ],
-        })
-        if (document.errors.length > 0) throw new Error('Invalid YAML')
-        result = document.toJS({ maxAliasCount: 0 })
-        if (Array.isArray(result)) return { patches: result }
-      }
+      result = parseToml(text)
     } catch {
-      throw new McpConfigError(layout === 'codex' ? 'invalid-toml' : 'invalid-yaml')
+      throw new McpConfigError('invalid-toml')
     }
     return object(result) ?? invalid()
   }
@@ -267,23 +250,6 @@ export function parseMcpConfig(
       case 'zed':
         add(config.context_servers, source, zedEntry)
         break
-      case 'yaml':
-        add(
-          config.mcpServers ?? config.mcp_servers ?? object(config.mcp)?.servers ?? config.mcp,
-          source,
-        )
-        for (const patch of Array.isArray(config.patches) ? config.patches : []) {
-          const inserted = object(patch)?.insert
-          for (const raw of Array.isArray(inserted) ? inserted : []) {
-            const item = object(raw)
-            if (item?.name !== '@deepseek-ai/dsh-mcp-client') continue
-            const settings = object(item.config)
-            if (typeof settings?.serverName === 'string')
-              add({ [settings.serverName]: settings }, source)
-            else malformed = true
-          }
-        }
-        break
       case 'standard':
         add(config.mcpServers ?? config.servers, source)
         break
@@ -355,18 +321,6 @@ export function parseConfiguredMcpNames(text: string, file: McpConfigFile): stri
       break
     case 'zed':
       addKeys(config.context_servers)
-      break
-    case 'yaml':
-      addKeys(config.mcpServers ?? config.mcp_servers ?? object(config.mcp)?.servers ?? config.mcp)
-      for (const patch of Array.isArray(config.patches) ? config.patches : []) {
-        const inserted = object(patch)?.insert
-        for (const raw of Array.isArray(inserted) ? inserted : []) {
-          const item = object(raw)
-          if (item?.name !== '@deepseek-ai/dsh-mcp-client') continue
-          const settings = object(item.config)
-          if (typeof settings?.serverName === 'string') names.add(settings.serverName)
-        }
-      }
       break
     case 'standard':
       addKeys(config.mcpServers ?? config.servers)

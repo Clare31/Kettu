@@ -8,12 +8,9 @@ import { DEFAULT_SETTINGS, type HostSettings } from '@shared/settings'
 import { AgentManager } from './agents'
 import { ANTIGRAVITY } from './agents/antigravity'
 import { CLAUDE_CODE } from './agents/claude-code'
-import { CLINE } from './agents/cline'
+import { GEMINI } from './agents/gemini'
 import { CODEX } from './agents/codex'
-import { KIMI } from './agents/kimi'
-import { MINIMAX } from './agents/minimax'
 import { OMP } from './agents/omp'
-import { OPENCODE } from './agents/opencode'
 import { PI } from './agents/pi'
 import type { AgentDefinition, Detection } from './catalog'
 import { Diagnostics } from './diagnostics'
@@ -125,12 +122,12 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
     let currentSettings = makeSettings({
       agents: {
         omp: { enabled: true },
-        minimax: { enabled: true },
+        gemini: { enabled: true },
       },
     })
     let probeMode: 'pending' | 'error' = 'pending'
     const { agents, program, emitted } = await createManager({
-      catalog: [OMP, MINIMAX],
+      catalog: [OMP, GEMINI],
       settings: () => currentSettings,
       detect: async () => availableBinaryDetection(program),
       probeCli: async () =>
@@ -150,7 +147,7 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
               capabilities: { listSessions: true, listAllSessions: true, loadSession: true },
             },
           },
-          minimax: {
+          gemini: {
             account: null,
             limits: [],
             init: {
@@ -162,14 +159,14 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       })
       expect(agents.status('omp').capabilities.listSessions).toBe(true)
       expect(agents.status('omp').capabilities.listAllSessions).toBe(true)
-      expect(agents.status('minimax').capabilities.listSessions).toBe(true)
+      expect(agents.status('gemini').capabilities.listSessions).toBe(true)
       // 升级兼容：旧缓存仅有 listSessions: true 的 ACP Agent 自动推导 listAllSessions: true。
-      expect(agents.status('minimax').capabilities.listAllSessions).toBe(true)
+      expect(agents.status('gemini').capabilities.listAllSessions).toBe(true)
 
       // 2. detectAll 完成但后台 --version 尚未返回时（binaryVersion 为 null），仍保持沿用不闪烁。
       await agents.detectAll()
       expect(agents.status('omp').capabilities.listSessions).toBe(true)
-      expect(agents.status('minimax').capabilities.listSessions).toBe(true)
+      expect(agents.status('gemini').capabilities.listSessions).toBe(true)
 
       // 3. 后台 --version 返回等价版本号（带前导 v 前缀）后，仍保持沿用。
       resolveProbe({ version: 'v19.4.3' })
@@ -199,20 +196,20 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
     let currentSettings = makeSettings({
       agents: {
         omp: { enabled: true },
-        minimax: { enabled: true },
+        gemini: { enabled: true },
       },
     })
     let ompDetection: Detection | null = null
     let ompVersion: CliVersion = { version: '19.4.3' }
-    let minimaxDetection: Detection | null = null
+    let geminiDetection: Detection | null = null
     const { agents, program } = await createManager({
-      catalog: [OMP, MINIMAX],
+      catalog: [OMP, GEMINI],
       settings: () => currentSettings,
       detect: async (def) => {
         if (def.id === 'omp') return ompDetection ?? availableBinaryDetection(program)
-        return minimaxDetection ?? availableBinaryDetection(`${program}-minimax`)
+        return geminiDetection ?? availableBinaryDetection(`${program}-gemini`)
       },
-      probeCli: async (prog) => (prog.endsWith('-minimax') ? { version: '0.8.5' } : ompVersion),
+      probeCli: async (prog) => (prog.endsWith('-gemini') ? { version: '0.8.5' } : ompVersion),
     })
 
     try {
@@ -227,7 +224,7 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
               capabilities: { listSessions: true, listAllSessions: true },
             },
           },
-          minimax: {
+          gemini: {
             account: null,
             limits: [],
             init: { version: '0.8.5', capabilities: { listSessions: true, listAllSessions: true } },
@@ -237,7 +234,7 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
 
       await agents.check()
       expect(agents.status('omp').capabilities.listSessions).toBe(true)
-      expect(agents.status('minimax').capabilities.listSessions).toBe(true)
+      expect(agents.status('gemini').capabilities.listSessions).toBe(true)
 
       // 1. 明确探测到不同的新版本号 -> 旧缓存失效。
       ompVersion = { version: '20.0.0' }
@@ -260,49 +257,49 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       expect(agents.status('omp').capabilities.listSessions).toBe(false)
 
       // 3. 明确探测到 Node 缺失 / 过旧 -> 旧缓存失效。
-      minimaxDetection = {
+      geminiDetection = {
         state: 'node-outdated',
         detail: 'node outdated',
         reason: { kind: 'needs-node', minimum: '22.0.0', installed: '18.0.0' },
       }
-      await agents.check('minimax')
-      expect(agents.status('minimax').capabilities.listSessions).toBe(false)
+      await agents.check('gemini')
+      expect(agents.status('gemini').capabilities.listSessions).toBe(false)
 
       // 4. 恢复可用后若禁用或卸载 Agent -> 旧缓存失效。
-      minimaxDetection = availableBinaryDetection(`${program}-minimax`)
-      await agents.check('minimax')
-      expect(agents.status('minimax').capabilities.listSessions).toBe(true)
+      geminiDetection = availableBinaryDetection(`${program}-gemini`)
+      await agents.check('gemini')
+      expect(agents.status('gemini').capabilities.listSessions).toBe(true)
 
       currentSettings = makeSettings({
-        agents: { omp: { enabled: true }, minimax: { enabled: true } },
-        disabledAgents: ['minimax'],
+        agents: { omp: { enabled: true }, gemini: { enabled: true } },
+        disabledAgents: ['gemini'],
       })
-      expect(agents.status('minimax').capabilities.listSessions).toBe(false)
+      expect(agents.status('gemini').capabilities.listSessions).toBe(false)
 
       currentSettings = makeSettings({
-        agents: { omp: { enabled: true }, minimax: { enabled: true, uninstalled: true } },
+        agents: { omp: { enabled: true }, gemini: { enabled: true, uninstalled: true } },
       })
-      expect(agents.status('minimax').capabilities.listSessions).toBe(false)
+      expect(agents.status('gemini').capabilities.listSessions).toBe(false)
     } finally {
       await agents.stopAll()
     }
   })
 
-  it('ACP 旧缓存自动推导 listAllSessions、非 ACP 优选协议不误推导，且降级标记后持久化生效', async () => {
+  it('ACP 旧缓存自动推导 listAllSessions，且降级标记后持久化生效', async () => {
     const currentSettings = makeSettings({
       agents: {
-        kimi: { enabled: true },
-        opencode: { enabled: true },
+        gemini: { enabled: true },
+        codex: { enabled: true },
       },
     })
     const { agents, program, rememberedSnapshots } = await createManager({
-      catalog: [KIMI, OPENCODE],
+      catalog: [GEMINI, CODEX],
       settings: () => currentSettings,
       detect: async (def) =>
-        def.id === 'opencode'
+        def.id === 'codex'
           ? {
               ...availableBinaryDetection(program),
-              cli: { path: program, version: '2.4.0', variable: null, problem: null },
+              cli: { path: program, version: '0.140.0', variable: null, problem: null },
             }
           : {
               ...availableBinaryDetection(program),
@@ -315,34 +312,34 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       agents.restore({
         version: 1,
         agents: {
-          kimi: {
+          gemini: {
             account: null,
             limits: [],
             // 模拟升级前旧版 agents.json：只存了 listSessions: true，尚未写入 listAllSessions。
             init: { version: '2.9.1', capabilities: { listSessions: true } },
           },
-          opencode: {
+          codex: {
             account: null,
             limits: [],
-            // OpenCode >= 2.3.2 走 opencode-server 优选协议，不应按 ACP 误推导 listAllSessions。
-            init: { version: '2.4.0', capabilities: { listSessions: true } },
+            // OpenCode >= 2.3.2 走 codex app-server，不应按 ACP 误推导 listAllSessions。
+            init: { version: '0.140.0', capabilities: { listSessions: true } },
           },
         },
       })
       await agents.detectAll()
 
-      expect(agents.status('kimi').capabilities.listAllSessions).toBe(true)
-      expect(agents.status('opencode').capabilities.listAllSessions).toBeUndefined()
+      expect(agents.status('gemini').capabilities.listAllSessions).toBe(true)
+      expect(agents.status('codex').capabilities.listAllSessions).toBe(true)
 
       // 运行时降级标记不支持跨目录列表：应立即关闭状态中的 listAllSessions 并落盘持久化。
-      agents.markListAllSessionsUnsupported('kimi')
-      expect(agents.status('kimi').capabilities.listAllSessions).toBeUndefined()
+      agents.markListAllSessionsUnsupported('gemini')
+      expect(agents.status('gemini').capabilities.listAllSessions).toBeUndefined()
       const persisted = rememberedSnapshots.at(-1)
-      expect(persisted?.agents.kimi?.init?.capabilities.listAllSessions).toBe(false)
+      expect(persisted?.agents.gemini?.init?.capabilities.listAllSessions).toBe(false)
 
       // 重启恢复同一份持久化数据后，保持 listAllSessions 关闭，不被旧缓存推导逻辑重新打开。
       const restarted = await createManager({
-        catalog: [KIMI],
+        catalog: [GEMINI],
         settings: () => currentSettings,
         detect: async () => ({
           ...availableBinaryDetection(program),
@@ -352,8 +349,8 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       try {
         restarted.agents.restore(persisted!)
         await restarted.agents.detectAll()
-        expect(restarted.agents.status('kimi').capabilities.listSessions).toBe(true)
-        expect(restarted.agents.status('kimi').capabilities.listAllSessions).toBeUndefined()
+        expect(restarted.agents.status('gemini').capabilities.listSessions).toBe(true)
+        expect(restarted.agents.status('gemini').capabilities.listAllSessions).toBeUndefined()
       } finally {
         await restarted.agents.stopAll()
       }
@@ -364,7 +361,7 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
 
   it('routes deferred agents to all and non-deferred or gateway agents to core tool listing', async () => {
     const { agents } = await createManager({
-      catalog: [CLAUDE_CODE, CODEX, PI, ANTIGRAVITY, OPENCODE, CLINE, KIMI],
+      catalog: [CLAUDE_CODE, CODEX, PI, ANTIGRAVITY, GEMINI],
       settings: () => makeSettings(),
       detect: async () => availableBinaryDetection('/bin/true'),
     })
@@ -373,9 +370,7 @@ describe('AgentManager 能力缓存防闪烁与跨目录降级持久化 (#4778)'
       expect(agents.toolListing('codex')).toBe('all')
       expect(agents.toolListing('pi')).toBe('all')
       expect(agents.toolListing('antigravity')).toBe('core')
-      expect(agents.toolListing('opencode')).toBe('core')
-      expect(agents.toolListing('cline')).toBe('core')
-      expect(agents.toolListing('kimi')).toBe('core')
+      expect(agents.toolListing('gemini')).toBe('core')
     } finally {
       await agents.stopAll()
     }

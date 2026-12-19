@@ -71,8 +71,6 @@ function terminalConfigFileLabel(harnessId: HarnessId): string {
       return '~/.claude/settings.json'
     case 'codex':
       return '~/.codex/config.toml'
-    case 'opencode':
-      return '~/.config/opencode/opencode.json'
     case 'pi':
       return '~/.pi/agent/models.json'
     default:

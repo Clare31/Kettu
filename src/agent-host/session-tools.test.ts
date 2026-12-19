@@ -1240,18 +1240,15 @@ describe('start_session mode', () => {
       expect.objectContaining({ mode: 'bypassPermissions' }),
     )
   })
-
-  it('refuses explicit mode on unranked harnesses like OpenCode, Gemini, and Cursor while accepting ranked Pi modes', async () => {
+  it('refuses explicit mode on unranked harnesses in Gemini while accepting ranked Pi modes', async () => {
     const { tools: t, start } = starting({
       agent: { id: 'codex', name: 'Codex' },
       others: [
-        { id: 'opencode', name: 'OpenCode' },
         { id: 'pi', name: 'Pi' },
         { id: 'gemini', name: 'Gemini CLI' },
-        { id: 'cursor', name: 'Cursor' },
       ],
     })
-    for (const agentId of ['opencode', 'gemini', 'cursor']) {
+    for (const agentId of ['gemini']) {
       const out = await t.call(caller, 'start_session', {
         prompt: 'x',
         agent: agentId,
@@ -2652,9 +2649,9 @@ describe('unified hop limit, cross-project listing, and Bot main dispatch', () =
 })
 
 describe('unranked target modes, service_tier, and Routine subsession guard', () => {
-  it('lists and accepts native mode values for unranked targets (e.g. OpenCode build/plan)', async () => {
-    const opencodeOptions: AgentOptions = {
-      agentId: 'opencode',
+  it('lists and accepts native mode values for unranked targets (e.g. Gemini build/plan)', async () => {
+    const geminiOptions: AgentOptions = {
+      agentId: 'gemini',
       config: [
         {
           id: 'mode',
@@ -2673,8 +2670,8 @@ describe('unranked target modes, service_tier, and Routine subsession guard', ()
       observedAt: 1,
     }
     const { tools: t, start } = starting({
-      agent: { id: 'opencode', name: 'OpenCode' },
-      cached: opencodeOptions,
+      agent: { id: 'gemini', name: 'Gemini' },
+      cached: geminiOptions,
       starterRank: null,
       inheritanceScope: 'same-scope',
     })
@@ -2684,7 +2681,7 @@ describe('unranked target modes, service_tier, and Routine subsession guard', ()
     expect(listed.structuredContent).toMatchObject({
       agents: [
         {
-          id: 'opencode',
+          id: 'gemini',
           modes: [
             { id: 'build', name: 'Build', description: 'Apply edits' },
             { id: 'plan', name: 'Plan', description: 'Read-only planning' },
@@ -2695,21 +2692,21 @@ describe('unranked target modes, service_tier, and Routine subsession guard', ()
 
     const started = await t.call(caller, 'start_session', {
       prompt: 'Plan the migration',
-      agent: 'opencode',
+      agent: 'gemini',
       mode: 'plan',
     })
     expect(started.isError).toBeUndefined()
     expect(start).toHaveBeenCalledWith(
       'starter',
       expect.objectContaining({
-        agentId: 'opencode',
+        agentId: 'gemini',
         options: { mode: 'plan' },
       }),
     )
 
     const badMode = await t.call(caller, 'start_session', {
       prompt: 'Invalid mode',
-      agent: 'opencode',
+      agent: 'gemini',
       mode: 'nonexistent',
     })
     expect(badMode.isError).toBe(true)

@@ -1,3 +1,4 @@
+import { isAgentId, isHarnessId, isStoredAgentId, isStoredHarnessId } from '@shared/agents'
 import {
   isKettuBuiltinGroup,
   KETTU_BUILTIN_GROUPS,
@@ -126,9 +127,7 @@ import {
 import {
   AUTO_AGENT_HARNESSES,
   HARNESS_IDS,
-  isAgentId,
   isDefaultAgent,
-  isHarnessId,
   harnessOf,
   MULTI_AGENT_HARNESSES,
   type AgentId,
@@ -145,7 +144,7 @@ export class SettingsError extends Error {
   }
 }
 
-type Check = (value: unknown, path: string) => string | null
+type Check = (value: unknown, path: string, validAgent?: typeof isAgentId) => string | null
 
 const oneOf =
   (...values: readonly unknown[]): Check =>
@@ -176,8 +175,8 @@ const isVerboseUntil: Check = (value, path) =>
     ? null
     : `"${path}" must be null or a time within a day`
 
-const isAgentChoice: Check = (value, path) =>
-  value === null || isAgentId(value) ? null : `"${path}" must be an agent id or null`
+const isAgentChoice: Check = (value, path, validAgent = isAgentId) =>
+  value === null || validAgent(value) ? null : `"${path}" must be an agent id or null`
 
 const isSessionTitleConstraintsValue: Check = (value, path) =>
   isSessionTitleConstraints(value)
@@ -185,12 +184,12 @@ const isSessionTitleConstraintsValue: Check = (value, path) =>
     : `"${path}" must be a single-line trimmed string of at most ${MAX_SESSION_TITLE_CONSTRAINTS_CHARS} characters without control characters`
 
 /** One of the three choices, a pinned one with an agent id and a model id and nothing else. */
-const isLightModel: Check = (value, path) => {
+const isLightModel: Check = (value, path, validAgent = isAgentId) => {
   const problem = `"${path}" must be {"mode":"small"}, {"mode":"session"} or a pinned agent and model`
   if (!isRecord(value)) return problem
   const keys = Object.keys(value)
   if (value.mode === 'small' || value.mode === 'session') return keys.length === 1 ? null : problem
-  if (value.mode !== 'pinned' || keys.length !== 3 || !isAgentId(value.agentId)) return problem
+  if (value.mode !== 'pinned' || keys.length !== 3 || !validAgent(value.agentId)) return problem
   const { model } = value
   return typeof model === 'string' &&
     model.trim() !== '' &&
@@ -201,12 +200,12 @@ const isLightModel: Check = (value, path) => {
 }
 
 /** Follow the lightweight task model, or a pinned agent and model and nothing else. */
-const isThinkingTranslationModel: Check = (value, path) => {
+const isThinkingTranslationModel: Check = (value, path, validAgent = isAgentId) => {
   const problem = `"${path}" must be {"mode":"follow"} or a pinned agent and model`
   if (!isRecord(value)) return problem
   const keys = Object.keys(value)
   if (value.mode === 'follow') return keys.length === 1 ? null : problem
-  if (value.mode !== 'pinned' || keys.length !== 3 || !isAgentId(value.agentId)) return problem
+  if (value.mode !== 'pinned' || keys.length !== 3 || !validAgent(value.agentId)) return problem
   const { model } = value
   return typeof model === 'string' &&
     model.trim() !== '' &&
@@ -217,7 +216,7 @@ const isThinkingTranslationModel: Check = (value, path) => {
 }
 
 /** Auto, follow the originating session, or a pinned step-capable agent, model and optional effort. */
-const isWorkflowDefaultStepAgent: Check = (value, path) => {
+const isWorkflowDefaultStepAgent: Check = (value, path, validAgent = isAgentId) => {
   const problem = `"${path}" must be {"mode":"auto"}, {"mode":"session"} or a pinned step-capable agent and model`
   if (!isRecord(value)) return problem
   const keys = Object.keys(value)
@@ -228,8 +227,8 @@ const isWorkflowDefaultStepAgent: Check = (value, path) => {
     keys.length < 3 ||
     keys.length > 4 ||
     keys.some((k) => !allowedKeys.has(k)) ||
-    !isAgentId(value.agentId) ||
-    !canRunWorkflowSteps(value.agentId)
+    !validAgent(value.agentId) ||
+    (isAgentId(value.agentId) && !canRunWorkflowSteps(value.agentId))
   ) {
     return problem
   }
@@ -256,10 +255,10 @@ const isWorkflowDefaultStepAgent: Check = (value, path) => {
 }
 
 /** 校验各 Agent 持久化的自定义/中转模型 ID 列表。 */
-const isWorkflowCustomModels: Check = (value, path) => {
+const isWorkflowCustomModels: Check = (value, path, validAgent = isAgentId) => {
   if (!isRecord(value)) return `"${path}" must be an object of custom model lists`
   for (const [agentId, list] of Object.entries(value)) {
-    if (!isAgentId(agentId)) return `"${path}.${agentId}" is not a valid agent id`
+    if (!validAgent(agentId)) return `"${path}.${agentId}" is not a valid agent id`
     if (!Array.isArray(list) || list.length > 100) {
       return `"${path}.${agentId}" must be a list of at most 100 model ids`
     }
@@ -701,11 +700,16 @@ const AGENT_KEYS: readonly string[] = [
 ]
 
 /** A list of agents, as the MCP switches and the turned-off agents are: each an id, once. */
-function checkAgentIds(value: unknown, path: string): string | null {
+function checkAgentIds(
+  value: unknown,
+  path: string,
+  existing: readonly AgentId[] = [],
+): string | null {
   if (!Array.isArray(value)) return `"${path}" must be an array`
   const seen = new Set<unknown>()
   for (const id of value) {
-    if (!isAgentId(id)) return `"${path}" names an unknown agent`
+    if (!isAgentId(id) && !(isStoredAgentId(id) && existing.includes(id)))
+      return `"${path}" names an unknown agent`
     if (seen.has(id)) return `"${path}" names an agent twice`
     seen.add(id)
   }
@@ -763,7 +767,11 @@ function parseDisabledGroups(raw: unknown, path: string): KettuBuiltinGroup[] | 
   return out
 }
 
-function checkMcp(value: unknown, path: string): NonNullable<SettingsPatch['mcp']> | string {
+function checkMcp(
+  value: unknown,
+  path: string,
+  existingOff?: readonly AgentId[],
+): NonNullable<SettingsPatch['mcp']> | string {
   if (!isRecord(value)) return `"${path}" must be an object`
   const extra = Object.keys(value).find((key) => key !== 'kettu')
   if (extra) return `Unknown setting "${path}.${extra}"`
@@ -775,7 +783,7 @@ function checkMcp(value: unknown, path: string): NonNullable<SettingsPatch['mcp'
   if (unknown) return `Unknown setting "${path}.kettu.${unknown}"`
   const checkedKettu: NonNullable<NonNullable<SettingsPatch['mcp']>['kettu']> = {}
   if (kettu.off !== undefined) {
-    const offProblem = checkAgentIds(kettu.off, `${path}.kettu.off`)
+    const offProblem = checkAgentIds(kettu.off, `${path}.kettu.off`, existingOff)
     if (offProblem) return offProblem
     checkedKettu.off = [...(kettu.off as AgentId[])]
   }
@@ -1051,7 +1059,7 @@ function parseMcpOrigin(value: unknown, path: string, strict: boolean): McpConfi
   if (!isRecord(value) || !isText(value.path, 4096)) return `"${path}" must name a source file`
   const extra = extraKey(value, ['path', 'agentId', 'app', 'project', 'entryName'], path, strict)
   if (extra) return extra
-  if (value.agentId !== undefined && !isAgentId(value.agentId))
+  if (value.agentId !== undefined && !isStoredAgentId(value.agentId))
     return `"${path}.agentId" is invalid`
   if (value.app !== undefined && !isText(value.app, 100)) return `"${path}.app" is invalid`
   if (value.project !== undefined && !isText(value.project, 4096))
@@ -1567,7 +1575,7 @@ function normalizeBrowserProxy(proxy: BrowserProxySettings): BrowserProxySetting
  * Validates a change from the renderer. Anything unknown or out of range rejects the whole
  * patch, so a call either applies completely or changes nothing.
  */
-export function validateSettingsPatch(raw: unknown): SettingsPatch {
+export function validateSettingsPatch(raw: unknown, current?: SettingsFile): SettingsPatch {
   if (!isRecord(raw)) throw new SettingsError('Settings patch must be an object')
   const problems: string[] = []
   // Sections kept as checked, without what a value may carry beyond its type.
@@ -1639,7 +1647,7 @@ export function validateSettingsPatch(raw: unknown): SettingsPatch {
       const problem = checkProxy(value, 'proxy')
       if (problem) problems.push(problem)
     } else if (section === 'mcp') {
-      const mcp = checkMcp(value, 'mcp')
+      const mcp = checkMcp(value, 'mcp', current?.mcp.kettu.off)
       if (typeof mcp === 'string') problems.push(mcp)
       else checked.mcp = mcp
     } else if (section === 'marketplace') {
@@ -1647,7 +1655,7 @@ export function validateSettingsPatch(raw: unknown): SettingsPatch {
       if (typeof marketplace === 'string') problems.push(marketplace)
       else checked.marketplace = marketplace
     } else if (section === 'disabledAgents') {
-      const problem = checkAgentIds(value, 'disabledAgents')
+      const problem = checkAgentIds(value, 'disabledAgents', current?.disabledAgents)
       if (problem) problems.push(problem)
     } else if (section === 'startModes') {
       const problem = checkStartModes(value, 'startModes')
@@ -1975,7 +1983,7 @@ export function withMovedAgent(
   current: SettingsFile,
   agentId: AgentId,
 ): SettingsFile {
-  const defaultAgent = isHarnessId(agentId)
+  const defaultAgent = isStoredHarnessId(agentId)
   const registered =
     defaultAgent &&
     (current.agents[agentId]?.enabled === true ||
@@ -2077,7 +2085,7 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
         target[key] = lenient(value[key])
         continue
       }
-      const problem = check(value[key], `${section}.${key}`)
+      const problem = check(value[key], `${section}.${key}`, isStoredAgentId)
       if (problem) problems.push(problem)
       else target[key] = value[key]
     }
@@ -2113,7 +2121,7 @@ export function parseSettingsFile(raw: unknown): LoadedSettings {
   if (raw.agents !== undefined) {
     if (!isRecord(raw.agents)) problems.push('"agents" must be an object')
     else {
-      for (const harnessId of HARNESS_IDS) {
+      for (const harnessId of Object.keys(raw.agents).filter(isStoredHarnessId)) {
         const entry = raw.agents[harnessId]
         if (entry === undefined) continue
         if (!isRecord(entry)) {
@@ -2217,7 +2225,7 @@ function readAddedAgents(list: unknown[], problems: string[]): AddedAgent[] {
       continue
     }
     const { id, name, configDir, created } = entry
-    if (!isAgentId(id) || isDefaultAgent(id)) {
+    if (!isStoredAgentId(id) || isDefaultAgent(id)) {
       problems.push(`"${path}.id" must be an added agent's id`)
       continue
     }
@@ -2267,7 +2275,7 @@ function readAddedAgents(list: unknown[], problems: string[]): AddedAgent[] {
 function readAgentIds(list: readonly unknown[]): AgentId[] {
   const ids: AgentId[] = []
   for (const id of list) {
-    if (isAgentId(id) && !ids.includes(id)) ids.push(id)
+    if (isStoredAgentId(id) && !ids.includes(id)) ids.push(id)
   }
   return ids
 }
@@ -2359,7 +2367,7 @@ function readStartModes(raw: unknown, problems: string[]): SettingsFile['startMo
   }
   const modes: SettingsFile['startModes'] = {}
   for (const [id, mode] of Object.entries(raw)) {
-    if (isAgentId(id) && isStartMode(id, mode)) modes[id] = mode
+    if (isStoredAgentId(id) && isStartMode(id, mode)) modes[id] = mode
     else problems.push(`"startModes.${id}" is not a start mode of an agent that takes one`)
   }
   return modes

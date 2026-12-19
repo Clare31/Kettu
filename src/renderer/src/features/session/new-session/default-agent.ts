@@ -1,3 +1,4 @@
+import { isAgentId } from '@shared/agents'
 import type { AgentId } from '@shared/thread'
 import { agentsOn, usableAgents, type AgentsStore } from '@renderer/stores/agents'
 import { cachedHostSettingsStateOf } from '@renderer/stores/host-scope'
@@ -24,6 +25,10 @@ export function resolveHostDefaultAgent(
   setting: HostDefaultAgentSetting,
 ): AgentId | null {
   if (hostId !== null && !setting.loaded) return null
+
+  if (hostId === null && setting.defaultAgent !== null && !isAgentId(setting.defaultAgent)) {
+    return null
+  }
 
   const agentsLoaded = hostId === null ? agentsState.loaded : hostId in agentsState.hosts
   if (!agentsLoaded) {

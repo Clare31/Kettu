@@ -1,3 +1,4 @@
+import { isAgentId } from '@shared/agents'
 // Runs tasks through their workflows. A step's agent reports through Kettu's tools and only this engine
 // moves a task: it follows only the arrows the workflow draws, never skips a step, checks that what a
 // step hands in is there, and never judges the content. Who does a step is pinned by the user or
@@ -643,6 +644,19 @@ export class TaskEngine implements TaskSessionHooks {
             round.asking = false
             changed = true
           }
+          if (
+            round.by &&
+            !round.hostId &&
+            !isAgentId(round.by.agentId) &&
+            (round.state === 'starting' ||
+              round.state === 'working' ||
+              round.state === 'picking' ||
+              round.state === 'queued')
+          ) {
+            this.stick(round, 'start_failed', t('agent.retiredSelect', { agent: round.by.agentId }))
+            changed = true
+            continue
+          }
           if (round.state === 'starting') {
             // Its session may not have been made before the restart; make it again.
             round.state = 'queued'
@@ -894,6 +908,13 @@ export class TaskEngine implements TaskSessionHooks {
     } else if (!params.autoAgent) {
       // 从新建会话页主动发起且未切 Auto 时，记录托盘所选 Agent/自定义模型/Effort 供 Follow session 沿用。
       origin = this.deps.pickOf(params.agentId, params.options)
+    }
+
+    if (defaultStepAgent.mode === 'pinned' && !isAgentId(defaultStepAgent.agentId)) {
+      throw invalidParams(t('agent.retiredSelect', { agent: defaultStepAgent.agentId }))
+    }
+    if (defaultStepAgent.mode === 'session' && origin && !isAgentId(origin.agentId)) {
+      throw invalidParams(t('agent.retiredSelect', { agent: origin.agentId }))
     }
 
     // Capture explicit permission intent from the caller's original params before any agent switch.

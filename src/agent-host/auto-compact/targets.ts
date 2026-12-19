@@ -1,11 +1,10 @@
 // Where each harness keeps when it compacts, and how the value is held there: tokens or a whole
 // percent as is, or a fraction of the window. Claude Code's per-model windows and Codex's config
-// go through their own paths; DeepSeek Harness keeps it in a row of its Cordis patch.
+// go through their own paths.
 
-import { Document, isMap, isSeq, parseDocument, type YAMLMap } from 'yaml'
 import type { HarnessId } from '@shared/thread'
 import { t } from '../i18n'
-import { isObject, writeTextAtomic } from '../settings-file'
+import { isObject } from '../settings-file'
 import {
   readConfig,
   setConfigValue,
@@ -13,7 +12,6 @@ import {
   type ConfigFormat,
   type KeyPath,
 } from './config-files'
-import { readFile } from 'node:fs/promises'
 
 export interface FileTarget {
   format: ConfigFormat
@@ -27,22 +25,8 @@ export interface FileTarget {
 }
 
 export const FILE_TARGETS: Readonly<Partial<Record<HarnessId, FileTarget>>> = {
-  codebuddy: { format: 'json', key: ['autoCompactWindow'] },
-  droid: { format: 'json', key: ['compactionTokenLimit'] },
-  'mistral-vibe': { format: 'toml', key: ['auto_compact_threshold'] },
-  vtcode: { format: 'toml', key: ['agent', 'harness', 'auto_compaction_threshold_tokens'] },
-  devin: { format: 'json', key: ['agent', 'compaction_threshold_tokens'] },
-  'crow-cli': { format: 'yaml', key: ['MAX_COMPACT_TOKENS'] },
   omp: { format: 'yaml', key: ['compaction', 'thresholdTokens'] },
   gemini: { format: 'json', key: ['model', 'compressionThreshold'], stored: 'fraction' },
-  qwen: { format: 'json', key: ['context', 'autoCompactThreshold'], stored: 'fraction' },
-  kimi: { format: 'toml', key: ['loop_control', 'compaction_trigger_ratio'], stored: 'fraction' },
-  grok: { format: 'toml', key: ['session', 'auto_compact_threshold_percent'] },
-  hermes: { format: 'yaml', key: ['compression', 'threshold'], stored: 'fraction' },
-  goose: { format: 'yaml', key: ['GOOSE_AUTO_COMPACT_THRESHOLD'], stored: 'fraction' },
-  kilo: { format: 'json', key: ['compaction', 'threshold_percent'] },
-  codewhale: { format: 'toml', key: ['auto_compact_threshold_percent'] },
-  opencode: { format: 'json', key: ['compaction', 'buffer'] },
   pi: {
     format: 'json',
     key: ['compaction', 'reserveTokens'],
@@ -106,66 +90,4 @@ export async function writeFileTarget(
     key,
     value === null ? undefined : storedValue(value, target.stored),
   )
-}
-
-// DeepSeek Harness: a row of its Cordis patch, `- id: compaction-basic` with a `config` of its own.
-
-const DSH_ROW = 'compaction-basic'
-
-function dshRow(doc: Document): YAMLMap | null {
-  if (!isSeq(doc.contents)) return null
-  for (const item of doc.contents.items) {
-    if (isMap(item) && item.get('id') === DSH_ROW) return item
-  }
-  return null
-}
-
-async function readDshDocument(file: string): Promise<{ doc: Document; empty: boolean }> {
-  let text = ''
-  try {
-    text = await readFile(file, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
-  if (text.trim() === '') return { doc: new Document([]), empty: true }
-  const doc = parseDocument(text)
-  if (doc.errors.length > 0 || !isSeq(doc.contents)) {
-    throw new Error(t('agentConfig.pluginRows', { file }))
-  }
-  return { doc, empty: false }
-}
-
-export async function readDshThreshold(file: string): Promise<HeldValue> {
-  const { doc } = await readDshDocument(file)
-  const row = dshRow(doc)
-  return row ? heldValue(row.getIn(['config', 'thresholdRatio']), 'fraction') : null
-}
-
-/**
- * A patch replaces the row's whole config, so only `thresholdRatio` is added or removed there and
- * the row's other keys stay; a row left with only its id goes.
- */
-export async function writeDshThreshold(file: string, value: number | null): Promise<void> {
-  const { doc } = await readDshDocument(file)
-  const row = dshRow(doc)
-  if (value === null) {
-    if (!row || !row.hasIn(['config', 'thresholdRatio'])) return
-    row.deleteIn(['config', 'thresholdRatio'])
-    const config = row.get('config')
-    if (isMap(config) && config.items.length === 0) row.delete('config')
-    if (row.items.length === 1 && isSeq(doc.contents)) {
-      doc.contents.items = doc.contents.items.filter((item) => item !== row)
-    }
-  } else if (row) {
-    const config = row.get('config')
-    if (config !== undefined && !isMap(config)) {
-      throw new Error(t('agentConfig.rowNotMap', { row: DSH_ROW, file }))
-    }
-    row.setIn(['config', 'thresholdRatio'], storedValue(value, 'fraction'))
-  } else {
-    doc.add(
-      doc.createNode({ id: DSH_ROW, config: { thresholdRatio: storedValue(value, 'fraction') } }),
-    )
-  }
-  await writeTextAtomic(file, String(doc))
 }

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentProvidersConfig } from '@shared/agent-providers'
 import type { ModelProvider } from '@shared/providers'
 import type { AgentId } from '@shared/thread'
@@ -118,95 +118,6 @@ describe('AgentProviderManager 纯静态直连与 OpenCode 进程注入', () => 
       ANTHROPIC_MODEL: 'claude-sonnet-4-5',
     })
     expect(second.launch.claudeFlagEnv).toEqual(first.launch.claudeFlagEnv)
-  })
-
-  it('OpenCode 绑定和底层密钥变更时实时刷新 OPENCODE_CONFIG_CONTENT 镜像并触发 env 刷新回调', async () => {
-    const root = await makeTempDir()
-    let secret = 'sk-opencode-v1'
-    const provider = makeProvider({
-      id: 'deepseek',
-      name: 'DeepSeek',
-      kind: 'preset',
-      isLocal: false,
-      endpoints: { anthropic: 'https://api.deepseek.com/anthropic' },
-      models: [
-        {
-          id: 'deepseek-chat',
-          name: 'DeepSeek Chat',
-          contextWindow: 128_000,
-          price: null,
-          enabled: true,
-          source: 'preset',
-        },
-      ],
-    })
-    const listeners = new Set<() => void>()
-    const persisted: Partial<Record<AgentId, AgentProvidersConfig>> = {}
-    const onOpenCodeEnvChanged = vi.fn()
-    const key = randomBytes(32)
-    const manager = new AgentProviderManager({
-      agents: {
-        harnessOf: (id) => (id === 'opencode' ? 'opencode' : null),
-        nameOf: () => 'OpenCode',
-        envOf: () => ({}),
-        configDirOf: () => null,
-        listAgentIds: () => ['opencode'],
-      },
-      persistence: {
-        read: (id) => persisted[id] ?? { bindings: [] },
-        write: async (id, cfg) => {
-          persisted[id] = cfg
-        },
-        readAll: () => ({ ...persisted }),
-      },
-      platform: 'darwin',
-      home: root,
-      port: {
-        listProviders: async () => [provider],
-        getProvider: async (id) => (id === 'deepseek' ? provider : null),
-        listPresets: async () => [],
-        readProviderKey: async () => secret,
-        importProvider: async () => provider,
-        onProvidersChanged: (listener) => {
-          listeners.add(listener)
-          return () => listeners.delete(listener)
-        },
-      },
-      backups: new SealedConfigBackups({
-        folder: path.join(root, 'backups'),
-        ledger: configBackupsLedgerFile(path.join(root, 'backups.json'), () => {}),
-        log: () => {},
-        key: () => key,
-      }),
-      onOpenCodeEnvChanged,
-    })
-
-    await manager.refreshOpenCodeCache(false)
-    expect(manager.launchEnv('opencode', { FOO: '1' })).toEqual({ FOO: '1' })
-
-    await manager.setSelectedProviders('opencode', [
-      { providerId: 'deepseek', mainModel: 'deepseek-chat' },
-    ])
-    expect(onOpenCodeEnvChanged).toHaveBeenCalledTimes(1)
-
-    const env1 = manager.launchEnv('opencode', {
-      OPENCODE_CONFIG_CONTENT: JSON.stringify({ skills: { paths: ['/tmp/kettu-skills'] } }),
-    })
-    const cfg1 = JSON.parse(env1.OPENCODE_CONFIG_CONTENT!)
-    expect(cfg1.skills).toEqual({ paths: ['/tmp/kettu-skills'] })
-    expect(cfg1.provider.kettu_deepseek.options).toMatchObject({
-      baseURL: 'https://api.deepseek.com/anthropic',
-      apiKey: 'sk-opencode-v1',
-      headers: { Authorization: 'Bearer sk-opencode-v1' },
-    })
-
-    // 底层服务商更换密钥后，自动通知刷新并更新镜像。
-    secret = 'sk-opencode-v2'
-    for (const listener of listeners) listener()
-    await vi.waitFor(() => expect(onOpenCodeEnvChanged).toHaveBeenCalledTimes(2))
-    const cfg2 = JSON.parse(manager.launchEnv('opencode', {}).OPENCODE_CONFIG_CONTENT!)
-    expect(cfg2.provider.kettu_deepseek.options.apiKey).toBe('sk-opencode-v2')
-    expect(cfg2.provider.kettu_deepseek.options.headers.Authorization).toBe('Bearer sk-opencode-v2')
   })
 
   it('只读导入保留本机反代令牌与 authKind，且终端直写对本机反代完整落盘令牌并加密备份', async () => {

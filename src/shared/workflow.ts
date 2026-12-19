@@ -2,7 +2,7 @@
 // requirement through it, each agent step in a session of its own. Shared by the agent host and
 // its clients.
 
-import { HARNESS_IDS, harnessOf, isAgentId } from './agents'
+import { HARNESS_IDS, harnessOf, isAgentId, isStoredAgentId } from './agents'
 import type { CatalogServer, SkillSource } from './marketplace'
 import type { TaskPermissionPolicy, WorkflowPermissionMode } from './permission-modes'
 import type { AgentId, HarnessId } from './thread'
@@ -839,7 +839,7 @@ export function isLocalHostAlias(value: string | null | undefined): boolean {
   )
 }
 
-export function isStepPick(value: unknown): value is StepPick {
+export function isStepPick(value: unknown, stored = false): value is StepPick {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const pick = value as Record<string, unknown>
   const name = (v: unknown): boolean => v === null || (typeof v === 'string' && v.length <= 200)
@@ -848,7 +848,7 @@ export function isStepPick(value: unknown): value is StepPick {
     v === null ||
     (typeof v === 'string' && v.trim().length > 0 && v.length <= max)
   return (
-    isAgentId(pick.agentId) &&
+    (stored ? isStoredAgentId(pick.agentId) : isAgentId(pick.agentId)) &&
     name(pick.model) &&
     name(pick.effort) &&
     optionalText(pick.host, STEP_HOST_CHARS) &&
@@ -857,10 +857,13 @@ export function isStepPick(value: unknown): value is StepPick {
 }
 
 /** 校验任务级步骤模型策略（`auto` 或携带合法 `StepPick` 的 `locked`）。 */
-export function isTaskStepModelPolicy(value: unknown): value is TaskStepModelPolicy {
+export function isTaskStepModelPolicy(
+  value: unknown,
+  stored = false,
+): value is TaskStepModelPolicy {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const policy = value as Record<string, unknown>
   if (policy.mode === 'auto') return true
-  if (policy.mode === 'locked') return isStepPick(policy.pick)
+  if (policy.mode === 'locked') return isStepPick(policy.pick, stored)
   return false
 }

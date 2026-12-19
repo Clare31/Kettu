@@ -12,7 +12,6 @@ export const INTEGRATION_TESTS = [
   'src/agent-host/session-router/router.test.ts',
   'src/agent-host/acp/antigravity.test.ts',
   'src/agent-host/claude/connection.test.ts',
-  'src/agent-host/opencode/connection.test.ts',
   'src/agent-host/pi/connection.test.ts',
   'src/agent-host/plugin-runtime/client.test.ts',
   'src/agent-host/plugin-runtime/files.test.ts',

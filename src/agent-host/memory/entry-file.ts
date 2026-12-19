@@ -2,7 +2,7 @@
 // reads leniently, since the user may edit the files by hand.
 
 import { randomBytes } from 'node:crypto'
-import { isAgentId } from '@shared/agents'
+import { isStoredAgentId } from '@shared/agents'
 import type { MemoryEntry } from '@shared/memory'
 import { frontmatter } from '../marketplace/frontmatter'
 
@@ -130,7 +130,7 @@ export function parseEntry(id: string, text: string): ParsedEntry {
       title,
       description: oneLine(fields.description ?? ''),
       body: content,
-      source: { agentId: isAgentId(agent) ? agent : null, sessionId: session },
+      source: { agentId: isStoredAgentId(agent) ? agent : null, sessionId: session },
     },
     created,
     updated: time(fields.updated) ?? created,

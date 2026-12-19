@@ -44,19 +44,6 @@ export function mcpConfigPaths(
       case 'codex':
         add(p.join(under('.codex', 'CODEX_HOME'), 'config.toml'), 'codex')
         break
-      case 'opencode': {
-        const dir =
-          folder ??
-          configured('OPENCODE_CONFIG_DIR') ??
-          p.join(configured('XDG_CONFIG_HOME') ?? p.join(home, '.config'), 'opencode')
-        const file = configured('OPENCODE_CONFIG')
-        if (file) add(file, 'opencode')
-        else {
-          add(p.join(dir, 'opencode.json'), 'opencode')
-          add(p.join(dir, 'opencode.jsonc'), 'opencode')
-        }
-        break
-      }
       case 'gemini':
         add(p.join(under('.gemini', 'GEMINI_CLI_HOME'), 'settings.json'))
         break
@@ -72,52 +59,6 @@ export function mcpConfigPaths(
       case 'pi':
         add(p.join(under('.pi/agent', 'PI_CODING_AGENT_DIR'), 'mcp.json'))
         break
-      case 'deepseek': {
-        const root = under('.dsh', 'DSH_HOME')
-        add(p.join(root, 'cordis.patch.yml'), 'yaml')
-        for (const profile of ['sdk', 'acp', 'cli']) {
-          add(p.join(root, 'profiles', profile, 'cordis.patch.yml'), 'yaml')
-        }
-        break
-      }
-      case 'qwen':
-        add(p.join(under('.qwen'), 'settings.json'))
-        break
-      case 'cursor':
-        add(p.join(under('.cursor'), 'mcp.json'))
-        break
-      case 'copilot':
-        add(p.join(under('.copilot', 'COPILOT_HOME'), 'mcp-config.json'))
-        break
-      case 'droid':
-        add(p.join(under('.factory'), 'mcp.json'))
-        break
-      case 'kimi':
-        add(p.join(under('.kimi', 'KIMI_HOME'), 'mcp.json'))
-        break
-      case 'qoder':
-      case 'qoder-cn':
-        add(p.join(under(harness === 'qoder' ? '.qoder' : '.qoder-cn'), 'settings.json'))
-        break
-      case 'codebuddy':
-        for (const file of ['.mcp.json', 'mcp.json', '.codebuddy.json']) {
-          add(p.join(under('.codebuddy', 'CODEBUDDY_CONFIG_DIR'), file), 'standard', agentId)
-        }
-        break
-      case 'cline':
-        add(
-          configured('CLINE_MCP_SETTINGS_PATH') ??
-            p.join(under('.cline'), 'data', 'settings', 'cline_mcp_settings.json'),
-        )
-        break
-      case 'mistral-vibe':
-        add(p.join(under('.vibe', 'VIBE_HOME'), 'config.toml'), 'codex')
-        break
-      case 'zcode': {
-        const base = folder ?? configured('ZCODE_DATA_BASE_DIR') ?? home
-        add(p.join(base, '.zcode', 'cli', 'config.json'))
-        break
-      }
     }
   }
 
@@ -232,19 +173,6 @@ export function harnessProjectMcpPaths(
       return claudeProjectMcpPaths(cwd, platform)
     case 'codex':
       return [own('.codex/config.toml', 'codex')]
-    case 'opencode':
-      return [own('opencode.json', 'opencode'), own('opencode.jsonc', 'opencode')]
-    case 'grok':
-      // Read at the repository's root, which the caller passes as `cwd`.
-      return [
-        own('.mcp.json', 'standard'),
-        own('.cursor/mcp.json', 'standard'),
-        own('.grok/config.toml', 'codex'),
-      ]
-    case 'kilo':
-      return ['kilo.json', 'kilo.jsonc', 'opencode.json', 'opencode.jsonc'].map((file) =>
-        own(file, 'opencode'),
-      )
     default:
       return []
   }

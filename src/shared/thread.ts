@@ -1,7 +1,7 @@
 // Kettu's own session and thread model, shared by the agent host and the renderer.
 // It never imports ACP types; only the mapper in src/agent-host/acp/ does.
 
-import { isAgentId, type AgentId } from './agents'
+import { isStoredAgentId, type AgentId } from './agents'
 import {
   normalizeBotAvatar,
   isBotCardFields,
@@ -3325,7 +3325,7 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
       )
     case 'takeover':
       return (
-        isAgentId(value.agentId) &&
+        isStoredAgentId(value.agentId) &&
         typeof value.turns === 'number' &&
         typeof value.omitted === 'number' &&
         typeof value.carried === 'string' &&
@@ -3500,7 +3500,7 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
           value.targetPlatform === 'linux') &&
         typeof value.projectPath === 'string' &&
         typeof value.projectName === 'string' &&
-        isAgentId(value.agentId) &&
+        isStoredAgentId(value.agentId) &&
         (value.model === null || typeof value.model === 'string') &&
         (value.branch === null || typeof value.branch === 'string') &&
         isPermissionScope(value.scope) &&
@@ -3514,7 +3514,7 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
       return (
         typeof value.workSessionId === 'string' &&
         typeof value.workSessionTitle === 'string' &&
-        isAgentId(value.workAgentId) &&
+        isStoredAgentId(value.workAgentId) &&
         (value.workHostId === null || typeof value.workHostId === 'string') &&
         (value.workHostName === null || typeof value.workHostName === 'string') &&
         typeof value.toolTitle === 'string' &&
@@ -3620,7 +3620,7 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         typeof value.targetSessionId === 'string' &&
         (value.targetProjectPath === null || typeof value.targetProjectPath === 'string') &&
         (value.targetProjectName === null || typeof value.targetProjectName === 'string') &&
-        isAgentId(value.targetAgentId) &&
+        isStoredAgentId(value.targetAgentId) &&
         typeof value.targetAgentName === 'string' &&
         typeof value.targetTitle === 'string' &&
         (value.promptPreview === undefined || typeof value.promptPreview === 'string') &&
@@ -3641,7 +3641,8 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
         typeof value.steps === 'number' &&
         typeof value.durationMs === 'number' &&
         isListOf(value.deliverables, isTaskDeliverable) &&
-        (value.written === null || (isRecord(value.written) && isAgentId(value.written.agentId))) &&
+        (value.written === null ||
+          (isRecord(value.written) && isStoredAgentId(value.written.agentId))) &&
         (value.publishAsked === undefined || typeof value.publishAsked === 'number') &&
         (value.after === null || typeof value.after === 'string')
       )
@@ -3834,7 +3835,7 @@ function isMcpAddServer(value: unknown): value is McpAddServer {
     typeof value.target === 'string' &&
     (typeof value.oauth === 'boolean' || value.oauth === null) &&
     isListOf(value.values, isMcpAddValue) &&
-    (value.agents === 'all' || (Array.isArray(value.agents) && value.agents.every(isAgentId)))
+    (value.agents === 'all' || (Array.isArray(value.agents) && value.agents.every(isStoredAgentId)))
   )
 }
 
@@ -3901,7 +3902,7 @@ function isRoutineCardFields(value: unknown): value is RoutineCardFields {
             item.length <= ROUTINE_PATH_CHARS &&
             !item.includes('\0'),
         ))) &&
-    isAgentId(value.agentId) &&
+    isStoredAgentId(value.agentId) &&
     (value.model === null || typeof value.model === 'string') &&
     (value.effort === null || typeof value.effort === 'string') &&
     isPermissionScope(value.scope) &&
@@ -3961,7 +3962,7 @@ function isBotReceiptJob(value: unknown): value is BotReceiptJob {
     isRecord(value) &&
     typeof value.requestId === 'string' &&
     typeof value.title === 'string' &&
-    isAgentId(value.agentId) &&
+    isStoredAgentId(value.agentId) &&
     (value.targetHostId === null || typeof value.targetHostId === 'string') &&
     typeof value.targetHostName === 'string' &&
     typeof value.projectPath === 'string' &&

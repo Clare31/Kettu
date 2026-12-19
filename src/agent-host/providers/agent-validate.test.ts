@@ -111,7 +111,7 @@ describe('agent-validate 静态模型服务商 RPC 校验', () => {
     })
 
     expect(validateProvidersDiscover(undefined)).toBeUndefined()
-    expect(validateProvidersDiscover({ agentId: 'opencode' })).toEqual({ agentId: 'opencode' })
+    expect(validateProvidersDiscover({ agentId: 'codex' })).toEqual({ agentId: 'codex' })
 
     expect(
       validateAgentProviderImport({

@@ -9,7 +9,6 @@ import {
   buildOfficialClaudeIsolationEnv,
   buildSessionProviderLaunch,
   clearTerminalProviderConfig,
-  mergeOpenCodeConfigContent,
   scanDiscoveredProvidersWithSecrets,
   writeTerminalProviderConfig,
 } from './adapters'
@@ -191,46 +190,6 @@ describe('静态模型服务商 adapters（直连、本机反代、终端直写�
     )['kettu_custom-xkey']
     expect(entry.experimental_bearer_token).toBeUndefined()
     expect(entry.http_headers).toEqual({ 'x-api-key': 'secret-x-key' })
-  })
-
-  it('OpenCode 对 Anthropic+Bearer 补充 Authorization 头并与 OPENCODE_CONFIG_CONTENT 无损合并', () => {
-    const spec = buildSessionProviderLaunch({
-      harnessId: 'opencode',
-      provider: makeProvider({
-        id: 'deepseek',
-        authKind: 'bearer',
-        headers: { 'X-Custom': '1' },
-      }),
-      binding: { providerId: 'deepseek', mainModel: 'deepseek-chat' },
-      protocol: 'anthropic',
-      model: 'deepseek-chat',
-      baseUrl: 'https://api.deepseek.com/anthropic',
-      apiKey: 'sk-ds-123456',
-    })
-    expect(spec.opencodeProviderEntry?.config).toMatchObject({
-      npm: '@ai-sdk/anthropic',
-      options: {
-        baseURL: 'https://api.deepseek.com/anthropic',
-        apiKey: 'sk-ds-123456',
-        headers: {
-          'X-Custom': '1',
-          Authorization: 'Bearer sk-ds-123456',
-        },
-      },
-    })
-
-    const merged = JSON.parse(
-      mergeOpenCodeConfigContent(JSON.stringify({ skills: { paths: ['/kettu/skills'] } }), [
-        {
-          providerKey: spec.opencodeProviderEntry!.providerKey,
-          config: spec.opencodeProviderEntry!.config,
-        },
-      ]),
-    )
-    expect(merged.skills).toEqual({ paths: ['/kettu/skills'] })
-    expect(merged.provider.kettu_deepseek.options.baseURL).toBe(
-      'https://api.deepseek.com/anthropic',
-    )
   })
 
   it('只读发现完整保留本机 Magpie 短令牌与 authKind，绝不清空或修改原文件', async () => {

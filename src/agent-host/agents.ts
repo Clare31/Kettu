@@ -11,7 +11,6 @@ import type {
   AgentDetails,
   AgentInstallMethod,
   AgentProvider,
-  AgentProviderAction,
   AgentState,
   AgentStatus,
   AgentTask,
@@ -23,7 +22,6 @@ import type {
   ClaudeSettingChange,
   ClaudeSettings,
   CodebuddySettings,
-  CodebuddySiteChange,
   HarnessReason,
   InstallOffer,
   InstalledCli,
@@ -37,28 +35,7 @@ import type {
   ResetSpendCode,
   VersionMoveReason,
 } from '@shared/agent-host'
-import {
-  formatGrokAccount,
-  GROK_CACHED_SIGN_IN,
-  GROK_READS_VERSION,
-  grokSignInProvider,
-  parseGrokAuthInfo,
-  parseGrokBilling,
-  parseGrokCliIdentity,
-  parseGrokCliUsage,
-  type GrokCliIdentity,
-  type GrokCliUsageResult,
-  type GrokSignIn,
-} from './vendor-usage/grok'
-import { parseMistralAccount } from './vendor-usage/mistral-vibe'
-import { KeychainRefused, parseCursorAbout, type CursorSignIn } from './vendor-usage/cursor'
-import { readAuggieAccount } from './vendor-usage/auggie'
-import { readCopilotStatus, sanitizeCopilotStderr } from './vendor-usage/copilot'
-import { readKiloProfile } from './vendor-usage/kilo'
-import { readQoderStatus } from './vendor-usage/qoder'
-import { StdioRpcError } from './vendor-usage/stdio-rpc'
-import { storedSignInReader } from './vendor-usage/readers'
-import { readerOpen, UsageReadError, type StoredSignInReader } from './vendor-usage/stored-sign-in'
+import { UsageReadError } from './vendor-usage/stored-sign-in'
 import {
   CODEX_RESETS_VERSION,
   readCodexResets,
@@ -157,35 +134,7 @@ import {
   type ArchiveInstallOptions,
   type InstalledArchive,
 } from './archive-install'
-import { checkApiKey, clearCodebuddyKey, writeCodebuddyKey, type ApiKeyInput } from './api-key'
-import {
-  clearApiKey as clearDshKey,
-  readAccountToken as readDshAccountToken,
-  readApiKey as readDshKey,
-  readProvider as readDshProvider,
-  routeAccount,
-  writeApiKey as writeDshKey,
-  type Provider as DshRoute,
-} from './dsh/credentials'
-import {
-  GLM_API_KEY_VAR,
-  clearGlmKey,
-  glmCredentialsFile,
-  readGlmSignInState,
-  writeGlmKey,
-} from './glm/credentials'
-import {
-  ZCODE_PERSONAL_PROVIDER_CONFIG_VAR,
-  applyZCodeEnvCompat,
-  ensureZCodeIsolatedSecret,
-  inspectZCodeSignIn,
-  zcodeAccountCacheFile,
-  zcodeCredentialsFile,
-  zcodeProviderConfigFile,
-} from './zcode/credentials'
-import { zcodeAuthMethods } from './zcode/auth'
 import { PI_SIGN_IN_METHOD } from './pi/connection'
-import { readAccountBalance, type AccountBalance } from './dsh/balance'
 import {
   fingerprintClaudeProjectConfig,
   fingerprintClaudeUserConfig,
@@ -199,12 +148,6 @@ import {
   type ListedModel,
 } from './claude/user-settings'
 import { defaultMode as harnessDefaultMode, isRanked } from './started-mode'
-import {
-  parseCodebuddyUserInfo,
-  readCodebuddySite,
-  shellOverrides,
-  writeCodebuddySite,
-} from './codebuddy/user-settings'
 import { readAutoCompact, writeAutoCompact, type CompactPlace } from './auto-compact/settings'
 import {
   fingerprintCodexCatalog,
@@ -309,19 +252,8 @@ import {
   type InstalledManifestBinary,
   type ManifestBinaryInstallOptions,
 } from './manifest-binary-update'
-import { OpenCodeClient } from './opencode/client'
-import {
-  fingerprintOpenCodeProjectConfig,
-  fingerprintOpenCodeUserConfig,
-  openCodeUserWatchTargets,
-  type OpenCodeConfigSnapshot,
-} from './opencode/config-fingerprint'
-import { OpenCodeFolders } from './opencode/folders'
-import type { OpenCodeSessions } from './model-requests/opencode'
-import { readProviderUsage, type ProviderUsage } from './opencode/provider-usage'
 import { pathKey, samePath } from './paths'
 import { claudeJsonPath, readClaudeProfile } from './plan-tier'
-import { watchSettings } from './prepared'
 import { QUIT_REASON, type ToolOptions } from './process-tree'
 import { proxyFetch, type Fetch } from './proxy-fetch'
 import { formatCommand, formatCommandForShell, type CommandLine } from './quote'
@@ -501,8 +433,6 @@ export interface AgentManagerDeps extends DriverOverrides {
   adaptersDir: string
   /** The session router a per-session agent launches through; null without one. */
   sessionRouterPath?: string | null
-  /** The bundle of the process that runs Cline's SDK; null without one. */
-  clineHostPath?: string | null
   /** Where Claude Code's flag settings are written for its processes. */
   claudeSettingsDir?: string
   /** Optional home directory override (used in tests; defaults to env HOME/USERPROFILE or os.homedir). */
@@ -634,20 +564,6 @@ class Harness {
   constructor(readonly def: AgentDefinition) {}
 }
 
-const OPENCODE_WATCH_DEBOUNCE_MS = 400
-
-interface OpenCodeConfigCheck {
-  user: OpenCodeConfigSnapshot
-  project: OpenCodeConfigSnapshot | null
-  folderKey: string | null
-  projectFp: string | null
-  userOptionsChanged: boolean
-  projectOptionsChanged: boolean
-  runtimeStale: boolean
-  stale: boolean
-  probeKey: string
-}
-
 interface CodexConfigCheck {
   snapshot: CodexCatalogSnapshot
   optionsChanged: boolean
@@ -692,17 +608,8 @@ class Slot {
   signIn: AgentStatus['signIn'] = 'unknown'
   account: AgentAccount | null = null
   providers: AgentProvider[] = []
-  providersError: string | null = null
   providersRun: Promise<void> | null = null
-  providersReadAt = 0
   modelProviders: ModelProvider[] | null = null
-  providerActionRun: Promise<void> | null = null
-  /** DeepSeek Harness's balance at DeepSeek, on an API key or a DeepSeek account. */
-  balance: ProviderUsage | null = null
-  /** The DeepSeek Harness sign-in route the balance was read for. */
-  balanceRoute: DshRoute | null = null
-  balanceRun: Promise<void> | null = null
-  balanceReadAt = 0
   limits = new Map<string, PlanLimit>()
   balances: ProviderBalance[] = []
   /** Kettu handed the harness an API key for this agent, which it never reads back. */
@@ -734,10 +641,6 @@ class Slot {
   signInEndReportSignedOut = false
   /** Why the last limits read failed; null once one succeeds. */
   limitsError: string | null = null
-  /** 最近一次通过 `grok whoami` / `grok about` 补全的账号身份缓存。 */
-  grokIdentityCache: { at: number; identity: GrokCliIdentity | null; failed: boolean } | null = null
-  /** 在途的 `grok whoami` / `grok about` 探测请求，避免并发重复拉起子进程。 */
-  grokIdentityRun: Promise<GrokCliIdentity | null> | null = null
   /** Codex's reset credits as last read; null while it holds none or none were read. */
   resets: PlanResets | null = null
   resetsError: ResetsError | null = null
@@ -746,22 +649,6 @@ class Slot {
   resetsRetry: ReturnType<typeof setTimeout> | null = null
   optionsRun: Promise<void> | null = null
   firstOptionsRun: Promise<void> | null = null
-  /** Last OpenCode user-config fingerprint reflected in cached options, or null before baseline. */
-  openCodeOptionsFingerprint: string | null = null
-  /** Last OpenCode project-config fingerprints reflected in cached options, by `pathKey(folder)`. */
-  openCodeProjectFingerprints = new Map<string, string | null>()
-  /** OpenCode user-config fingerprint captured right before `runtime` launched. */
-  openCodeRuntimeFingerprint: string | null = null
-  /** OpenCode project-config fingerprints associated with the running `runtime`, by `pathKey`. */
-  openCodeRuntimeProjectFingerprints = new Map<string, string | null>()
-  /** True when OpenCode config changed while active user sessions prevented restarting its runtime. */
-  openCodeRestartPending = false
-  /** True when OpenCode credentials changed via Kettu and cached options must be re-read. */
-  openCodeOptionsDirty = false
-  /** Config probe key already queried on the current runtime while active user sessions stayed open. */
-  openCodeProbedFingerprint: string | null = null
-  /** Pending idle restart/refresh flush scheduled after active OpenCode sessions end. */
-  openCodeIdleFlush: Promise<void> | null = null
   /** 已反映在缓存模型列表中的 Codex 配置与 model_catalog_json 指纹。 */
   codexOptionsFingerprint: string | null = null
   /** 当前运行中的 Codex app-server 启动前捕获的配置与 model_catalog_json 指纹。 */
@@ -924,65 +811,12 @@ function sameSignIn(before: AgentAccount | null, after: AgentAccount): boolean {
   )
 }
 
-interface OpenCodeProviderSnapshot {
-  id: string
-  accounts: readonly AgentProvider['accounts'][number][]
-}
-
 interface AccountSnapshot {
   signIn: AgentStatus['signIn']
   kind: AgentAccount['kind'] | null
   email: string | null
   label: string | null
   signInMethod: string | null
-  /** OpenCode 已连接服务商的结构化身份快照；本进程尚未完成首次读取或非 OpenCode 时为 null。 */
-  openCodeProviders: readonly OpenCodeProviderSnapshot[] | null
-  isOpenCode: boolean
-}
-
-/**
- * 判断两个 OpenCode 服务商账号列表是否代表同一组凭证。
- * `/api/credential` 瞬时失败或服务端跳过凭证表查询时会省略 `active`，缺失的 `active` 不视为账号切换。
- */
-function sameOpenCodeAccounts(
-  before: readonly AgentProvider['accounts'][number][],
-  after: readonly AgentProvider['accounts'][number][],
-): boolean {
-  if (before.length !== after.length) return false
-  return before.every((prev, index) => {
-    const next = after[index]!
-    if (prev.id !== next.id || prev.method !== next.method || prev.needsAuth !== next.needsAuth) {
-      return false
-    }
-    // 环境变量凭证没有唯一 id，此时 label 即环境变量名；持久化凭证以 id 为准，允许显示名微调。
-    if (prev.id === null && prev.label !== next.label) return false
-    return prev.active === undefined || next.active === undefined || prev.active === next.active
-  })
-}
-
-/**
- * 提取 OpenCode 已连接服务商的规范化快照：忽略未连接项及其外部列表顺序波动，按 id 稳定排序。
- */
-function openCodeProviderSnapshot(slot: Slot): readonly OpenCodeProviderSnapshot[] | null {
-  if (slot.def.id !== 'opencode' || slot.providersReadAt === 0) return null
-  return slot.providers
-    .map((provider) => ({
-      id: provider.id,
-      accounts: provider.accounts.filter((account) => !account.needsAuth),
-    }))
-    .filter((provider) => provider.accounts.length > 0)
-    .sort((a, b) => a.id.localeCompare(b.id))
-}
-
-function sameOpenCodeProviders(
-  before: readonly OpenCodeProviderSnapshot[],
-  after: readonly OpenCodeProviderSnapshot[],
-): boolean {
-  if (before.length !== after.length) return false
-  return before.every((prev, index) => {
-    const next = after[index]!
-    return prev.id === next.id && sameOpenCodeAccounts(prev.accounts, next.accounts)
-  })
 }
 
 function accountSnapshot(slot: Slot): AccountSnapshot {
@@ -992,8 +826,6 @@ function accountSnapshot(slot: Slot): AccountSnapshot {
     email: slot.account?.email ?? null,
     label: slot.account?.label ?? null,
     signInMethod: slot.signInMethod,
-    openCodeProviders: openCodeProviderSnapshot(slot),
-    isOpenCode: slot.def.id === 'opencode',
   }
 }
 
@@ -1017,13 +849,6 @@ function accountIdentityChanged(before: AccountSnapshot, after: AccountSnapshot)
     before.signInMethod !== after.signInMethod
   ) {
     return true
-  }
-  // OpenCode 统一按已连接服务商的结构化凭证快照判别账号切换，避免首次建基线或外部列表波动落入 external.label 误判。
-  if (before.isOpenCode || after.isOpenCode) {
-    if (before.openCodeProviders === null || after.openCodeProviders === null) {
-      return false
-    }
-    return !sameOpenCodeProviders(before.openCodeProviders, after.openCodeProviders)
   }
   const beforeKind = before.kind === 'none' ? null : before.kind
   const afterKind = after.kind === 'none' ? null : after.kind
@@ -1232,8 +1057,6 @@ export class AgentManager {
   private manifestReadAt: number | null = null
   private limitsTimer: ReturnType<typeof setInterval> | null = null
   private signInEndTimer: ReturnType<typeof setInterval> | null = null
-  private openCodeWatchEnabled = false
-  private readonly openCodeWatchers = new Map<AgentId, () => void>()
   /** 待在微任务中补刷配额的 Antigravity 目录映射，值为 true 表示空闲后也主动刷新到期/超冷却配额。 */
   private readonly deferredLimitsHomes = new Map<string, boolean>()
   private stopped = false
@@ -1496,16 +1319,6 @@ export class AgentManager {
         slot.detail = effective.state === 'available' ? null : effective.detail
       }
     }
-    if (!uninstalled && h.def.id === 'glm') {
-      for (const slot of this.agentsOf(h)) {
-        if (this.has(slot.id)) await this.readGlmSignIn(slot)
-      }
-    }
-    if (!uninstalled && h.def.id === 'zcode') {
-      for (const slot of this.agentsOf(h)) {
-        if (this.has(slot.id)) await this.readZCodeSignIn(slot)
-      }
-    }
     if (!uninstalled && h.def.id === 'antigravity') {
       for (const slot of this.agentsOf(h)) {
         if (this.has(slot.id)) await this.readSignInMethod(slot)
@@ -1676,7 +1489,6 @@ export class AgentManager {
       this.updateTimer = null
       this.scheduleUpdateChecks()
     }
-    if (this.openCodeWatchEnabled && !this.stopped) this.syncOpenCodeWatchers()
     return this.statuses()
   }
 
@@ -1695,8 +1507,6 @@ export class AgentManager {
       // A newly added default instance shows at once; its slot already exists for the harness.
       else if (!before && after) {
         const home = this.home(h)
-        if (h.def.id === 'glm') await this.readGlmSignIn(home)
-        if (h.def.id === 'zcode') await this.readZCodeSignIn(home)
         if (h.def.id === 'claude-code') await this.syncClaudeConfiguredAccount(home)
         this.emit(home)
       }
@@ -1722,8 +1532,6 @@ export class AgentManager {
         this.emit(slot)
       } else if (slot.def.id === 'claude-code' && (!prev || prev.configDir !== added.configDir)) {
         await this.syncClaudeConfiguredAccount(slot)
-      } else if (slot.def.id === 'zcode' && (!prev || prev.configDir !== added.configDir)) {
-        await this.readZCodeSignIn(slot)
       }
     }
     // Turning an agent off stops its process and deletes nothing.
@@ -1770,7 +1578,6 @@ export class AgentManager {
     // A rename or a switch for Kettu's server shows in the status; the switch changes what a
     // start gets, and waits for the next one.
     for (const slot of this.slots.values()) this.emit(slot)
-    if (this.openCodeWatchEnabled && !this.stopped) this.syncOpenCodeWatchers()
     return removed
   }
 
@@ -2005,10 +1812,6 @@ export class AgentManager {
       }
       return stripAgyFileTokenEnv(launchEnv, this.deps.platform)
     }
-    if (slot.def.id === 'zcode') {
-      // 为 ZCode 补充 ZCODE_HTTP_PROXY / ZCODE_NO_PROXY / ZCODE_AGENT_CA_CERT 映射，防止代理被启动清洗。
-      return applyZCodeEnvCompat(launchEnv, this.deps.platform)
-    }
     return slot.added && slot.def.addedEnv ? { ...launchEnv, ...slot.def.addedEnv } : launchEnv
   }
 
@@ -2066,28 +1869,20 @@ export class AgentManager {
     this.emit(slot)
     diagnostics.event(agentId, 'start', formatCommand(spec.display, this.deps.platform))
     const folderConfigOff = await this.folderConfigOff(slot, env)
-    const openCodeStartEnv = spec.env ? { ...env, ...spec.env } : env
-    const openCodeStartSnapshot =
-      slot.def.id === 'opencode'
-        ? await fingerprintOpenCodeUserConfig({
-            getEnv: (name) => getEnv(openCodeStartEnv, name, this.deps.platform),
-            home: this.openCodeHome(openCodeStartEnv),
-            platform: this.deps.platform,
-          })
-        : null
+    const configStartEnv = spec.env ? { ...env, ...spec.env } : env
     const codexStartSnapshot =
       slot.def.id === 'codex'
         ? await fingerprintCodexCatalog(env, {
             platform: this.deps.platform,
-            home: this.openCodeHome(openCodeStartEnv),
+            home: this.configHome(configStartEnv),
             specEnv: spec.env,
           })
         : null
     const claudeStartSnapshot =
       slot.def.id === 'claude-code'
         ? await fingerprintClaudeUserConfig({
-            getEnv: (name) => getEnv(openCodeStartEnv, name, this.deps.platform),
-            home: this.openCodeHome(openCodeStartEnv),
+            getEnv: (name) => getEnv(configStartEnv, name, this.deps.platform),
+            home: this.configHome(configStartEnv),
             platform: this.deps.platform,
             chosen: this.chosenFolder(slot),
           })
@@ -2151,12 +1946,6 @@ export class AgentManager {
         ? { version: rememberedVersion, capabilities: remembered }
         : null
       slot.runtime = runtime
-      if (openCodeStartSnapshot) {
-        slot.openCodeRuntimeFingerprint = openCodeStartSnapshot.fingerprint
-        slot.openCodeRuntimeProjectFingerprints.clear()
-        slot.openCodeRestartPending = false
-        slot.openCodeProbedFingerprint = null
-      }
       if (codexStartSnapshot) {
         slot.codexRuntimeFingerprint = codexStartSnapshot.fingerprint
         slot.codexRestartPending = false
@@ -2178,28 +1967,6 @@ export class AgentManager {
         } catch (error) {
           diagnostics.log('warn', `${slot.name}: auth/status failed: ${(error as Error).message}`)
         }
-      }
-      if (slot.def.id === 'grok') {
-        await this.readGrokSignIn(slot, connection, init, false).catch((error: unknown) => {
-          diagnostics.log(
-            'warn',
-            `${slot.name}: its sign-in read failed: ${(error as Error).message}`,
-          )
-        })
-      }
-      if (slot.def.id === 'codebuddy' && !signsInWithKeyOnly(agentId)) {
-        await this.readCodebuddySignIn(slot, connection).catch((error: unknown) => {
-          diagnostics.log(
-            'warn',
-            `${slot.name}: its user info read failed: ${(error as Error).message}`,
-          )
-        })
-      }
-      if (slot.def.id === 'glm') {
-        await this.readGlmSignIn(slot)
-      }
-      if (slot.def.id === 'zcode') {
-        await this.readZCodeSignIn(slot)
       }
       await this.signInWithKey(slot, connection, init, env)
       void this.readSignInMethod(slot)
@@ -2341,7 +2108,6 @@ export class AgentManager {
         cliVersion: slot.h.detection?.cli?.version ?? slot.h.binaryVersion,
         kettuDir: path.join(this.deps.adaptersDir, EXTENSIONS_FOLDER, slot.def.id),
         nodeRuntime: this.deps.nodeRuntime,
-        clineHostPath: this.deps.clineHostPath ?? null,
         ...(this.deps.claudeSettingsDir ? { claudeSettingsDir: this.deps.claudeSettingsDir } : {}),
         ...(folderConfigOff ? { folderConfigOff } : {}),
       })
@@ -2421,7 +2187,6 @@ export class AgentManager {
     if (slot.launched !== launched) return
     slot.launched = null
     slot.runtime = null
-    this.clearOpenCodeRuntimeState(slot)
     this.clearCodexRuntimeState(slot)
     this.clearClaudeRuntimeState(slot)
     this.emitProcesses()
@@ -4719,10 +4484,6 @@ export class AgentManager {
     if (!slot) return
     this.scheduleDeferredLimitsFlush(slot)
     const live = this.hooks.liveSessions(agentId)
-    if (live === 0 && slot.openCodeRestartPending && !this.stopped) {
-      this.scheduleOpenCodePendingFlush(slot)
-      return
-    }
     const busy = (this.hooks.busySessions ?? this.hooks.liveSessions)(agentId)
     if (busy === 0 && slot.codexRestartPending && !this.stopped) {
       this.scheduleCodexPendingFlush(slot)
@@ -4832,7 +4593,6 @@ export class AgentManager {
     slot.runtime?.connection.close()
     slot.launched = null
     slot.runtime = null
-    this.clearOpenCodeRuntimeState(slot)
     this.clearCodexRuntimeState(slot)
     this.clearClaudeRuntimeState(slot)
     this.givenUp.set(launched, slot)
@@ -4881,15 +4641,9 @@ export class AgentManager {
     this.limitsTimer = null
     if (this.signInEndTimer) clearInterval(this.signInEndTimer)
     this.signInEndTimer = null
-    this.openCodeWatchEnabled = false
-    for (const unwatch of this.openCodeWatchers.values()) unwatch()
-    this.openCodeWatchers.clear()
     this.deferredLimitsHomes.clear()
     for (const slot of this.slots.values()) {
       slot.limitsDeferred = false
-      slot.openCodeRestartPending = false
-      slot.openCodeOptionsDirty = false
-      slot.openCodeProbedFingerprint = null
       slot.codexRestartPending = false
       slot.codexOptionsDirty = false
       slot.codexProbedFingerprint = null
@@ -5357,8 +5111,6 @@ export class AgentManager {
   ): Promise<void> {
     if (!this.has(agentId) || this.isDisabled(agentId)) return
     const slot = this.slot(agentId)
-    if (slot.def.id === 'opencode') return this.refreshProviders(slot, options?.force === true)
-    if (slot.def.id === 'deepseek') return this.refreshBalance(slot, options?.force === true)
     if (!this.hasLimits(agentId)) return
     await this.detectAll()
     const force = options?.force === true
@@ -5530,19 +5282,8 @@ export class AgentManager {
     const slot = this.slots.get(agentId)
     return (
       !!slot &&
-      (slot.def.id === 'opencode' ||
-        limitsReport(slot.def.id) !== null ||
-        [
-          'grok',
-          'mistral-vibe',
-          'copilot',
-          'qoder',
-          'qoder-cn',
-          'kilo',
-          'auggie',
-          'antigravity',
-        ].includes(slot.def.id) ||
-        storedSignInReader(slot.def.id) !== null ||
+      (limitsReport(slot.def.id) !== null ||
+        slot.def.id === 'antigravity' ||
         this.driver(slot).reads?.limits === true)
     )
   }
@@ -5560,8 +5301,6 @@ export class AgentManager {
 
   /** The limits from the connection when it reads them, else from the agent's report. */
   private async readLimits(slot: Slot, force = false, probePlan = false): Promise<void> {
-    const stored = storedSignInReader(slot.def.id)
-    if (stored) return this.readWithStoredSignIn(slot, stored)
     if (slot.def.id === 'antigravity') return this.readAntigravityLimits(slot, force, probePlan)
     if (slot.def.id === 'claude-code') {
       const configured = await this.syncClaudeConfiguredAccount(slot)
@@ -5613,153 +5352,6 @@ export class AgentManager {
     }
     const runtime = await this.ensureReady(slot.id)
     const { connection } = runtime
-    if (slot.def.id === 'grok') return this.readGrokLimits(slot, runtime, force)
-    if (connection.request && slot.def.id === 'mistral-vibe') {
-      const now = Date.now()
-      const version = runtime.init.version ?? slot.h.binaryVersion
-      if (!version || compareVersions(version, '3.1.0') < 0) return
-      let hiddenSession: string | null = null
-      let reply: unknown
-      try {
-        hiddenSession = (await connection.newSession(os.homedir(), { hidden: 'limits' })).sessionId
-        reply = await connection.request<unknown>('_account/read', { sessionId: hiddenSession })
-      } catch (error) {
-        if (this.isMethodNotFoundError(error)) {
-          slot.limitsUnsupported = true
-          throw this.limitsError(
-            slot,
-            new Error(t('agent.limitsMethodUnsupported', { agent: slot.name })),
-          )
-        }
-        throw this.limitsError(slot, error)
-      } finally {
-        if (hiddenSession) await connection.closeSession(hiddenSession).catch(() => {})
-      }
-      const usage = parseMistralAccount(reply, now)
-      if (!usage) throw this.limitsError(slot, new Error(t('agent.unknownUsageReply')))
-      this.applyVendorUsage(slot, usage, now)
-      return
-    }
-    if (['copilot', 'qoder', 'qoder-cn', 'kilo', 'auggie'].includes(slot.def.id)) {
-      const version = runtime.init.version ?? slot.h.binaryVersion
-      if (slot.def.id === 'copilot' && !versionAtLeast(version, '1.0.112')) return
-      if (['qoder', 'qoder-cn'].includes(slot.def.id) && !versionAtLeast(version, '1.1.89')) return
-      if (slot.def.id === 'auggie' && !versionAtLeast(version, '0.36.0')) return
-      if (slot.def.id === 'kilo' && (!version || compareVersions(version, '7.8.28') < 0)) return
-      const command = this.display(slot)
-      const env = { ...this.deps.env.agentEnv(slot.id), ...command.env } as NodeJS.ProcessEnv
-      const args = command.args.filter((arg) => arg !== '--acp')
-      const now = Date.now()
-      let usage: VendorUsage | null
-      if (slot.def.id === 'copilot') {
-        let status: Awaited<ReturnType<typeof readCopilotStatus>>
-        try {
-          status = await readCopilotStatus(command.command, args, env, now, {
-            appVersion: this.deps.appVersion,
-          })
-        } catch (error) {
-          if (error instanceof StdioRpcError && error.stderr) {
-            this.deps.diagnostics.log(
-              'warn',
-              `${slot.name}: copilot RPC stderr: ${sanitizeCopilotStderr(error.stderr)}`,
-            )
-          }
-          throw error
-        }
-        if (status.stderr) {
-          this.deps.diagnostics.log(
-            'warn',
-            `${slot.name}: copilot RPC stderr: ${sanitizeCopilotStderr(status.stderr)}`,
-          )
-        }
-        if (status.signedOut && !status.usage) {
-          slot.limitsError = null
-          this.signedOut(slot)
-          return
-        }
-        // 先写入已读到的账号信息，即使后续配额接口失败也不至于账号区一直空白。
-        if (status.account && !throughGateway(slot)) {
-          this.setAccount(slot, status.account)
-        }
-        if (status.usage) {
-          this.applyVendorUsage(slot, status.usage, now)
-          return
-        }
-        if (status.quotaError) {
-          if (
-            !status.account &&
-            /\b(not authenticated|unauthenticated|not logged in|unauthorized|sign in)\b/i.test(
-              status.quotaError,
-            )
-          ) {
-            slot.limitsError = null
-            this.signedOut(slot)
-            return
-          }
-          throw this.limitsError(slot, new Error(status.quotaError))
-        }
-        throw this.limitsError(
-          slot,
-          new Error(t('agent.unknownAccountReply', { agent: slot.name })),
-        )
-      } else if (slot.def.id === 'qoder' || slot.def.id === 'qoder-cn') {
-        const exec = this.deps.runProgram ?? runProgram
-        const status = await readQoderStatus(command.command, args, env, now, {
-          runStatus: async (prog, statusArgs, statusEnv, timeoutMs) => {
-            const run = await exec({
-              program: prog,
-              args: statusArgs,
-              cwd: os.homedir(),
-              env: statusEnv,
-              platform: this.deps.platform,
-              timeoutMs,
-            })
-            return { code: run.code, stdout: run.stdout, stderr: run.output.toString() }
-          },
-        })
-        if (status.signedOut && !status.usage) {
-          slot.limitsError = null
-          this.signedOut(slot)
-          return
-        }
-        // 先写入已读到的账号身份，即使后续配额接口失败或套餐无正数额度也不拖垮已登录状态。
-        if (status.account && !throughGateway(slot)) {
-          this.setAccount(slot, status.account)
-        }
-        if (status.usage) {
-          this.applyVendorUsage(slot, status.usage, now)
-          return
-        }
-        if (status.quotaError) {
-          if (
-            !status.account &&
-            /\b(not authenticated|unauthenticated|not logged in|not signed in|unauthorized|sign in|no credentials)\b/i.test(
-              status.quotaError,
-            )
-          ) {
-            slot.limitsError = null
-            this.signedOut(slot)
-            return
-          }
-          throw this.limitsError(slot, new Error(status.quotaError))
-        }
-        throw this.limitsError(
-          slot,
-          new Error(t('agent.unknownAccountReply', { agent: slot.name })),
-        )
-      } else if (slot.def.id === 'kilo') {
-        usage = await readKiloProfile(command.command, args, env)
-      } else {
-        usage = await readAuggieAccount(command.command, args, env, os.homedir(), now)
-      }
-      if (!usage)
-        throw this.limitsError(
-          slot,
-          new Error(t('agent.unknownAccountReply', { agent: slot.name })),
-        )
-      this.applyVendorUsage(slot, usage, now)
-      return
-    }
     const report = limitsReport(slot.def.id)
     if (!connection.readLimits && report) {
       const version = runtime.init.version ?? slot.h.binaryVersion
@@ -5919,77 +5511,6 @@ export class AgentManager {
     await this.refreshLimits(agentId, { force: true }).catch(() => {})
     await this.readResets(slot)
     return { code }
-  }
-
-  /**
-   * Reads the plan limits with the sign-in the harness keeps, which needs no agent running, at the
-   * version a start runs: the running one's, else the installed package's or program's.
-   */
-  private async readWithStoredSignIn(slot: Slot, reader: StoredSignInReader): Promise<void> {
-    const detection = slot.h.detection
-    const adapter = detection?.state === 'available' ? detection.adapter : null
-    const version =
-      slot.init?.version ??
-      (adapter
-        ? (adapter.current?.version ?? adapter.version)
-        : (detection?.cli?.version ?? slot.h.binaryVersion))
-    if (!readerOpen(reader, version)) return
-    // A signed-out Cursor is told by its CLI, before any sign-in of its own is looked for.
-    if (
-      slot.def.id === 'cursor' &&
-      (await this.readCursorSignIn(slot))?.state === 'unauthenticated'
-    )
-      return
-    const now = Date.now()
-    let usage: VendorUsage
-    try {
-      usage = await reader.read({
-        env: this.deps.env.agentEnv(slot.id),
-        home: os.homedir(),
-        platform: this.deps.platform,
-        now,
-        ...(slot.def.id === 'cursor'
-          ? {
-              renew: async () => {
-                await this.runCursorCli(slot, ['status'])
-              },
-            }
-          : {}),
-      })
-    } catch (error) {
-      if (error instanceof KeychainRefused) {
-        throw new HostError('agent_error', t('agent.keychainRefused', { agent: slot.name }))
-      }
-      throw this.limitsError(slot, error)
-    }
-    this.applyVendorUsage(slot, usage, now)
-  }
-
-  /** Runs the user's Cursor CLI with `args` in place of `acp`, with the agent's environment. */
-  private async runCursorCli(slot: Slot, args: string[]): Promise<ProgramRun> {
-    const command = this.display(slot)
-    return runProgram({
-      program: command.command,
-      args: [...command.args.filter((arg) => arg !== 'acp'), ...args],
-      cwd: os.homedir(),
-      env: { ...this.deps.env.agentEnv(slot.id), ...command.env },
-      platform: this.deps.platform,
-      timeoutMs: 20_000,
-    })
-  }
-
-  /** Cursor's sign-in, account and plan from its CLI's `about`; null when that cannot be read. */
-  private async readCursorSignIn(slot: Slot): Promise<CursorSignIn | null> {
-    const run = await this.runCursorCli(slot, ['about', '--format', 'json'])
-    const signIn = parseCursorAbout({
-      code: run.code,
-      stdout: run.stdout,
-      stderr: run.output.toString(),
-    })
-    if (!signIn) this.deps.diagnostics.ignored(slot.id, null, 'about with an unknown answer')
-    else if (signIn.account) this.setAccount(slot, signIn.account)
-    else this.signedOut(slot)
-    return signIn
   }
 
   /**
@@ -6589,378 +6110,6 @@ export class AgentManager {
     return method
   }
 
-  /**
-   * Queries Grok's `x.ai/auth/info` without mutating the slot. A running Grok never sees a
-   * sign-in made in a terminal, so `reload` has it load the cached token first; null when the
-   * reply cannot be read.
-   */
-  private async queryGrokSignIn(
-    slot: Slot,
-    connection: AgentConnection,
-    reload: boolean,
-  ): Promise<GrokSignIn | null> {
-    const request = connection.request?.bind(connection)
-    if (!request || !versionAtLeast(runningVersion(slot), GROK_READS_VERSION)) return null
-    const ask = async () => parseGrokAuthInfo(await request<unknown>('_x.ai/auth/info', {}))
-    let signIn = await ask()
-    if (reload && signIn?.state === 'unauthenticated') {
-      // Without a cached token it ends within seconds and opens no browser (1.0.88).
-      await connection.authenticate(GROK_CACHED_SIGN_IN).catch(() => {})
-      signIn = await ask()
-    }
-    if (!signIn)
-      this.deps.diagnostics.ignored(slot.id, null, 'x.ai/auth/info with an unknown shape')
-    return signIn
-  }
-
-  /** 通过 CodeBuddy ACP 扩展方法 `_codebuddy.ai/getUserInfo` 读取当前登录账号信息。 */
-  private async readCodebuddySignIn(slot: Slot, connection: AgentConnection): Promise<void> {
-    const request = connection.request?.bind(connection)
-    if (!request) return
-    let reply: unknown
-    try {
-      reply = await request<unknown>('_codebuddy.ai/getUserInfo', {})
-    } catch (error) {
-      // 旧版本 CodeBuddy 未实现 `_codebuddy.ai/getUserInfo` 时静默忽略。
-      if (this.isMethodNotFoundError(error)) return
-      throw error
-    }
-    const account = parseCodebuddyUserInfo(reply)
-    if (account) {
-      this.setAccount(slot, account)
-      if (slot.signIn !== 'signed-in') this.signedIn(slot.id)
-    } else if (!slot.apiKey && slot.account?.kind === 'account') {
-      // 此前为订阅登录态且未配置 API Key，现 `_codebuddy.ai/getUserInfo` 无用户信息，说明已在外部登出。
-      this.signedOut(slot)
-    }
-  }
-
-  /** Reads Grok's sign-in from `x.ai/auth/info` and applies it to `slot`. */
-  private async readGrokSignIn(
-    slot: Slot,
-    connection: AgentConnection,
-    init: AgentInit,
-    reload: boolean,
-  ): Promise<GrokSignIn | null> {
-    const signIn = await this.queryGrokSignIn(slot, connection, reload)
-    if (signIn?.account) {
-      if (signIn.account.kind === 'api_key') {
-        slot.limits.clear()
-        slot.balances = []
-      }
-      const enriched = await this.enrichGrokAccount(slot, init, signIn.account)
-      this.setAccount(slot, enriched)
-    } else if (signIn) {
-      this.signedOut(slot)
-    }
-    return signIn
-  }
-
-  /** 结合 `initialize.authMethods` 与已知套餐名补全 Grok 账号展示信息。 */
-  private grokAccountFor(
-    slot: Slot,
-    init: AgentInit,
-    account: AgentAccount,
-    tier?: string | null,
-  ): AgentAccount {
-    if (account.kind !== 'account') return account
-    const provider = grokSignInProvider(init.authMethods)
-    const previousLabel = slot.account?.kind === 'account' ? slot.account.label : null
-    return formatGrokAccount(account, {
-      provider,
-      tier: tier && !throughGateway(slot) ? tier : null,
-      previousLabel: throughGateway(slot) ? null : previousLabel,
-    })
-  }
-
-  /**
-   * 当 `_x.ai/auth/info` 返回已登录但缺少真实邮箱（如 Sign in with Cursor）时，
-   * 回退调用带缓存与超时保护的 `grok whoami` / `grok about` 补全邮箱与套餐等级。
-   */
-  private async enrichGrokAccount(
-    slot: Slot,
-    init: AgentInit,
-    account: AgentAccount,
-    tier?: string | null,
-    options: { force?: boolean } = {},
-  ): Promise<AgentAccount> {
-    if (account.kind !== 'account' || account.email || throughGateway(slot)) {
-      return this.grokAccountFor(slot, init, account, tier)
-    }
-    const identity = await this.readGrokCliIdentity(slot, options)
-    const email = identity?.email ?? account.email
-    const mergedTier = tier ?? identity?.tier ?? null
-    return this.grokAccountFor(slot, init, { ...account, email }, mergedTier)
-  }
-
-  /** 解析当前 Grok CLI 去掉 ACP 启动参数后的命令、基础参数与环境变量。 */
-  private grokCliBase(slot: Slot): {
-    command: string
-    baseArgs: string[]
-    env: Record<string, string | undefined>
-  } {
-    const display = this.display(slot)
-    const launched = slot.def.launch.kind === 'package' ? (slot.def.launch.args ?? []) : []
-    const baseArgs =
-      launched.length > 0 &&
-      display.args.length >= launched.length &&
-      launched.every(
-        (arg, index) => display.args[display.args.length - launched.length + index] === arg,
-      )
-        ? display.args.slice(0, display.args.length - launched.length)
-        : display.args
-    const env = { ...this.deps.env.agentEnv(slot.id), ...display.env }
-    return { command: display.command, baseArgs, env }
-  }
-
-  /**
-   * 带缓存、在途去重与超时保护地调用 `grok whoami`（缺邮箱或套餐时回退 `grok about`），
-   * 用于在 `_x.ai/auth/info` 缺少邮箱时补全真实邮箱与订阅等级。
-   */
-  private async readGrokCliIdentity(
-    slot: Slot,
-    options: { force?: boolean } = {},
-  ): Promise<GrokCliIdentity | null> {
-    const CACHE_TTL_MS = 5 * 60_000
-    const RETRY_TTL_MS = 60_000
-    const RECENT_DEBOUNCE_MS = 5_000
-    const TIMEOUT_MS = 8_000
-
-    const cached = slot.grokIdentityCache
-    if (cached) {
-      const age = Date.now() - cached.at
-      if (options.force) {
-        if (age < RECENT_DEBOUNCE_MS) return cached.identity
-      } else if (age < (cached.failed ? RETRY_TTL_MS : CACHE_TTL_MS)) {
-        return cached.identity
-      }
-    }
-    if (slot.grokIdentityRun) return slot.grokIdentityRun
-
-    const run = (async (): Promise<GrokCliIdentity | null> => {
-      const { command, baseArgs, env } = this.grokCliBase(slot)
-      const exec = this.deps.runProgram ?? runProgram
-      const runSubcommand = async (
-        subcommand: 'whoami' | 'about',
-      ): Promise<GrokCliIdentity | null> => {
-        try {
-          const result = await exec({
-            program: command,
-            args: [...baseArgs, subcommand],
-            cwd: os.homedir(),
-            env,
-            platform: this.deps.platform,
-            timeoutMs: TIMEOUT_MS,
-          })
-          return parseGrokCliIdentity({
-            code: result.code,
-            stdout: result.stdout,
-            stderr: result.output.toString(),
-          })
-        } catch (error) {
-          this.deps.diagnostics.log(
-            'warn',
-            `${slot.name}: grok ${subcommand} failed: ${(error as Error).message}`,
-          )
-          return null
-        }
-      }
-
-      const whoami = await runSubcommand('whoami')
-      if (whoami?.email && whoami.tier) {
-        slot.grokIdentityCache = { at: Date.now(), identity: whoami, failed: false }
-        return whoami
-      }
-
-      const about = await runSubcommand('about')
-      const mergedEmail = whoami?.email ?? about?.email ?? null
-      const mergedTier = whoami?.tier ?? about?.tier ?? null
-      const identity = mergedEmail || mergedTier ? { email: mergedEmail, tier: mergedTier } : null
-      slot.grokIdentityCache = {
-        at: Date.now(),
-        identity,
-        failed: !identity?.email,
-      }
-      return identity
-    })().finally(() => {
-      if (slot.grokIdentityRun === run) slot.grokIdentityRun = null
-    })
-
-    slot.grokIdentityRun = run
-    return run
-  }
-
-  /** 判断 ACP RPC 错误是否为 JSON-RPC Method not found（-32601）。 */
-  private isMethodNotFoundError(error: unknown): boolean {
-    if (!(error instanceof AgentRequestError)) return false
-    return error.code === -32601 || /\bmethod not found\b/i.test(error.message)
-  }
-
-  /**
-   * 当新版 Grok（如 2.0 / 1.0.104 Cursor 统一构建）移除 `_x.ai/billing` 时，回退调用
-   * `grok usage --json`（并在必要时再试纯文本 `grok usage`）读取套餐与用量。
-   */
-  private async readGrokCliUsage(slot: Slot, now: number): Promise<GrokCliUsageResult> {
-    const { command, baseArgs, env } = this.grokCliBase(slot)
-    const exec = this.deps.runProgram ?? runProgram
-    const runUsage = async (extraArgs: string[]): Promise<ProgramRun | null> => {
-      try {
-        return await exec({
-          program: command,
-          args: [...baseArgs, 'usage', ...extraArgs],
-          cwd: os.homedir(),
-          env,
-          platform: this.deps.platform,
-          timeoutMs: 15_000,
-        })
-      } catch (error) {
-        this.deps.diagnostics.log(
-          'warn',
-          `${slot.name}: grok usage ${extraArgs.join(' ')} failed: ${(error as Error).message}`,
-        )
-        return null
-      }
-    }
-
-    const toUsageInput = (run: ProgramRun) => ({
-      code: run.code,
-      stdout: run.stdout,
-      stderr: run.output.toString(),
-    })
-
-    const jsonRun = await runUsage(['--json'])
-    if (jsonRun) {
-      const input = toUsageInput(jsonRun)
-      const parsed = parseGrokCliUsage(input, now)
-      if (parsed.kind !== 'unavailable') return parsed
-      // 若命令明确说明当前路由/后台不支持 `grok usage`，无需重复再跑一次纯文本命令。
-      if (
-        /can't show your plan's usage|can't report usage yet/i.test(
-          `${input.stdout}\n${input.stderr}`,
-        )
-      ) {
-        return parsed
-      }
-    }
-    const plainRun = await runUsage([])
-    return plainRun ? parseGrokCliUsage(toUsageInput(plainRun), now) : { kind: 'unavailable' }
-  }
-
-  /** Grok's plan from `x.ai/billing`, with CLI `grok usage` fallback when billing RPC is absent. */
-  private async readGrokLimits(slot: Slot, runtime: AgentRuntime, force: boolean): Promise<void> {
-    const { connection, init } = runtime
-    if (!connection.request || !versionAtLeast(runningVersion(slot), GROK_READS_VERSION)) return
-    const signIn = await this.queryGrokSignIn(slot, connection, force)
-    if (signIn?.state === 'unauthenticated') {
-      this.signedOut(slot)
-      return
-    }
-    // API key sign-ins have no subscription plan, and Grok rejects `_x.ai/billing` with
-    // auth_required (-32000) for them; calling it would falsely sign the agent out.
-    if (signIn?.account?.kind === 'api_key' || (!signIn && slot.account?.kind === 'api_key')) {
-      const hadUsage = slot.limits.size > 0 || slot.balances.length > 0
-      slot.limits.clear()
-      slot.balances = []
-      slot.limitsReadAt = Date.now()
-      slot.limitsError = null
-      if (signIn?.account) this.setAccount(slot, signIn.account)
-      else if (hadUsage) this.emit(slot)
-      if (slot.signIn !== 'signed-in') this.signedIn(slot.id)
-      return
-    }
-    const now = Date.now()
-    let usage: VendorUsage | null
-    try {
-      const reply = await connection.request<unknown>('_x.ai/billing', {})
-      usage = parseGrokBilling(reply, now)
-      if (!usage) {
-        if (signIn?.account) {
-          this.setAccount(
-            slot,
-            await this.enrichGrokAccount(slot, init, signIn.account, null, { force }),
-          )
-        }
-        if (signIn && slot.signIn !== 'signed-in') this.signedIn(slot.id)
-        throw this.limitsError(slot, new Error(t('agent.unknownUsageReply')))
-      }
-    } catch (error) {
-      if (error instanceof AgentRequestError && error.kind === 'auth_required') {
-        this.signedOut(slot)
-        return
-      }
-      if (this.isMethodNotFoundError(error)) {
-        const cli = await this.readGrokCliUsage(slot, now)
-        if (cli.kind === 'unauthenticated') {
-          this.signedOut(slot)
-          return
-        }
-        if (cli.kind === 'usage') {
-          usage = cli.usage
-        } else {
-          // 团队托管或当前版本无用量接口：保留已确认的登录态与身份，仅在套餐限额区显示友好说明，不再向账号栏抛错。
-          if (signIn?.account) {
-            this.setAccount(
-              slot,
-              await this.enrichGrokAccount(slot, init, signIn.account, null, { force }),
-            )
-          }
-          if (cli.kind === 'team_managed') {
-            slot.limits.clear()
-            slot.balances = []
-          }
-          slot.limitsReadAt = now
-          slot.limitsUnsupported = true
-          this.limitsReadEnded(
-            slot,
-            t(
-              cli.kind === 'team_managed'
-                ? 'agent.grokTeamManagedUsage'
-                : 'agent.grokUsageUnavailable',
-            ),
-          )
-          if (signIn && slot.signIn !== 'signed-in') this.signedIn(slot.id)
-          return
-        }
-      } else {
-        if (signIn?.account) {
-          this.setAccount(
-            slot,
-            await this.enrichGrokAccount(slot, init, signIn.account, null, { force }),
-          )
-        }
-        throw error
-      }
-    }
-    const baseAccount = signIn?.account ?? (slot.account?.kind === 'account' ? slot.account : null)
-    const account = baseAccount
-      ? await this.enrichGrokAccount(slot, init, baseAccount, usage.tier, { force })
-      : null
-    if (account) this.setAccount(slot, account)
-    const applied =
-      account?.kind === 'account'
-        ? { ...usage, ...(account.label ? { tier: account.label } : {}), account }
-        : usage
-    this.applyVendorUsage(slot, applied, now)
-    if (slot.signIn !== 'signed-in') this.signedIn(slot.id)
-  }
-
-  /** The agent says it is signed out: its account and the plan it read are gone. */
-  private signedOut(slot: Slot): void {
-    const before = accountSnapshot(slot)
-    slot.signIn = 'required'
-    slot.account = null
-    slot.grokIdentityCache = null
-    slot.limits.clear()
-    slot.limitsDeferred = false
-    slot.balances = []
-    slot.resets = null
-    slot.resetsError = null
-    this.emit(slot)
-    if (accountIdentityChanged(before, accountSnapshot(slot))) {
-      void this.hooks.accountChanged(slot.id)
-    }
-  }
-
   private applyVendorUsage(slot: Slot, usage: VendorUsage, now: number): void {
     const wasRequired = slot.signIn === 'required'
     // Keep previously valid balances when a read returns empty limits and empty balances.
@@ -7091,26 +6240,16 @@ export class AgentManager {
     const prevState = slot.state
     const prevDetail = slot.detail
     const prevFailures = [...slot.failures]
-    let openCodeCheck: OpenCodeConfigCheck | null = null
     let codexCheck: CodexConfigCheck | null = null
     let claudeCheck: ClaudeConfigCheck | null = null
     let shouldStart = start
     let autoStartedForConfig = false
     try {
-      if (slot.def.id === 'opencode') {
-        openCodeCheck = await this.inspectOpenCodeConfig(slot, folder)
-        if (openCodeCheck.stale) {
-          await this.reconcileOpenCodeRuntime(slot, folder, openCodeCheck)
-          if (!slot.runtime && (await this.canStartOpenCodeForRefresh(slot))) {
-            shouldStart = true
-            autoStartedForConfig = !start
-          }
-        }
-      } else if (slot.def.id === 'codex') {
+      if (slot.def.id === 'codex') {
         codexCheck = await this.inspectCodexConfig(slot)
         if (codexCheck.stale) {
           await this.reconcileCodexRuntime(slot, codexCheck)
-          if (!slot.runtime && (await this.canStartOpenCodeForRefresh(slot))) {
+          if (!slot.runtime && (await this.canStartForConfigRefresh(slot))) {
             shouldStart = true
             autoStartedForConfig = !start
           }
@@ -7126,7 +6265,7 @@ export class AgentManager {
             slot.claudeProbedFingerprint = claudeCheck.probeKey
             return null
           }
-          if (!slot.runtime && (await this.canStartOpenCodeForRefresh(slot))) {
+          if (!slot.runtime && (await this.canStartForConfigRefresh(slot))) {
             shouldStart = true
             autoStartedForConfig = !start
           }
@@ -7135,9 +6274,7 @@ export class AgentManager {
       const runtime = shouldStart ? await this.ensureReady(agentId) : this.runtime(agentId)
       if (!runtime?.connection.unpromptedSessions) return null
       const config = await this.readInHiddenSession(slot, runtime, log, folder)
-      if (slot.def.id === 'opencode' && config && config.length > 0) {
-        this.recordOpenCodeOptionsObserved(slot, folder, openCodeCheck)
-      } else if (slot.def.id === 'codex' && config && config.length > 0) {
+      if (slot.def.id === 'codex' && config && config.length > 0) {
         this.recordCodexOptionsObserved(slot, codexCheck)
       } else if (slot.def.id === 'claude-code' && config && config.length > 0) {
         this.recordClaudeOptionsObserved(slot, folder, claudeCheck)
@@ -7186,15 +6323,9 @@ export class AgentManager {
   private async runReadFirstOptions(slot: Slot): Promise<void> {
     const agentId = slot.id
     const wasKnown = this.hooks.optionsKnown(agentId)
-    let openCodeCheck: OpenCodeConfigCheck | null = null
     let codexCheck: CodexConfigCheck | null = null
     let claudeCheck: ClaudeConfigCheck | null = null
-    if (slot.def.id === 'opencode') {
-      openCodeCheck = await this.inspectOpenCodeConfig(slot, undefined)
-      if (openCodeCheck.stale) {
-        await this.reconcileOpenCodeRuntime(slot, undefined, openCodeCheck)
-      }
-    } else if (slot.def.id === 'codex') {
+    if (slot.def.id === 'codex') {
       codexCheck = await this.inspectCodexConfig(slot)
       if (codexCheck.stale) {
         await this.reconcileCodexRuntime(slot, codexCheck)
@@ -7212,7 +6343,6 @@ export class AgentManager {
     if (
       !wasKnown &&
       this.hooks.optionsKnown(agentId) &&
-      !openCodeCheck?.stale &&
       !codexCheck?.stale &&
       !claudeCheck?.stale
     ) {
@@ -7240,9 +6370,7 @@ export class AgentManager {
         }),
       )
     }
-    if (slot.def.id === 'opencode' && read.length > 0) {
-      this.recordOpenCodeOptionsObserved(slot, undefined, openCodeCheck)
-    } else if (slot.def.id === 'codex' && read.length > 0) {
+    if (slot.def.id === 'codex' && read.length > 0) {
       this.recordCodexOptionsObserved(slot, codexCheck)
     } else if (slot.def.id === 'claude-code' && read.length > 0) {
       this.recordClaudeOptionsObserved(slot, undefined, claudeCheck)
@@ -7301,15 +6429,12 @@ export class AgentManager {
   }
 
   /**
-   * 判断 `agentId`（OpenCode、Codex 或 Claude Code 及其附加账号）的外部配置文件是否发生变更，
+   * 判断 `agentId`（Codex 或 Claude Code 及其附加账号）的外部配置文件是否发生变更，
    * 导致已缓存的模型选项或运行中实例失效。其他 harness 直接返回 false。
    */
   async hasStaleConfigOptions(agentId: AgentId, folder?: string): Promise<boolean> {
     const slot = this.slots.get(agentId)
-    if (
-      !slot ||
-      (slot.def.id !== 'opencode' && slot.def.id !== 'codex' && slot.def.id !== 'claude-code')
-    ) {
+    if (!slot || (slot.def.id !== 'codex' && slot.def.id !== 'claude-code')) {
       return false
     }
     if (
@@ -7358,28 +6483,17 @@ export class AgentManager {
       }
       return true
     }
-    if (!slot.runtime) {
-      if (slot.h.detection === null) await this.detectAll()
-      if (slot.h.detection?.state !== 'available' || !slot.h.detection.spec) return false
-      if (!this.hooks.optionsKnown(agentId) && !slot.openCodeOptionsDirty) return false
-    }
-    const check = await this.inspectOpenCodeConfig(slot, folder)
-    if (!check.stale) return false
-    const activeCount = (this.hooks.activeSessions ?? this.hooks.liveSessions)(agentId)
-    if (slot.runtime && activeCount > 0 && slot.openCodeProbedFingerprint === check.probeKey) {
-      return false
-    }
-    return true
+    return false
   }
 
   /**
-   * 对外部配置文件已变更的 OpenCode、Codex 与 Claude Code（含附加账号）槽位触发非阻塞选项刷新。
+   * 对外部配置文件已变更的 Codex 与 Claude Code（含附加账号）槽位触发非阻塞选项刷新。
    * 供 `agents.list` 与 `agents.options` 安全调用。
    */
   async refreshStaleConfigOptions(): Promise<void> {
     if (this.stopped) return
     for (const slot of this.slots.values()) {
-      if (slot.def.id !== 'opencode' && slot.def.id !== 'codex' && slot.def.id !== 'claude-code') {
+      if (slot.def.id !== 'codex' && slot.def.id !== 'claude-code') {
         continue
       }
       if (!this.has(slot.id)) continue
@@ -7396,10 +6510,7 @@ export class AgentManager {
    */
   async syncExternalConfig(agentId: AgentId, folder?: string): Promise<boolean> {
     const slot = this.slots.get(agentId)
-    if (
-      !slot ||
-      (slot.def.id !== 'opencode' && slot.def.id !== 'codex' && slot.def.id !== 'claude-code')
-    ) {
+    if (!slot || (slot.def.id !== 'codex' && slot.def.id !== 'claude-code')) {
       return false
     }
     if (
@@ -7422,19 +6533,13 @@ export class AgentManager {
       await this.reconcileCodexRuntime(slot, check)
       return true
     }
-    const check = await this.inspectOpenCodeConfig(slot, folder)
-    if (!check.stale) return false
-    await this.reconcileOpenCodeRuntime(slot, folder, check)
-    return true
+    return false
   }
 
   /** 在观测到最新会话选项后记录当前外部配置指纹，并持久化到 agent-options.json。 */
   async noteOptionsObserved(agentId: AgentId, folder?: string): Promise<void> {
     const slot = this.slots.get(agentId)
-    if (
-      !slot ||
-      (slot.def.id !== 'opencode' && slot.def.id !== 'codex' && slot.def.id !== 'claude-code')
-    ) {
+    if (!slot || (slot.def.id !== 'codex' && slot.def.id !== 'claude-code')) {
       return
     }
     if (slot.def.id === 'claude-code') {
@@ -7457,58 +6562,6 @@ export class AgentManager {
       this.recordCodexOptionsObserved(slot, check)
       return
     }
-    const check = await this.inspectOpenCodeConfig(slot, folder)
-    if (slot.openCodeRestartPending || (slot.runtime && check.runtimeStale)) {
-      slot.openCodeRestartPending = true
-      slot.openCodeProbedFingerprint = check.probeKey
-      return
-    }
-    this.recordOpenCodeOptionsObserved(slot, folder, check)
-  }
-
-  /**
-   * Watches OpenCode's user config directories for installed OpenCode agents so editing
-   * `opencode.json(c)` refreshes cached models automatically even without a prepared session.
-   */
-  startOpenCodeConfigWatch(): void {
-    if (this.stopped) return
-    this.openCodeWatchEnabled = true
-    this.syncOpenCodeWatchers()
-  }
-
-  private syncOpenCodeWatchers(): void {
-    for (const unwatch of this.openCodeWatchers.values()) unwatch()
-    this.openCodeWatchers.clear()
-    if (this.stopped || !this.openCodeWatchEnabled) return
-    for (const slot of this.slots.values()) {
-      if (slot.def.id !== 'opencode' || this.isDisabled(slot.id)) continue
-      if (slot.h.detection?.state !== 'available' || !slot.h.detection.spec) continue
-      const env = this.openCodeEnv(slot)
-      const targets = openCodeUserWatchTargets(
-        (name) => getEnv(env, name, this.deps.platform),
-        this.openCodeHome(env),
-        this.deps.platform,
-      )
-      if (targets.length === 0) continue
-      const unwatch = watchSettings(
-        targets,
-        () => {
-          if (this.stopped || this.isDisabled(slot.id) || slot.signIn === 'required') return
-          if (!slot.runtime && !this.hooks.optionsKnown(slot.id)) return
-          void this.readOptions(slot.id)
-        },
-        OPENCODE_WATCH_DEBOUNCE_MS,
-        (message) => this.deps.diagnostics.log('warn', `${slot.name}: ${message}`),
-      )
-      this.openCodeWatchers.set(slot.id, unwatch)
-    }
-  }
-
-  private clearOpenCodeRuntimeState(slot: Slot): void {
-    slot.openCodeRuntimeFingerprint = null
-    slot.openCodeRuntimeProjectFingerprints.clear()
-    slot.openCodeRestartPending = false
-    slot.openCodeProbedFingerprint = null
   }
 
   private clearCodexRuntimeState(slot: Slot): void {
@@ -7526,13 +6579,13 @@ export class AgentManager {
     slot.claudeProbedFingerprint = null
   }
 
-  private openCodeHome(env: Env): string {
+  private configHome(env: Env): string {
     if (this.deps.homeDir) return this.deps.homeDir
     const homeVar = this.deps.platform === 'win32' ? 'USERPROFILE' : 'HOME'
     return getEnv(env, homeVar, this.deps.platform)?.trim() || os.homedir()
   }
 
-  private openCodeEnv(slot: Slot): Env {
+  private configEnv(slot: Slot): Env {
     const base = this.startEnv(slot)
     const detection = slot.h.detection
     const specEnv =
@@ -7540,186 +6593,18 @@ export class AgentManager {
     return specEnv ? { ...base, ...specEnv } : base
   }
 
-  private async canStartOpenCodeForRefresh(slot: Slot): Promise<boolean> {
+  private async canStartForConfigRefresh(slot: Slot): Promise<boolean> {
     if (this.stopped || this.isDisabled(slot.id) || slot.signIn === 'required') return false
     if (slot.state === 'failed') return false
     if (slot.h.detection === null) await this.detectAll()
     return slot.h.detection?.state === 'available' && Boolean(slot.h.detection.spec)
   }
 
-  private invalidateOpenCodeOffers(connection: AgentConnection, folder?: string): void {
-    if (connection instanceof OpenCodeFolders) {
-      connection.invalidateOffers(folder)
-    }
-  }
-
-  private async inspectOpenCodeConfig(slot: Slot, folder?: string): Promise<OpenCodeConfigCheck> {
-    const env = this.openCodeEnv(slot)
-    const platform = this.deps.platform
-    const user = await fingerprintOpenCodeUserConfig({
-      getEnv: (name) => getEnv(env, name, platform),
-      home: this.openCodeHome(env),
-      platform,
-    })
-    const projectFolder =
-      folder && !samePath(folder, this.deps.reportsDir, platform) ? folder : null
-    const folderKey = projectFolder ? pathKey(projectFolder, platform) : null
-    const project = projectFolder
-      ? await fingerprintOpenCodeProjectConfig(projectFolder, platform)
-      : null
-    const projectFp = project?.exists ? project.fingerprint : null
-    const meta = this.hooks.optionsMeta?.(slot.id) ?? null
-
-    let userOptionsChanged = false
-    if (slot.openCodeOptionsFingerprint !== null) {
-      userOptionsChanged = user.fingerprint !== slot.openCodeOptionsFingerprint
-    } else if (meta) {
-      if (meta.configFingerprint !== null) {
-        userOptionsChanged = user.fingerprint !== meta.configFingerprint
-        if (!userOptionsChanged) slot.openCodeOptionsFingerprint = user.fingerprint
-      } else if (meta.observedAt > 0) {
-        userOptionsChanged = user.exists && user.latestMtimeMs > meta.observedAt
-        if (!userOptionsChanged) {
-          slot.openCodeOptionsFingerprint = user.fingerprint
-          this.hooks.optionsFingerprintSeen?.(slot.id, user.fingerprint)
-        }
-      } else {
-        slot.openCodeOptionsFingerprint = user.fingerprint
-      }
-    } else if (this.hooks.optionsKnown(slot.id)) {
-      slot.openCodeOptionsFingerprint = user.fingerprint
-    }
-
-    let projectOptionsChanged = false
-    if (folderKey !== null) {
-      if (slot.openCodeProjectFingerprints.has(folderKey)) {
-        projectOptionsChanged = slot.openCodeProjectFingerprints.get(folderKey) !== projectFp
-      } else if (
-        project?.exists &&
-        meta &&
-        meta.observedAt > 0 &&
-        project.latestMtimeMs > meta.observedAt
-      ) {
-        projectOptionsChanged = true
-      } else {
-        slot.openCodeProjectFingerprints.set(folderKey, projectFp)
-      }
-    }
-
-    let runtimeStale = false
-    if (slot.runtime) {
-      const userRuntimeChanged =
-        slot.openCodeRuntimeFingerprint !== null &&
-        user.fingerprint !== slot.openCodeRuntimeFingerprint
-      const projectRuntimeChanged =
-        folderKey !== null &&
-        slot.openCodeRuntimeProjectFingerprints.has(folderKey) &&
-        slot.openCodeRuntimeProjectFingerprints.get(folderKey) !== projectFp
-      runtimeStale =
-        slot.openCodeRestartPending ||
-        slot.openCodeOptionsDirty ||
-        userRuntimeChanged ||
-        projectRuntimeChanged
-    }
-
-    const stale =
-      userOptionsChanged || projectOptionsChanged || runtimeStale || slot.openCodeOptionsDirty
-    const probeKey = `${user.fingerprint}:${folderKey ?? ''}:${projectFp ?? ''}`
-    return {
-      user,
-      project,
-      folderKey,
-      projectFp,
-      userOptionsChanged,
-      projectOptionsChanged,
-      runtimeStale,
-      stale,
-      probeKey,
-    }
-  }
-
-  private async reconcileOpenCodeRuntime(
-    slot: Slot,
-    folder: string | undefined,
-    check: OpenCodeConfigCheck,
-  ): Promise<void> {
-    if (!slot.runtime || !check.runtimeStale) return
-    const activeCount = (this.hooks.activeSessions ?? this.hooks.liveSessions)(slot.id)
-    if (activeCount === 0) {
-      if (this.hooks.liveSessions(slot.id) > 0 && this.hooks.dropPrepared) {
-        await this.hooks.dropPrepared(slot.id)
-      }
-      if (this.hooks.liveSessions(slot.id) === 0) {
-        await this.stopProcess(slot)
-        return
-      }
-    }
-    // Active user sessions are running: never disrupt them; invalidate offer caches and defer
-    // the runtime restart until all live sessions finish.
-    slot.openCodeRestartPending = true
-    if (slot.runtime) this.invalidateOpenCodeOffers(slot.runtime.connection, folder)
-  }
-
-  private recordOpenCodeOptionsObserved(
-    slot: Slot,
-    folder: string | undefined,
-    check: OpenCodeConfigCheck | null,
-  ): void {
-    if (slot.def.id !== 'opencode') return
-    if (check && slot.openCodeRestartPending) {
-      slot.openCodeProbedFingerprint = check.probeKey
-      return
-    }
-    const observedUserFp = slot.openCodeRuntimeFingerprint ?? check?.user.fingerprint ?? null
-    if (observedUserFp !== null) {
-      slot.openCodeOptionsFingerprint = observedUserFp
-      this.hooks.optionsFingerprintSeen?.(slot.id, observedUserFp)
-    }
-    if (check && check.folderKey !== null) {
-      slot.openCodeProjectFingerprints.set(check.folderKey, check.projectFp)
-      if (slot.runtime) {
-        slot.openCodeRuntimeProjectFingerprints.set(check.folderKey, check.projectFp)
-      }
-    } else if (folder && !samePath(folder, this.deps.reportsDir, this.deps.platform)) {
-      const folderKey = pathKey(folder, this.deps.platform)
-      void fingerprintOpenCodeProjectConfig(folder, this.deps.platform).then((snap) => {
-        const projectFp = snap.exists ? snap.fingerprint : null
-        slot.openCodeProjectFingerprints.set(folderKey, projectFp)
-        if (slot.runtime) slot.openCodeRuntimeProjectFingerprints.set(folderKey, projectFp)
-      })
-    }
-    slot.openCodeOptionsDirty = false
-    slot.openCodeProbedFingerprint = null
-  }
-
-  private scheduleOpenCodePendingFlush(slot: Slot): void {
-    if (slot.openCodeIdleFlush || this.stopped) return
-    if (slot.idleTimer) {
-      clearTimeout(slot.idleTimer)
-      slot.idleTimer = null
-    }
-    slot.openCodeIdleFlush = (async () => {
-      try {
-        if (this.stopped || !slot.openCodeRestartPending) return
-        if (this.hooks.liveSessions(slot.id) > 0) return
-        slot.openCodeOptionsDirty = true
-        if (slot.runtime) await this.stopProcess(slot)
-        if (this.stopped || this.isDisabled(slot.id) || slot.signIn === 'required') return
-        if (this.hooks.liveSessions(slot.id) > 0) return
-        if (this.hooks.optionsKnown(slot.id) || slot.openCodeOptionsDirty) {
-          await this.readOptions(slot.id)
-        }
-      } finally {
-        slot.openCodeIdleFlush = null
-      }
-    })()
-  }
-
   private async inspectCodexConfig(slot: Slot): Promise<CodexConfigCheck> {
-    const env = this.openCodeEnv(slot)
+    const env = this.configEnv(slot)
     const snapshot = await fingerprintCodexCatalog(env, {
       platform: this.deps.platform,
-      home: this.openCodeHome(env),
+      home: this.configHome(env),
     })
     const meta = this.hooks.optionsMeta?.(slot.id) ?? null
 
@@ -7829,11 +6714,11 @@ export class AgentManager {
 
   /** 检查 Claude Code（含附加配置账号）的用户级与可选项目级 settings*.json 指纹是否失效。 */
   private async inspectClaudeConfig(slot: Slot, folder?: string): Promise<ClaudeConfigCheck> {
-    const env = this.openCodeEnv(slot)
+    const env = this.configEnv(slot)
     const platform = this.deps.platform
     const user = await fingerprintClaudeUserConfig({
       getEnv: (name) => getEnv(env, name, platform),
-      home: this.openCodeHome(env),
+      home: this.configHome(env),
       platform,
       chosen: this.chosenFolder(slot),
     })
@@ -8176,16 +7061,7 @@ export class AgentManager {
   /** 判断终端登录结束后是否应先停掉无活跃会话的空转进程，避免旧进程缓存登录前的未登录态。 */
   private shouldRestartIdleAfterSignIn(slot: Slot): boolean {
     if (!slot.runtime || this.hooks.liveSessions(slot.id) > 0) return false
-    return ![
-      'codex',
-      'claude-code',
-      'opencode',
-      'deepseek',
-      'glm',
-      'zcode',
-      'antigravity',
-      'grok',
-    ].includes(slot.def.id)
+    return !['codex', 'claude-code', 'antigravity'].includes(slot.def.id)
   }
 
   /** 将无法直接探测的 required 状态在终端登录完成后温和复位为 unknown，避免永久卡在需登录横幅。 */
@@ -8199,22 +7075,6 @@ export class AgentManager {
 
   private async runRefreshAccount(slot: Slot, force: boolean, afterSignIn: boolean): Promise<void> {
     const agentId = slot.id
-    if (slot.def.id === 'opencode') return this.refreshProviders(slot, force)
-    if (slot.def.id === 'deepseek') {
-      // A model route set up in dsh's own pages tells Kettu nothing.
-      if (force && slot.signIn === 'required') await this.checkSignIn(slot)
-      return this.refreshBalance(slot, force)
-    }
-    if (slot.def.id === 'glm') {
-      await this.detectAll()
-      await this.readGlmSignIn(slot, { afterSignIn })
-      return
-    }
-    if (slot.def.id === 'zcode') {
-      await this.detectAll()
-      await this.readZCodeSignIn(slot)
-      return
-    }
     const wasRequired = slot.signIn === 'required'
     const hadAuthStatus = slot.runtime?.init.capabilities.authStatus === true
     if (afterSignIn && this.shouldRestartIdleAfterSignIn(slot)) {
@@ -8354,13 +7214,7 @@ export class AgentManager {
     try {
       const canStart =
         !!slot.runtime || (slot.h.detection?.state === 'available' && !!slot.h.detection.spec)
-      if (
-        !slot.runtime &&
-        !authStatusRead &&
-        canStart &&
-        ((afterSignIn && hadAuthStatus) ||
-          (slot.def.id === 'cline' && (force || afterSignIn || slot.account === null)))
-      ) {
+      if (!slot.runtime && !authStatusRead && canStart && afterSignIn && hadAuthStatus) {
         const started = await this.ensureReady(agentId)
         if (started.init.capabilities.authStatus) authStatusRead = true
       }
@@ -8372,10 +7226,7 @@ export class AgentManager {
         }
         return
       }
-      if (
-        codexWithoutChatGptAuth(slot) ||
-        (slot.def.id === 'cline' && slot.account?.kind === 'api_key')
-      ) {
+      if (codexWithoutChatGptAuth(slot)) {
         if (slot.def.id === 'codex') slot.limitsUnsupported = true
         if (slot.limits.size > 0 || slot.limitsError !== null) {
           slot.limits.clear()
@@ -8404,17 +7255,7 @@ export class AgentManager {
           this.clearUnverifiableRequiredAfterSignIn(slot)
         }
       } else {
-        const wasRunning = !!slot.runtime
-        const runtime = await this.ensureReady(agentId)
-        // 新启动的进程在 startProcess 内已完成一次 readCodebuddySignIn，仅在复用已有进程时补读。
-        if (wasRunning && slot.def.id === 'codebuddy' && !signsInWithKeyOnly(agentId)) {
-          await this.readCodebuddySignIn(slot, runtime.connection).catch((error: unknown) => {
-            this.deps.diagnostics.log(
-              'warn',
-              `${slot.name}: its user info read failed: ${(error as Error).message}`,
-            )
-          })
-        }
+        await this.ensureReady(agentId)
       }
     } catch (error) {
       // Still signed out: the notice stays, and opening the page is not an error.
@@ -8465,206 +7306,6 @@ export class AgentManager {
       this.hooks.signedIn(slot.id)
     }
     return 'verified'
-  }
-
-  /**
-   * What reads an OpenCode agent's stored sessions; null for another agent. The server that runs
-   * its sessions reads them while it runs, else OpenCode's own client does.
-   */
-  openCode(agentId: AgentId): OpenCodeSessions | null {
-    const slot = this.slots.get(agentId)
-    if (!slot || harnessOf(agentId) !== 'opencode') return null
-    const connection = slot.stopping ? null : slot.runtime?.connection
-    return connection instanceof OpenCodeFolders && !connection.isClosed
-      ? connection.stored
-      : this.openCodeClient(slot)
-  }
-
-  private openCodeProgram(slot: Slot): { command: string; env?: Env } {
-    const detection = slot.h.detection
-    if (detection?.state === 'available') {
-      const running = slot.state === 'ready' || slot.state === 'starting' ? slot.launchSpec : null
-      const spec = running ?? detection.spec
-      if (spec) return { command: spec.command, env: spec.env }
-      if (detection.cli?.path) return { command: detection.cli.path }
-    }
-    return { command: this.display(slot).command }
-  }
-
-  private openCodeClient(slot: Slot): OpenCodeClient {
-    const { command, env } = this.openCodeProgram(slot)
-    return new OpenCodeClient({
-      program: command,
-      env: { ...this.deps.env.agentEnv(slot.id), ...env },
-      platform: this.deps.platform,
-      ...(this.deps.runProgram ? { runProgram: this.deps.runProgram } : {}),
-    })
-  }
-
-  private async refreshProviders(slot: Slot, force: boolean): Promise<void> {
-    await this.detectAll()
-    if (slot.h.detection?.state !== 'available' || !slot.h.detection.spec) return
-    if (slot.providersRun) return slot.providersRun
-    if (!force && Date.now() - slot.providersReadAt < this.timings.limitsMs) {
-      if (await this.hasStaleConfigOptions(slot.id)) await this.readOptions(slot.id)
-      return
-    }
-    slot.providersRun = this.limitedRead(slot, this.readProviders(slot)).finally(() => {
-      slot.providersRun = null
-    })
-    await slot.providersRun
-    if (await this.hasStaleConfigOptions(slot.id)) await this.readOptions(slot.id)
-  }
-
-  private async readProviders(slot: Slot): Promise<void> {
-    const before = accountSnapshot(slot)
-    try {
-      const display = this.display(slot)
-      const providers = (await this.openCodeClient(slot).providers()).map((provider) => {
-        const previous = slot.providers.find((p) => p.id === provider.id)
-        const sameAccounts = previous
-          ? sameOpenCodeAccounts(previous.accounts, provider.accounts)
-          : false
-        // 当新快照未查凭证表而省略 `active` 时，只要凭证列表一致就延续上次已知的 `active`，避免在 true/undefined 间反复抖动。
-        const accounts =
-          sameAccounts && previous
-            ? provider.accounts.map((account, index) =>
-                account.active === undefined && previous.accounts[index]?.active !== undefined
-                  ? { ...account, active: previous.accounts[index]!.active }
-                  : account,
-              )
-            : provider.accounts
-        if (provider.usage?.state === 'error' && previous?.usage && sameAccounts) {
-          return {
-            ...provider,
-            accounts,
-            usage: {
-              ...provider.usage,
-              limits: previous.usage.limits,
-              balances: previous.usage.balances,
-              observedAt: previous.usage.observedAt,
-            },
-          }
-        }
-        return accounts === provider.accounts ? provider : { ...provider, accounts }
-      })
-      slot.providers = providers.map((provider) => ({
-        ...provider,
-        loginCommand: formatCommand(
-          {
-            command: display.command,
-            args: ['auth', 'login', provider.id],
-            env: display.env,
-          },
-          this.deps.platform,
-        ),
-      }))
-      slot.providersError = null
-      slot.providersReadAt = Date.now()
-      slot.limits.clear()
-      for (const provider of providers) {
-        for (const limit of provider.usage?.limits ?? []) {
-          const window = `${provider.id}:${limit.window}`
-          slot.limits.set(window, { ...limit, window, label: `${provider.name} · ${limit.label}` })
-        }
-      }
-      const connected = providers
-        .filter((provider) => provider.accounts.some((a) => !a.needsAuth))
-        .sort((a, b) => a.id.localeCompare(b.id))
-      slot.account =
-        connected.length > 0
-          ? { kind: 'external', label: connected.map((p) => p.name).join(', '), email: null }
-          : null
-      const wasRequired = slot.signIn === 'required'
-      // Free and local models work without a connected account.
-      slot.signIn = connected.length > 0 ? 'signed-in' : 'unknown'
-      if (accountIdentityChanged(before, accountSnapshot(slot))) {
-        await this.hooks.accountChanged(slot.id)
-      }
-      if (wasRequired && connected.length > 0) this.hooks.signedIn(slot.id)
-    } catch {
-      slot.providersError = t('agent.providersFailed')
-      throw new HostError('agent_unavailable', slot.providersError)
-    } finally {
-      this.emit(slot)
-    }
-  }
-
-  private async refreshBalance(slot: Slot, force: boolean): Promise<void> {
-    if (slot.balanceRun) return slot.balanceRun
-    if (!force && Date.now() - slot.balanceReadAt < this.timings.limitsMs) return
-    slot.balanceRun = this.limitedRead(slot, this.readBalance(slot)).finally(() => {
-      slot.balanceRun = null
-    })
-    return slot.balanceRun
-  }
-
-  /**
-   * Asks DeepSeek for the balance of the sign-in the agent's dsh home holds: an API key's at its
-   * API, an account's at its platform. The credential is read for this one request and never kept.
-   * The route is read again here too, since dsh tells Kettu nothing when the user signs in in its
-   * own page or a terminal.
-   */
-  private async readBalance(slot: Slot): Promise<void> {
-    await this.detectAll()
-    const env = { ...this.deps.env.agentEnv(slot.id), DSH_HOME: this.dshFolder(slot) }
-    const route = await readDshProvider(env)
-    // A route that is gone is left to the next session: only dsh's model list tells whether
-    // another one still works.
-    if (route && (slot.account?.kind !== routeAccount(route).kind || slot.signIn !== 'signed-in')) {
-      this.setAccount(slot, routeAccount(route))
-    }
-    const now = Date.now()
-    let read: AccountBalance | null = null
-    if (route === 'deepseek-official') {
-      const key = await readDshKey(env)
-      if (key) {
-        read = {
-          usage: await readProviderUsage({ providerId: 'deepseek', key, now, fetch: this.net }),
-          expired: false,
-        }
-      }
-    } else if (route === 'deepseek-account') {
-      const token = await readDshAccountToken(env)
-      if (token) read = await readAccountBalance({ token, now, fetch: this.net })
-    }
-    const previous = slot.balanceRoute === route ? slot.balance : null
-    // A failed read keeps the last balance of the same route, marked as old by its time; an
-    // expired sign-in keeps none, since only signing in again shows it.
-    slot.balance =
-      read?.usage.state === 'error' && !read.expired && previous && previous.balances.length > 0
-        ? { ...read.usage, balances: previous.balances, observedAt: previous.observedAt }
-        : (read?.usage ?? null)
-    slot.balanceRoute = route
-    slot.balanceReadAt = now
-    this.emit(slot)
-  }
-
-  async providerAction(input: AgentProviderAction): Promise<void> {
-    const slot = this.registeredSlot(input.agentId)
-    if (slot.def.id !== 'opencode') throw invalidParams(t('agent.noProviders'))
-    if (slot.providerActionRun) throw new HostError('busy', t('agent.providerBusy'))
-    const run = async (): Promise<void> => {
-      await this.detectAll()
-      const detection = slot.h.detection
-      if (detection?.state !== 'available' || !detection.spec) {
-        throw new HostError(
-          'agent_unavailable',
-          detection && detection.state !== 'available'
-            ? detection.detail
-            : t('agent.notAvailable', { agent: slot.def.name }),
-        )
-      }
-      await slot.providersRun
-      await this.openCodeClient(slot).action(input)
-      slot.openCodeOptionsDirty = true
-      await this.credentialsChanged(slot)
-      await this.refreshProviders(slot, true)
-    }
-    slot.providerActionRun = run().finally(() => {
-      slot.providerActionRun = null
-    })
-    return slot.providerActionRun
   }
 
   authRequired(agentId: AgentId): void {
@@ -8868,25 +7509,6 @@ export class AgentManager {
         )
       })
     }
-    if (slot.def.id === 'grok') {
-      slot.grokIdentityCache = null
-      await this.readGrokSignIn(slot, runtime.connection, runtime.init, false).catch(
-        (error: unknown) => {
-          this.deps.diagnostics.log(
-            'warn',
-            `${slot.name}: its sign-in read failed: ${(error as Error).message}`,
-          )
-        },
-      )
-    }
-    if (slot.def.id === 'codebuddy' && !signsInWithKeyOnly(agentId)) {
-      await this.readCodebuddySignIn(slot, runtime.connection).catch((error: unknown) => {
-        this.deps.diagnostics.log(
-          'warn',
-          `${slot.name}: its user info read failed: ${(error as Error).message}`,
-        )
-      })
-    }
     this.emit(slot)
     await this.hooks.accountChanged(agentId)
     this.hooks.signedIn(agentId)
@@ -8896,8 +7518,7 @@ export class AgentManager {
       (!isAntigravity ||
         (this.ownHome(slot)
           ? slot.agyTokenPresent
-          : antigravityLimitsRead(slot.signInMethod ?? methodId) === 'read')) &&
-      !(slot.def.id === 'cline' && slot.account?.kind === 'api_key')
+          : antigravityLimitsRead(slot.signInMethod ?? methodId) === 'read'))
     if (shouldRefreshLimits) {
       this.refreshLimits(agentId, { force: true }).catch((error: unknown) => {
         this.deps.diagnostics.log(
@@ -8951,7 +7572,6 @@ export class AgentManager {
     }
     slot.signIn = 'required'
     slot.account = null
-    slot.grokIdentityCache = null
     slot.limits.clear()
     slot.limitsReadAt = 0
     slot.answeredSignIn = null
@@ -9155,48 +7775,17 @@ export class AgentManager {
     this.remember()
     this.emit(slot)
   }
-
-  /**
-   * 为厂商专属智能体（DeepSeek Harness、Codebuddy Code、GLM Agent）写入独立 API Key。
-   * Claude Code 与 Codex 统一使用模型服务商库管理。
-   */
-  async setApiKey(agentId: AgentId, input: ApiKeyInput): Promise<void> {
+  async setApiKey(agentId: AgentId): Promise<void> {
     const slot = this.registeredSlot(agentId)
-    await this.detectAll()
-    const wasRequired = slot.signIn === 'required'
-    const checked = checkApiKey(input)
-    if (slot.def.id === 'deepseek') {
-      await writeDshKey(this.dshFolder(slot), checked.key)
-    } else if (slot.def.id === 'codebuddy') {
-      await writeCodebuddyKey(this.settingsFile(slot), checked)
-    } else if (slot.def.id === 'glm') {
-      await writeGlmKey(this.glmCredentialsPath(slot), checked.key)
-    } else {
-      throw invalidParams(t('agent.noApiKey', { agent: slot.def.name }))
-    }
-    this.deps.diagnostics.event(agentId, 'api key', 'set')
-    slot.apiKey = true
-    await this.credentialsChanged(slot)
-    if (slot.def.id === 'glm') await this.readGlmSignIn(slot, { wasRequired })
+    throw invalidParams(t('agent.noApiKey', { agent: slot.def.name }))
   }
-
-  /** 清理通过 `setApiKey` 为厂商专属智能体写入的 API Key。 */
   async clearApiKey(agentId: AgentId): Promise<void> {
     const slot = this.registeredSlot(agentId)
-    await this.detectAll()
-    if (slot.def.id === 'deepseek') await clearDshKey(this.dshFolder(slot))
-    else if (slot.def.id === 'codebuddy') await clearCodebuddyKey(this.settingsFile(slot))
-    else if (slot.def.id === 'glm') await clearGlmKey(this.glmCredentialsPath(slot))
-    else throw invalidParams(t('agent.noApiKey', { agent: slot.def.name }))
-    this.deps.diagnostics.event(agentId, 'api key', 'cleared')
-    slot.apiKey = false
-    await this.credentialsChanged(slot)
-    if (slot.def.id === 'glm') await this.readGlmSignIn(slot)
+    throw invalidParams(t('agent.noApiKey', { agent: slot.def.name }))
   }
 
   async agentEnvChanged(agentId: AgentId): Promise<void> {
     const slot = this.registeredSlot(agentId)
-    const wasRequired = slot.signIn === 'required'
     const key = slot.def.keySignIn
     slot.keySignInPending =
       key !== undefined && this.deps.envKeyIsSet?.(agentId, key.variable) === true
@@ -9204,87 +7793,7 @@ export class AgentManager {
     if (slot.keySignInPending) slot.answeredSignIn = null
     if (slot.def.id === 'antigravity') this.decideSignIn(slot)
     await this.credentialsChanged(slot)
-    if (slot.def.id === 'glm') await this.readGlmSignIn(slot, { wasRequired })
     if (slot.def.id === 'claude-code') await this.syncClaudeConfiguredAccount(slot)
-  }
-
-  private glmCredentialsPath(slot: Slot): string {
-    return glmCredentialsFile(this.deps.env.agentEnv(slot.id), os.homedir(), this.deps.platform)
-  }
-
-  /**
-   * Reads GLM Agent's sign-in state from `Z_AI_API_KEY` or `credentials.json` without launching
-   * the process. Stops an idle running process when credentials change so the next turn uses them.
-   */
-  private async readGlmSignIn(
-    slot: Slot,
-    options?: { afterSignIn?: boolean; wasRequired?: boolean },
-  ): Promise<void> {
-    const env = this.deps.env.agentEnv(slot.id)
-    const hasEnvKey = this.deps.envKeyIsSet?.(slot.id, GLM_API_KEY_VAR) === true
-    const state = await readGlmSignInState({
-      env,
-      home: os.homedir(),
-      platform: this.deps.platform,
-      hasEnvKey,
-    })
-    const prevFileKey = slot.apiKey
-    const prevSignIn = slot.signIn
-    slot.apiKey = state.fileKey
-    if (
-      (options?.afterSignIn || prevFileKey !== state.fileKey) &&
-      slot.runtime &&
-      this.hooks.liveSessions(slot.id) === 0
-    ) {
-      await this.stopProcess(slot)
-    }
-    if (state.signedIn) {
-      this.setAccount(slot, { kind: 'api_key', label: t('glm.account.apiKey'), email: null })
-      if (options?.wasRequired && prevSignIn !== 'required') {
-        this.hooks.signedIn(slot.id)
-      }
-    } else {
-      this.signedOut(slot)
-    }
-  }
-
-  /**
-   * 零解密探测 ZCode 的 OAuth/个人配置登录态，并在多账号隔离目录首次登录前排他初始化受管密钥文件。
-   */
-  private async readZCodeSignIn(slot: Slot): Promise<void> {
-    const rawEnv = this.deps.env.agentEnv(slot.id)
-    const chosen = this.chosenFolder(slot)
-    const env =
-      chosen && slot.def.configVariable ? { ...rawEnv, [slot.def.configVariable]: chosen } : rawEnv
-    const home =
-      (this.deps.platform === 'win32'
-        ? getEnv(env, 'USERPROFILE', this.deps.platform)
-        : getEnv(env, 'HOME', this.deps.platform)
-      )?.trim() || os.homedir()
-    await ensureZCodeIsolatedSecret({
-      env,
-      home,
-      platform: this.deps.platform,
-    }).catch((error: unknown) => {
-      this.deps.diagnostics.log(
-        'warn',
-        `${slot.name}: isolated credential secret setup failed: ${(error as Error).message}`,
-      )
-    })
-    const credsFile = zcodeCredentialsFile(env, home, this.deps.platform)
-    const kettuDir = path.join(this.deps.adaptersDir, EXTENSIONS_FOLDER, slot.def.id)
-    const cacheFile = zcodeAccountCacheFile(kettuDir, credsFile, this.deps.platform)
-    const state = await inspectZCodeSignIn({
-      env,
-      home,
-      platform: this.deps.platform,
-      cacheFile,
-    })
-    if (state.signedIn && state.account) {
-      this.setAccount(slot, state.account)
-    } else {
-      this.signedOut(slot)
-    }
   }
 
   /**
@@ -9431,42 +7940,13 @@ export class AgentManager {
       codex,
     }
   }
-
-  // Codebuddy Code's site.
-
-  /** A Codebuddy Code agent's site, from its settings file, and the shell variables over it. */
   async codebuddySettings(agentId: AgentId): Promise<CodebuddySettings> {
-    const slot = this.codebuddySlot(agentId)
-    await this.detectAll()
-    const env = this.deps.env.agentEnv(slot.id)
-    return {
-      ...(await readCodebuddySite(this.settingsFile(slot))),
-      shellOverrides: shellOverrides((name) => getEnv(env, name, this.deps.platform)),
-    }
-  }
-
-  /** Writes the site into the settings file; the next start of the agent talks to it. */
-  async setCodebuddySite(agentId: AgentId, change: CodebuddySiteChange): Promise<void> {
-    const slot = this.codebuddySlot(agentId)
-    await this.detectAll()
-    await writeCodebuddySite(this.settingsFile(slot), change)
-    this.deps.diagnostics.event(agentId, 'codebuddy site', change.site)
-    await this.credentialsChanged(slot)
-  }
-
-  private codebuddySlot(agentId: AgentId): Slot {
     const slot = this.registeredSlot(agentId)
-    if (slot.def.id !== 'codebuddy') {
-      throw invalidParams(t('agent.noSite', { agent: slot.def.name }))
-    }
-    return slot
+    throw invalidParams(t('agent.noSite', { agent: slot.def.name }))
   }
-
-  /** The agent's dsh home, where its `.credentials.yaml` lives. */
-  private dshFolder(slot: Slot): string {
-    const folder = this.configFolder(slot.id)
-    if (!folder) throw new Error(t('agent.noConfigFolder', { agent: slot.name }))
-    return folder
+  async setCodebuddySite(agentId: AgentId): Promise<void> {
+    const slot = this.registeredSlot(agentId)
+    throw invalidParams(t('agent.noSite', { agent: slot.def.name }))
   }
 
   /** The first of the agent's settings files that exists, else the one it reads first. */
@@ -9512,7 +7992,6 @@ export class AgentManager {
   /** The account and limits belong to the old credentials; idle sessions and process go with them. */
   private async credentialsChanged(slot: Slot): Promise<void> {
     slot.account = null
-    slot.providersReadAt = 0
     slot.limits.clear()
     slot.limitsReadAt = 0
     this.resetLimitsBackoff(slot)
@@ -9569,32 +8048,13 @@ export class AgentManager {
 
   /** What a terminal sign-in runs: the command the agent names, or its launch command. */
   private signInCommand(
-    slot: Slot,
+    _slot: Slot,
     display: CommandWords,
     method: AuthMethodInfo,
     folderEnv: Record<string, string>,
     folderArgs: readonly string[],
   ): string {
     const env = { ...display.env, ...method.env, ...folderEnv }
-    // ZCode Desktop 自带 CLI 在默认 display.env 中写入了默认个人配置路径，多账号隔离终端登录时需指向隔离目录。
-    if (
-      slot.def.id === 'zcode' &&
-      folderEnv.ZCODE_DATA_BASE_DIR &&
-      display.env?.[ZCODE_PERSONAL_PROVIDER_CONFIG_VAR] &&
-      !method.env?.[ZCODE_PERSONAL_PROVIDER_CONFIG_VAR]
-    ) {
-      env[ZCODE_PERSONAL_PROVIDER_CONFIG_VAR] = zcodeProviderConfigFile(
-        folderEnv,
-        os.homedir(),
-        this.deps.platform,
-      )
-    }
-    if (slot.def.id === 'kimi' && method.id === 'login') {
-      return formatCommand(
-        { command: display.command, args: [display.args[0], '--login'], env },
-        this.deps.platform,
-      )
-    }
     if (method.command) {
       return formatCommand({ command: method.command, args: method.args, env }, this.deps.platform)
     }
@@ -9626,20 +8086,11 @@ export class AgentManager {
     if (folderArgs.length > 0) Object.assign(folderEnv, slot.def.addedEnv)
     // An added agent that signs in only with its key offers none of the agent's own methods.
     const declared = signsInWithKeyOnly(agentId) ? [] : (init?.authMethods ?? [])
-    // Mistral Vibe offers its browser sign-in twice, under one name, once the client takes its page.
     const delegates = declared.some((method) => method.id === DELEGATED_SIGN_IN)
-    const shown = declared.filter(
-      (method) =>
-        (!delegates || method.id !== 'browser-auth') &&
-        !(slot.def.id === 'grok' && method.id === GROK_CACHED_SIGN_IN) &&
-        // glm-acp-agent's `z-ai-api-key` authenticate() is a no-op and `z_ai_api_key` is handled
-        // directly through GLM's credentials.json API key row and `--setup` terminal command.
-        !(slot.def.id === 'glm' && (method.id === 'z-ai-api-key' || method.id === 'z_ai_api_key')),
-    )
+    const shown = declared.filter((method) => !delegates || method.id !== 'browser-auth')
     const authMethods: AgentAuthMethod[] = shown.map((method) => ({
       id: method.id,
-      // Grok names its browser sign-in just "Grok"; its description says what the button does.
-      name: slot.def.id === 'grok' && method.description ? method.description : method.name,
+      name: method.name,
       ...(method.description ? { description: method.description } : {}),
       type: method.type,
       ...(method.type === 'agent' && handsOverPage(slot.def, method.id) ? { delegated: true } : {}),
@@ -9687,106 +8138,6 @@ export class AgentManager {
             }
           : null)
       authMethods.splice(0, authMethods.length, ...(terminal ? [terminal] : []), ...kept)
-    }
-    if (slot.def.id === 'qwen' && this.has(agentId)) {
-      // Kettu's own copy runs as node and its script, which stays; only the launch words go.
-      const launched = slot.def.launch.kind === 'package' ? (slot.def.launch.args ?? []) : []
-      authMethods.push({
-        id: 'qwen-terminal-login',
-        name: t('agent.signIn.subscription'),
-        type: 'terminal',
-        command: formatCommand(
-          { ...display, args: display.args.slice(0, display.args.length - launched.length) },
-          platform,
-        ),
-      })
-    }
-    if (slot.def.id === 'grok' && this.has(agentId)) {
-      // Its browser sign-in opens on this computer; a device code also signs in from elsewhere.
-      const launched = slot.def.launch.kind === 'package' ? (slot.def.launch.args ?? []) : []
-      authMethods.push({
-        id: 'grok-device-login',
-        name: t('agent.signIn.deviceCode'),
-        type: 'terminal',
-        command: formatCommand(
-          {
-            ...display,
-            args: [
-              ...display.args.slice(0, display.args.length - launched.length),
-              'login',
-              '--device-auth',
-            ],
-          },
-          platform,
-        ),
-      })
-    }
-    if (slot.def.id === 'cursor' && this.has(agentId)) {
-      // Its own method only uses a sign-in made with its CLI, which runs in a terminal.
-      authMethods.push({
-        id: 'cursor-terminal-login',
-        name: t('agent.signIn.terminal'),
-        type: 'terminal',
-        command: formatCommand(
-          { ...display, args: [...display.args.filter((arg) => arg !== 'acp'), 'login'] },
-          platform,
-        ),
-      })
-    }
-    if (slot.def.id === 'kilo') {
-      const method = authMethods.find((item) => item.type === 'terminal')
-      if (method) method.command = formatCommand({ ...display, args: ['auth', 'login'] }, platform)
-    }
-    if (slot.def.id === 'opencode' && this.has(agentId)) {
-      authMethods.push({
-        id: 'opencode-login',
-        name: 'OpenCode login',
-        type: 'terminal',
-        command: formatCommand({ ...display, args: ['auth', 'login'] }, platform),
-      })
-    }
-    if (slot.def.id === 'glm' && this.has(agentId)) {
-      // Offer `--setup` in a terminal once an executable launch spec is available; always offer the
-      // Settings API key entry so sessions and Settings › Agents work even before first install.
-      const runnable =
-        h.detection?.state === 'available' && (h.detection.spec !== null || this.running(slot))
-      if (runnable) {
-        authMethods.push({
-          id: 'glm-setup',
-          name: t('glm.auth.setup'),
-          description: t('glm.auth.setupDescription'),
-          type: 'terminal',
-          command: formatCommand({ ...display, args: [...display.args, '--setup'] }, platform),
-        })
-      }
-      authMethods.push({
-        id: 'glm-api-key',
-        name: t('glm.auth.apiKey'),
-        description: t('glm.auth.apiKeyDescription'),
-        type: 'env',
-        envVars: [],
-      })
-    }
-    if (slot.def.id === 'zcode' && this.has(agentId) && authMethods.length === 0) {
-      // 未启动连接前也提前暴露托管 OAuth（Z.AI / BigModel）与终端回退命令，便于在设置页直接一键登录。
-      const runnable =
-        h.detection?.state === 'available' && (h.detection.spec !== null || this.running(slot))
-      if (runnable) {
-        for (const method of zcodeAuthMethods()) {
-          authMethods.push({
-            id: method.id,
-            name: method.name,
-            ...(method.description ? { description: method.description } : {}),
-            type: method.type,
-            ...(method.type === 'agent' && handsOverPage(slot.def, method.id)
-              ? { delegated: true }
-              : {}),
-            ...(method.type === 'terminal'
-              ? { command: this.signInCommand(slot, display, method, folderEnv, folderArgs) }
-              : {}),
-          })
-        }
-      }
     }
     if (
       slot.def.id === 'pi' &&
@@ -9901,10 +8252,7 @@ export class AgentManager {
       hidden: !slot.added && harnessSettings?.hidden === true,
       disabled,
       ...(color ? { color } : {}),
-      apiKey:
-        slot.def.id === 'deepseek' || slot.def.id === 'codebuddy' || slot.def.id === 'glm'
-          ? { set: slot.apiKey, providers: false }
-          : null,
+      apiKey: null,
       state: slot.state,
       // A running process reports the version it started on; once stopped, the binary's current
       // version on disk takes over so external upgrades show without waiting for another start.
@@ -9929,29 +8277,14 @@ export class AgentManager {
         : null,
       signIn: slot.signIn,
       authMethods,
-      canLogout:
-        (capabilities?.logout ?? false) ||
-        (agyOwnHome !== null && slot.agyTokenPresent) ||
-        (slot.def.id === 'zcode' &&
-          slot.signIn === 'signed-in' &&
-          h.detection?.state === 'available'),
+      canLogout: (capabilities?.logout ?? false) || (agyOwnHome !== null && slot.agyTokenPresent),
       account: slot.account,
-      ...(slot.def.id === 'opencode'
-        ? {
-            providers: slot.providers,
-            providersError: slot.providersError,
-          }
-        : {}),
       ...(slot.def.id === 'pi' ? { modelProviders: slot.modelProviders } : {}),
-      ...(slot.def.id === 'deepseek' ? { balance: slot.balance } : {}),
       ...(slot.balances.length ? { balances: slot.balances } : {}),
       ...(limitsReason ? { limitsReason } : {}),
       // An agent in a folder of its own keeps its sign-in and sessions apart from the vendor's apps.
       ...(slot.def.id === 'antigravity' && isolation ? { isolation } : {}),
-      ...(slot.def.sharesSignIn &&
-      !(this.ownHome(slot) ?? (slot.def.id === 'zcode' ? this.chosenFolder(slot) : null))
-        ? { sharesSignIn: true }
-        : {}),
+      ...(slot.def.sharesSignIn && !this.ownHome(slot) ? { sharesSignIn: true } : {}),
       ...(slot.def.movedAccounts
         ? {
             movedAccounts: {
@@ -10065,10 +8398,7 @@ export class AgentManager {
         ...(this.driver(slot).reads?.contextEstimates || slot.def.contextEstimates
           ? { contextEstimates: true }
           : {}),
-        account:
-          slot.def.id === 'opencode' ||
-          (slot.def.reportsAccount ?? false) ||
-          (capabilities?.authStatus ?? false),
+        account: (slot.def.reportsAccount ?? false) || (capabilities?.authStatus ?? false),
         mcpHttp: capabilities?.mcpHttp ?? null,
         prompt: capabilities?.prompt ?? null,
       },

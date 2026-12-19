@@ -104,8 +104,6 @@ export function skillTerminalDirFor(
       return path.join(configFolder ?? path.join(home, '.claude'), 'skills')
     case 'codex':
       return path.join(home, '.agents', 'skills')
-    case 'opencode':
-      return path.join(configFolder ?? path.join(home, '.config', 'opencode'), 'skills')
     case 'pi':
       return path.join(configFolder ?? path.join(home, '.pi', 'agent'), 'skills')
     default:

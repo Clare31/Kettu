@@ -9,7 +9,8 @@ import { isStartMode } from '@shared/agents'
 import { carriedLevel } from '@shared/effort'
 import { modeOptionIdFor } from '@shared/permission-modes'
 import type { HostSettings } from '@shared/settings'
-import { isAgentId, isConfigValue, type AgentId, type ConfigOption } from '@shared/thread'
+import { isStoredAgentId } from '@shared/agents'
+import { isConfigValue, type AgentId, type ConfigOption } from '@shared/thread'
 import { peerSpeedOptionId, resolveCrossSpeedOption } from './codex/config'
 import { HostError, notFound } from './errors'
 import { t } from './i18n'
@@ -638,7 +639,7 @@ function modelList(value: unknown, max: number): string[] {
 export function parseAgentOptionsFile(data: Record<string, unknown>): AgentOptionsFile | string {
   if (!isRecord(data.agents)) return 'agents is not an object'
   const agents: AgentOptionsFile['agents'] = {}
-  for (const agentId of Object.keys(data.agents).filter(isAgentId)) {
+  for (const agentId of Object.keys(data.agents).filter(isStoredAgentId)) {
     const entry = data.agents[agentId]
     if (!isRecord(entry) || !Array.isArray(entry.config)) continue
     const config = entry.config.map(optionOf).filter((o): o is ConfigOption => o !== null)
@@ -687,7 +688,7 @@ export function parseAgentOptionsFile(data: Record<string, unknown>): AgentOptio
   }
   const configFingerprints: Partial<Record<AgentId, string>> = {}
   if (isRecord(data.configFingerprints)) {
-    for (const agentId of Object.keys(data.configFingerprints).filter(isAgentId)) {
+    for (const agentId of Object.keys(data.configFingerprints).filter(isStoredAgentId)) {
       const value = data.configFingerprints[agentId]
       if (typeof value === 'string' && value.length > 0) configFingerprints[agentId] = value
     }

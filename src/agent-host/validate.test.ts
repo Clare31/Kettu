@@ -275,27 +275,6 @@ describe('createValidators', () => {
     rejects(() => posix['agents.setClaudeSetting']({ agentId: 'claude-code' }))
   })
 
-  it('takes only a site Settings offers for a Codebuddy Code agent', () => {
-    for (const site of ['international', 'china', 'automatic']) {
-      expect(
-        posix['agents.setCodebuddySite']({
-          agentId: 'codebuddy~work',
-          change: { site, x: 1 },
-        }),
-      ).toEqual({ agentId: 'codebuddy~work', change: { site } })
-    }
-    const bad = (change: unknown): void =>
-      rejects(() => posix['agents.setCodebuddySite']({ agentId: 'codebuddy', change }))
-    bad({ site: 'internal' })
-    bad({ site: 'ioa' })
-    bad({ site: 1 })
-    bad({})
-    rejects(() => posix['agents.setCodebuddySite']({ agentId: 'codebuddy' }))
-    expect(posix['agents.codebuddySettings']({ agentId: 'codebuddy~work' })).toEqual({
-      agentId: 'codebuddy~work',
-    })
-  })
-
   it('takes a terminal takeover for an agent or a known app alone', () => {
     expect(posix['market.mcpTerminalPlan']({ target: 'codex~work' })).toEqual({
       target: 'codex~work',
@@ -547,41 +526,6 @@ describe('createValidators', () => {
     rejects(() => posix['market.bundleCommit']({ token, values: many }))
     expect(posix['market.bundleCancel']({ token })).toEqual({ token })
     rejects(() => posix['market.bundleCancel']({ token: token.toUpperCase() }))
-  })
-
-  it('validates provider actions without accepting unrelated credentials', () => {
-    const base = { agentId: 'opencode', providerId: 'deepseek' }
-    expect(posix['agents.providerAction']({ ...base, action: 'set-key', key: 'secret' })).toEqual({
-      ...base,
-      action: 'set-key',
-      key: 'secret',
-    })
-    expect(
-      posix['agents.providerAction']({ ...base, action: 'activate', credentialId: 'one' }),
-    ).toEqual({
-      ...base,
-      action: 'activate',
-      credentialId: 'one',
-    })
-    rejects(() => posix['agents.providerAction']({ ...base, action: 'delete' }))
-    rejects(() => posix['agents.providerAction']({ ...base, action: 'set-key' }))
-    rejects(() => posix['agents.providerAction']({ ...base, action: 'activate' }))
-    rejects(() =>
-      posix['agents.providerAction']({
-        ...base,
-        action: 'logout',
-        credentialId: 'one',
-        key: 'secret',
-      }),
-    )
-    rejects(() =>
-      posix['agents.providerAction']({
-        ...base,
-        providerId: '../other',
-        action: 'logout',
-        credentialId: 'one',
-      }),
-    )
   })
 
   it('takes one answer to a request: an option with a note, answers or form values', () => {
@@ -924,38 +868,36 @@ describe('createValidators', () => {
       afterSignIn: false,
     })
   })
-
   it('takes a model to pin only with a model value and a pinned flag', () => {
     const pin = posix['agents.pinModel']
-    expect(pin({ agentId: 'opencode', model: 'deepseek/deepseek-v4-pro', pinned: true })).toEqual({
-      agentId: 'opencode',
+    expect(pin({ agentId: 'pi', model: 'deepseek/deepseek-v4-pro', pinned: true })).toEqual({
+      agentId: 'pi',
       model: 'deepseek/deepseek-v4-pro',
       pinned: true,
     })
-    rejects(() => pin({ agentId: 'opencode', model: '', pinned: true }))
-    rejects(() => pin({ agentId: 'opencode', model: 'x'.repeat(4097), pinned: true }))
-    rejects(() => pin({ agentId: 'opencode', model: 'opus', pinned: 'yes' }))
-    rejects(() => pin({ agentId: 'opencode', model: 'opus' }))
+    rejects(() => pin({ agentId: 'pi', model: '', pinned: true }))
+    rejects(() => pin({ agentId: 'pi', model: 'x'.repeat(4097), pinned: true }))
+    rejects(() => pin({ agentId: 'pi', model: 'opus', pinned: 'yes' }))
+    rejects(() => pin({ agentId: 'pi', model: 'opus' }))
     rejects(() => pin({ agentId: 'unknown-agent', model: 'opus', pinned: false }))
   })
-
   it('takes an agent’s pins only as a list of up to four model values, each once', () => {
     const set = posix['agents.setPinnedModels']
-    expect(set({ agentId: 'opencode', models: ['deepseek/deepseek-v4-pro', 'opus'] })).toEqual({
-      agentId: 'opencode',
+    expect(set({ agentId: 'pi', models: ['deepseek/deepseek-v4-pro', 'opus'] })).toEqual({
+      agentId: 'pi',
       models: ['deepseek/deepseek-v4-pro', 'opus'],
     })
     expect(set({ agentId: 'claude-code', models: [] })).toEqual({
       agentId: 'claude-code',
       models: [],
     })
-    rejects(() => set({ agentId: 'opencode', models: ['a', 'b', 'c', 'd', 'e'] }))
-    rejects(() => set({ agentId: 'opencode', models: ['opus', 'opus'] }))
-    rejects(() => set({ agentId: 'opencode', models: ['opus', ''] }))
-    rejects(() => set({ agentId: 'opencode', models: ['x'.repeat(4097)] }))
-    rejects(() => set({ agentId: 'opencode', models: [7] }))
-    rejects(() => set({ agentId: 'opencode', models: 'opus' }))
-    rejects(() => set({ agentId: 'opencode' }))
+    rejects(() => set({ agentId: 'pi', models: ['a', 'b', 'c', 'd', 'e'] }))
+    rejects(() => set({ agentId: 'pi', models: ['opus', 'opus'] }))
+    rejects(() => set({ agentId: 'pi', models: ['opus', ''] }))
+    rejects(() => set({ agentId: 'pi', models: ['x'.repeat(4097)] }))
+    rejects(() => set({ agentId: 'pi', models: [7] }))
+    rejects(() => set({ agentId: 'pi', models: 'opus' }))
+    rejects(() => set({ agentId: 'pi' }))
     rejects(() => set({ agentId: 'unknown-agent', models: ['opus'] }))
   })
 

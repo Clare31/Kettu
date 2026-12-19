@@ -350,10 +350,10 @@ describe('workflow step permission capture and resolution (#3312)', () => {
       level: 'ask',
       agentId: 'claude-code',
     })
-    expect(explicitTaskPermission({ agentId: 'opencode', mode: 'build' })).toEqual({
+    expect(explicitTaskPermission({ agentId: 'gemini', mode: 'build' })).toEqual({
       source: 'explicit',
       level: null,
-      agentId: 'opencode',
+      agentId: 'gemini',
       mode: 'build',
     })
     expect(explicitTaskPermission({})).toBeNull()
@@ -363,7 +363,7 @@ describe('workflow step permission capture and resolution (#3312)', () => {
       isTaskPermissionPolicy({
         source: 'inherited',
         level: null,
-        agentId: 'opencode',
+        agentId: 'gemini',
         mode: 'build',
       }),
     ).toBe(true)

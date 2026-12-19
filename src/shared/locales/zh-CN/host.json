@@ -1,5 +1,6 @@
 {
   "session": {
+    "retiredResearchModel": "研究会话或轻量模型使用了已停用的接入。请在设置中重新选择可用的轻量模型。",
     "status": {
       "starting": "正在启动",
       "ready": "就绪",
@@ -431,6 +432,7 @@
     "scoped": "{{scope}} {{window}}"
   },
   "agent": {
+    "retiredSelect": "{{agent}} 接入已停用，请选择受支持的接入后继续。",
     "stoppedBeforeAnswer": "智能体在回复前停止了",
     "failedToStart": "{{agent}} 启动失败",
     "notAvailable": "{{agent}} 不可用",

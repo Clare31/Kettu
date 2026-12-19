@@ -1,3 +1,4 @@
+import { isAgentId as isCurrentAgentId } from '@shared/agents'
 // Live sessions: the authoritative thread state, prompts, permissions, cancellation, the
 // session lifecycle, sub-sessions, and the session index.
 
@@ -372,7 +373,6 @@ import {
   OPTION_IDS as CLAUDE_OPTION_IDS,
 } from './claude/config'
 import { MODE_ID as CODEX_MODE_ID, peerSpeedOptionId } from './codex/config'
-import { CONFIG as DSH_CONFIG } from './dsh/options'
 import {
   carryMode,
   isInactiveWhenMissing,
@@ -10280,14 +10280,22 @@ export class SessionManager {
   async summarizeStock(path: string, ids: string[], correction?: string) {
     const records = this.stockSources(path, ids)
     if (!(await readCurrentStock(path, new Date()))) throw invalidParams('Invalid stock project')
+    const primary = records[0]!
+    const lightModel = this.deps.settings().lightModel
+    if (
+      lightModel.mode === 'pinned'
+        ? !isCurrentAgentId(lightModel.agentId)
+        : records.some((record) => !isCurrentAgentId(record.agentId))
+    ) {
+      throw invalidParams(t('session.retiredResearchModel'))
+    }
+    const target = lightTarget(lightModel, primary.agentId, null)
     const selected = new Set(ids)
     const notes = []
     for (const source of records) {
       const snapshot = await this.snapshot(source.id, 0)
       notes.push(...researchNotes(source, snapshot.entries, selected))
     }
-    const primary = records[0]!
-    const target = lightTarget(this.deps.settings().lightModel, primary.agentId, null)
     const runtime = await this.deps.agents.ensureReady(target.agentId)
     await mkdir(this.deps.reportsDir, { recursive: true })
     return compressNotes(notes, correction, async (prompt) => {
@@ -10308,6 +10316,7 @@ export class SessionManager {
     const record = this.recordOf(sessionId)
     const failedAt = this.summaryFailedAt.get(sessionId)
     if (
+      !isCurrentAgentId(record.agentId) ||
       record.origin === 'subagent' ||
       this.titling.has(sessionId) ||
       (failedAt !== undefined && this.now() - failedAt < SUMMARY_RETRY_MS)
@@ -31485,8 +31494,6 @@ function modeOptionId(agentId: AgentId): string | null {
       return CLAUDE_OPTION_IDS.mode
     case 'codex':
       return CODEX_MODE_ID
-    case 'deepseek':
-      return DSH_CONFIG.mode
     case 'antigravity':
       return AGY_MODE_OPTION
     case 'grok':

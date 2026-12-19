@@ -30,7 +30,6 @@ import {
 } from '../codex/originator'
 import type { SealedConfigBackups } from '../config-backup'
 import { getEnv, type Env } from '../find-command'
-import { openCodeUserConfigFiles } from '../opencode/config-fingerprint'
 import { piAgentDir } from '../pi/session-files'
 import { isObject, readSettings } from '../settings-file'
 import {
@@ -109,12 +108,6 @@ export interface SessionProviderLaunchSpec {
     model: string
     config: Record<string, unknown>
   }
-  /** OpenCode 对应的 provider 键、目标模型引用与配置段（供 OPENCODE_CONFIG_CONTENT 注入）。 */
-  opencodeProviderEntry?: {
-    providerKey: string
-    modelRef: { providerID: string; id: string }
-    config: Record<string, unknown>
-  }
   /** Pi 扩展注册单个模型服务商的负载（通过进程环境变量传入并在加载后销毁）。 */
   piProvider?: PiRegisteredProviderPayload
 }
@@ -188,15 +181,6 @@ export function terminalConfigPath(ctx: TerminalConfigContext): string | null {
         : resolveCodexHome(ctx.env, ctx.platform, home)
       return p.join(dir, 'config.toml')
     }
-    case 'opencode': {
-      const files = openCodeUserConfigFiles(
-        (name) => getEnv(ctx.env, name, ctx.platform),
-        home,
-        ctx.platform,
-      )
-      // 优先使用主配置目录下的 opencode.json / opencode.jsonc，跳过末尾的 auth.json。
-      return files.find((file) => !file.endsWith('auth.json')) ?? null
-    }
     case 'pi': {
       const dir = piAgentDir(ctx.env, home, ctx.platform, ctx.configDir ?? null)
       return p.join(dir, 'models.json')
@@ -230,12 +214,6 @@ function piApiForProtocol(
   return 'openai-completions'
 }
 
-function openCodeNpmForProtocol(protocol: ProviderProtocol): string {
-  if (protocol === 'anthropic') return '@ai-sdk/anthropic'
-  if (protocol === 'responses') return '@ai-sdk/openai'
-  return '@ai-sdk/openai-compatible'
-}
-
 function findHeaderInsensitive(
   headers: Readonly<Record<string, string>>,
   target: string,
@@ -245,84 +223,6 @@ function findHeaderInsensitive(
     if (k.toLowerCase() === lower) return v
   }
   return null
-}
-
-/** 构造 OpenCode 的单个 provider 配置对象，供进程级 `OPENCODE_CONFIG_CONTENT` 与终端写入复用。 */
-export function buildOpenCodeProviderEntry(params: {
-  provider: ModelProvider
-  binding: AgentProviderBinding
-  protocol: ProviderProtocol
-  baseUrl: string
-  apiKey: string | null
-  model?: string
-}): {
-  providerKey: string
-  modelRef: { providerID: string; id: string }
-  config: Record<string, unknown>
-} {
-  const baseUrl = validateBaseUrl(params.baseUrl)
-  const model = validateModelId(params.model || params.binding.mainModel)
-  const token = params.apiKey ? validateSecretToken(params.apiKey) : null
-  const contextWindow = resolveBindingContextWindow(params.provider, params.binding, model)
-  const providerKey = managedProviderKey(params.provider.id)
-  const customHeaders = sanitizeCustomHeaders(params.provider.headers)
-
-  const modelsRecord: Record<string, unknown> = {}
-  const listed =
-    params.provider.models.length > 0
-      ? params.provider.models
-      : [{ id: model, name: model, contextWindow: contextWindow ?? undefined }]
-  for (const m of listed) {
-    const limit =
-      m.id === model && contextWindow
-        ? { context: contextWindow }
-        : m.contextWindow
-          ? { context: m.contextWindow }
-          : undefined
-    modelsRecord[m.id] = {
-      name: m.name ?? m.id,
-      ...(limit ? { limit } : {}),
-    }
-  }
-  if (!modelsRecord[model]) {
-    modelsRecord[model] = {
-      name: model,
-      ...(contextWindow ? { limit: { context: contextWindow } } : {}),
-    }
-  }
-
-  const headers: Record<string, string> = { ...customHeaders }
-  const options: Record<string, unknown> = { baseURL: baseUrl }
-  if (token && params.provider.authKind !== 'none') {
-    options.apiKey = token
-    // `@ai-sdk/anthropic` 默认仅发 `x-api-key`，对要求 Bearer 鉴权的兼容端点补充 Authorization 头。
-    if (params.protocol === 'anthropic' && params.provider.authKind === 'bearer') {
-      if (!findHeaderInsensitive(headers, 'authorization')) {
-        headers.Authorization = `Bearer ${token}`
-      }
-    }
-    // `@ai-sdk/openai*` 默认发 `Authorization: Bearer`，对要求 `x-api-key` 的端点补充该请求头。
-    if (params.protocol !== 'anthropic' && params.provider.authKind === 'x-api-key') {
-      if (!findHeaderInsensitive(headers, 'x-api-key')) {
-        headers['x-api-key'] = token
-      }
-    }
-  }
-  if (Object.keys(headers).length > 0) {
-    options.headers = headers
-  }
-
-  const config: Record<string, unknown> = {
-    npm: openCodeNpmForProtocol(params.protocol),
-    name: params.provider.name,
-    options,
-    models: modelsRecord,
-  }
-  return {
-    providerKey,
-    modelRef: { providerID: providerKey, id: model },
-    config,
-  }
 }
 
 /**
@@ -420,21 +320,6 @@ export function buildSessionProviderLaunch(
           model,
           config,
         },
-      }
-    }
-
-    case 'opencode': {
-      const opencodeProviderEntry = buildOpenCodeProviderEntry({
-        provider: input.provider,
-        binding: input.binding,
-        protocol: input.protocol,
-        baseUrl,
-        apiKey: token,
-        model,
-      })
-      return {
-        env: {},
-        opencodeProviderEntry,
       }
     }
 
@@ -537,27 +422,6 @@ export function buildOfficialClaudeIsolationEnv(
     }
   }
   return clear
-}
-
-/** 将 Kettu 托管的 OpenCode provider 条目无损合并进 `OPENCODE_CONFIG_CONTENT`（保留 skills 等其它键）。 */
-export function mergeOpenCodeConfigContent(
-  existingContent: string | undefined,
-  entries: readonly { providerKey: string; config: Record<string, unknown> }[],
-): string {
-  let base: Record<string, unknown> = {}
-  if (existingContent && existingContent.trim() !== '') {
-    try {
-      const parsed: unknown = JSON.parse(existingContent)
-      if (isObject(parsed)) base = { ...parsed }
-    } catch {
-      base = {}
-    }
-  }
-  const provider = isObject(base.provider) ? { ...base.provider } : {}
-  for (const entry of entries) {
-    provider[entry.providerKey] = entry.config
-  }
-  return JSON.stringify({ ...base, provider })
 }
 
 // --- 终端配置文件直写与清理 ---
@@ -682,26 +546,6 @@ export async function writeTerminalProviderConfig(
           return next.endsWith('\n') ? next : `${next}\n`
         }
 
-        case 'opencode': {
-          parseJsoncObject(file, text)
-          const entry = buildOpenCodeProviderEntry({
-            provider: params.provider,
-            binding: params.binding,
-            protocol: params.protocol,
-            baseUrl,
-            apiKey: token,
-            model,
-          })
-          const changes: { path: string[]; value: unknown }[] = [
-            { path: ['provider', entry.providerKey], value: entry.config },
-            { path: ['model'], value: `${entry.providerKey}/${model}` },
-            ...(fastModel !== model
-              ? [{ path: ['small_model'], value: `${entry.providerKey}/${fastModel}` }]
-              : []),
-          ]
-          return applyJsoncChanges(text, changes)
-        }
-
         case 'pi': {
           parseJsoncObject(file, text)
           const listed =
@@ -820,29 +664,6 @@ export async function clearTerminalProviderConfig(params: TerminalClearParams): 
           if (!changed) return null
           const next = patchToml(before, nextObj)
           return next.endsWith('\n') ? next : `${next}\n`
-        }
-
-        case 'opencode': {
-          const parsed = parseJsoncObject(file, before)
-          const providerMap = isObject(parsed.provider) ? parsed.provider : null
-          if (!providerMap || !(providerKey in providerMap)) return null
-          const changes: { path: string[]; value: unknown }[] = []
-          const remaining = Object.keys(providerMap).filter((k) => k !== providerKey)
-          if (remaining.length === 0) {
-            changes.push({ path: ['provider'], value: undefined })
-          } else {
-            changes.push({ path: ['provider', providerKey], value: undefined })
-          }
-          if (typeof parsed.model === 'string' && parsed.model.startsWith(`${providerKey}/`)) {
-            changes.push({ path: ['model'], value: undefined })
-          }
-          if (
-            typeof parsed.small_model === 'string' &&
-            parsed.small_model.startsWith(`${providerKey}/`)
-          ) {
-            changes.push({ path: ['small_model'], value: undefined })
-          }
-          return applyJsoncChanges(before, changes)
         }
 
         case 'pi': {
@@ -1061,77 +882,6 @@ export async function scanDiscoveredProvidersWithSecrets(
           },
           key: rawKey,
         })
-      }
-      break
-    }
-
-    case 'opencode': {
-      const files = openCodeUserConfigFiles(
-        (name) => getEnv(ctx.env, name, ctx.platform),
-        home,
-        ctx.platform,
-      ).filter((file) => !file.endsWith('auth.json'))
-      for (const file of files) {
-        const text = await readTextOrEmpty(file)
-        if (text.trim() === '') continue
-        let parsed: Record<string, unknown>
-        try {
-          parsed = parseJsoncObject(file, text)
-        } catch {
-          continue
-        }
-        const providers = isObject(parsed.provider) ? parsed.provider : null
-        if (!providers) continue
-        const fileName = p.basename(file)
-        for (const [key, entry] of Object.entries(providers)) {
-          if (key.startsWith('kettu_') || !isObject(entry)) continue
-          const options = isObject(entry.options) ? entry.options : null
-          const baseUrl = nonEmpty(options?.baseURL)
-          if (!baseUrl) continue
-          const npm = nonEmpty(entry.npm)
-          const protocol: ProviderProtocol = npm?.includes('anthropic')
-            ? 'anthropic'
-            : npm === '@ai-sdk/openai'
-              ? 'responses'
-              : 'chat'
-          const rawKey = nonEmpty(options?.apiKey)
-          const rawHeaders = readStringMap(options?.headers)
-          const hasAuthBearer = Boolean(findHeaderInsensitive(rawHeaders, 'authorization'))
-          const hasXApiKey = Boolean(findHeaderInsensitive(rawHeaders, 'x-api-key'))
-          const authKind: ProviderAuthKind = rawKey
-            ? hasAuthBearer
-              ? 'bearer'
-              : protocol === 'anthropic' || hasXApiKey
-                ? 'x-api-key'
-                : 'bearer'
-            : 'none'
-          const local = isLoopbackUrl(baseUrl)
-          const models = isObject(entry.models) ? Object.keys(entry.models) : []
-          results.push({
-            discovered: {
-              id: `opencode:${fileName}:${key}`,
-              agentId: ctx.agentId,
-              harnessId: ctx.harnessId,
-              sourceFile: file,
-              sourceFileName: fileName,
-              protocol,
-              baseUrl: baseUrl.replace(/\/+$/, ''),
-              hostLabel: hostLabelOf(baseUrl),
-              endpointField: `provider.${key}.options.baseURL`,
-              keyField: rawKey ? `provider.${key}.options.apiKey` : null,
-              authKind,
-              keyFound: rawKey !== null,
-              keyLast4: redactKeyLast4(rawKey),
-              ...(Object.keys(rawHeaders).length > 0 ? { headers: rawHeaders } : {}),
-              isLocal: local,
-              model: models[0] ?? null,
-              modelField: models[0] ? `provider.${key}.models` : null,
-              configKey: key,
-              ...enrichMatch(baseUrl, ctx),
-            },
-            key: rawKey,
-          })
-        }
       }
       break
     }

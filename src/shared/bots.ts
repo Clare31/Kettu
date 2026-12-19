@@ -2,7 +2,7 @@
 // avatars, cross-computer targets, plugin-provided external channels, Routines,
 // 6-step dispatch ledger, confirmation cards and starter templates.
 
-import { isAgentId, type AgentId } from './agents'
+import { isStoredAgentId, type AgentId } from './agents'
 import type { BotDelivery } from './bot-delivery'
 import type { WorkflowPermissionMode } from './permission-modes'
 import type { Platform } from './platform'
@@ -3824,7 +3824,7 @@ function cleanStringList(value: unknown, max = 100): string[] {
 export function parseBotChatStart(raw: unknown): BotChatStart | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
   const o = raw as Record<string, unknown>
-  if (!isAgentId(o.agentId)) return null
+  if (!isStoredAgentId(o.agentId)) return null
   const text = (value: unknown) =>
     typeof value === 'string' && value.trim() ? value.trim().slice(0, 200) : null
   return { agentId: o.agentId, model: text(o.model), effort: text(o.effort) }
@@ -3966,7 +3966,7 @@ export function isBotCardFields(value: unknown): value is BotCardFields {
     typeof o.description === 'string' &&
     o.description.length <= BOT_DESCRIPTION_CHARS &&
     isBotAvatar(o.avatar) &&
-    isAgentId(o.agentId) &&
+    isStoredAgentId(o.agentId) &&
     (o.model === null || typeof o.model === 'string') &&
     (o.effort === null || typeof o.effort === 'string') &&
     (o.grants === undefined ||

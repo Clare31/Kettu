@@ -73,7 +73,7 @@ import {
   grantsFromAuthorizedHosts,
   normalizeBotGrants,
 } from '@shared/bot-grants'
-import { isAgentId } from '@shared/agents'
+import { isStoredAgentId } from '@shared/agents'
 import { parseBotDelivery } from '@shared/bot-delivery'
 import { isBotChannelReplyLength, type BotChannelReplyLength } from '@shared/plugin-bot-channels'
 import { isWorkflowPermissionMode } from '@shared/permission-modes'
@@ -1066,7 +1066,7 @@ function parseBotJson(raw: unknown): Bot | null {
     o.name.length === 0 ||
     o.name.length > BOT_NAME_CHARS ||
     !isBotHandle(o.handle) ||
-    !isAgentId(o.agentId)
+    !isStoredAgentId(o.agentId)
   ) {
     return null
   }
@@ -1178,7 +1178,7 @@ function parseRequest(raw: unknown): BotRequest | null {
     typeof o.prompt !== 'string' ||
     typeof o.projectPath !== 'string' ||
     typeof o.projectName !== 'string' ||
-    !isAgentId(o.agentId) ||
+    !isStoredAgentId(o.agentId) ||
     typeof o.status !== 'string'
   ) {
     return null

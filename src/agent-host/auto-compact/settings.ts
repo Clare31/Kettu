@@ -13,14 +13,7 @@ import {
 import { t } from '../i18n'
 import type { CodexRequest } from '../codex/rpc'
 import { versionAtLeast } from '../versions'
-import {
-  FILE_TARGETS,
-  readDshThreshold,
-  readFileTarget,
-  writeDshThreshold,
-  writeFileTarget,
-  type HeldValue,
-} from './targets'
+import { FILE_TARGETS, readFileTarget, writeFileTarget, type HeldValue } from './targets'
 
 const MAX_MODEL_CHARS = 256
 const CODEX_KEY = 'model_auto_compact_token_limit'
@@ -103,9 +96,6 @@ export async function readAutoCompact(place: CompactPlace): Promise<AutoCompactS
     const raw = read.config[CODEX_KEY]
     return settings(spec, null, typeof raw === 'number' ? { value: raw } : null, null)
   }
-  if (place.harness === 'deepseek') {
-    return settings(spec, place.file, await readDshThreshold(place.file), null)
-  }
   const target = FILE_TARGETS[place.harness]!
   const read = await readFileTarget(place.file, target)
   if (!perModel(spec, place.version) || !read.models) {
@@ -157,9 +147,5 @@ export async function writeAutoCompact(
       value: change.value,
       mergeStrategy: 'replace',
     })
-  } else if (place.harness === 'deepseek') {
-    await writeDshThreshold(place.file, change.value)
-  } else {
-    await writeFileTarget(place.file, FILE_TARGETS[place.harness]!, change.model, change.value)
-  }
+  } else await writeFileTarget(place.file, FILE_TARGETS[place.harness]!, change.model, change.value)
 }

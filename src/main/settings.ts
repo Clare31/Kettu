@@ -203,7 +203,7 @@ export class SettingsStore {
    * Only the plugin service's own patch (`plugins`) may remove an item a plugin brought.
    */
   update(patch: unknown, options: { plugins?: boolean } = {}): SettingsFile {
-    const merged = mergeSettings(this.current, validateSettingsPatch(patch), options)
+    const merged = mergeSettings(this.current, validateSettingsPatch(patch, this.current), options)
     return this.replace(merged)
   }
 

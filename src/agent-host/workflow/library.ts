@@ -186,7 +186,7 @@ export function parseWorkflowsFile(data: Record<string, unknown>): WorkflowsFile
       if (!isRecord(steps)) continue
       const kept: Record<string, StepPick> = {}
       for (const [stepId, pick] of Object.entries(steps)) {
-        if (isStepPick(pick)) kept[stepId] = { ...pick }
+        if (isStepPick(pick, true)) kept[stepId] = { ...pick }
       }
       if (Object.keys(kept).length > 0) pins[workflowId] = kept
     }

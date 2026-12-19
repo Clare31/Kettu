@@ -1,3 +1,4 @@
+import { isAgentId } from '@shared/agents'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -414,6 +415,33 @@ describe('the host files', () => {
     await store.flush()
     expect(store.file).toBe(path.join(dir, 'state', 'sessions.json'))
     expect(await sessionsFile(dir, log).load()).toEqual({ version: 1, sessions: [session] })
+  })
+
+  it('keeps archived sessions from retired agents without allowing their ids for new work', async () => {
+    const old: SessionRecord = {
+      ...session,
+      id: 'old',
+      agentId: 'deepseek',
+      archivedAt: 3,
+      stockMemory: { ids: [session.id], text: 'Research history', edited: true },
+      stockMemoryRevision: 'rev-old',
+    }
+    const child: SessionRecord = {
+      ...session,
+      id: 'child',
+      origin: 'subagent',
+      parentId: old.id,
+      agentId: 'zcode~research',
+      earlier: [{ agentId: 'deepseek~account', acpSessionId: 'old-acp', endedAt: 'e1' }],
+    }
+    const mixed = { version: 1 as const, sessions: [session, old, child] }
+    const store = sessionsFile(dir, log)
+    store.save(mixed)
+    await store.flush()
+    expect(await sessionsFile(dir, log).load()).toEqual(mixed)
+    expect(isAgentId(old.agentId)).toBe(false)
+    expect(isAgentId(child.agentId)).toBe(false)
+    expect(isAgentId(session.agentId)).toBe(true)
   })
 
   it('validates every session field', () => {

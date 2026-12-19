@@ -19,6 +19,37 @@ afterEach(async () => {
 const save = (value: unknown) => writeFile(join(dir, 'settings.json'), JSON.stringify(value))
 
 describe('local settings persistence', () => {
+  it('reads retired agent preferences without accepting them for new work', () => {
+    const general = {
+      defaultAgent: 'deepseek',
+      lightModel: { mode: 'pinned', agentId: 'deepseek~old', model: 'model' },
+    }
+    const parsed = parseSettingsFile({ version: 1, general, agents: { cline: { hidden: true } } })
+    expect(parsed.problems).toEqual([])
+    expect(parsed.settings.general).toMatchObject(general)
+    expect(parsed.settings.agents.cline?.hidden).toBe(true)
+    for (const patch of [
+      { agents: { cline: { enabled: true } } },
+      { general: { defaultAgent: 'deepseek' } },
+      { general: { lightModel: general.lightModel } },
+      { general: { thinkingTranslationModel: general.lightModel } },
+      { disabledAgents: ['opencode'] },
+    ])
+      expect(() => validateSettingsPatch(patch)).toThrow()
+    expect(() => validateSettingsPatch({ general: { defaultAgent: 'pi' } })).not.toThrow()
+  })
+
+  it('preserves existing retired exclusions when changing active agents', () => {
+    const exclusions = (ids: string[]) => ({ disabledAgents: ids, mcp: { kettu: { off: ids } } })
+    const { settings } = parseSettingsFile({ version: 1, ...exclusions(['cline']) })
+    const patch = exclusions(['cline', 'pi'])
+    expect(validateSettingsPatch(patch, settings)).toEqual(patch)
+    expect(() => validateSettingsPatch({ disabledAgents: ['opencode'] }, settings)).toThrow()
+    expect(() =>
+      validateSettingsPatch({ mcp: { kettu: { off: ['opencode'] } } }, settings),
+    ).toThrow()
+  })
+
   it('loads defaults on first start', async () => {
     const store = await SettingsStore.load(dir)
     expect(store.get().initialSetup).toEqual({ done: false })
@@ -115,7 +146,7 @@ describe('local settings persistence', () => {
     expect(store.get().agents.antigravity?.enabled).toBe(true)
     expect(store.get().agents.codex?.enabled).toBe(false)
     expect(store.get().initialSetup.done).toBe(true)
-    expect(HARNESS_IDS).toHaveLength(50)
+    expect(HARNESS_IDS).toHaveLength(7)
   })
 
   it('keeps local MCP, browser, bot and workflow settings on reload', async () => {

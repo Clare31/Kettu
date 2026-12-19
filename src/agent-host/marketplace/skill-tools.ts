@@ -14,7 +14,7 @@ export const READ_SKILL = 'read_skill'
 export const SKILL_TOOL_NAMES = [LIST_SKILLS, READ_SKILL] as const
 
 /** The harnesses that load the skill folders Kettu hands them. */
-const FOLDER_HARNESSES: ReadonlySet<string> = new Set(['claude-code', 'codex', 'opencode', 'pi'])
+const FOLDER_HARNESSES: ReadonlySet<string> = new Set(['claude-code', 'codex', 'pi'])
 
 /** How an agent gets the skills Kettu keeps: folders it loads itself, or Kettu's skill tools. */
 export function skillRoute(agentId: AgentId): 'folder' | 'tools' {

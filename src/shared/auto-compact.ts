@@ -31,26 +31,9 @@ export const COMPACT_SPECS: Readonly<Partial<Record<HarnessId, CompactSpec>>> = 
     max: AUTO_COMPACT_MAX,
     perModel: {},
   },
-  codebuddy: { unit: 'window', min: 100_000, max: 1_000_000 },
   codex: { unit: 'trigger', ...TOKENS },
-  droid: { unit: 'trigger', ...TOKENS },
-  'mistral-vibe': { unit: 'trigger', ...TOKENS },
-  vtcode: { unit: 'trigger', ...TOKENS },
-  devin: { unit: 'trigger', ...TOKENS },
-  'crow-cli': { unit: 'trigger', ...TOKENS },
   omp: { unit: 'trigger', ...TOKENS },
   gemini: { unit: 'percent', ...PERCENT },
-  qwen: { unit: 'percent', ...PERCENT },
-  // Kimi Code's schema takes 0.5 to 0.99.
-  kimi: { unit: 'percent', min: 50, max: 99 },
-  grok: { unit: 'percent', ...PERCENT },
-  hermes: { unit: 'percent', ...PERCENT },
-  goose: { unit: 'percent', ...PERCENT },
-  kilo: { unit: 'percent', ...PERCENT },
-  // dsh rejects a threshold at or under the 0.16 of the conversation it keeps.
-  deepseek: { unit: 'percent', min: 20, max: 100 },
-  codewhale: { unit: 'percent', ...PERCENT },
-  opencode: { unit: 'reserve', ...RESERVE },
   pi: { unit: 'reserve', ...RESERVE, perModel: { since: '0.86.0' } },
 }
 

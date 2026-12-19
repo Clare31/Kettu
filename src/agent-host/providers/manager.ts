@@ -1,5 +1,5 @@
 // 协调按智能体维度的纯静态模型服务商绑定、终端配置直写（自动加密备份）、只读配置发现与导入、
-// OpenCode 进程级 `OPENCODE_CONFIG_CONTENT` 注入镜像，以及会话静态直连启动参数装配。
+// Resolves provider bindings into launch settings and manages the account configuration.
 
 import type {
   AgentDefaultProviderChoice,
@@ -16,11 +16,9 @@ import type { AgentId, HarnessId } from '@shared/thread'
 import type { SealedConfigBackups, SealedConfigBackupSummary } from '../config-backup'
 import type { Env } from '../find-command'
 import {
-  buildOpenCodeProviderEntry,
   buildSessionProviderLaunch,
   clearTerminalProviderConfig,
   discoverConfigProviders,
-  mergeOpenCodeConfigContent,
   requireCompatibleProtocol,
   scanDiscoveredProvidersWithSecrets,
   writeTerminalProviderConfig,
@@ -52,8 +50,6 @@ export interface AgentProviderManagerDeps {
   backups: SealedConfigBackups
   log?: (level: 'info' | 'warn' | 'error', message: string) => void
   onChange?: (agentId: AgentId, config: AgentProvidersConfig) => void
-  /** 当 OpenCode 智能体所需的 `OPENCODE_CONFIG_CONTENT` 镜像发生变化时通知宿主刷新进程环境。 */
-  onOpenCodeEnvChanged?: (agentId: AgentId) => void
 }
 
 /** 会话静态直连启动装配结果（无令牌租约，不干扰任何运行中的同会话或后台读上下文进程）。 */
@@ -64,18 +60,9 @@ export interface PreparedSessionProviderLaunch {
   model: string
 }
 
-interface OpenCodeCachedEntry {
-  providerKey: string
-  config: Record<string, unknown>
-}
-
 export class AgentProviderManager {
   private port: ProviderLibraryPort
   private unsubProviders: (() => void) | null = null
-  /** 按 OpenCode AgentId 缓存同步的 `OPENCODE_CONFIG_CONTENT` provider 列表，供同步 launchEnv 使用。 */
-  private readonly openCodeCache = new Map<AgentId, OpenCodeCachedEntry[]>()
-  /** 记录每个 OpenCode AgentId 上一次缓存的序列化摘要，用于检测真实变化。 */
-  private readonly openCodeDigest = new Map<AgentId, string>()
 
   constructor(private readonly deps: AgentProviderManagerDeps) {
     this.port = deps.port
@@ -95,12 +82,7 @@ export class AgentProviderManager {
   }
 
   private attachPortListeners(): void {
-    this.unsubProviders =
-      this.port.onProvidersChanged?.(() => {
-        void this.refreshOpenCodeCache(true).catch((error: unknown) => {
-          this.deps.log?.('warn', `刷新 OpenCode 服务商注入配置失败: ${(error as Error).message}`)
-        })
-      }) ?? null
+    this.unsubProviders = this.port.onProvidersChanged?.(() => {}) ?? null
   }
 
   private terminalContext(agentId: AgentId): TerminalConfigContext {
@@ -124,77 +106,7 @@ export class AgentProviderManager {
 
   private async saveConfig(agentId: AgentId, next: AgentProvidersConfig): Promise<void> {
     await this.deps.persistence.write(agentId, next)
-    if (this.deps.agents.harnessOf(agentId) === 'opencode') {
-      await this.refreshOpenCodeCacheForAgent(agentId, true)
-    }
     this.deps.onChange?.(agentId, next)
-  }
-
-  /**
-   * 为启动中的智能体进程附加服务商环境（当前用于将绑定给 OpenCode 的 Kettu 服务商
-   * 无损合并至 `OPENCODE_CONFIG_CONTENT`，与技能目录注入和平共存）。
-   */
-  launchEnv(agentId: AgentId, env: Env): Env {
-    if (this.deps.agents.harnessOf(agentId) !== 'opencode') return env
-    const entries = this.openCodeCache.get(agentId)
-    if (!entries || entries.length === 0) return env
-    return {
-      ...env,
-      OPENCODE_CONFIG_CONTENT: mergeOpenCodeConfigContent(env.OPENCODE_CONFIG_CONTENT, entries),
-    }
-  }
-
-  /** 启动完成或服务商库变动后全量刷新所有 OpenCode 智能体的注入镜像。 */
-  async refreshOpenCodeCache(notify = false): Promise<void> {
-    for (const agentId of this.deps.agents.listAgentIds()) {
-      if (this.deps.agents.harnessOf(agentId) !== 'opencode') continue
-      await this.refreshOpenCodeCacheForAgent(agentId, notify)
-    }
-  }
-
-  private async refreshOpenCodeCacheForAgent(agentId: AgentId, notify: boolean): Promise<void> {
-    const config = this.getConfig(agentId)
-    const entries: OpenCodeCachedEntry[] = []
-    for (const binding of config.bindings) {
-      const provider = await this.port.getProvider(binding.providerId).catch(() => null)
-      if (!provider) continue
-      let protocol: ReturnType<typeof requireCompatibleProtocol>
-      try {
-        protocol = requireCompatibleProtocol('opencode', provider)
-      } catch {
-        continue
-      }
-      const baseUrl = provider.endpoints[protocol]
-      if (!baseUrl) continue
-      const apiKey = await this.port.readProviderKey(provider.id).catch(() => null)
-      if (!provider.isLocal && provider.authKind !== 'none' && !apiKey) continue
-      const model =
-        binding.mainModel ||
-        provider.models.find((m) => m.enabled)?.id ||
-        provider.models[0]?.id ||
-        ''
-      if (!model) continue
-      try {
-        const built = buildOpenCodeProviderEntry({
-          provider,
-          binding,
-          protocol,
-          baseUrl,
-          apiKey,
-          model,
-        })
-        entries.push({ providerKey: built.providerKey, config: built.config })
-      } catch {
-        // 忽略单个非法配置项，避免影响同智能体其它可用服务商。
-      }
-    }
-    const digest = JSON.stringify(entries)
-    const prev = this.openCodeDigest.get(agentId)
-    this.openCodeCache.set(agentId, entries)
-    this.openCodeDigest.set(agentId, digest)
-    if (notify && prev !== undefined && prev !== digest) {
-      this.deps.onOpenCodeEnvChanged?.(agentId)
-    }
   }
 
   /**
@@ -539,24 +451,6 @@ export class AgentProviderManager {
       baseUrl: endpoint,
       apiKey,
     })
-
-    // 若本次会话选择了尚未在 OpenCode 缓存中出现的绑定/模型，即时补刷缓存供后续重启使用。
-    if (harnessId === 'opencode' && launch.opencodeProviderEntry) {
-      const currentEntries = this.openCodeCache.get(params.agentId) ?? []
-      if (
-        !currentEntries.some((e) => e.providerKey === launch.opencodeProviderEntry!.providerKey)
-      ) {
-        const nextEntries = [
-          ...currentEntries,
-          {
-            providerKey: launch.opencodeProviderEntry.providerKey,
-            config: launch.opencodeProviderEntry.config,
-          },
-        ]
-        this.openCodeCache.set(params.agentId, nextEntries)
-        this.openCodeDigest.set(params.agentId, JSON.stringify(nextEntries))
-      }
-    }
 
     return {
       launch,

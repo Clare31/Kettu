@@ -13,11 +13,6 @@ import { isDesktopAppBinary } from './desktop-app-binary'
 import { findCommand, findCommands, getEnv, needsShell, type Env } from './find-command'
 import { t } from './i18n'
 import { compareVersions } from './versions'
-import {
-  resolveZCodeDesktopCli,
-  zcodeBundledCliFromDesktopBinary,
-  zcodeDesktopCliCandidates,
-} from './zcode/desktop-cli'
 
 /** File access, injected so tests can lay out any platform's install. */
 export interface CliFiles {
@@ -273,69 +268,6 @@ export const AGY_CLI: AdapterCli = {
     }
     const home = getEnv(env, 'HOME', platform) ?? os.homedir()
     return [localBin(env, platform, 'agy'), path.posix.join(home, '.gemini', 'bin', 'agy')]
-  },
-}
-
-// OpenCode 2, which Kettu reads providers and accounts from through its native API; OpenCode 1
-// has none of it. The oldest is the version that was checked. The program runs as found, a `.cmd`
-// shim on Windows included, since Kettu starts it through the shell as it always did.
-export const OPENCODE_CLI: AdapterCli = {
-  command: 'opencode',
-  pinsVersion: false,
-  oldest: '2.0.32',
-  resolve: async (found) => ({ path: found, env: {} }),
-  // 官方安装脚本默认将 opencode 安装到用户主目录下的 .opencode/bin，Windows 同样补充兜底探测。
-  installedAt: (env, platform) => {
-    if (platform === 'win32') {
-      const profile = getEnv(env, 'USERPROFILE', platform)
-      return profile ? [path.win32.join(profile, '.opencode', 'bin', 'opencode')] : []
-    }
-    const home = getEnv(env, 'HOME', platform) ?? os.homedir()
-    return [path.posix.join(home, '.opencode', 'bin', 'opencode')]
-  },
-}
-
-// ZCode 命令行版（zai-org/ZCode）：优先探测独立安装路径（~/.local/bin/zcode、~/.zcode/runtime/bin/zcode.mjs），
-// 缺省兜底探测 ZCode Desktop 自带 CLI（如 /opt/ZCode/resources/glm/zcode.cjs，配 ELECTRON_RUN_AS_NODE=1 与 provider config）。
-export const ZCODE_CLI: AdapterCli = {
-  command: 'zcode',
-  variable: 'ZCODE_EXECUTABLE',
-  pinsVersion: false,
-  installedAt: (env, platform) => {
-    const desktopCandidates = zcodeDesktopCliCandidates(env, platform)
-    if (platform === 'win32') {
-      const profile = getEnv(env, 'USERPROFILE', platform)
-      const standalone = profile
-        ? [
-            path.win32.join(profile, '.local', 'bin', 'zcode'),
-            path.win32.join(profile, '.zcode', 'runtime', 'bin', 'zcode.mjs'),
-          ]
-        : []
-      return [...standalone, ...desktopCandidates]
-    }
-    const home = getEnv(env, 'HOME', platform) ?? os.homedir()
-    return [
-      localBin(env, platform, 'zcode'),
-      path.posix.join(home, '.zcode', 'runtime', 'bin', 'zcode.mjs'),
-      ...desktopCandidates,
-    ]
-  },
-  bundledFromDesktop: zcodeBundledCliFromDesktopBinary,
-  resolve: async (found, platform, files, node, env) => {
-    // 直接传入的 JS/CJS/MJS 入口脚本（包括 Windows 上的 zcode.mjs / zcode.cjs）无需经 `.cmd` shim 展开。
-    const file = /\.(?:mjs|cjs|js)$/i.test(found) ? found : await startable(found, platform, files)
-    if (!file) return null
-    if (/\.(?:mjs|cjs|js)$/i.test(file)) {
-      const desktopCli = await resolveZCodeDesktopCli(file, platform, files, node, env)
-      if (desktopCli) return desktopCli
-      if (platform === 'win32') {
-        const beside = path.win32.join(path.win32.dirname(found), 'node.exe')
-        const runner = (await files.isFile(beside)) ? beside : node
-        return runner ? { path: file, env: {}, runner } : null
-      }
-      return node ? { path: file, env: {}, runner: node } : { path: file, env: {} }
-    }
-    return platform !== 'win32' || isWindowsProgram(file) ? { path: file, env: {} } : null
   },
 }
 

@@ -13,17 +13,12 @@ import {
   FULL_ACCESS_RANK,
   isRankedHarness,
   permissionModeRank,
+  rankedModesOf,
   type ModeRank,
   type RankedHarness,
 } from '@shared/permission-modes'
 import { availableModes, modeDescription, modeName } from './claude/config'
 import { DEFAULT_MODE as CODEX_DEFAULT, MODES as CODEX_MODES, type ModeId } from './codex/config'
-import {
-  DEFAULT_PRESET as DSH_DEFAULT,
-  MODE_KEYS as DSH_KEYS,
-  MODES as DSH_MODES,
-  type Mode as DshMode,
-} from './dsh/options'
 import { tEnglish } from './i18n'
 import { DEFAULT_OMP_MODE, OMP_MODE_KEYS, OMP_MODES, type OmpMode } from './acp/omp-access'
 import { DEFAULT_PI_MODE, PI_MODE_KEYS, PI_MODES, type PiMode } from './pi/options'
@@ -82,7 +77,7 @@ type GrokMode = (typeof GROK_MODES)[number]
 const OFFERED: Record<RankedHarness, readonly string[]> = {
   'claude-code': availableModes(true),
   codex: CODEX_MODES.map((mode) => mode.id),
-  deepseek: DSH_MODES,
+  deepseek: rankedModesOf('deepseek'),
   antigravity: AGY_MODES,
   grok: GROK_MODES,
   pi: PI_MODES,
@@ -241,7 +236,7 @@ export function defaultMode(harness: RankedHarness): string {
     case 'codex':
       return CODEX_DEFAULT
     case 'deepseek':
-      return DSH_DEFAULT
+      return 'workspace-write'
     case 'antigravity':
       return 'default'
     case 'grok':
@@ -276,12 +271,7 @@ export function modeLabel(harness: RankedHarness, mode: string): ModeLabel {
           }
         : { name: mode, description: '' }
     case 'deepseek': {
-      if (!Object.hasOwn(DSH_KEYS, mode)) return { name: mode, description: '' }
-      const key = DSH_KEYS[mode as DshMode]
-      return {
-        name: tEnglish(`dsh.mode.${key}`),
-        description: tEnglish(`dsh.mode.${key}Description`),
-      }
+      return { name: mode, description: '' }
     }
     case 'antigravity': {
       if (!Object.hasOwn(AGY_KEYS, mode)) return { name: mode, description: '' }

@@ -4,7 +4,7 @@
 
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { isAgentId } from '@shared/agents'
+import { isStoredAgentId } from '@shared/agents'
 import {
   MCP_CALL_DAYS,
   MCP_CALL_ERROR_CHARS,
@@ -67,7 +67,7 @@ function readLine(line: string): McpCallRecord | null {
     return null
   }
   if (sessionId !== null && typeof sessionId !== 'string') return null
-  if (agentId !== null && !isAgentId(agentId)) return null
+  if (agentId !== null && !isStoredAgentId(agentId)) return null
   if (typeof ms !== 'number' || typeof bytes !== 'number') return null
   if (!RESULTS.includes(result as McpCallResult)) return null
   return {

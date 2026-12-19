@@ -1,5 +1,6 @@
 {
   "session": {
+    "retiredResearchModel": "A research session or the lightweight model uses a retired agent. Select an available lightweight model in Settings.",
     "status": {
       "starting": "starting",
       "ready": "ready",
@@ -437,6 +438,7 @@
     "scoped": "{{scope}} {{window}}"
   },
   "agent": {
+    "retiredSelect": "{{agent}} is retired. Select a supported agent to continue.",
     "stoppedBeforeAnswer": "The agent stopped before it answered",
     "failedToStart": "{{agent}} failed to start",
     "notAvailable": "{{agent}} is not available",

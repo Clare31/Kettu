@@ -62,7 +62,6 @@ export type MainToHost =
       threadWorkerPath: string
       usageWorkerPath: string
       sessionRouterPath: string
-      clineHostPath: string
       mcpBridgePath?: string | null
       mcpCommandPath?: string | null
       settings: HostSettings

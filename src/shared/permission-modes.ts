@@ -5,7 +5,7 @@
 import {
   ANTIGRAVITY_FULL_ACCESS,
   harnessOf,
-  isAgentId,
+  isStoredAgentId,
   isFullAccessMode,
   type HarnessId,
 } from './agents'
@@ -335,7 +335,7 @@ export function isTaskPermissionPolicy(value: unknown): value is TaskPermissionP
   const o = value as Record<string, unknown>
   if (o.source !== 'explicit' && o.source !== 'inherited') return false
   if (o.level !== null && !isWorkflowPermissionMode(o.level)) return false
-  if (o.agentId !== undefined && !isAgentId(o.agentId)) return false
+  if (o.agentId !== undefined && !isStoredAgentId(o.agentId)) return false
   if (
     o.mode !== undefined &&
     (typeof o.mode !== 'string' || o.mode.length === 0 || o.mode.length > 128)

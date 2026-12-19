@@ -2507,23 +2507,17 @@ steps:
     expect(reported.accepted).toBe(true)
     expect(reported.next).toEqual({ kind: 'start', steps: ['front', 'back'] })
   })
-
-  it('runs Antigravity and OpenCode directly in session mode when the originating session uses them', async () => {
+  it('runs Antigravity directly in session mode when the originating session uses them', async () => {
     const h = await harness({
       workflows: { parallel: PARALLEL },
       agents: [
         agent('claude-code', ['opus', 'sonnet']),
         agent('antigravity', ['gemini-2.5-pro'], { harness: 'antigravity' }),
-        agent('opencode', ['deepseek-r1'], { harness: 'opencode' }),
       ],
       defaultStepAgent: () => ({ mode: 'session' }),
-      sourceAgent: (id) => (id === 'agy-chat' ? 'antigravity' : 'opencode'),
+      sourceAgent: () => 'antigravity',
       sourceOptions: (_id, agentId): Record<string, string | boolean> =>
-        agentId === 'antigravity'
-          ? { model: 'gemini-2.5-pro' }
-          : agentId === 'opencode'
-            ? { model: 'deepseek-r1' }
-            : {},
+        agentId === 'antigravity' ? { model: 'gemini-2.5-pro' } : {},
     })
     const [wf] = await h.library.list()
 
@@ -2553,21 +2547,6 @@ steps:
       'antigravity',
       'antigravity',
     ])
-
-    const openCodeTask = await h.engine.start(
-      {
-        projectPath: '/repo',
-        workflowId: wf!.id,
-        text: 'From OpenCode session',
-        pace: 'balanced',
-        agentId: 'opencode',
-        options: { model: 'deepseek-r1' },
-      },
-      { sessionId: 'opencode-chat' },
-    )
-    await h.settle()
-    const firstOpenCode = h.created.find((c) => c.task.taskId === openCodeTask.id)
-    expect(firstOpenCode).toMatchObject({ agentId: 'opencode', options: { model: 'deepseek-r1' } })
   })
 
   it('falls back safely to Auto in session mode when the originating session agent is disabled', async () => {
@@ -2576,12 +2555,12 @@ steps:
       agents: [
         agent('claude-code', ['opus', 'sonnet']),
         agent('codex', ['gpt']),
-        agent('opencode', ['deepseek-r1'], { harness: 'opencode', disabled: true }),
+        agent('pi', ['deepseek-r1'], { harness: 'pi', disabled: true }),
       ],
       defaultStepAgent: () => ({ mode: 'session' }),
-      sourceAgent: () => 'opencode',
+      sourceAgent: () => 'pi',
       sourceOptions: (_id, agentId): Record<string, string | boolean> =>
-        agentId === 'opencode' ? { model: 'deepseek-r1' } : {},
+        agentId === 'pi' ? { model: 'deepseek-r1' } : {},
     })
     const [wf] = await h.library.list()
     // Starting from a disabled agent falls back to an available enabled agent on step 0.
@@ -2591,10 +2570,10 @@ steps:
         workflowId: wf!.id,
         text: 'From disabled agent',
         pace: 'balanced',
-        agentId: 'opencode',
+        agentId: 'pi',
         options: { model: 'deepseek-r1' },
       },
-      { sessionId: 'opencode-chat' },
+      { sessionId: 'pi-chat' },
     )
     await h.settle()
 

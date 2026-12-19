@@ -260,9 +260,7 @@ import {
   folderServers,
   folderSettings,
   geminiTrusted,
-  grokTrusted,
   projectRoots,
-  type FolderDeclared,
   type FolderServer,
 } from './project-settings'
 import { ProjectMcpAnswers } from './project-mcp'
@@ -272,10 +270,8 @@ import { claudeCacheTtl, type CacheTtlReader } from './prompt-cache'
 import { proxyFetch } from './proxy-fetch'
 import { createProxyAgent, resolveProxyForUrl, type SystemProxyResolver } from './proxy-resolve'
 import { claudeModelRequests } from './model-requests/claude'
-import { clineModelRequests } from './model-requests/cline'
 import { antigravityModelRequests } from './model-requests/antigravity'
 import { codexModelRequests } from './model-requests/codex'
-import { opencodeModelRequests } from './model-requests/opencode'
 import { piModelRequests } from './model-requests/pi'
 import { byHarness } from './model-requests/reader'
 import { AcpMessages, acpModelRequests } from './model-requests/acp-messages'
@@ -431,13 +427,7 @@ async function memoryCall<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** The harnesses whose sessions hold a folder's own servers and settings for the user. */
-const FOLDER_HELD_HARNESSES: ReadonlySet<HarnessId> = new Set([
-  'claude-code',
-  'codex',
-  'opencode',
-  'kilo',
-  'qwen',
-])
+const FOLDER_HELD_HARNESSES: ReadonlySet<HarnessId> = new Set(['claude-code', 'codex'])
 
 export interface HostOptions {
   userDataPath: string
@@ -447,8 +437,6 @@ export interface HostOptions {
   fakeAgentPath: string | null
   /** The session router's bundle, which a per-session agent's process runs under. */
   sessionRouterPath?: string | null
-  /** The bundle of the process that runs Cline's SDK; without it Cline runs over ACP. */
-  clineHostPath?: string | null
   /**
    * The MCP bridge, which stdio-only agents reach the library's servers by; without it they get
    * commands.
@@ -1999,7 +1987,6 @@ export class AgentHost {
       reportsDir: path.join(options.userDataPath, 'agent-reports'),
       adaptersDir,
       sessionRouterPath: options.sessionRouterPath ?? null,
-      clineHostPath: options.clineHostPath ?? null,
       claudeSettingsDir: flagSettingsFolder(options.userDataPath),
       ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
       ...(options.detect ? { detect: options.detect } : {}),
@@ -2022,13 +2009,7 @@ export class AgentHost {
       rememberRegistry: (file) => this.registryListing.save(file),
       rememberManifest: (file) => this.harnessManifest.save(file),
       ...(options.userAgent ? { userAgent: options.userAgent } : {}),
-      launchEnv: (agentId, env) => {
-        const withSkills = this.marketSkills.launchEnv(agentId, env)
-        const withEnvKeys = { ...withSkills, ...(this.agentEnvKeys[agentId] ?? {}) }
-        return this.agentProviders
-          ? this.agentProviders.launchEnv(agentId, withEnvKeys)
-          : withEnvKeys
-      },
+      launchEnv: (agentId, env) => ({ ...env, ...(this.agentEnvKeys[agentId] ?? {}) }),
       envKeyIsSet: (agentId, variable) =>
         typeof this.agentEnvKeys[agentId]?.[variable] === 'string',
     })
@@ -2096,9 +2077,6 @@ export class AgentHost {
       onChange: (agentId) => {
         this.hub.broadcast({ type: 'agentProviders.changed', agentId })
       },
-      onOpenCodeEnvChanged: (agentId) => {
-        void this.agents.agentEnvChanged(agentId).catch(() => {})
-      },
     })
     this.sessions = new SessionManager({
       platform,
@@ -2117,42 +2095,6 @@ export class AgentHost {
       projectMcp: new ProjectMcpAnswers(projectMcpFile(options.userDataPath, log)),
       projectHooks: new ProjectHooksAnswers(projectHooksFile(options.userDataPath, log)),
       folderDeclared: async (cwd, agentId) => {
-        // Grok loads a repository's own servers only where the user trusts it in Grok, by its
-        // root. Kettu never grants that trust, which Grok would keep for good, so it runs the ones
-        // the user allows, and none Grok starts itself in a repository the user trusted.
-        const grokDeclared = async (agent: AgentId, folder: string): Promise<FolderDeclared> => {
-          const root = (await projectRoots(folder, platform))[0] ?? folder
-          const store = path.join(
-            this.env.get('GROK_HOME', agent)?.trim() || path.join(home, '.grok'),
-            'trusted_folders.toml',
-          )
-          const [atRoot, here, trusted] = await Promise.all([
-            folderServers(root, platform),
-            root === folder ? Promise.resolve([]) : folderServers(folder, platform),
-            grokTrusted(store, folder, platform),
-          ])
-          const own = new Set(
-            harnessProjectMcpPaths('grok', root, platform).map((file) =>
-              path.relative(root, file.path),
-            ),
-          )
-          const selfRun = new Set(
-            trusted
-              ? atRoot
-                  .filter((server) => server.files.some((file) => own.has(file)))
-                  .map((server) => server.digest)
-              : [],
-          )
-          const seen = new Set(atRoot.map((server) => server.digest))
-          const servers = [...atRoot, ...here.filter((server) => !seen.has(server.digest))]
-          return {
-            servers: servers.filter((server) => !selfRun.has(server.digest)),
-            settings: null,
-            harnessServers: [],
-            harnessDigests: [],
-            turnsOff: true,
-          }
-        }
         const codexUserUntrusted = (agent: AgentId, folder: string): Promise<boolean> => {
           const config = mcpConfigPaths(
             platform,
@@ -2165,7 +2107,6 @@ export class AgentHost {
           return config ? codexUntrusted(config.path, folder, platform) : Promise.resolve(false)
         }
         const harness = harnessOf(agentId)
-        if (harness === 'grok') return grokDeclared(agentId, cwd)
         if (harness === 'gemini') {
           // Its own folder trust holds the folder; Kettu only keeps its `.env` from where it is
           // not trusted.
@@ -2224,9 +2165,7 @@ export class AgentHost {
           harnessDigests: servers
             .filter((server) => server.files.some((file) => relative.has(file)))
             .map((server) => server.digest),
-          // OpenCode and Kilo Code have no way to turn one of a folder's servers off that Kettu
-          // checked.
-          turnsOff: harness !== 'opencode' && harness !== 'kilo',
+          turnsOff: true,
         }
       },
       portOpen: (portId) => this.hub.has(portId),
@@ -2481,20 +2420,12 @@ export class AgentHost {
               return this.env.agentEnv('codex')
             },
           }),
-          opencode: opencodeModelRequests({ sessions: (agentId) => this.agents.openCode(agentId) }),
           pi: piModelRequests({
             platform,
             home: options.homeDir ?? os.homedir(),
             env: async (agentId) => {
               await this.env.ready()
               return this.env.agentEnv(agentId)
-            },
-          }),
-          cline: clineModelRequests({
-            home: options.homeDir ?? os.homedir(),
-            env: async () => {
-              await this.env.ready()
-              return this.env.agentEnv('cline')
             },
           }),
           antigravity: antigravityModelRequests({
@@ -3311,13 +3242,6 @@ export class AgentHost {
     await host.migrateLegacyApiKeys(remembered).catch((error: unknown) => {
       writeLog('warn', 'providers', `旧版 API Key 迁移失败: ${(error as Error).message}`)
     })
-    await host.agentProviders.refreshOpenCodeCache(false).catch((error: unknown) => {
-      writeLog(
-        'warn',
-        'providers',
-        `初始化 OpenCode 服务商注入缓存失败: ${(error as Error).message}`,
-      )
-    })
     host.routines.start()
     void host.marketSkills.sync()
     host.plugins.start()
@@ -3368,7 +3292,6 @@ export class AgentHost {
     void host.agents.detectAll().then(() => {
       host.agents.scheduleUpdateChecks()
       host.agents.scheduleRegistryReads()
-      host.agents.startOpenCodeConfigWatch()
       host.firstStart()
     })
     return host
@@ -4902,7 +4825,6 @@ export class AgentHost {
     } else {
       this.providerLibrary.setSecretKeys({}, false)
     }
-    void this.agentProviders.refreshOpenCodeCache(true).catch(() => {})
     // Left out when there are none.
     this.botWebhookSecrets =
       typeof webhookSecrets === 'object' &&
@@ -6482,7 +6404,9 @@ export class AgentHost {
       'agents.cancelAgyLogin': ({ agentId }) => agents.cancelAntigravityLogin(agentId),
       'agents.probeAgyFolder': ({ folder }) => agents.probeAntigravityFolder(folder),
       'agents.logout': ({ agentId }) => agents.logout(agentId),
-      'agents.providerAction': (input) => agents.providerAction(input),
+      'agents.providerAction': () => {
+        throw invalidParams(t('agent.noProviders'))
+      },
       'agents.retry': ({ agentId }) => agents.retry(agentId),
       'agents.reinstall': ({ agentId }) => agents.reinstall(agentId),
       'agents.checkUpdates': () => agents.checkUpdates(),
@@ -6490,7 +6414,7 @@ export class AgentHost {
       'agents.unskipUpdate': ({ agentId }) => agents.unskipUpdate(agentId),
       'agents.update': ({ agentId }) => agents.update(agentId),
       'agents.updateCli': ({ agentId }) => agents.updateCli(agentId),
-      'agents.setApiKey': ({ agentId, ...input }) => agents.setApiKey(agentId, input),
+      'agents.setApiKey': ({ agentId }) => agents.setApiKey(agentId),
       'agents.clearApiKey': ({ agentId }) => agents.clearApiKey(agentId),
       'agents.install': ({ agentId, method }) => agents.install(agentId, method),
       'agents.uninstall': ({ agentId, removeProgram }) =>
@@ -6534,7 +6458,7 @@ export class AgentHost {
       'agents.setAutoCompact': ({ agentId, change }) =>
         agents.setAutoCompact(agentId, change, () => this.appServer(agentId)),
       'agents.codebuddySettings': ({ agentId }) => agents.codebuddySettings(agentId),
-      'agents.setCodebuddySite': ({ agentId, change }) => agents.setCodebuddySite(agentId, change),
+      'agents.setCodebuddySite': ({ agentId }) => agents.setCodebuddySite(agentId),
       'agents.refreshAccount': ({ agentId, force, afterSignIn }) =>
         agents.refreshAccount(agentId, { force, afterSignIn }),
       'agents.options': () => {

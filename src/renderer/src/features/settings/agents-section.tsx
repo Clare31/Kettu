@@ -19,16 +19,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import type { AgentAccount, AgentStatus, AgyFolderProbe } from '@shared/agent-host'
-import {
-  CODEBUDDY_SITES,
-  isFullAccessMode,
-  KEY_ONLY_ADDED_HARNESSES,
-  signsInWithKeyOnly,
-  takesClaudeSettings,
-  takesCodebuddySettings,
-  takesStartMode,
-  type CodebuddySite,
-} from '@shared/agents'
+import { isFullAccessMode, takesClaudeSettings, takesStartMode } from '@shared/agents'
 import { takesAutoCompact } from '@shared/auto-compact'
 import {
   AGENT_COLORS,
@@ -69,7 +60,7 @@ import { newestLimits } from '@renderer/lib/plan-readings'
 import { isWeb } from '@renderer/lib/platform'
 import { useNow } from '@renderer/lib/use-now'
 import { cn } from '@renderer/lib/utils'
-import { clearFirstRead, readFirstOptions } from '@renderer/features/session/new-session/prepared'
+import { clearFirstRead } from '@renderer/features/session/new-session/prepared'
 import {
   optionsLoaded,
   optionsOn,
@@ -130,13 +121,11 @@ import { consumePendingAgyLogin, requestAgyLoginDialog } from './antigravity-log
 import { AutoCompactRows } from './auto-compact-rows'
 import { AgentCapabilitiesGroup } from './agent-capabilities'
 import { ClaudeSettingsRows } from './claude-settings-rows'
-import { CodebuddySettingsRows } from './codebuddy-settings-rows'
 import { FavoriteModelsGroup } from './favorite-models'
 import { PlaceRow } from './places'
 import {
   Choice,
   DIALOG_FIELD,
-  DIALOG_MONO_FIELD,
   SettingsDialogBody,
   SettingsDialogContent,
   SettingsDialogFooter,
@@ -333,7 +322,6 @@ export function AgentsFooter() {
   )
 }
 
-type Login = 'terminal' | 'api-key'
 type AgyConfigMode = 'isolated' | 'shared'
 
 function agySlugPreview(rawName: string): string {
@@ -370,9 +358,6 @@ function AddAgentDialog({
   const [colorTouched, setColorTouched] = useState(false)
   const [folder, setFolder] = useState<'default' | 'new' | 'existing'>('default')
   const [picked, setPicked] = useState<string | null>(null)
-  const [login, setLogin] = useState<Login>('terminal')
-  const [site, setSite] = useState<CodebuddySite>('international')
-  const [key, setKey] = useState<KeyValue>({ key: '' })
   const [agyConfigMode, setAgyConfigMode] = useState<AgyConfigMode>('isolated')
   const [folderProbe, setFolderProbe] = useState<AgyFolderProbe | null>(null)
   const [probingFolder, setProbingFolder] = useState(false)
@@ -390,19 +375,13 @@ function AddAgentDialog({
     isAddedAgy && selectedFolder === 'existing' && picked !== null && folderProbe?.usable === true
   const trimmed = useDefault ? (chosen?.harnessName ?? '') : name.trim()
   const tooLong = [...trimmed].length > AGENT_NAME_CHARS
-  // An added agent of such a harness has no other sign-in, and picks the site its key is from.
-  const keyOnly = !useDefault && !!chosen && KEY_ONLY_ADDED_HARNESSES.includes(chosen.harnessId)
-  // A harness Kettu hands no key to, such as Google Antigravity, signs in on the agent's page.
-  const takesKey = !!chosen?.apiKey
-  const loginMode: Login = keyOnly ? 'api-key' : takesKey ? login : 'terminal'
   const valid =
     !!chosen &&
     !agyTooOld &&
     trimmed.length > 0 &&
     !tooLong &&
     (useDefault || multiple) &&
-    (selectedFolder !== 'existing' || picked !== null) &&
-    (useDefault || loginMode === 'terminal' || key.key.trim().length > 0)
+    (selectedFolder !== 'existing' || picked !== null)
 
   const runFolderProbe = (folderPath: string): void => {
     const seq = ++folderProbeSeq.current
@@ -427,9 +406,6 @@ function AddAgentDialog({
     setColorTouched(false)
     setFolder('default')
     setPicked(null)
-    setLogin('terminal')
-    setSite('international')
-    setKey({ key: '' })
     setAgyConfigMode('isolated')
     setFolderProbe(null)
     setProbingFolder(false)
@@ -472,15 +448,6 @@ function AddAgentDialog({
         await api.settings.setAgentColor(id, pickedColor).catch(() => {})
       }
       await listed(useAgentsStore, id)
-      if (keyOnly) {
-        await request('agents.setCodebuddySite', { agentId: id, change: { site } })
-      }
-      if (!useDefault && loginMode === 'api-key') {
-        await request('agents.setApiKey', {
-          agentId: id,
-          key: key.key.trim(),
-        })
-      }
       if (isAddedAgy && !existingHasUsableToken) {
         requestAgyLoginDialog(id)
       }
@@ -859,64 +826,6 @@ function AddAgentDialog({
               </SettingsField>
             )}
 
-            {keyOnly && (
-              <SettingsField label={t('agents.add.site')} hint={t('agents.add.siteHint')}>
-                <SettingSelect
-                  label={t('agents.add.site')}
-                  fullWidth
-                  value={site}
-                  options={CODEBUDDY_SITES.map((value) => ({
-                    value,
-                    label: t(`agents.codebuddy.site.${value}`),
-                  }))}
-                  onChange={setSite}
-                />
-              </SettingsField>
-            )}
-
-            {!useDefault && (takesKey || keyOnly) && (
-              <SettingsField
-                label={t('agents.add.login')}
-                hint={keyOnly && t('agents.keyOnly.note', { name: chosen?.harnessName ?? '' })}
-              >
-                <RadioGroup
-                  aria-label={t('agents.add.login')}
-                  value={loginMode}
-                  onValueChange={(next) => setLogin(next as Login)}
-                  className="kettu-sd__choices"
-                >
-                  {!keyOnly && (
-                    <Choice
-                      value="terminal"
-                      checked={loginMode === 'terminal'}
-                      title={t('agents.add.loginTerminal')}
-                      description={t('agents.add.loginTerminalHint', {
-                        name: chosen?.harnessName ?? '',
-                      })}
-                    />
-                  )}
-                  <Choice
-                    value="api-key"
-                    checked={loginMode === 'api-key'}
-                    title={t('agents.add.loginKey')}
-                    description={t(
-                      chosen?.harnessId === 'deepseek'
-                        ? 'agents.add.loginKeyHintDeepSeek'
-                        : chosen?.harnessId === 'codebuddy'
-                          ? 'agents.add.loginKeyHintCodebuddy'
-                          : chosen?.harnessId === 'glm'
-                            ? 'agents.add.loginKeyHintGlm'
-                            : 'agents.add.loginKeyHintOpenAi',
-                    )}
-                    extra={
-                      loginMode === 'api-key' &&
-                      chosen && <ApiKeyFields status={chosen} value={key} onChange={setKey} />
-                    }
-                  />
-                </RadioGroup>
-              </SettingsField>
-            )}
-
             {error && <p className="kettu-sd__error">{error}</p>}
           </div>
 
@@ -947,48 +856,6 @@ function AddAgentDialog({
         </form>
       </SettingsDialogContent>
     </Dialog>
-  )
-}
-
-interface KeyValue {
-  key: string
-}
-
-/** 仅支持厂商自有 API 密钥直接登录的智能体输入框。 */
-function ApiKeyFields({
-  status,
-  value,
-  onChange,
-}: {
-  status: AgentStatus
-  value: KeyValue
-  onChange: (value: KeyValue) => void
-}) {
-  const { t } = useTranslation('settings')
-  return (
-    <div className="kettu-sd__stack">
-      <input
-        id="agent-key"
-        type="password"
-        value={value.key}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={t('agents.key.key')}
-        placeholder={t('agents.key.key')}
-        className={DIALOG_MONO_FIELD}
-        onChange={(event) => onChange({ key: event.target.value })}
-      />
-      <p className="kettu-sd__hint">
-        {t(
-          status.harnessId === 'codebuddy'
-            ? 'agents.key.noteCodebuddy'
-            : status.harnessId === 'glm'
-              ? 'agents.key.noteGlm'
-              : 'agents.key.noteDeepSeek',
-          { command: status.cli?.command ?? '' },
-        )}
-      </p>
-    </div>
   )
 }
 
@@ -1185,15 +1052,12 @@ function AgentPageBody({ status }: { status: AgentStatus }) {
   const running = status.state === 'ready'
   const providerMode = status.providers !== undefined
   const modelProviderMode = status.modelProviders !== undefined
-  // A DeepSeek account is billed by use like an API key, with no plan limits.
-  const dshAccount = status.harnessId === 'deepseek' && status.account?.kind === 'account'
   const terminalSignIn = status.authMethods.find((m) => m.type === 'terminal' && m.command)
   // Only what the agent reported: the group goes when none of its rows has anything to show.
   const accountLabel = status.account?.kind === 'none' ? '' : (status.account?.label ?? '')
   const hasAccountRows =
     !!accountLabel ||
     !!status.account?.email ||
-    !!status.apiKey ||
     !!status.isolation ||
     status.authMethods.some((m) => m.type === 'env' && (m.envVars?.length ?? 0) > 0) ||
     (!!terminalSignIn && hostId === null) ||
@@ -1242,11 +1106,6 @@ function AgentPageBody({ status }: { status: AgentStatus }) {
           </p>
         )}
         {status.movedAccounts?.refused && <MovedAccountsNotice status={status} />}
-        {signsInWithKeyOnly(status.id) && (
-          <p className="ui-sg-hint" data-wrap="">
-            {t('agents.keyOnly.note', { name: status.harnessName })}
-          </p>
-        )}
         {!providerMode &&
           r.kind === 'sign-in' &&
           (status.authMethods.length > 0 || isAntigravity) && (
@@ -1324,14 +1183,10 @@ function AgentPageBody({ status }: { status: AgentStatus }) {
                 </p>
               )}
             <RowGroup>
-              {/* A subscription's label is its plan; the other kinds, and a DeepSeek account,
-                  which has none, name how the agent signs in. */}
               {accountLabel && (
                 <Fact
                   name={t(
-                    status.account?.kind === 'account' && !dshAccount
-                      ? 'agents.plan'
-                      : 'agents.loginMethod',
+                    status.account?.kind === 'account' ? 'agents.plan' : 'agents.loginMethod',
                   )}
                 >
                   {accountLabel}
@@ -1366,7 +1221,6 @@ function AgentPageBody({ status }: { status: AgentStatus }) {
                   </span>
                 </RowFrame>
               )}
-              {status.apiKey && <ApiKeyRow status={status} />}
               {status.authMethods
                 .filter((method) => method.type === 'env')
                 .flatMap((method) =>
@@ -1458,14 +1312,11 @@ function AgentPageBody({ status }: { status: AgentStatus }) {
 
         <AgentModelProvidersSection status={status} />
 
-        {/* Spending is a usage statistic, shown on the Usage page; what is billed by use, as an
-            API key, a gateway, a provider or a DeepSeek account, has no plan limits to show here. */}
         {status.disabled ||
         providerMode ||
         modelProviderMode ||
         status.account?.kind === 'api_key' ||
-        status.account?.kind === 'gateway' ||
-        dshAccount ? null : (
+        status.account?.kind === 'gateway' ? null : (
           <UsageGroup status={status} reading={reading} running={running} />
         )}
 
@@ -1589,130 +1440,6 @@ function EnableGroup({ status }: { status: AgentStatus }) {
   )
 }
 
-/** Whether Kettu handed the harness a key, and setting, replacing or clearing it. */
-function ApiKeyRow({ status }: { status: AgentStatus }) {
-  const { request } = useHostScope()
-  const { t } = useTranslation('settings')
-  const [open, setOpen] = useState(false)
-  const [act, busy, error] = useAction()
-  const set = !!status.apiKey?.set
-  return (
-    <RowFrame
-      id="api-key"
-      text={
-        <RowText
-          name={t('agents.key.row')}
-          description={
-            set
-              ? t('agents.key.set', { name: status.harnessName })
-              : t(
-                  status.apiKey?.providers
-                    ? 'agents.key.notSet'
-                    : status.harnessId === 'deepseek'
-                      ? 'agents.key.notSetDeepSeek'
-                      : status.harnessId === 'codebuddy'
-                        ? 'agents.key.notSetCodebuddy'
-                        : status.harnessId === 'glm'
-                          ? 'agents.key.notSetGlm'
-                          : 'agents.key.notSetOpenAi',
-                )
-          }
-        />
-      }
-    >
-      <ControlError error={error} />
-      <SetButton onClick={() => setOpen(true)}>
-        {t(set ? 'agents.key.replace' : 'agents.key.setButton')}
-      </SetButton>
-      {set && (
-        <SetButton
-          variant="ghost"
-          disabled={busy}
-          onClick={() => act(() => request('agents.clearApiKey', { agentId: status.id }))}
-        >
-          {t('agents.key.clear')}
-        </SetButton>
-      )}
-      <ApiKeyDialog status={status} open={open} onOpenChange={setOpen} />
-    </RowFrame>
-  )
-}
-
-function ApiKeyDialog({
-  status,
-  open,
-  onOpenChange,
-}: {
-  status: AgentStatus
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const { hostId, request } = useHostScope()
-  const { t } = useTranslation(['settings', 'common'])
-  const [value, setValue] = useState<KeyValue>({ key: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const close = (): void => {
-    onOpenChange(false)
-    setValue({ key: '' })
-    setError(null)
-    setBusy(false)
-  }
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    if (!value.key.trim() || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      await request('agents.setApiKey', {
-        agentId: status.id,
-        key: value.key.trim(),
-      })
-      clearFirstRead(hostId, status.id)
-      void readFirstOptions(hostId, status.id, true)
-      close()
-    } catch (e) {
-      setError(errorMessage(e))
-      setBusy(false)
-    }
-  }
-  return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <SettingsDialogContent>
-        <form className="contents" onSubmit={(event) => void submit(event)}>
-          <SettingsDialogHeader title={t('agents.key.title', { name: status.name })}>
-            {status.isDefault &&
-              (status.cli?.command
-                ? t('agents.key.defaultWarning', {
-                    name: status.harnessName,
-                    command: status.cli.command,
-                  })
-                : t('agents.key.defaultWarningShared', { name: status.harnessName }))}
-          </SettingsDialogHeader>
-          <SettingsDialogBody>
-            <ApiKeyFields status={status} value={value} onChange={setValue} />
-            {error && <p className="kettu-sd__error">{error}</p>}
-          </SettingsDialogBody>
-          <SettingsDialogFooter>
-            <DialogClose render={<SetButton size="md" variant="ghost" />}>
-              {t('common:actions.cancel')}
-            </DialogClose>
-            <SetButton
-              size="md"
-              variant="primary"
-              type="submit"
-              loading={busy}
-              disabled={!value.key.trim() && !busy}
-            >
-              {t('agents.key.save')}
-            </SetButton>
-          </SettingsDialogFooter>
-        </form>
-      </SettingsDialogContent>
-    </Dialog>
-  )
-}
-
 /** Where the agent reads its configuration, and the harness it runs on. */
 function ConfigurationGroup({ status }: { status: AgentStatus }) {
   const { hostId, useAgentsStore } = useHostScope()
@@ -1739,9 +1466,6 @@ function ConfigurationGroup({ status }: { status: AgentStatus }) {
         )}
         {takesClaudeSettings(status.id) && (
           <ClaudeSettingsRows key={`claude-settings-${status.id}`} status={status} />
-        )}
-        {takesCodebuddySettings(status.id) && (
-          <CodebuddySettingsRows key={`codebuddy-settings-${status.id}`} status={status} />
         )}
         {!status.isDefault && status.harnessId === 'antigravity' && status.isolation && (
           <AntigravityIsolationRows key={`agy-isolation-${status.id}`} status={status} />
@@ -1908,10 +1632,7 @@ function StartModeRow({ status }: { status: AgentStatus }) {
                 value: FOLLOW_AGENT,
                 label: t(
                   `agents.startMode.follow.${
-                    status.harnessId === 'codex' ||
-                    status.harnessId === 'deepseek' ||
-                    status.harnessId === 'antigravity' ||
-                    status.harnessId === 'grok'
+                    status.harnessId === 'codex' || status.harnessId === 'antigravity'
                       ? status.harnessId
                       : 'claude-code'
                   }`,

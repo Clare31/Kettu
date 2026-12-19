@@ -388,13 +388,6 @@ export class McpTerminal {
           kind: 'list',
           item: claudeRule,
         }
-      case 'opencode':
-        return {
-          file: reading.file.path,
-          key: ['tools'],
-          kind: 'map',
-          item: (entry, tool) => `${entry}_${tool}`,
-        }
       default:
         return null
     }

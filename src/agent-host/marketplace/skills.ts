@@ -46,7 +46,6 @@ import { harnessOf, type AgentId } from '@shared/thread'
 import type { SkillsListResponse } from '../codex/protocol'
 import type { SessionOptions } from '../connection'
 import { HostError } from '../errors'
-import type { Env } from '../find-command'
 import { BUILTIN_SKILL_GROUP } from '@shared/kettu-builtin'
 import { allKettuSkills, isSkillDisabledByGroup, type GuideFlags } from '../guide/guide'
 import { kettuSkillDirs, kettuSkillRoot, writeKettuSkills } from '../guide/skill-files'
@@ -259,38 +258,6 @@ function linkNames(
     wanted.set(link, target)
   }
   return wanted
-}
-
-/**
- * OpenCode's environment with Kettu's skill folders added to `OPENCODE_CONFIG_CONTENT`, the
- * configuration it reads beside the user's files; the user's own value keeps what it says.
- */
-export function opencodeEnv(env: Env, roots: readonly string[], log?: LogFn): Env {
-  if (roots.length === 0) return env
-  const own = env.OPENCODE_CONFIG_CONTENT
-  let config: Record<string, unknown> = {}
-  if (own !== undefined && own.trim() !== '') {
-    try {
-      const parsed = JSON.parse(own) as unknown
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error()
-      config = parsed as Record<string, unknown>
-    } catch {
-      log?.('warn', 'OPENCODE_CONFIG_CONTENT is not a JSON object; OpenCode gets no Kettu skills')
-      return env
-    }
-  }
-  const skills = config.skills
-  const before = Array.isArray(skills)
-    ? skills
-    : typeof skills === 'object' &&
-        skills !== null &&
-        Array.isArray((skills as { paths?: unknown }).paths)
-      ? (skills as { paths: unknown[] }).paths
-      : []
-  return {
-    ...env,
-    OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, skills: [...before, ...roots] }),
-  }
 }
 
 export interface SkillsDeps {
@@ -988,13 +955,6 @@ export class MarketSkillsService {
     return made.get(agentId) ?? null
   }
 
-  /** OpenCode's environment as its process starts, with the agent's skill folders. */
-  launchEnv(agentId: AgentId, env: Env): Env {
-    if (harnessOf(agentId) !== 'opencode') return env
-    const own = this.deps.kettuOn?.(agentId) ? this.kettuRoots() : []
-    return opencodeEnv(env, [...own, ...this.roots(agentId)], this.deps.log)
-  }
-
   /**
    * Brings the disk in line with the settings: Kettu's own skills are written for this version,
    * the folders of skills that left the settings go after the grace, and each Claude Code agent's
@@ -1396,34 +1356,12 @@ export class MarketSkillsService {
         return config
           ? readSkillFolders(agentId, [path.join(config, 'skills')], 1, isManagedTarget)
           : []
-      case 'opencode':
-        return readSkillFolders(
-          agentId,
-          [
-            ...(config ? [path.join(config, 'skills')] : []),
-            path.join(home, '.claude', 'skills'),
-            agents,
-          ],
-          1,
-          isManagedTarget,
-        )
       case 'pi':
         // Pi finds the folders with a SKILL.md at any depth under its own.
         return readSkillFolders(
           agentId,
           [...(config ? [path.join(config, 'skills')] : []), agents],
           3,
-          isManagedTarget,
-        )
-      case 'zcode':
-        return readSkillFolders(
-          agentId,
-          [
-            ...(config ? [path.join(config, 'skills')] : []),
-            path.join(home, '.zcode', 'skills'),
-            agents,
-          ],
-          1,
           isManagedTarget,
         )
       default:

@@ -102,8 +102,6 @@ export interface HostedContext extends DriverContext {
   kettuDir?: string
   /** The program that runs a script of Kettu's own as Node.js; a test may leave it out. */
   nodeRuntime?: NodeRuntime
-  /** The bundle of the process that runs Cline's SDK; null or absent without one. */
-  clineHostPath?: string | null
   /** Where Claude Code's flag settings are written for its processes; a test may leave it out. */
   claudeSettingsDir?: string
   /** The environment that turns a folder's own config off, for an `acp-folders` agent. */

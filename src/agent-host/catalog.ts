@@ -14,56 +14,13 @@ import type { Platform } from '@shared/platform'
 import type { HostSettings } from '@shared/settings'
 import { harnessOf, type AgentId, type HarnessId } from '@shared/thread'
 import { listInstalled, type InstalledAdapter } from './adapter-install'
-import { AGORAGENTIC } from './agents/agoragentic'
-import { AMP } from './agents/amp'
 import { ANTIGRAVITY } from './agents/antigravity'
-import { AUGGIE } from './agents/auggie'
-import { AUTOHAND } from './agents/autohand'
-import { BOB } from './agents/bob'
 import { CLAUDE_CODE } from './agents/claude-code'
-import { CLINE } from './agents/cline'
-import { CODEBUDDY } from './agents/codebuddy'
-import { CODEWHALE } from './agents/codewhale'
 import { CODEX } from './agents/codex'
-import { COPILOT } from './agents/copilot'
-import { CURSOR } from './agents/cursor'
-import { CORTEX_CODE } from './agents/cortex-code'
-import { CORUST_AGENT } from './agents/corust-agent'
-import { CROW_CLI } from './agents/crow-cli'
-import { DEEPAGENTS } from './agents/deepagents'
-import { DEEPSEEK } from './agents/deepseek'
-import { DEVIN } from './agents/devin'
-import { DIMCODE } from './agents/dimcode'
-import { DIRAC } from './agents/dirac'
-import { DROID } from './agents/droid'
 import { fakeAgent } from './agents/fake-agent'
-import { FAST_AGENT } from './agents/fast-agent'
 import { GEMINI } from './agents/gemini'
-import { GLM } from './agents/glm'
-import { GOOSE } from './agents/goose'
-import { GROK } from './agents/grok'
-import { HARN } from './agents/harn'
-import { HERMES } from './agents/hermes'
-import { KILO } from './agents/kilo'
-import { KIMCHI } from './agents/kimchi'
-import { KIMI } from './agents/kimi'
-import { MINIMAX } from './agents/minimax'
-import { MINION } from './agents/minion'
-import { MUSE } from './agents/muse'
-import { JUNIE } from './agents/junie'
-import { MISTRAL_VIBE } from './agents/mistral-vibe'
-import { NOVA } from './agents/nova'
 import { OMP } from './agents/omp'
-import { OPENCODE } from './agents/opencode'
 import { PI } from './agents/pi'
-import { POOLSIDE } from './agents/poolside'
-import { QODER } from './agents/qoder'
-import { QODER_CN } from './agents/qoder-cn'
-import { QWEN } from './agents/qwen'
-import { SIGIT } from './agents/sigit'
-import { STAKPAK } from './agents/stakpak'
-import { VTCODE } from './agents/vtcode'
-import { ZCODE } from './agents/zcode'
 import { listArchiveInstalls, programPath, type InstalledArchive } from './archive-install'
 import type { BinaryInstalls } from './binary-install'
 import type { AdapterLookup } from './codex-binary'
@@ -142,16 +99,7 @@ export type LaunchKind =
   | { kind: 'node-script'; script: string }
 
 /** How Kettu talks to an agent; each protocol has its driver in `drivers.ts`. */
-export type AgentProtocol =
-  | 'acp'
-  | 'acp-folders'
-  | 'claude-sdk'
-  | 'cline-sdk'
-  | 'codex-app-server'
-  | 'dsh-sdk'
-  | 'opencode-server'
-  | 'pi-rpc'
-  | 'zcode-cli'
+export type AgentProtocol = 'acp' | 'acp-folders' | 'claude-sdk' | 'codex-app-server' | 'pi-rpc'
 
 /**
  * An interface of the harness's own that an agent runs on in place of the definition's protocol
@@ -306,112 +254,11 @@ export function protocolOf(def: AgentDefinition): AgentProtocol {
 }
 
 // Re-exported so a definition is still read from the catalog that lists it.
-export {
-  AGORAGENTIC,
-  AMP,
-  ANTIGRAVITY,
-  AUGGIE,
-  AUTOHAND,
-  BOB,
-  CLAUDE_CODE,
-  CLINE,
-  CODEBUDDY,
-  CODEWHALE,
-  CODEX,
-  COPILOT,
-  CURSOR,
-  CORTEX_CODE,
-  CORUST_AGENT,
-  CROW_CLI,
-  DEEPAGENTS,
-  DEEPSEEK,
-  DEVIN,
-  DIMCODE,
-  DIRAC,
-  DROID,
-  fakeAgent,
-  FAST_AGENT,
-  GEMINI,
-  GLM,
-  GOOSE,
-  GROK,
-  HARN,
-  HERMES,
-  KILO,
-  KIMCHI,
-  KIMI,
-  MINIMAX,
-  MINION,
-  MUSE,
-  JUNIE,
-  MISTRAL_VIBE,
-  NOVA,
-  OMP,
-  OPENCODE,
-  PI,
-  POOLSIDE,
-  QODER,
-  QODER_CN,
-  QWEN,
-  SIGIT,
-  STAKPAK,
-  VTCODE,
-  ZCODE,
-}
+export { ANTIGRAVITY, CLAUDE_CODE, CODEX, fakeAgent, GEMINI, OMP, PI }
 
 /** The catalog; the fake agent exists only when main passes its path. */
 export function buildCatalog(fakeAgentPath: string | null): AgentDefinition[] {
-  const catalog = [
-    CLAUDE_CODE,
-    CODEX,
-    OPENCODE,
-    PI,
-    DEEPSEEK,
-    AUGGIE,
-    CODEBUDDY,
-    DEEPAGENTS,
-    DIMCODE,
-    DIRAC,
-    GLM,
-    NOVA,
-    QODER,
-    QODER_CN,
-    SIGIT,
-    AGORAGENTIC,
-    AUTOHAND,
-    ANTIGRAVITY,
-    GEMINI,
-    COPILOT,
-    QWEN,
-    GROK,
-    CLINE,
-    DROID,
-    BOB,
-    MINIMAX,
-    CURSOR,
-    KIMI,
-    AMP,
-    GOOSE,
-    KILO,
-    OMP,
-    HERMES,
-    MUSE,
-    CODEWHALE,
-    HARN,
-    KIMCHI,
-    DEVIN,
-    CORTEX_CODE,
-    CORUST_AGENT,
-    CROW_CLI,
-    JUNIE,
-    MISTRAL_VIBE,
-    POOLSIDE,
-    STAKPAK,
-    VTCODE,
-    FAST_AGENT,
-    MINION,
-    ZCODE,
-  ]
+  const catalog = [CLAUDE_CODE, CODEX, PI, ANTIGRAVITY, GEMINI, OMP]
   if (fakeAgentPath) catalog.push(fakeAgent(fakeAgentPath))
   return catalog
 }
