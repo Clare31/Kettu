@@ -1,0 +1,20 @@
+schema_version: 1
+module_path: agent_host/guide
+title: Agent 引导文案与内置技能分发
+scope:
+    - src/agent-host/guide/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: aaf947c9-ed9b-437d-891d-55fe246551d0
+kk_ordinal: 34
+kk_cards:
+    architecture_design:
+        id: 45f55012-5b06-4578-999a-b988fc942360
+        title: Agent 引导文案与内置技能分发
+    coding_conventions:
+        id: 07fc83f5-b41d-446e-b436-406d2fdf16fb
+        title: Agent 引导文案与内置技能分发
+    overview:
+        id: 4e49967e-bc33-49aa-a606-2b30f57f5485
+        title: Agent 引导文案与内置技能分发

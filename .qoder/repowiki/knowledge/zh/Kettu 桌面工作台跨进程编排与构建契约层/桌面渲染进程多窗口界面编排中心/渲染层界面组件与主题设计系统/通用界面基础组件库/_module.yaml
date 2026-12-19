@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/ui_kit/ui_primitives
+title: 通用界面基础组件库
+scope:
+    - src/renderer/src/components/ui/
+    - src/renderer/src/components/arc/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 2ac98e77-6438-4347-9dbd-4c5d41795462
+kk_cards:
+    architecture_design:
+        id: bbd4d8e2-dfb8-4433-8575-595c63f19897
+        title: 通用界面基础组件库
+    coding_conventions:
+        id: f0f01a53-587f-4b2a-89f6-d79482c7bc8f
+        title: 通用界面基础组件库
+    overview:
+        id: 80f1cbed-3b44-444c-9692-7eb8aaa51ade
+        title: 通用界面基础组件库
+    tech_stack:
+        id: 5dff9821-f764-43a0-9eef-109138183806
+        title: 通用界面基础组件库

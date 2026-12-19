@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/board
+title: 会话看板与后台活动面板
+scope:
+    - src/renderer/src/features/board/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 965e6099-6a4d-4702-85be-902e464e55a8
+kk_ordinal: 11
+kk_cards:
+    architecture_design:
+        id: a15bbb0c-b9ad-4ee4-9ef9-dc2947fbb780
+        title: 会话看板与后台活动面板
+    coding_conventions:
+        id: f30c6280-b5cd-402a-b8d8-81e94dcef033
+        title: 会话看板与后台活动面板
+    overview:
+        id: f1038a5e-b76b-4548-be19-0e22302fa6bb
+        title: 会话看板与后台活动面板
+    tech_stack:
+        id: 100d6d5b-9c1d-42f3-9938-908e7266fa40
+        title: 会话看板与后台活动面板

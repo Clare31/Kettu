@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: main_process/island
+title: 灵动岛宿主桥接与视图构建
+scope:
+    - src/main/island/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/settings_marketplace/settings
+      reason: 设置页 island-state.ts 订阅 window.kettu.island.status/onChanged，读取 main_process/island 的灵动岛启用状态。
+kk_module_id: 6eeef7c5-1f45-4fc0-a1fb-dfd34341f7cd
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: d702a0b3-10dd-4f1d-811a-36b0998b4eff
+        title: 灵动岛宿主桥接与视图构建
+    coding_conventions:
+        id: 457f25c9-266b-4b3e-8d1e-0065b10a8be6
+        title: 灵动岛宿主桥接与视图构建
+    overview:
+        id: fe643b18-d9f8-4404-9d97-b6fb036abb86
+        title: 灵动岛宿主桥接与视图构建
+    tech_stack:
+        id: 753ed1b3-7889-4b02-a006-7af8273bb43b
+        title: 灵动岛宿主桥接与视图构建
+    unique_setup_and_commands:
+        id: e835e040-a1c2-4b3e-8074-6857adbd4015
+        title: 灵动岛宿主桥接与视图构建

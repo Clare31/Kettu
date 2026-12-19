@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/artifacts/viewers_slides
+title: 幻灯片产物查看与就地编辑
+scope:
+    - src/renderer/src/viewers/slides/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 586f8d22-fed8-430c-aeec-cd1e34dd8348
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 8d0d333a-8192-4d0e-96a8-8330fad910a7
+        title: 幻灯片产物查看与就地编辑
+    coding_conventions:
+        id: 2ac5c1fc-4cd9-428b-bfe3-a1b26476a224
+        title: 幻灯片产物查看与就地编辑
+    overview:
+        id: 0f861a2e-d7d7-48f4-af0f-3a9e760795b2
+        title: 幻灯片产物查看与就地编辑
+    tech_stack:
+        id: f5bbc778-c45e-4f23-b653-377094a5e99a
+        title: 幻灯片产物查看与就地编辑

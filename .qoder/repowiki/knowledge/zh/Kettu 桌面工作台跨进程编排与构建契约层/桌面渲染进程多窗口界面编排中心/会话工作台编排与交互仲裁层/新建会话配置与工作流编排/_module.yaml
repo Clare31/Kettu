@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/session/session_new
+title: 新建会话配置与工作流编排
+scope:
+    - src/renderer/src/features/session/new-session/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 9be39a4a-6eba-481c-ac76-da436e848507
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 5fde0857-cdec-40ef-82ca-3c4d3d6409ab
+        title: 新建会话配置与工作流编排
+    coding_conventions:
+        id: d42c19a4-7865-467a-8a6e-dd56763da764
+        title: 新建会话配置与工作流编排
+    overview:
+        id: 678b0940-c855-4a1d-a9a3-0f45f3ccef86
+        title: 新建会话配置与工作流编排
+    tech_stack:
+        id: dc30ddf8-cf69-4e43-bbde-7925c3da326c
+        title: 新建会话配置与工作流编排

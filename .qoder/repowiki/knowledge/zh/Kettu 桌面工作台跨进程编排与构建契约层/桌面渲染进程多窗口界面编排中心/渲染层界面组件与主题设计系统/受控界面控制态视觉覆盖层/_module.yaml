@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/ui_kit/control_overlay
+title: 受控界面控制态视觉覆盖层
+scope:
+    - src/renderer/src/components/control/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 87e3f439-c221-4c55-b3da-e6f96ef44032
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 170fc6c7-4e10-42e2-bdf7-9febbc03ee3d
+        title: 受控界面控制态视觉覆盖层
+    coding_conventions:
+        id: 3f7ebbd5-ae34-4242-b905-5a8f49a77c96
+        title: 受控界面控制态视觉覆盖层
+    overview:
+        id: caf7e2b8-f198-4e4e-b040-3cac19c587b3
+        title: 受控界面控制态视觉覆盖层
+    tech_stack:
+        id: d524f6a7-a49b-48ef-91a4-76df37644129
+        title: 受控界面控制态视觉覆盖层

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/acp_protocol
+title: ACP 协议接入与双栈协商层
+scope:
+    - src/agent-host/acp/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 49647091-efea-4a16-8303-cd0a30e63997
+kk_cards:
+    architecture_design:
+        id: 4f0db942-73eb-4aa9-b928-ef1300529f38
+        title: ACP 协议接入与双栈协商层
+    coding_conventions:
+        id: b88cb06e-1cba-40e0-a7eb-b2c6e6b44a7b
+        title: ACP 协议接入与双栈协商层
+    overview:
+        id: bc77896d-534c-4ace-9bde-0b7019bcceeb
+        title: ACP 协议接入与双栈协商层
+    tech_stack:
+        id: 2a3949d8-cff6-4155-81e6-68d1248c7c86
+        title: ACP 协议接入与双栈协商层
+    unique_setup_and_commands:
+        id: 9bd1da18-fefe-49ef-a675-9cd0144152f5
+        title: ACP 协议接入与双栈协商层

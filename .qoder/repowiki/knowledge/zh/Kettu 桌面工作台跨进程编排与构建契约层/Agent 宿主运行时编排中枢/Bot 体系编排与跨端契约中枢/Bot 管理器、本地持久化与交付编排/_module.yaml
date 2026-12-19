@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: agent_host/bots/bot_core
+title: Bot 管理器、本地持久化与交付编排
+scope:
+    - src/agent-host/bots/manager.ts
+    - src/agent-host/bots/storage.ts
+    - src/agent-host/bots/delivery.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c36a60a4-6587-4e76-ae98-0c942c797208
+kk_cards:
+    architecture_design:
+        id: 9984c07c-fbac-4729-9eb5-0c6bb44fc05a
+        title: Bot 管理器、本地持久化与交付编排
+    coding_conventions:
+        id: 50a87702-5110-43df-937f-af0ee202af87
+        title: Bot 管理器、本地持久化与交付编排
+    overview:
+        id: 06c76e78-65d8-4b25-8af1-7cd9875059c3
+        title: Bot 管理器、本地持久化与交付编排
+    tech_stack:
+        id: 0855a113-bd68-4754-89ba-ab407e78ecd1
+        title: Bot 管理器、本地持久化与交付编排

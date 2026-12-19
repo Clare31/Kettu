@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/usage
+title: Agent 用量核算与日志采集
+scope:
+    - src/agent-host/usage/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d03e418b-9f1a-4ec3-947c-52c7de8eec28
+kk_ordinal: 25
+kk_cards:
+    architecture_design:
+        id: 2ff0470b-20e3-472b-8a85-a45d7378b96c
+        title: Agent 用量核算与日志采集
+    coding_conventions:
+        id: 406db8a4-998e-48f1-b7c8-c45070bfbb03
+        title: Agent 用量核算与日志采集
+    overview:
+        id: a97ef0dd-c7d4-46b1-aa4a-2c4ed54f6e1e
+        title: Agent 用量核算与日志采集
+    tech_stack:
+        id: de5e663f-3743-4030-beb4-f1f0d7ba8513
+        title: Agent 用量核算与日志采集
+    unique_setup_and_commands:
+        id: 84825370-e085-4734-b10c-f260815138c4
+        title: Agent 用量核算与日志采集

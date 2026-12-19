@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/codex_runtime
+title: Codex 进程驱动与协议适配
+scope:
+    - src/agent-host/codex/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b967e195-6848-4089-a87a-fda580f54869
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 25aab1b3-86e9-4c14-a280-c58ebbaa7422
+        title: Codex 进程驱动与协议适配
+    coding_conventions:
+        id: a487654c-fe04-496c-8179-f08a6bf29ce0
+        title: Codex 进程驱动与协议适配
+    overview:
+        id: c3d6ece3-1738-4ccd-969a-dbf864d73622
+        title: Codex 进程驱动与协议适配
+    tech_stack:
+        id: e2282436-ba0e-4d24-a677-e396bfa6f86e
+        title: Codex 进程驱动与协议适配
+    unique_setup_and_commands:
+        id: 21a6c34f-f2e5-42a6-ad3d-65ccc40127b4
+        title: Codex 进程驱动与协议适配

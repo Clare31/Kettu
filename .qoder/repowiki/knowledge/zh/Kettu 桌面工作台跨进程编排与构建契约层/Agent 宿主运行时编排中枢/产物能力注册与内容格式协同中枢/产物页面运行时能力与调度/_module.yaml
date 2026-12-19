@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/artifacts/runtime_capabilities
+title: 产物页面运行时能力与调度
+scope:
+    - src/agent-host/artifacts/runtime/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ce95b0e4-283a-4ba4-a4bc-1daf6033e244
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 12080dee-b61f-4ca6-a07e-23c118087ed0
+        title: 产物页面运行时能力与调度
+    coding_conventions:
+        id: 1255cce3-e8d7-4597-9514-e89343fbd8e8
+        title: 产物页面运行时能力与调度
+    overview:
+        id: b3b3160b-d969-4bc9-9f37-6cdcd7871c9c
+        title: 产物页面运行时能力与调度
+    tech_stack:
+        id: 11251eee-554d-43ad-a1ef-9eb2df8fa18e
+        title: 产物页面运行时能力与调度
+    unique_setup_and_commands:
+        id: 10ee05cf-26f3-45e1-a1ea-b18b8744e4ad
+        title: 产物页面运行时能力与调度

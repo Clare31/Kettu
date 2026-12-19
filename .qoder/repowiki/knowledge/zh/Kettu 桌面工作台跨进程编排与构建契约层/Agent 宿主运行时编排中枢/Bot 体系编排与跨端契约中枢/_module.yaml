@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/bots
+title: Bot 体系编排与跨端契约中枢
+scope:
+    - src/agent-host/bots/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 321c7019-13cd-4ad0-a267-1b2b8ff58ece
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 5f1442b7-8371-417b-9f7d-71a0934e172b
+        title: Bot 体系编排与跨端契约中枢
+    coding_conventions:
+        id: 5f07ccea-242c-4957-b966-772dfd062aef
+        title: Bot 体系编排与跨端契约中枢
+    overview:
+        id: 2ea2753c-4696-48bb-abd3-dad93e0e07ac
+        title: Bot 体系编排与跨端契约中枢
+    tech_stack:
+        id: 183a17e6-1bda-4445-ab03-c76fbba2dca1
+        title: Bot 体系编排与跨端契约中枢

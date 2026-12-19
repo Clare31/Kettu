@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/window_shell
+title: 窗口外壳、菜单栏面板与操控遮罩层
+scope:
+    - src/renderer/src/features/shell/
+    - src/renderer/src/features/tray/
+    - src/renderer/src/features/control-overlay/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 96c6315d-e875-4220-a855-c23adba35a1b
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 9a9707c6-1981-4bcb-b127-f6afc1ee39f8
+        title: 窗口外壳、菜单栏面板与操控遮罩层
+    coding_conventions:
+        id: e463ac3f-6ade-4444-b4db-f663c72510ec
+        title: 窗口外壳、菜单栏面板与操控遮罩层
+    overview:
+        id: ba64c0ad-7f8f-42b3-84b2-5ac14bf58a6d
+        title: 窗口外壳、菜单栏面板与操控遮罩层
+    tech_stack:
+        id: 1f19b97d-aa90-4e2a-aa5c-486c15cf7d4f
+        title: 窗口外壳、菜单栏面板与操控遮罩层

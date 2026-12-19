@@ -1,0 +1,20 @@
+schema_version: 1
+module_path: agent_host/model_requests
+title: 模型请求记录读取与分页
+scope:
+    - src/agent-host/model-requests/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a9792bc6-1d73-4c16-818f-350970b68f2e
+kk_ordinal: 17
+kk_cards:
+    architecture_design:
+        id: ac5de9df-9aa2-49d0-a25b-ce8444a45b62
+        title: 模型请求记录读取与分页
+    coding_conventions:
+        id: 45228b92-46d4-49b8-a23d-6645396a5e99
+        title: 模型请求记录读取与分页
+    overview:
+        id: 3ff9a6d2-b46b-4674-9bff-e70ad8112b99
+        title: 模型请求记录读取与分页

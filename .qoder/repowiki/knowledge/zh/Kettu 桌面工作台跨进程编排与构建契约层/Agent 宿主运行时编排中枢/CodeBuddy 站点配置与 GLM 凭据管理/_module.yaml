@@ -1,0 +1,21 @@
+schema_version: 1
+module_path: agent_host/codebuddy_glm_credentials
+title: CodeBuddy 站点配置与 GLM 凭据管理
+scope:
+    - src/agent-host/codebuddy/
+    - src/agent-host/glm/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 547e4ada-b8ba-4019-86ae-4a6f3aae23e2
+kk_ordinal: 13
+kk_cards:
+    architecture_design:
+        id: 05703381-acca-4139-b97b-d44c84310b8e
+        title: CodeBuddy 站点配置与 GLM 凭据管理
+    coding_conventions:
+        id: a782232c-36e2-48c7-b0a4-9d7e2b00e0fe
+        title: CodeBuddy 站点配置与 GLM 凭据管理
+    overview:
+        id: c4f5908d-e615-45cc-a964-331bec7432c3
+        title: CodeBuddy 站点配置与 GLM 凭据管理

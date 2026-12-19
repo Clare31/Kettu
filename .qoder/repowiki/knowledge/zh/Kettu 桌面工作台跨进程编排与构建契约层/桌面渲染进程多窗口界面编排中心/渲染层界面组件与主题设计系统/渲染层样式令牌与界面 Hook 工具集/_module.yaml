@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/ui_kit/styles_and_hooks
+title: 渲染层样式令牌与界面 Hook 工具集
+scope:
+    - src/renderer/src/styles/
+    - src/renderer/src/hooks/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 86a36942-a4a4-40a6-b83f-2028618fce2b
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: fcca7dec-84f7-4d09-85ca-c5af25f586c0
+        title: 渲染层样式令牌与界面 Hook 工具集
+    coding_conventions:
+        id: bdacebd2-5271-4bc9-9976-c931594c06ac
+        title: 渲染层样式令牌与界面 Hook 工具集
+    overview:
+        id: 05c78643-665e-4e6c-8d1f-f32879ed6368
+        title: 渲染层样式令牌与界面 Hook 工具集
+    tech_stack:
+        id: 6b3561e1-f211-4b3b-8120-34d92e02f74a
+        title: 渲染层样式令牌与界面 Hook 工具集

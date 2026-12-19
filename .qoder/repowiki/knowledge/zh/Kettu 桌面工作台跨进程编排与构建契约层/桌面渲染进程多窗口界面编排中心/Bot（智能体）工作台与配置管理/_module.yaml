@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/bots
+title: Bot（智能体）工作台与配置管理
+scope:
+    - src/renderer/src/features/bots/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/memory
+      reason: Bot 记忆视图调用 host('memory.list')、host('memory.save')、host('memory.remove')，由 agent_host/memory 读写 Markdown 记忆条目。
+kk_module_id: 18f4c67c-f392-47f0-8bbc-f6bcc537a0bf
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: a86782e1-7c6d-44ac-ad62-f9cc188ed7ea
+        title: Bot（智能体）工作台与配置管理
+    coding_conventions:
+        id: bab2b049-7390-4180-95e1-e9147e307b13
+        title: Bot（智能体）工作台与配置管理
+    overview:
+        id: df5df092-2e9f-45e1-bb5e-5a828bb90aef
+        title: Bot（智能体）工作台与配置管理
+    tech_stack:
+        id: e6a7ae56-260b-4060-872a-a444c19cfa9e
+        title: Bot（智能体）工作台与配置管理

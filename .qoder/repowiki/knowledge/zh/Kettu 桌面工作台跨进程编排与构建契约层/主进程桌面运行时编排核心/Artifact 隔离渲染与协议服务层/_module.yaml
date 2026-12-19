@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: main_process/artifacts
+title: Artifact 隔离渲染与协议服务层
+scope:
+    - src/main/artifacts/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/artifacts/artifacts_feature
+      reason: 制品菜单调用 window.kettu.artifacts.thumbnail/export/reveal，由 main_process/artifacts 的 kettu-artifact 协议服务供图与导出。
+    - path: renderer/artifacts/viewers_common
+      reason: 查看器 boot.ts 通过 window.kettu.use(CONTENT_CAPABILITY) 接入产物页面运行时，由 main_process/artifacts 的 _kettu 运行时协议提供。
+kk_module_id: 33210bab-8f57-4548-a326-dfdb498826a5
+kk_cards:
+    architecture_design:
+        id: 6e387c08-13d6-4e1e-b371-2b645eab13f8
+        title: Artifact 隔离渲染与协议服务层
+    coding_conventions:
+        id: 13c71d03-e75e-4b37-82f7-a859ee0ab10b
+        title: Artifact 隔离渲染与协议服务层
+    overview:
+        id: 0c656b7f-b6dc-4af6-881b-27416233c128
+        title: Artifact 隔离渲染与协议服务层
+    tech_stack:
+        id: 49b1a68d-3d4e-417b-9df2-205dff196509
+        title: Artifact 隔离渲染与协议服务层

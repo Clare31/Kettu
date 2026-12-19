@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: main_process/genui
+title: GenUI 沙箱卡片协议与离屏渲染
+scope:
+    - src/main/genui/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d5c477ba-50d2-4fa8-bf74-9b6de539540a
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 9be54904-b7ff-48d1-852d-1a462d1149ec
+        title: GenUI 沙箱卡片协议与离屏渲染
+    coding_conventions:
+        id: 9504836b-5574-49e4-890a-a800acaceb6d
+        title: GenUI 沙箱卡片协议与离屏渲染
+    overview:
+        id: b5eb0e54-0e13-4c67-8308-69716e8f5977
+        title: GenUI 沙箱卡片协议与离屏渲染
+    tech_stack:
+        id: 38abca21-54a6-4c85-91a8-d7f698fecf46
+        title: GenUI 沙箱卡片协议与离屏渲染

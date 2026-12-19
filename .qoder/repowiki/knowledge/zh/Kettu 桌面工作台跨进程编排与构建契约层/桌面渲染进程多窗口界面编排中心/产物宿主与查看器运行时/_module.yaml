@@ -1,0 +1,21 @@
+schema_version: 1
+module_path: renderer/artifacts
+title: 产物宿主与查看器运行时
+scope:
+    - src/renderer/src/features/artifacts/
+    - src/renderer/src/viewers/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ff42c4dd-f4ae-431e-a4c1-805bdc3e5d53
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 0d60b940-559b-487e-aac8-d0090e8b5018
+        title: 产物宿主与查看器运行时
+    coding_conventions:
+        id: f0bb6722-a5ab-4ba5-9cf6-233469a53248
+        title: 产物宿主与查看器运行时
+    overview:
+        id: de9afe51-eacb-496e-b702-3115f06d27ad
+        title: 产物宿主与查看器运行时

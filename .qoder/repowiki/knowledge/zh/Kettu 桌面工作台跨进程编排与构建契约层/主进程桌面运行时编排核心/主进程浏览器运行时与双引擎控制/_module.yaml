@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: main_process/browser
+title: 主进程浏览器运行时与双引擎控制
+scope:
+    - src/main/browser/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/settings_marketplace/settings
+      reason: 浏览器引擎设置调用 window.kettu.browser.externalTest/externalStatus/externalSetDefaultInstance 管理双引擎。
+kk_module_id: 70d4c5cd-4211-4454-8af4-7cd470d42faf
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 804b8316-00b4-417c-91d3-1b58e0f2e14a
+        title: 主进程浏览器运行时与双引擎控制
+    coding_conventions:
+        id: 9e733da7-2342-47ed-8aa2-fd60b5912f40
+        title: 主进程浏览器运行时与双引擎控制
+    overview:
+        id: cab12eb9-f03a-44c1-94e6-fc39f1a4b284
+        title: 主进程浏览器运行时与双引擎控制
+    tech_stack:
+        id: 9e57b479-27fd-47d5-88b9-4fe94efddb69
+        title: 主进程浏览器运行时与双引擎控制

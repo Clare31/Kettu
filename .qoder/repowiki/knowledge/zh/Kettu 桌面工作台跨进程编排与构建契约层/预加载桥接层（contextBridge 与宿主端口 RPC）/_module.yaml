@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: preload
+title: 预加载桥接层（contextBridge 与宿主端口 RPC）
+scope:
+    - src/preload/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f56ba54f-c541-489d-b30a-aa836bdf1cd6
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 7e1b4b9a-0b36-4a35-9900-2eca2399ceee
+        title: 预加载桥接层（contextBridge 与宿主端口 RPC）
+    coding_conventions:
+        id: 593a2655-8935-452d-9de1-8cba7785ffb8
+        title: 预加载桥接层（contextBridge 与宿主端口 RPC）
+    overview:
+        id: 65755b23-04c6-4898-bc37-f8198e9bb753
+        title: 预加载桥接层（contextBridge 与宿主端口 RPC）
+    tech_stack:
+        id: be186e73-d0d3-4754-a0a2-120b469a1a9f
+        title: 预加载桥接层（contextBridge 与宿主端口 RPC）

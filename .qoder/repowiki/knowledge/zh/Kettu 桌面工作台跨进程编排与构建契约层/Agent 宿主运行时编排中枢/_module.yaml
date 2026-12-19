@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host
+title: Agent 宿主运行时编排中枢
+scope:
+    - src/agent-host/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 12c33762-447a-4379-9185-dcaa4be5f402
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: dc8df31e-8802-4017-aa6f-c56e11618078
+        title: Agent 宿主运行时编排中枢
+    coding_conventions:
+        id: b098e141-2a42-470b-b434-edf8247949e8
+        title: Agent 宿主运行时编排中枢
+    overview:
+        id: 4c7a5b85-f75e-42b6-99d2-3d7e2f728160
+        title: Agent 宿主运行时编排中枢
+    tech_stack:
+        id: 29d17f55-325c-45db-abc1-b8e9c133dc5c
+        title: Agent 宿主运行时编排中枢

@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: main_process
+title: 主进程桌面运行时编排核心
+scope:
+    - src/main/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a97dc640-23f9-4d0b-aabf-f1a64b889a5b
+kk_cards:
+    architecture_design:
+        id: a9bd6bd1-8a0e-43bc-99c9-54244fc8d245
+        title: 主进程桌面运行时编排核心
+    coding_conventions:
+        id: 6dea32fe-82f8-466b-a582-69af57d16bde
+        title: 主进程桌面运行时编排核心
+    overview:
+        id: e6748bbf-cf4c-41ad-9764-93284fde89a1
+        title: 主进程桌面运行时编排核心
+    tech_stack:
+        id: 3977b1e8-5bdd-437e-ac0a-c020e7e6d946
+        title: 主进程桌面运行时编排核心

@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/plugin_views
+title: 插件视图渲染与动作执行
+scope:
+    - src/renderer/src/features/plugin-views/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a30b6547-ecb1-4af6-83f7-439b4b119934
+kk_ordinal: 12
+kk_cards:
+    architecture_design:
+        id: c6851428-14ee-4793-b3e3-121f6b9aca4b
+        title: 插件视图渲染与动作执行
+    coding_conventions:
+        id: 434ccc72-f023-44ed-82e9-dee88b3bde9d
+        title: 插件视图渲染与动作执行
+    overview:
+        id: e35205c6-6985-4472-a0a9-bc4dc59b2f90
+        title: 插件视图渲染与动作执行
+    tech_stack:
+        id: 4ce33045-afdd-413f-8086-3b8616935246
+        title: 插件视图渲染与动作执行

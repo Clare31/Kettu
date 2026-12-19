@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/workflow
+title: 工作流任务执行引擎
+scope:
+    - src/agent-host/workflow/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/automation/tasks
+      reason: 任务工作台通过 host('tasks.update') 等 tasks.* 宿主 RPC 读写任务，由 agent_host/workflow 工作流引擎实现。
+kk_module_id: 258a6a7f-81bc-431e-a4c4-f307e1835269
+kk_ordinal: 27
+kk_cards:
+    architecture_design:
+        id: 1f9fada0-8cd2-4275-a6d3-4af6b6bd1e30
+        title: 工作流任务执行引擎
+    coding_conventions:
+        id: c5eb0f54-b873-47db-b4ea-0bc8b82c2897
+        title: 工作流任务执行引擎
+    overview:
+        id: c290d0d6-3d84-45da-a611-5b13ccfae980
+        title: 工作流任务执行引擎
+    tech_stack:
+        id: d1ee52c5-7f65-4a77-8f8e-5b3a596c9af7
+        title: 工作流任务执行引擎

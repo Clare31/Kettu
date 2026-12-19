@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/session/session_media
+title: 会话媒体预览与查看器
+scope:
+    - src/renderer/src/features/session/media/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d680aee6-1a1f-46f8-8dc7-05ff35d6ac5f
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 47c0acdb-9e28-4b7e-a5cf-f3dae7fca010
+        title: 会话媒体预览与查看器
+    coding_conventions:
+        id: db116f21-3958-4984-b77c-8dc756b56712
+        title: 会话媒体预览与查看器
+    overview:
+        id: c11e5caa-8f70-4495-a6ff-e0c75f3c272d
+        title: 会话媒体预览与查看器
+    tech_stack:
+        id: 057b7164-d8bc-4801-a546-067d75ad8323
+        title: 会话媒体预览与查看器

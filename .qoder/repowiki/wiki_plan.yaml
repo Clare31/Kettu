@@ -1,0 +1,13 @@
+version: 1
+
+repowiki:
+  notes:
+    - text: 全部页面使用简体中文撰写；代码标识符、文件名与命令保持英文原样。A 股相关术语统一为：股票档案、板块、概念、交易预案、研究论点、身位、会话阶段、研究摘要、大盘复盘、工作区根目录，不混用英文别称。
+    - text: 生成覆盖仓库当前实际保留的全部模块（main、preload、agent-host、plugin-host、renderer、shared 及 tools），按完整架构文档组织；不要描述已移除的终端、文件树、远程/远端、Daemon、自动更新等功能，避免误导读者。
+    - text: 档案、预案、研究论点、研究摘要均为本地 JSON/Markdown 文件（位于工作区根目录或用户数据目录），不存在远端服务；涉及研究输出须声明不构成投资建议。关键源码位置：src/shared/ashare-stocks.ts、src/shared/ashare-mentions.ts、src/shared/stock-memory.ts、src/main/ashare-stocks.ts、src/main/ashare-actions.ts、src/agent-host/ashare/、src/renderer/src/features/ashare/、src/renderer/src/features/sidebar/stock-*、src/renderer/src/stores/stocks.ts。
+  documents: []
+
+knowledgecard:
+  notes:
+    - text: 模块划分覆盖仓库当前实际保留的全部模块（src/main、src/preload、src/agent-host、src/plugin-host、src/renderer、src/shared 及 tools），按完整代码架构组织知识卡，不要只围绕 A 股业务域划分；每张知识卡聚焦一个模块的职责、核心文件、关键类型与函数、跨模块依赖。A 股相关功能作为一个业务域完整覆盖，包括：股票档案数据模型（src/shared/ashare-stocks.ts、src/shared/stock-memory.ts）、主进程档案存储与 IPC（src/main/ashare-stocks.ts、src/main/ashare-actions.ts、src/shared/ipc.ts、src/main/ipc.ts）、Agent 研究上下文与工具（src/agent-host/ashare/）、板块与提及（src/shared/ashare-mentions.ts、src/renderer/src/features/ashare/ashare-mentions.ts）、侧边栏档案交互（src/renderer/src/features/sidebar/stock-*、add-stock-dialog.tsx、add-sector-dialog.tsx、session-phase-control.tsx、src/renderer/src/stores/stocks.ts）、会话内股票交互（src/renderer/src/features/ashare/、src/renderer/src/features/session/composer/、src/renderer/src/stores/stock-memory.ts），但不要用它替代其他平台模块。
+    - text: 知识卡使用简体中文，术语与 Wiki 保持一致（股票档案、板块、概念、交易预案、研究论点、身位、会话阶段、研究摘要、大盘复盘）；不要为已移除的终端、文件树、远程、Daemon、自动更新等功能建立模块或卡片，涉及研究输出须注明不构成投资建议。

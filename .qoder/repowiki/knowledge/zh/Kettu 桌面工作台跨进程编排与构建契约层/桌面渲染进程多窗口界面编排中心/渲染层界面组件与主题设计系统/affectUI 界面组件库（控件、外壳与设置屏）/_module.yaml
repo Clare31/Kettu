@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/ui_kit/affect_components
+title: affectUI 界面组件库（控件、外壳与设置屏）
+scope:
+    - src/renderer/src/components/affect/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 9ced0266-a710-4e2f-85fc-335df3952ada
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: af163f7e-bb18-40cc-ba7c-754ddc99508a
+        title: affectUI 界面组件库（控件、外壳与设置屏）
+    coding_conventions:
+        id: 27fc2c81-1895-4e58-9825-d625ffe56492
+        title: affectUI 界面组件库（控件、外壳与设置屏）
+    overview:
+        id: 5cc04068-c0f6-40c9-be3c-b16f6a7b7ca5
+        title: affectUI 界面组件库（控件、外壳与设置屏）
+    tech_stack:
+        id: 577f1bdf-2bef-48c6-b95a-c765fb472d76
+        title: affectUI 界面组件库（控件、外壳与设置屏）

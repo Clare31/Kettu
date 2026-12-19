@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer
+title: 桌面渲染进程多窗口界面编排中心
+scope:
+    - src/renderer/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c4abf3ad-80b4-465c-8a0f-d0d579d0a4ad
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 5dd77020-d61b-4e58-a59b-4c571f9fefb2
+        title: 桌面渲染进程多窗口界面编排中心
+    coding_conventions:
+        id: 43fdeb00-bc24-4fd1-9699-bed4a9e7a035
+        title: 桌面渲染进程多窗口界面编排中心
+    overview:
+        id: 4510e7e9-069b-4d92-a114-7998c5026408
+        title: 桌面渲染进程多窗口界面编排中心
+    tech_stack:
+        id: 4bd42ade-2d37-4940-b5ef-10c4cf250fc3
+        title: 桌面渲染进程多窗口界面编排中心

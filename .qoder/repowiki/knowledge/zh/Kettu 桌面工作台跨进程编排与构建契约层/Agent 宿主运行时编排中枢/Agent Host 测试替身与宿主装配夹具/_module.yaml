@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/testing_harness
+title: Agent Host 测试替身与宿主装配夹具
+scope:
+    - src/agent-host/testing/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 9ff4e294-4fda-4206-842a-70164a64e9ac
+kk_ordinal: 30
+kk_cards:
+    architecture_design:
+        id: 8d66d5e7-a461-485f-aeda-da7f9e904269
+        title: Agent Host 测试替身与宿主装配夹具
+    coding_conventions:
+        id: bd18f05a-fdec-482d-8187-313bc082b1e9
+        title: Agent Host 测试替身与宿主装配夹具
+    overview:
+        id: 65ceff42-8f92-468a-95ff-40064708542c
+        title: Agent Host 测试替身与宿主装配夹具
+    tech_stack:
+        id: f189c67a-be5e-4822-a575-f7408b33e9fc
+        title: Agent Host 测试替身与宿主装配夹具
+    unique_setup_and_commands:
+        id: 7d840fef-f634-4880-934d-37e90e341c66
+        title: Agent Host 测试替身与宿主装配夹具

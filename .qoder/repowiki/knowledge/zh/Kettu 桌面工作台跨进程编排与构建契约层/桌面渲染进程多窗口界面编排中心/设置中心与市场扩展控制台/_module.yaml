@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/settings_marketplace
+title: 设置中心与市场扩展控制台
+scope:
+    - src/renderer/src/features/settings/
+    - src/renderer/src/features/marketplace/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c2395f26-990b-4b3b-b055-9387febbf879
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: eb5970f2-aa7b-4f7c-b0df-48e07c6cdb36
+        title: 设置中心与市场扩展控制台
+    coding_conventions:
+        id: fb287e26-76ef-4fc4-a9b6-57872766eb56
+        title: 设置中心与市场扩展控制台
+    overview:
+        id: 0a5186ea-35d6-411f-9775-3ed21584d784
+        title: 设置中心与市场扩展控制台
+    tech_stack:
+        id: 67361c82-7d7a-417b-ab95-286c981650d1
+        title: 设置中心与市场扩展控制台

@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: plugin_host
+title: 插件沙箱宿主与插件 API 契约
+scope:
+    - src/plugin-host/
+    - packages/plugin-api/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 550c2892-3f49-4829-a860-f7ab8e454270
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 92c0fc07-2796-42f7-86ce-114fcf0a975f
+        title: 插件沙箱宿主与插件 API 契约
+    coding_conventions:
+        id: 4f27d704-89a5-4671-890e-1e1acb336cc9
+        title: 插件沙箱宿主与插件 API 契约
+    overview:
+        id: 1046166c-f0a5-47e8-a0c3-d458e7a0ab27
+        title: 插件沙箱宿主与插件 API 契约
+    tech_stack:
+        id: af6dcc64-c0f7-47e0-902b-508cf5662cdf
+        title: 插件沙箱宿主与插件 API 契约
+    unique_setup_and_commands:
+        id: 8b65c625-c4be-4ba1-ba39-f893252a8de7
+        title: 插件沙箱宿主与插件 API 契约

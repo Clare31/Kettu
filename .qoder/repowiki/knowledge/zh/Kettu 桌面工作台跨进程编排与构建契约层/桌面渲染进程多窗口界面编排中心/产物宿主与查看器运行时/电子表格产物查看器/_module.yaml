@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/artifacts/viewers_sheet
+title: 电子表格产物查看器
+scope:
+    - src/renderer/src/viewers/sheet/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e3e655f2-ed0a-406b-9293-0b44eb589195
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: 47805957-cd90-4c21-9fd4-16a4e4b01369
+        title: 电子表格产物查看器
+    coding_conventions:
+        id: 6b510228-bc6e-4576-8723-ba2d80c83b09
+        title: 电子表格产物查看器
+    overview:
+        id: 459d96f5-9b2d-4d6e-9484-8fb02151071d
+        title: 电子表格产物查看器
+    tech_stack:
+        id: 1d8ab9da-600d-4eb1-847a-1369abac4328
+        title: 电子表格产物查看器

@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: tools
+title: 构建发布与质量保障工具链
+scope:
+    - tools/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 4983ba01-73d0-4228-9515-0bd9cf946379
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: ca32bb78-ee7e-4d66-816c-7c5c3827ba5d
+        title: 构建发布与质量保障工具链
+    coding_conventions:
+        id: d13769c2-c15d-451c-bf84-85bf6fd70e78
+        title: 构建发布与质量保障工具链
+    overview:
+        id: 61605853-c3a8-49b9-8227-b3bbc5787a31
+        title: 构建发布与质量保障工具链
+    tech_stack:
+        id: 886c6ec3-8f70-485e-bf82-c5919370829c
+        title: 构建发布与质量保障工具链
+    unique_setup_and_commands:
+        id: 5010475e-4b40-42d8-8052-4ab37115bacb
+        title: 构建发布与质量保障工具链

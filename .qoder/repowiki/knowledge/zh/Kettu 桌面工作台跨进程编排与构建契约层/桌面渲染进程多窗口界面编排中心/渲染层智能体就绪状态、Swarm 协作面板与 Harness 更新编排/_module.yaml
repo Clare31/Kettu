@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/agents_swarm_updates
+title: 渲染层智能体就绪状态、Swarm 协作面板与 Harness 更新编排
+scope:
+    - src/renderer/src/features/agents/
+    - src/renderer/src/features/swarm/
+    - src/renderer/src/features/updates/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d40ad271-88da-459f-822b-0f5ccb3d828e
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: dd01cb40-b5b7-4f9b-8895-2b22859686bf
+        title: 渲染层智能体就绪状态、Swarm 协作面板与 Harness 更新编排
+    coding_conventions:
+        id: a2961ef2-5c53-43a9-8002-3c75eb066733
+        title: 渲染层智能体就绪状态、Swarm 协作面板与 Harness 更新编排
+    overview:
+        id: 66c845c1-20ad-4e6e-9a82-e25426d0a5ff
+        title: 渲染层智能体就绪状态、Swarm 协作面板与 Harness 更新编排
+    tech_stack:
+        id: 5d73a50b-5bc6-4654-9ab0-e105923ed56f
+        title: 渲染层智能体就绪状态、Swarm 协作面板与 Harness 更新编排

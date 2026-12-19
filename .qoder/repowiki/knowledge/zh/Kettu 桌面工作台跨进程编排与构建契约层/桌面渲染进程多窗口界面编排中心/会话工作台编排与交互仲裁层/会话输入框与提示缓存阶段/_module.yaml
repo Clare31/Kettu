@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/session/session_composer
+title: 会话输入框与提示缓存阶段
+scope:
+    - src/renderer/src/features/session/composer/
+    - src/renderer/src/features/prompt-cache/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e4ced99b-cff8-4390-823c-c06aa4e27c5e
+kk_cards:
+    architecture_design:
+        id: c32707bc-bd06-45b6-9014-49b7c68c9e71
+        title: 会话输入框与提示缓存阶段
+    coding_conventions:
+        id: 84d4d99b-c9d0-49cd-9e02-448b210f6055
+        title: 会话输入框与提示缓存阶段
+    overview:
+        id: c8872322-ec66-4a9a-ae9a-f871d1ad0a6a
+        title: 会话输入框与提示缓存阶段
+    tech_stack:
+        id: 1d905b44-aba3-42d5-8f14-50907f9e113f
+        title: 会话输入框与提示缓存阶段

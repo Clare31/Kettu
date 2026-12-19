@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: renderer/session/session_markdown
+title: 会话 Markdown 渲染与流式解析引擎
+scope:
+    - src/renderer/src/features/session/markdown/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 0e55bda4-f0a4-4d1c-a584-89ed8b7bb7b2
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: ef31e68e-655c-45f8-911a-d81914933b57
+        title: 会话 Markdown 渲染与流式解析引擎
+    coding_conventions:
+        id: 1a382e6f-4011-4dad-95f1-1a10c63e12d2
+        title: 会话 Markdown 渲染与流式解析引擎
+    overview:
+        id: ba2e9051-c19a-432b-b4b4-64e957a6e661
+        title: 会话 Markdown 渲染与流式解析引擎
+    tech_stack:
+        id: 8a2f967b-9725-454c-8581-726a2f91f529
+        title: 会话 Markdown 渲染与流式解析引擎
+    unique_setup_and_commands:
+        id: 12eee1cb-4d1c-419f-bd6c-1943acc01c67
+        title: 会话 Markdown 渲染与流式解析引擎

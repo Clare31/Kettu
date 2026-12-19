@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/session/session_panels
+title: 子智能体会话进度与侧边对话面板
+scope:
+    - src/renderer/src/features/session/subagent/
+    - src/renderer/src/features/side-chat/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: e03f9f9c-9108-4f6e-bd3e-cf4e6d7057fd
+kk_ordinal: 8
+kk_cards:
+    architecture_design:
+        id: 649f5672-9dba-4de2-bd67-13ad98255406
+        title: 子智能体会话进度与侧边对话面板
+    coding_conventions:
+        id: 1be327a7-30aa-4009-b629-2bcbf7e28b74
+        title: 子智能体会话进度与侧边对话面板
+    overview:
+        id: 194793ec-03f8-47fc-b44b-3f6019d93a7e
+        title: 子智能体会话进度与侧边对话面板
+    tech_stack:
+        id: 4da1ce17-0271-4da0-b7c8-bfc3996b7092
+        title: 子智能体会话进度与侧边对话面板

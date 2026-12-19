@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/routines
+title: 定时任务调度与运行生命周期管理
+scope:
+    - src/agent-host/routines/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/automation/routines
+      reason: 例程页面通过宿主 RPC 调用 host('routines.runs') 等 routines.* 方法读取运行记录，由 agent_host/routines 承接。
+kk_module_id: 16b8dd73-15be-4dbf-ad59-df90ccf6f17b
+kk_ordinal: 21
+kk_cards:
+    architecture_design:
+        id: 5c1980c9-d91b-465b-bb44-af59ec1e8a12
+        title: 定时任务调度与运行生命周期管理
+    coding_conventions:
+        id: 0d48a17a-1ff6-448a-a3b2-31ef434856c5
+        title: 定时任务调度与运行生命周期管理
+    overview:
+        id: b7f32128-e82f-4bce-b1c7-76ff8de2788d
+        title: 定时任务调度与运行生命周期管理
+    tech_stack:
+        id: 1b6820c2-d41b-48b1-b88b-564fd355d544
+        title: 定时任务调度与运行生命周期管理

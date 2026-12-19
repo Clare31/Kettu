@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/renderer_core
+title: 渲染进程启动组装与共享工具层
+scope:
+    - src/renderer/src/app/
+    - src/renderer/src/lib/
+    - src/renderer/src/main.tsx
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c8a232f1-0054-4afd-8760-47ac2aee28c4
+kk_cards:
+    architecture_design:
+        id: e132e32e-ea4a-4689-8459-232b3cc2df4a
+        title: 渲染进程启动组装与共享工具层
+    coding_conventions:
+        id: 23e1c992-ab78-4829-94b0-0a6691e40184
+        title: 渲染进程启动组装与共享工具层
+    overview:
+        id: 921fc54f-1745-4c7b-8225-b507f7501738
+        title: 渲染进程启动组装与共享工具层
+    tech_stack:
+        id: e0d7be9c-10d7-412a-a103-042a90e9781f
+        title: 渲染进程启动组装与共享工具层

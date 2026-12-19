@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: renderer/workspace_panes
+title: 工作区窗格：分屏、文件视图与内嵌浏览器
+scope:
+    - src/renderer/src/features/files/
+    - src/renderer/src/features/browser/
+    - src/renderer/src/features/split/
+source_files: []
+depends_on: []
+related_to:
+    - path: main_process/browser
+      reason: 内嵌浏览器窗格调用 window.kettu.browser 的 show/navigate/setBounds/find 等 API，由 main_process/browser 的内置浏览器运行时处理。
+    - path: main_process/browser/browser_signins
+      reason: 登录态对话框 sign-ins-dialog.tsx 调用 window.kettu.signIns.sites/bring/cancel，由 browser_signins 服务迁移本机 Cookie。
+kk_module_id: 41a8ebbf-344d-40ff-a3c0-2642f3d7bd10
+kk_ordinal: 10
+kk_cards:
+    architecture_design:
+        id: e67205a5-f35d-4552-880f-4163c23e4c60
+        title: 工作区窗格：分屏、文件视图与内嵌浏览器
+    coding_conventions:
+        id: ade6a5d2-a612-437b-b761-3ce59b638007
+        title: 工作区窗格：分屏、文件视图与内嵌浏览器
+    overview:
+        id: 80d967c5-d482-4dab-b088-e1117b1f14a9
+        title: 工作区窗格：分屏、文件视图与内嵌浏览器
+    tech_stack:
+        id: a8816b51-88ae-44f9-a4f8-c0c14dbe6207
+        title: 工作区窗格：分屏、文件视图与内嵌浏览器

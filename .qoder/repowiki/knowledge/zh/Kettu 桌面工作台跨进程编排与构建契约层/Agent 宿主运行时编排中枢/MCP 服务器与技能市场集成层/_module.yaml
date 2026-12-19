@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/marketplace
+title: MCP 服务器与技能市场集成层
+scope:
+    - src/agent-host/marketplace/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8a9bafd0-b439-46ac-be3c-fadc3713bf40
+kk_ordinal: 14
+kk_cards:
+    architecture_design:
+        id: 73281769-361e-4f49-a68b-4e724b818dbd
+        title: MCP 服务器与技能市场集成层
+    coding_conventions:
+        id: 17b23476-3286-4e3c-be58-07e964f0f2bc
+        title: MCP 服务器与技能市场集成层
+    overview:
+        id: 4812d3d0-9f2e-4a8e-9331-d15acbaaa292
+        title: MCP 服务器与技能市场集成层
+    tech_stack:
+        id: 7b0c6656-2997-4645-8271-32bccca87b3f
+        title: MCP 服务器与技能市场集成层

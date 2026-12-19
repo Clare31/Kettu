@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/agent_adapters
+title: 内置 Agent 适配器目录
+scope:
+    - src/agent-host/agents/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 38f2dd31-6d5c-4cb5-93ab-345c63498a18
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 8c68958e-9470-4ed6-a88b-790cba6bd9a8
+        title: 内置 Agent 适配器目录
+    coding_conventions:
+        id: 625ef8ba-8d39-422f-bb96-c82899f034ea
+        title: 内置 Agent 适配器目录
+    overview:
+        id: 7c1a1e4a-0e5d-47df-abdb-99cde51109b6
+        title: 内置 Agent 适配器目录
+    tech_stack:
+        id: 65f68e53-fad1-43ff-9411-ec20118cebe0
+        title: 内置 Agent 适配器目录

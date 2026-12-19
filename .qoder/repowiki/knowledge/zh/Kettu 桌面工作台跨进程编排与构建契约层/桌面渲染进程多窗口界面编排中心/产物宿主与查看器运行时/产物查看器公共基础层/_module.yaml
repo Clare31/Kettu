@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/artifacts/viewers_common
+title: 产物查看器公共基础层
+scope:
+    - src/renderer/src/viewers/common/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d3d28f6f-d4a3-47cd-ab2c-3ced25502793
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: a07f1c4e-43f0-479c-86ba-29ab11975f92
+        title: 产物查看器公共基础层
+    coding_conventions:
+        id: e51639cb-8898-42b1-a874-4d5a361d72d8
+        title: 产物查看器公共基础层
+    overview:
+        id: dafa3df8-f0cc-43f1-985b-55534eec1b1b
+        title: 产物查看器公共基础层
+    tech_stack:
+        id: 51229a22-c252-4234-9e49-0ed0ee28eae9
+        title: 产物查看器公共基础层

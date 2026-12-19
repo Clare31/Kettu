@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: renderer/automation/routines
+title: 定时任务（例程）页面与调度配置
+scope:
+    - src/renderer/src/features/routines/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8bc20a33-2360-4986-967b-a08aadd9805a
+kk_cards:
+    architecture_design:
+        id: aed137d6-eab3-4c0d-b7c8-c7d508a2c955
+        title: 定时任务（例程）页面与调度配置
+    coding_conventions:
+        id: 43815665-eac4-4124-af98-0dec54c9ccf8
+        title: 定时任务（例程）页面与调度配置
+    overview:
+        id: 47b76841-87d0-437c-a978-c7f947df643c
+        title: 定时任务（例程）页面与调度配置
+    tech_stack:
+        id: 8f3650a6-7b92-4b5f-a71d-9a8bc714dd09
+        title: 定时任务（例程）页面与调度配置

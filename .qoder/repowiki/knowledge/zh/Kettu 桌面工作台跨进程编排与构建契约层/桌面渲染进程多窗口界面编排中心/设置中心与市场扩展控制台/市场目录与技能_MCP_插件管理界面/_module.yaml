@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: renderer/settings_marketplace/marketplace
+title: 市场目录与技能/MCP/插件管理界面
+scope:
+    - src/renderer/src/features/marketplace/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/marketplace
+      reason: 市场页面通过 scope.request('market.checkMcp')、market.addSkill、market.openConnect 调用宿主市场服务。
+    - path: main_process/native_plugins
+      reason: 原生插件主页调用 window.kettu.nativePlugins.install/update/rollback/uninstall 管理签名插件生命周期。
+    - path: agent_host/plugins
+      reason: 市场插件操作通过 scope.request('plugins.inspect')、plugins.install、plugins.setEnabled 与 agent_host/plugins 的安装服务交互。
+kk_module_id: 6c0625fa-e448-4387-98ad-95219ffde2c6
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: e477eecf-2450-4f01-bbda-455f60c9845f
+        title: 市场目录与技能/MCP/插件管理界面
+    coding_conventions:
+        id: ed4ea114-a814-464b-94b3-992f203bccdb
+        title: 市场目录与技能/MCP/插件管理界面
+    overview:
+        id: f73b252e-db68-417f-9e75-b2a3069ef837
+        title: 市场目录与技能/MCP/插件管理界面
+    tech_stack:
+        id: 0f671404-5009-498a-a3fe-ea6cb2efe2d8
+        title: 市场目录与技能/MCP/插件管理界面

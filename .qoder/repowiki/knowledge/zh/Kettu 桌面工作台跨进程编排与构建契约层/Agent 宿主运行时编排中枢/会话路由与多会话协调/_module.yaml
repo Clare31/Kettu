@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: agent_host/session_coordination
+title: 会话路由与多会话协调
+scope:
+    - src/agent-host/sessions/
+    - src/agent-host/session-router/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/board
+      reason: 会话看板调用 host('sessions.taskLog')、sessions.taskOutput 与 sessions.stopTask 读取/终止后台命令任务。
+    - path: renderer/session/session_new
+      reason: 新建会话流程调用 host('sessions.prepare')、host('sessions.discard') 和 sessions.setConfigOption，由 agent_host/session_coordination 创建会话。
+kk_module_id: 57886e72-247b-4cb3-8122-68b59c157709
+kk_ordinal: 23
+kk_cards:
+    architecture_design:
+        id: 9dadff28-4abf-40ea-afe0-ed413c853cf4
+        title: 会话路由与多会话协调
+    coding_conventions:
+        id: 9b502a05-8604-4562-8989-1e5c45199657
+        title: 会话路由与多会话协调
+    overview:
+        id: 27d58946-56c6-4563-806d-5d618ae6cb70
+        title: 会话路由与多会话协调
+    tech_stack:
+        id: 72593360-afe3-4f58-bf75-233670ed99cc
+        title: 会话路由与多会话协调
+    unique_setup_and_commands:
+        id: f75a1223-fadb-48c9-ba4a-116f1390bc19
+        title: 会话路由与多会话协调

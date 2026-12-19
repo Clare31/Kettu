@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/session/session_entries
+title: 会话条目渲染与工具调用卡片体系
+scope:
+    - src/renderer/src/features/session/entries/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/session_coordination
+      reason: 会话条目通过 host('permissions.respond')、host('sessions.retry') 等调用，由 agent_host/session_coordination 处理会话与权限请求。
+kk_module_id: 51b31a2c-bc7b-4991-8230-cc0b9a1fa48c
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 11fad2d3-a401-4790-8b1a-455a5b82ab96
+        title: 会话条目渲染与工具调用卡片体系
+    coding_conventions:
+        id: 9cc3861e-6692-43ba-924e-eba6b1135338
+        title: 会话条目渲染与工具调用卡片体系
+    overview:
+        id: a43ad523-3cd0-46a3-ae6e-824a2d4936c3
+        title: 会话条目渲染与工具调用卡片体系
+    tech_stack:
+        id: c43ffc0e-3143-4fec-9867-7e9fe36f04b1
+        title: 会话条目渲染与工具调用卡片体系

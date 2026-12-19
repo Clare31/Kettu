@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/session/session_navigation
+title: 会话大纲导航与页内查找
+scope:
+    - src/renderer/src/features/session/outline/
+    - src/renderer/src/features/session/find/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 1d5f28d5-6f4b-4cc8-befc-1cff286c2f4c
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 762c47b9-bf50-4212-a993-b069b4d18659
+        title: 会话大纲导航与页内查找
+    coding_conventions:
+        id: a58e7b9b-a36c-4cd8-844d-3facc7d0df17
+        title: 会话大纲导航与页内查找
+    overview:
+        id: 852d8deb-5410-480f-add9-79f4c251dd9a
+        title: 会话大纲导航与页内查找
+    tech_stack:
+        id: ff608cda-aa2b-4f32-8c97-97239d195b05
+        title: 会话大纲导航与页内查找

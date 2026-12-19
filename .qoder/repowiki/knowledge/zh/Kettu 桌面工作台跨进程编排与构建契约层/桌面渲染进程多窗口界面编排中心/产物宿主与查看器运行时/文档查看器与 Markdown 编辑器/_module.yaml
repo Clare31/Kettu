@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/artifacts/viewers_document
+title: 文档查看器与 Markdown 编辑器
+scope:
+    - src/renderer/src/viewers/document/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 333855ce-c482-4e1a-be8c-cb4040e00171
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: b36b6fb1-b641-48c7-8f31-95b473aae270
+        title: 文档查看器与 Markdown 编辑器
+    coding_conventions:
+        id: 8ce54e86-c28e-4a42-a5e4-7edb2c743a36
+        title: 文档查看器与 Markdown 编辑器
+    overview:
+        id: e13f2188-d5ce-47bb-8a50-14147c898475
+        title: 文档查看器与 Markdown 编辑器
+    tech_stack:
+        id: cbba3a47-cc41-4109-9ea2-7bc53b005271
+        title: 文档查看器与 Markdown 编辑器

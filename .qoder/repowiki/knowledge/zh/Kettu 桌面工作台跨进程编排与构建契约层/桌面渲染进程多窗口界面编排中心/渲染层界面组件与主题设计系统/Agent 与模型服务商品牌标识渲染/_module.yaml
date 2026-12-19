@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/ui_kit/agent_provider_marks
+title: Agent 与模型服务商品牌标识渲染
+scope:
+    - src/renderer/src/components/agents/
+    - src/renderer/src/components/providers/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ca2e247a-1aa2-499d-a907-842e6cd1c4f6
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: ab63587c-d9dc-4996-8cf4-c0b2f1229ef6
+        title: Agent 与模型服务商品牌标识渲染
+    coding_conventions:
+        id: 58ac00c8-699b-4b11-a859-ad8d022f48d5
+        title: Agent 与模型服务商品牌标识渲染
+    overview:
+        id: ca2b0797-e4d5-42db-afbb-419870455979
+        title: Agent 与模型服务商品牌标识渲染
+    tech_stack:
+        id: 5ac822de-39c2-45dc-b994-4c7cd07ccc80
+        title: Agent 与模型服务商品牌标识渲染

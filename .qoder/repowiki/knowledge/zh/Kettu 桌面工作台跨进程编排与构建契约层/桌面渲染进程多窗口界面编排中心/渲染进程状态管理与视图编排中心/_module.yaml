@@ -1,0 +1,31 @@
+schema_version: 1
+module_path: renderer/renderer_state
+title: 渲染进程状态管理与视图编排中心
+scope:
+    - src/renderer/src/stores/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/bots
+      reason: stores/bots.ts 调用 host('bots.dispatch')、bots.sendChat、bots.channelsList 等，由 agent_host/bots 的 BotManager 调度 Bot。
+    - path: agent_host/artifacts/artifact_service
+      reason: stores/artifacts.ts 调用 host('artifacts.rename')、artifacts.delete、artifacts.restoreVersion，由 agent_host/artifacts/artifact_service 的产物存储处理。
+    - path: agent_host/providers
+      reason: stores/providers.ts 调用 host('providers.list') 获取服务商库，由 agent_host/providers 管理 Host 侧服务商配置。
+    - path: agent_host/usage
+      reason: stores/usage.ts 调用 host('usage.status')、host('usage.reimport') 与 usage.clearRecord，由 agent_host/usage 用量数据库返回统计。
+kk_module_id: 06eda24d-448c-4efe-b1bd-ef85f592747c
+kk_ordinal: 15
+kk_cards:
+    architecture_design:
+        id: f97870bf-37b9-4b09-9f1f-aa1745bc7cea
+        title: 渲染进程状态管理与视图编排中心
+    coding_conventions:
+        id: 00321b62-6593-4fbb-b5e5-b2befd8095cb
+        title: 渲染进程状态管理与视图编排中心
+    overview:
+        id: 08e42824-201c-43a9-852f-5db560eb9c51
+        title: 渲染进程状态管理与视图编排中心
+    tech_stack:
+        id: 80187b55-9dd1-4d94-9a68-60399cc92b76
+        title: 渲染进程状态管理与视图编排中心

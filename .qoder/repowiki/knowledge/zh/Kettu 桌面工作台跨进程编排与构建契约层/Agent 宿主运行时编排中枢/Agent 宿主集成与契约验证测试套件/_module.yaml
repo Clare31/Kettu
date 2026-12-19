@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: agent_host/host_integration_tests
+title: Agent 宿主集成与契约验证测试套件
+scope:
+    - src/agent-host/integration/
+    - src/agent-host/harnesses/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d8b28625-ac1a-485a-8602-d2e8d892c33d
+kk_ordinal: 31
+kk_cards:
+    architecture_design:
+        id: cec71825-a5f5-4e4e-9666-d184aef4997e
+        title: Agent 宿主集成与契约验证测试套件
+    coding_conventions:
+        id: a08b6e8f-8ef3-4024-982d-b45ec65b1950
+        title: Agent 宿主集成与契约验证测试套件
+    overview:
+        id: 6e75436f-0d2b-41c3-a12e-957947eb1012
+        title: Agent 宿主集成与契约验证测试套件
+    tech_stack:
+        id: 7b45e7d9-c138-4197-8c50-c75a57d8f198
+        title: Agent 宿主集成与契约验证测试套件
+    unique_setup_and_commands:
+        id: a745debd-8d0d-4ae2-90ab-d78e71488f2d
+        title: Agent 宿主集成与契约验证测试套件

@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/auto_compact
+title: Agent 自动压缩阈值配置读写
+scope:
+    - src/agent-host/auto-compact/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: ba71df1a-305d-4beb-9efc-48299b27d7c6
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 074c63af-a646-4039-aa7f-91d1b4ddbf90
+        title: Agent 自动压缩阈值配置读写
+    coding_conventions:
+        id: 9006cc84-8e24-438a-9b82-8f39f9f6dfd7
+        title: Agent 自动压缩阈值配置读写
+    overview:
+        id: 5f324a06-6299-4e5d-a498-5f52bfc98d62
+        title: Agent 自动压缩阈值配置读写
+    tech_stack:
+        id: c4b92a13-aa86-4cca-adc9-6db84c8b1767
+        title: Agent 自动压缩阈值配置读写

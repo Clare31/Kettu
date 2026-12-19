@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/acp_protocol/acp_v2_protocol
+title: ACP v2 协议连接与消息适配层
+scope:
+    - src/agent-host/acp/v2/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 46f2e026-07b3-49f2-bc10-c55b583c33e4
+kk_cards:
+    architecture_design:
+        id: b3b01c18-73b3-4278-9386-301f2a02af1d
+        title: ACP v2 协议连接与消息适配层
+    coding_conventions:
+        id: 4a8c3800-bc21-494a-bd89-2d1a685a91ad
+        title: ACP v2 协议连接与消息适配层
+    overview:
+        id: 79463273-9610-4331-9ed9-04e73991f8e6
+        title: ACP v2 协议连接与消息适配层
+    tech_stack:
+        id: 0657e17b-86f0-4d50-831b-584f3459c4fe
+        title: ACP v2 协议连接与消息适配层
+    unique_setup_and_commands:
+        id: 533db840-cda0-4929-a68e-6d9f38d931c6
+        title: ACP v2 协议连接与消息适配层

@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: agent_host/artifacts/artifact_service
+title: 产物 MCP 服务与存储层
+scope:
+    - src/agent-host/artifacts/service.ts
+    - src/agent-host/artifacts/store.ts
+    - src/agent-host/artifacts/tools.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 74aa5dec-a0af-4dee-b0e4-3a14dd993961
+kk_cards:
+    architecture_design:
+        id: a2a8b8aa-72a6-4097-9646-1ba77aa9d693
+        title: 产物 MCP 服务与存储层
+    coding_conventions:
+        id: 1fa79f49-67ec-4af8-b389-500bac351ec2
+        title: 产物 MCP 服务与存储层
+    overview:
+        id: dc34204f-767f-42c5-96ee-df12eb87157b
+        title: 产物 MCP 服务与存储层
+    tech_stack:
+        id: fa7ee5f6-3ded-420e-bb12-7f9da280c842
+        title: 产物 MCP 服务与存储层

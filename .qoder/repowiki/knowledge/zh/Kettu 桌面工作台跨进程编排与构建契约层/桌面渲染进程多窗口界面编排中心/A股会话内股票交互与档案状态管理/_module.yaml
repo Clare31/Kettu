@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/ashare
+title: A股会话内股票交互与档案状态管理
+scope:
+    - src/renderer/src/features/ashare/
+    - src/renderer/src/stores/stocks.ts
+    - src/renderer/src/stores/stock-memory.ts
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/ashare_research
+      reason: A股研究面板调用 host('sessions.summarizeStock')、host('sessions.setStockMemory')，由 agent_host/ashare_research 维护股票档案记忆。
+kk_module_id: 426583ea-9bbd-4862-a263-06b8c25c36f6
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: c4f3b5fb-3377-4555-8f66-b67d54da6882
+        title: A股会话内股票交互与档案状态管理
+    coding_conventions:
+        id: 30ce0a36-19bc-445b-a1be-1914a9a020cd
+        title: A股会话内股票交互与档案状态管理
+    overview:
+        id: f79e2d64-30e1-4880-8999-e035fbdd6e00
+        title: A股会话内股票交互与档案状态管理

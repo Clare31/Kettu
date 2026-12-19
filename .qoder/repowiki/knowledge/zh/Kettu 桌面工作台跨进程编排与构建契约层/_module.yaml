@@ -1,0 +1,77 @@
+schema_version: 1
+module_path: root
+title: Kettu 桌面工作台跨进程编排与构建契约层
+scope:
+    - README.md
+    - README.zh-CN.md
+    - CONTRIBUTING.md
+    - SECURITY.md
+    - ROADMAP.md
+    - ROADMAP.zh-CN.md
+    - AGENTS.md
+    - CLAUDE.md
+    - package.json
+    - pnpm-workspace.yaml
+    - pnpm-lock.yaml
+    - tsconfig.json
+    - tsconfig.node.json
+    - tsconfig.web.json
+    - tsconfig.tools.json
+    - electron.vite.config.ts
+    - electron-builder.yml
+    - electron-builder.mac-signed.yml
+    - vitest.config.mts
+    - vite.viewers.config.mts
+    - eslint.config.mjs
+    - components.json
+    - .gitignore
+    - .editorconfig
+    - .prettierrc.yaml
+    - .prettierignore
+    - .github/
+    - patches/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: d4e2b00a-0cb6-4095-854b-48fa836734b4
+kk_cards:
+    architecture_design:
+        id: 0d2affa2-6689-421c-a3ad-eb4bd13303b8
+        title: Kettu 桌面工作台跨进程编排与构建契约层
+    coding_conventions:
+        id: 6f6d9558-099b-4956-91d7-2acabb19040c
+        title: Kettu 桌面工作台跨进程编排与构建契约层
+    overview:
+        id: c63cce3c-1e83-4483-a1cc-d4819461acb4
+        title: Kettu 桌面工作台跨进程编排与构建契约层
+    tech_stack:
+        id: d69d1dc7-4931-44fe-9c3a-87d5ad6f351f
+        title: Kettu 桌面工作台跨进程编排与构建契约层
+    unique_setup_and_commands:
+        id: edf05071-372c-4a7c-aaea-a8449e29516b
+        title: Kettu 桌面工作台跨进程编排与构建契约层
+    build_system:
+        id: 2c616bda-d165-4c3e-9ca5-7f656889fba2
+        title: Kettu 桌面工作台的 electron-vite 构建、electron-builder 分发与 GitHub Actions 发布流水线
+    configuration_system:
+        id: 62c5fecc-ded5-4f3a-b109-be33ca52b1bf
+        title: Kettu 分层配置系统：settings.json 单一事实源 + 代理原生配置原地补丁 + 净化环境变量
+    dependency_management:
+        id: 9567c66f-a49e-4026-92a0-ada2ec333ca9
+        title: Kettu 桌面应用的 pnpm 工作区依赖声明、补丁与运行时装载策略
+    error_handling:
+        id: eb9e99e8-f7a0-402a-a796-51606724e9ad
+        title: 跨进程错误协议与分层错误处理：PortError 码表、HostError、ErrorBoundary 与 Result 联合类型
+    frontend_style:
+        id: 96f35f8b-9b3b-4a21-9b76-721c6a546e77
+        title: Kettu 渲染进程的风格体系：Tailwind v4 令牌化主题、shadcn/Base UI 组件与受校验的颜色约束
+    logging_system:
+        id: bf6dda77-cd27-4f19-bb89-ca45b0fdfbd4
+        title: Kettu 跨进程 JSONL 日志系统：共享进程日志核心、脱敏、轮转与 verbose 细分记录
+kk_repo_cards:
+    - build_system
+    - configuration_system
+    - dependency_management
+    - error_handling
+    - frontend_style
+    - logging_system

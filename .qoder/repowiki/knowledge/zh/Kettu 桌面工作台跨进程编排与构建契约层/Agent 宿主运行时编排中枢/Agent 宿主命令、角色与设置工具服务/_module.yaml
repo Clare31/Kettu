@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: agent_host/commands_roles_settings
+title: Agent 宿主命令、角色与设置工具服务
+scope:
+    - src/agent-host/commands/
+    - src/agent-host/roles/
+    - src/agent-host/settings/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/session/session_entries
+      reason: 会话设置变更条目调用 host('settings.answerChange') 与 settings.undoChange，由 agent_host/commands_roles_settings 的设置工具服务处理。
+kk_module_id: 1d322d20-f577-4fa6-9069-cf4aa9441473
+kk_ordinal: 32
+kk_cards:
+    architecture_design:
+        id: b4a5c31d-2df5-42cf-b80f-0799beb12110
+        title: Agent 宿主命令、角色与设置工具服务
+    coding_conventions:
+        id: e693f171-dbe8-4cfa-ba7e-6c5998d72c7e
+        title: Agent 宿主命令、角色与设置工具服务
+    overview:
+        id: 90c98282-92d5-4c4d-b8ac-6280e6b16542
+        title: Agent 宿主命令、角色与设置工具服务
+    tech_stack:
+        id: ebfceed5-7298-4c93-8a92-b04eeb0b5699
+        title: Agent 宿主命令、角色与设置工具服务

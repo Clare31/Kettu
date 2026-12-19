@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/load_monitor
+title: 主机负载监测与采样
+scope:
+    - src/agent-host/load/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 3904b4da-ffbf-42c5-94d7-b0ac910f545a
+kk_ordinal: 29
+kk_cards:
+    architecture_design:
+        id: 97810120-69e0-4d2b-bb83-17dd32de6ce9
+        title: 主机负载监测与采样
+    coding_conventions:
+        id: 315f38e9-3e77-4637-b15e-cc6e3dc18beb
+        title: 主机负载监测与采样
+    overview:
+        id: 5f8a4a42-438b-420f-8768-f62005456020
+        title: 主机负载监测与采样
+    tech_stack:
+        id: ea2a5385-504d-4635-95e6-bf76c82ac5bd
+        title: 主机负载监测与采样
+    unique_setup_and_commands:
+        id: 87700a0b-0e15-4c53-b2c8-4af3e5031ffa
+        title: 主机负载监测与采样

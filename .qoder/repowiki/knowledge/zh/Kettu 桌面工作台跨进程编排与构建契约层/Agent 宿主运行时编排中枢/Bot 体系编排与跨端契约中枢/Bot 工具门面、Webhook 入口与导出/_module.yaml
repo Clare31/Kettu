@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/bots/bot_surfaces
+title: Bot 工具门面、Webhook 入口与导出
+scope:
+    - src/agent-host/bots/tools.ts
+    - src/agent-host/bots/webhooks.ts
+    - src/agent-host/bots/export.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 13def20c-5025-435a-bb6b-0b3e0a8451c5
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: d2411ef4-d3be-4d30-9ba9-daf85fb2e42a
+        title: Bot 工具门面、Webhook 入口与导出
+    coding_conventions:
+        id: 6f3aec61-395b-46de-8c3b-af7d0a641653
+        title: Bot 工具门面、Webhook 入口与导出
+    overview:
+        id: d58dc51f-5732-4215-aa8d-c8a64ef83252
+        title: Bot 工具门面、Webhook 入口与导出
+    tech_stack:
+        id: b07a8117-aad6-4367-860d-8277339bebe1
+        title: Bot 工具门面、Webhook 入口与导出

@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: native
+title: 原生设备与宿主辅助进程
+scope:
+    - native/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 4c950433-3b4d-4cc8-8ec4-c4cdda93fb08
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 38fc08f9-b1ac-4d4b-9e52-e5af2bbc9657
+        title: 原生设备与宿主辅助进程
+    coding_conventions:
+        id: f94f0de9-79d9-4c75-8a09-e539dee67b32
+        title: 原生设备与宿主辅助进程
+    overview:
+        id: 273ceb52-5925-4e7a-9b8c-a6b25ddd6205
+        title: 原生设备与宿主辅助进程
+    tech_stack:
+        id: 9662ba0b-9cf5-47ec-bcb5-c58f5fe0e331
+        title: 原生设备与宿主辅助进程
+    unique_setup_and_commands:
+        id: 46e3af97-c085-470b-93ad-ce256b86ce96
+        title: 原生设备与宿主辅助进程

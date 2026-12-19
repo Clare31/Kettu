@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/pi_runtime
+title: Pi Agent 运行时驱动与 RPC 桥接
+scope:
+    - src/agent-host/pi/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 2a1bfbf0-ce91-4f06-98ae-cc829880122e
+kk_ordinal: 11
+kk_cards:
+    architecture_design:
+        id: 7a7d47f0-9562-46c9-b5de-03b4e365e9c8
+        title: Pi Agent 运行时驱动与 RPC 桥接
+    coding_conventions:
+        id: 9ffa813b-7aeb-4e59-b6a1-bd1b70223cd8
+        title: Pi Agent 运行时驱动与 RPC 桥接
+    overview:
+        id: 1e9ed5d1-1b86-41a7-adf3-009a708a4d06
+        title: Pi Agent 运行时驱动与 RPC 桥接
+    tech_stack:
+        id: 5302672e-732d-410e-9c82-85ab69bbcbc6
+        title: Pi Agent 运行时驱动与 RPC 桥接

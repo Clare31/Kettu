@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: main_process/browser/browser_signins
+title: 浏览器登录态迁移服务
+scope:
+    - src/main/browser/signins/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8f7e9e2c-997a-4a79-85ec-58d2be948995
+kk_cards:
+    architecture_design:
+        id: ce432539-5e1c-4b71-aca1-138b2fde81ee
+        title: 浏览器登录态迁移服务
+    coding_conventions:
+        id: ad9a3c1b-e13d-41e0-a4f4-5ad854a9b1a9
+        title: 浏览器登录态迁移服务
+    overview:
+        id: fd2c9c0e-3a0f-422c-bb3a-6543368c7881
+        title: 浏览器登录态迁移服务
+    tech_stack:
+        id: b8116e67-4cd8-400e-ae93-ffe58c7cd7e4
+        title: 浏览器登录态迁移服务
+    unique_setup_and_commands:
+        id: 95ea17db-993e-485a-9605-075c5145e028
+        title: 浏览器登录态迁移服务

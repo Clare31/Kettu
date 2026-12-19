@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/settings_marketplace/settings
+title: 设置中心界面
+scope:
+    - src/renderer/src/features/settings/
+source_files: []
+depends_on: []
+related_to:
+    - path: main_process/native_plugins
+      reason: 设置页通过 window.kettu.nativePlugins.onChanged 监听原生插件状态快照变化。
+    - path: agent_host/auto_compact
+      reason: 自动压缩设置行通过 request('agents.autoCompact') 与 agents.setAutoCompact 读写阈值，由 agent_host/auto_compact 解析改写 harness 配置。
+kk_module_id: 8657e35c-392d-4c1e-98cf-354dab0be785
+kk_cards:
+    architecture_design:
+        id: a088da2b-1fda-4a6c-815d-ddbd2fcadd72
+        title: 设置中心界面
+    coding_conventions:
+        id: 5eaea3fd-2eea-4b0f-9ab1-5f725d73f511
+        title: 设置中心界面
+    overview:
+        id: da9314ac-3ed9-44b9-9bf8-f99823b4ae53
+        title: 设置中心界面

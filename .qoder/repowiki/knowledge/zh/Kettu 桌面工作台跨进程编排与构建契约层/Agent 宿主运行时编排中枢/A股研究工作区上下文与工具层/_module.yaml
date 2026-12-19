@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/ashare_research
+title: A股研究工作区上下文与工具层
+scope:
+    - src/agent-host/ashare/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 736834cb-27a2-4ff4-8026-5316fe7fe857
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: b2e218c4-fa87-4b1a-8ad5-98e2197fbbec
+        title: A股研究工作区上下文与工具层
+    coding_conventions:
+        id: fcdf40ca-b917-4efb-b996-663684118abe
+        title: A股研究工作区上下文与工具层
+    overview:
+        id: 4aab4677-9b39-4220-bd9b-1c207c8477cd
+        title: A股研究工作区上下文与工具层
+    tech_stack:
+        id: 417d6c7d-9803-4e68-8b18-1baceee8b649
+        title: A股研究工作区上下文与工具层

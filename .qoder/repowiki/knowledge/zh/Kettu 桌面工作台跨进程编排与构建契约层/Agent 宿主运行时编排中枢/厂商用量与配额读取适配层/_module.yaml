@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/vendor_usage
+title: 厂商用量与配额读取适配层
+scope:
+    - src/agent-host/vendor-usage/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 020b7cba-9dad-48d9-9060-883066630164
+kk_ordinal: 26
+kk_cards:
+    architecture_design:
+        id: f43a544f-64d4-4b85-be46-9060aca6b0f1
+        title: 厂商用量与配额读取适配层
+    coding_conventions:
+        id: 79b4aa08-a7f8-47e5-a50c-c2c9fb61cc1a
+        title: 厂商用量与配额读取适配层
+    overview:
+        id: a56e5d94-173f-48d5-a1b2-feabd1051847
+        title: 厂商用量与配额读取适配层
+    tech_stack:
+        id: 7729f977-15d5-423c-9371-ad596d06b894
+        title: 厂商用量与配额读取适配层
+    unique_setup_and_commands:
+        id: 157106de-a9da-471f-ab73-f9bcbc5b975c
+        title: 厂商用量与配额读取适配层

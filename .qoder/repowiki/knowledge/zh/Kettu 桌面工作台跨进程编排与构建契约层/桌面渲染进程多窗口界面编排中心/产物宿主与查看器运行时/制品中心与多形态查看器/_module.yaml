@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/artifacts/artifacts_feature
+title: 制品中心与多形态查看器
+scope:
+    - src/renderer/src/features/artifacts/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/artifacts/artifact_service
+      reason: 制品页面调用 host('artifacts.saveBack')、artifacts.comments、artifacts.file 读写版本内容与评论，由 artifact_service 承接。
+kk_module_id: 368370ba-ff9b-4185-b7af-bad181534752
+kk_cards:
+    architecture_design:
+        id: 2c8c7cba-cfba-4c4f-988c-0998149487af
+        title: 制品中心与多形态查看器
+    coding_conventions:
+        id: 067e9ba2-23a0-4f85-897b-459e728f5b77
+        title: 制品中心与多形态查看器
+    overview:
+        id: a5c288e1-e7b2-4e41-bf98-9542e4d6b26d
+        title: 制品中心与多形态查看器
+    tech_stack:
+        id: 448deb6d-17d1-47c0-83a8-b4c1ab076305
+        title: 制品中心与多形态查看器

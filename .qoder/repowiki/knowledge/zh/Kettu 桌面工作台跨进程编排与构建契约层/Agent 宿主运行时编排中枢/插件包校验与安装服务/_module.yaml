@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/plugins
+title: 插件包校验与安装服务
+scope:
+    - src/agent-host/plugins/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: c3a97cbd-af39-4d00-a117-6e39bb83a250
+kk_ordinal: 19
+kk_cards:
+    architecture_design:
+        id: 74fad8c3-4cf2-4418-b9a4-ce6aa6b6d257
+        title: 插件包校验与安装服务
+    coding_conventions:
+        id: 34a5becf-a79b-4c52-8d8c-f3c3e1f5b7f3
+        title: 插件包校验与安装服务
+    overview:
+        id: bd78a4c1-e023-416e-a36e-be5ff524c0da
+        title: 插件包校验与安装服务
+    tech_stack:
+        id: 43911e3a-f00a-4c06-9081-f6927e5893e6
+        title: 插件包校验与安装服务

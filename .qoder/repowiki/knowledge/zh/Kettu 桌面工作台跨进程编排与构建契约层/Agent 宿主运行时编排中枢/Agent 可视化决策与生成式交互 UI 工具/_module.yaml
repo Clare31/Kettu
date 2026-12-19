@@ -1,0 +1,29 @@
+schema_version: 1
+module_path: agent_host/decision_genui
+title: Agent 可视化决策与生成式交互 UI 工具
+scope:
+    - src/agent-host/decision/
+    - src/agent-host/genui/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/session/session_cards
+      reason: 决策卡与 GenUI 卡片通过 host('decisions.answer')、host('genui.submit') 与 agent_host/decision_genui 的决策/GenUI 工具交互。
+kk_module_id: 92c404bc-4360-4308-949f-478ad022a004
+kk_ordinal: 33
+kk_cards:
+    architecture_design:
+        id: 3245d223-397a-4cde-9b9a-a16aaaf98292
+        title: Agent 可视化决策与生成式交互 UI 工具
+    coding_conventions:
+        id: 51654d8d-2c35-416e-93b1-08f2cab59fb0
+        title: Agent 可视化决策与生成式交互 UI 工具
+    overview:
+        id: 209952ab-74cb-485d-b828-fc55c388654e
+        title: Agent 可视化决策与生成式交互 UI 工具
+    tech_stack:
+        id: dc97f288-0392-455e-a0df-e8795bddc1d2
+        title: Agent 可视化决策与生成式交互 UI 工具
+    unique_setup_and_commands:
+        id: a9d68798-de11-4aae-8135-c46bc2ee43db
+        title: Agent 可视化决策与生成式交互 UI 工具

@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/sidebar_navigation
+title: 侧边栏导航、全局搜索与概览页
+scope:
+    - src/renderer/src/features/sidebar/
+    - src/renderer/src/features/search/
+    - src/renderer/src/features/overview/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 9f383170-f5a6-46b4-be54-a17c8d884297
+kk_ordinal: 4
+kk_cards:
+    architecture_design:
+        id: 637d4fb1-b083-4c36-9797-ed2f3adb7c5c
+        title: 侧边栏导航、全局搜索与概览页
+    coding_conventions:
+        id: 96f0a6d4-26ab-4a95-9315-7c15b8273fc4
+        title: 侧边栏导航、全局搜索与概览页
+    overview:
+        id: b8560fb9-0e57-4dbf-be97-a5978cd19f4f
+        title: 侧边栏导航、全局搜索与概览页
+    tech_stack:
+        id: 8165b8bf-2f92-4199-a9b6-3089724f4578
+        title: 侧边栏导航、全局搜索与概览页

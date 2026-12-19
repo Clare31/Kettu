@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: main_process/native_plugins
+title: 客户端原生插件生命周期与签名分发
+scope:
+    - src/main/native-plugins/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8fc9dba0-cb2b-4c83-b135-68202de03cab
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: aadfd3e3-90ad-4d17-854f-ff82712f0d06
+        title: 客户端原生插件生命周期与签名分发
+    coding_conventions:
+        id: 1d8cef0a-a455-4951-ac70-bd28e3a1faed
+        title: 客户端原生插件生命周期与签名分发
+    overview:
+        id: 057737a6-2ea6-4e1d-9916-6ecb14c5deba
+        title: 客户端原生插件生命周期与签名分发
+    tech_stack:
+        id: 07cce16f-0b20-4c1a-986a-cd558b65c42d
+        title: 客户端原生插件生命周期与签名分发

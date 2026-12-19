@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: agent_host/bots/bot_channels
+title: Bot外部渠道接入与连接管理
+scope:
+    - src/agent-host/bots/channels/
+    - src/agent-host/bots/channel-chats.ts
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 30cba18c-9002-4ec0-bdf7-e419a2769949
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: efe4bed3-4e74-4add-8b1d-f55ff5015e77
+        title: Bot外部渠道接入与连接管理
+    coding_conventions:
+        id: 93acc5ef-b999-456f-aaa1-cac002eb088a
+        title: Bot外部渠道接入与连接管理
+    overview:
+        id: 451ce01d-e5f2-44e6-8ffa-06d4736359a8
+        title: Bot外部渠道接入与连接管理
+    tech_stack:
+        id: 8e99ebb7-3b15-423b-9265-68a05194184e
+        title: Bot外部渠道接入与连接管理

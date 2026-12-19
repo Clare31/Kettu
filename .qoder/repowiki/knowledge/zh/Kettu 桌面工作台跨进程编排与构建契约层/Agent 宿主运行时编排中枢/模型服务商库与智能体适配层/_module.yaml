@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/providers
+title: 模型服务商库与智能体适配层
+scope:
+    - src/agent-host/providers/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 883df5e8-5a86-4087-959d-ed666302be45
+kk_ordinal: 20
+kk_cards:
+    architecture_design:
+        id: 25623e43-297c-4069-b56f-64e3e1c0d31b
+        title: 模型服务商库与智能体适配层
+    coding_conventions:
+        id: 7760b928-df60-4161-827a-51262f943330
+        title: 模型服务商库与智能体适配层
+    overview:
+        id: 89a0aa4d-ef6c-4863-affd-08c13a5852cd
+        title: 模型服务商库与智能体适配层
+    tech_stack:
+        id: 03d0b911-0637-4fcb-8272-c4ff1f1c90dc
+        title: 模型服务商库与智能体适配层

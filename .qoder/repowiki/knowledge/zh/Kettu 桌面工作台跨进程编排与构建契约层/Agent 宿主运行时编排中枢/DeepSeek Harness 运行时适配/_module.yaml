@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/dsh_runtime
+title: DeepSeek Harness 运行时适配
+scope:
+    - src/agent-host/dsh/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: f28de95a-e10f-4907-ac9a-46de433d3787
+kk_ordinal: 9
+kk_cards:
+    architecture_design:
+        id: 31fd2785-bc78-448e-a5d7-aeecf0c7acfd
+        title: DeepSeek Harness 运行时适配
+    coding_conventions:
+        id: 7ebf3e65-6d0e-4c36-92ab-15c7e3ccb829
+        title: DeepSeek Harness 运行时适配
+    overview:
+        id: 53a1fa0e-d0c3-46e7-b2c1-50949dd76f16
+        title: DeepSeek Harness 运行时适配
+    tech_stack:
+        id: 1279f29e-d7d1-4481-91b4-7e325894ef59
+        title: DeepSeek Harness 运行时适配

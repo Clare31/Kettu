@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/memory
+title: 主机记忆存储与记忆工具
+scope:
+    - src/agent-host/memory/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 4a6c97c3-87d4-44f2-9376-c764c6440ad0
+kk_ordinal: 16
+kk_cards:
+    architecture_design:
+        id: c422aa4e-90e6-4300-b1d2-5375c504265c
+        title: 主机记忆存储与记忆工具
+    coding_conventions:
+        id: 80450e80-7218-4bb3-a43f-6085b7464579
+        title: 主机记忆存储与记忆工具
+    overview:
+        id: 5de9d38d-fc0b-4eba-92d6-1a2a614345a2
+        title: 主机记忆存储与记忆工具
+    tech_stack:
+        id: 86b1463f-480f-4d8c-bdcc-b6866cc8f62f
+        title: 主机记忆存储与记忆工具

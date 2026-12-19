@@ -1,0 +1,28 @@
+schema_version: 1
+module_path: agent_host/search
+title: 会话搜索索引与检索服务
+scope:
+    - src/agent-host/search/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/sidebar_navigation
+      reason: 全窗口搜索的 use-conversation-hits 调用 hostAt('sessions.search')，由 agent_host/search 的会话检索索引返回命中。
+kk_module_id: 92e142b7-b384-4c49-82ff-2be9df1d5ab7
+kk_ordinal: 22
+kk_cards:
+    architecture_design:
+        id: 4288b470-3bf4-4f55-9ce4-8856a2f1b14e
+        title: 会话搜索索引与检索服务
+    coding_conventions:
+        id: 126ace59-9181-4e79-bc13-8f5d93d30bb9
+        title: 会话搜索索引与检索服务
+    overview:
+        id: a096247b-656c-4b83-bc53-d8144dd49e4f
+        title: 会话搜索索引与检索服务
+    tech_stack:
+        id: 47347dae-65e0-464e-8fe1-eeb0931d0dcf
+        title: 会话搜索索引与检索服务
+    unique_setup_and_commands:
+        id: 98c4d94c-0252-4970-8ea2-334554359981
+        title: 会话搜索索引与检索服务

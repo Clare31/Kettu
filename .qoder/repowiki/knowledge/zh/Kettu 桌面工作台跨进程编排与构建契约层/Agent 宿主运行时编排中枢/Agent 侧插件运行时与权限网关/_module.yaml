@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: agent_host/plugin_runtime
+title: Agent 侧插件运行时与权限网关
+scope:
+    - src/agent-host/plugin-runtime/
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/plugin_views
+      reason: 插件视图通过 HostRequest 调用 plugins.viewData 与 plugins.viewAction，由 agent_host/plugin_runtime 委派给插件宿主执行。
+kk_module_id: 4c9472c9-680e-410d-ba04-570fe189d8af
+kk_ordinal: 18
+kk_cards:
+    architecture_design:
+        id: 945a5ae2-4b12-4060-9541-7b6028a84dc9
+        title: Agent 侧插件运行时与权限网关
+    coding_conventions:
+        id: 0c082191-e55b-4735-a827-5b4c1110f225
+        title: Agent 侧插件运行时与权限网关
+    overview:
+        id: 4044c621-0386-4415-a31c-3a64b29b0f51
+        title: Agent 侧插件运行时与权限网关
+    tech_stack:
+        id: 75ea3228-4bf0-4de4-b041-99b032e6b663
+        title: Agent 侧插件运行时与权限网关

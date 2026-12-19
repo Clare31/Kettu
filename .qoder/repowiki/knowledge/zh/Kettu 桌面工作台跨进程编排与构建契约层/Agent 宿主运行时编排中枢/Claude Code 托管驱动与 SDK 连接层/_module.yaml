@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/claude_runtime
+title: Claude Code 托管驱动与 SDK 连接层
+scope:
+    - src/agent-host/claude/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 4778a3b4-2233-4bd5-98c6-d0d137037a0d
+kk_ordinal: 6
+kk_cards:
+    architecture_design:
+        id: 32cee8b7-6e10-41bb-89cf-ab9f9f3e9095
+        title: Claude Code 托管驱动与 SDK 连接层
+    coding_conventions:
+        id: 0141a815-cc24-47bd-9622-f390a4e2df4a
+        title: Claude Code 托管驱动与 SDK 连接层
+    overview:
+        id: 109fa73e-e189-4208-8fa5-cf9a0ae555b5
+        title: Claude Code 托管驱动与 SDK 连接层
+    tech_stack:
+        id: c2e91b97-2dab-44cd-a10e-d795eeddef32
+        title: Claude Code 托管驱动与 SDK 连接层
+    unique_setup_and_commands:
+        id: c7a9da6a-ccb7-4183-827c-23e160886214
+        title: Claude Code 托管驱动与 SDK 连接层

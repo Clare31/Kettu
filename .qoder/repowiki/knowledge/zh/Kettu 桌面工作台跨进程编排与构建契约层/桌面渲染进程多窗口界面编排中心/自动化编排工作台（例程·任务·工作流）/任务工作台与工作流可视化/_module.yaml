@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/automation/tasks
+title: 任务工作台与工作流可视化
+scope:
+    - src/renderer/src/features/tasks/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 8aae6b93-33f6-4717-aacf-8f65982ffaf7
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 367edc58-e3d6-4729-93f2-40157bcbe52c
+        title: 任务工作台与工作流可视化
+    coding_conventions:
+        id: 083af395-76a3-48a4-807b-616c2f7c112b
+        title: 任务工作台与工作流可视化
+    overview:
+        id: dceabb36-3e6e-4c43-abb4-6e75900ff809
+        title: 任务工作台与工作流可视化
+    tech_stack:
+        id: f49c07b2-6257-4daa-a959-c2896d197a95
+        title: 任务工作台与工作流可视化

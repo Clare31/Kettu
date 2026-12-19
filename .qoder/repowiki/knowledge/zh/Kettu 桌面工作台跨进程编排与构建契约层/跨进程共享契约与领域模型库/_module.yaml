@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: shared
+title: 跨进程共享契约与领域模型库
+scope:
+    - src/shared/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 137c6562-a6a1-49f3-8ede-350210b970bb
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 940a6396-767e-444d-b5c3-66c0032e7226
+        title: 跨进程共享契约与领域模型库
+    coding_conventions:
+        id: e1bf7ba0-cb66-460e-8eac-0edc0b99bdf6
+        title: 跨进程共享契约与领域模型库
+    overview:
+        id: 31198efe-ef00-4902-884c-44d654d74cc6
+        title: 跨进程共享契约与领域模型库
+    tech_stack:
+        id: c696cf58-e015-420b-b899-d07daa101d41
+        title: 跨进程共享契约与领域模型库
+    unique_setup_and_commands:
+        id: d6ec3200-5d3e-401e-9441-0b1589a2bf30
+        title: 跨进程共享契约与领域模型库

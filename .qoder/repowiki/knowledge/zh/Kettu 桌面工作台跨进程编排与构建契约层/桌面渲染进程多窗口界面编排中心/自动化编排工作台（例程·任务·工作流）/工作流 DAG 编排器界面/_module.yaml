@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: renderer/automation/workflows
+title: 工作流 DAG 编排器界面
+scope:
+    - src/renderer/src/features/workflows/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 99fdbf8c-9620-4045-9926-7ef150ea3879
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: e40092ed-e2d8-4bc1-9e71-f56e180a6244
+        title: 工作流 DAG 编排器界面
+    coding_conventions:
+        id: e8b971d9-aac4-46b4-8a78-fe237a5a7f6a
+        title: 工作流 DAG 编排器界面
+    overview:
+        id: 266df30d-9530-4c3d-96a7-3107732be080
+        title: 工作流 DAG 编排器界面
+    tech_stack:
+        id: f73e9a25-601c-4975-9229-0df52f54f436
+        title: 工作流 DAG 编排器界面

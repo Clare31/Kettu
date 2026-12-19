@@ -1,0 +1,24 @@
+schema_version: 1
+module_path: renderer/session/session_cards
+title: 会话决策卡与 GenUI 卡片渲染
+scope:
+    - src/renderer/src/features/session/decision/
+    - src/renderer/src/features/session/genui/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: b2cd613a-60b8-400e-beb4-9a6d58163994
+kk_ordinal: 7
+kk_cards:
+    architecture_design:
+        id: 17233533-e7f9-4889-831a-a63cda45b839
+        title: 会话决策卡与 GenUI 卡片渲染
+    coding_conventions:
+        id: e878d8aa-d4ec-412b-8d8f-c2cb503922e7
+        title: 会话决策卡与 GenUI 卡片渲染
+    overview:
+        id: 2ab20e5e-90ec-41bf-ae0b-89891d12c4ce
+        title: 会话决策卡与 GenUI 卡片渲染
+    tech_stack:
+        id: 9edbe2a1-585f-4a19-925b-2ea4875e7d84
+        title: 会话决策卡与 GenUI 卡片渲染

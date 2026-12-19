@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: renderer/monitoring_usage
+title: 用量统计与模型请求监控
+scope:
+    - src/renderer/src/features/usage/
+    - src/renderer/src/features/requests/
+source_files: []
+depends_on: []
+related_to:
+    - path: agent_host/model_requests
+      reason: 请求监控页面调用 host('sessions.modelRequests') 与 sessions.modelRequestRaw，由 agent_host/model_requests 分页读取模型请求记录。
+kk_module_id: 8c126c32-d3b2-4e5f-aedd-41cf44535a5c
+kk_ordinal: 14
+kk_cards:
+    architecture_design:
+        id: ed8126f0-b7e0-4551-973e-7cbbbdbcd76d
+        title: 用量统计与模型请求监控
+    coding_conventions:
+        id: e4c2c571-6dd6-414c-b004-37156bfb3bff
+        title: 用量统计与模型请求监控
+    overview:
+        id: 980a7f8c-4ed4-4d8f-89a2-8912d7a8cef0
+        title: 用量统计与模型请求监控
+    tech_stack:
+        id: cbee0809-e44b-452d-a86a-79eac5c45d54
+        title: 用量统计与模型请求监控

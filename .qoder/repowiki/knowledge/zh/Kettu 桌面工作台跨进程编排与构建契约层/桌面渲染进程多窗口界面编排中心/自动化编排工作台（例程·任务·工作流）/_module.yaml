@@ -1,0 +1,22 @@
+schema_version: 1
+module_path: renderer/automation
+title: 自动化编排工作台（例程·任务·工作流）
+scope:
+    - src/renderer/src/features/routines/
+    - src/renderer/src/features/tasks/
+    - src/renderer/src/features/workflows/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7c865d51-d20c-494a-8db5-ddb12a3a0816
+kk_ordinal: 13
+kk_cards:
+    architecture_design:
+        id: fd486790-516e-4719-9388-301268ef8aef
+        title: 自动化编排工作台（例程·任务·工作流）
+    coding_conventions:
+        id: 2952ca9d-6121-47f0-9c66-1c2673ab1f6c
+        title: 自动化编排工作台（例程·任务·工作流）
+    overview:
+        id: c579908e-24f1-4beb-b8f8-f2c3501dfa32
+        title: 自动化编排工作台（例程·任务·工作流）

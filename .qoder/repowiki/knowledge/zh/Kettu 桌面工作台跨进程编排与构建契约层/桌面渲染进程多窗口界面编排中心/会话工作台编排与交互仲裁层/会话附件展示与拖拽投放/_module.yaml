@@ -1,0 +1,20 @@
+schema_version: 1
+module_path: renderer/session/session_attachments
+title: 会话附件展示与拖拽投放
+scope:
+    - src/renderer/src/features/session/attachments/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 73a50715-aa82-4f59-82f9-9c5f69ee472a
+kk_ordinal: 5
+kk_cards:
+    architecture_design:
+        id: 63587b0c-45b9-4922-aeac-ae4d6a798b39
+        title: 会话附件展示与拖拽投放
+    coding_conventions:
+        id: 88e158e8-fc53-4a21-814f-0dfc509969ba
+        title: 会话附件展示与拖拽投放
+    overview:
+        id: e461e4f8-869b-43e5-907f-8f982b5574a9
+        title: 会话附件展示与拖拽投放

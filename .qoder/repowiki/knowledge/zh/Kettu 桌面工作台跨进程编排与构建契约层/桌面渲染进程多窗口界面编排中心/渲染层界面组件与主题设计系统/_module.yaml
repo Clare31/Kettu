@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/ui_kit
+title: 渲染层界面组件与主题设计系统
+scope:
+    - src/renderer/src/components/
+    - src/renderer/src/hooks/
+    - src/renderer/src/styles/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 7709b9b2-281b-47c3-89ac-11dd6235b601
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: c4f275f4-6804-4316-b337-a8950d980b55
+        title: 渲染层界面组件与主题设计系统
+    coding_conventions:
+        id: e5545984-828f-4b4c-af0a-4f07579ac317
+        title: 渲染层界面组件与主题设计系统
+    overview:
+        id: ec68a9fd-29e7-4c12-8021-18a6198dff13
+        title: 渲染层界面组件与主题设计系统
+    tech_stack:
+        id: 390d466a-5163-43cb-8e23-d202f8521aee
+        title: 渲染层界面组件与主题设计系统

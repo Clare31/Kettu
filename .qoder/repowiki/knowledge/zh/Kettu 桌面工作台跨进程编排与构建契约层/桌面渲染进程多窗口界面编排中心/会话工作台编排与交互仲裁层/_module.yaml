@@ -1,0 +1,25 @@
+schema_version: 1
+module_path: renderer/session
+title: 会话工作台编排与交互仲裁层
+scope:
+    - src/renderer/src/features/session/
+    - src/renderer/src/features/side-chat/
+    - src/renderer/src/features/prompt-cache/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: 25e97f53-43fd-40f5-a379-f88259456a43
+kk_ordinal: 3
+kk_cards:
+    architecture_design:
+        id: b437b3e1-0111-49b3-9f20-cb226f9af3cb
+        title: 会话工作台编排与交互仲裁层
+    coding_conventions:
+        id: d2ab18be-5d41-4b98-9c74-d0f4d1394c0b
+        title: 会话工作台编排与交互仲裁层
+    overview:
+        id: a6efab3c-dd8e-401a-98fa-c8745891507c
+        title: 会话工作台编排与交互仲裁层
+    tech_stack:
+        id: 95b15e29-f049-46fe-8edd-825898e1721a
+        title: 会话工作台编排与交互仲裁层

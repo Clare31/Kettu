@@ -1,0 +1,23 @@
+schema_version: 1
+module_path: agent_host/artifacts
+title: 产物能力注册与内容格式协同中枢
+scope:
+    - src/agent-host/artifacts/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: a3fbbef0-17b1-418e-b647-d1c1cc20ebf0
+kk_ordinal: 2
+kk_cards:
+    architecture_design:
+        id: 4b863881-9924-4d8f-a532-1eb1b726ea7d
+        title: 产物能力注册与内容格式协同中枢
+    coding_conventions:
+        id: 85f6e0be-4a57-4b84-a128-cddf12191773
+        title: 产物能力注册与内容格式协同中枢
+    overview:
+        id: 1deb3aec-1886-46eb-aea3-fa3c1287b17c
+        title: 产物能力注册与内容格式协同中枢
+    tech_stack:
+        id: 2c628f08-6494-4cb1-bbd0-0af618677012
+        title: 产物能力注册与内容格式协同中枢

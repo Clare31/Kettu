@@ -1,0 +1,27 @@
+schema_version: 1
+module_path: main_process/browser/browser_origin_policy
+title: 内置浏览器导航源与安全策略
+scope:
+    - src/main/browser/origins.ts
+    - src/main/browser/policy.ts
+    - src/main/browser/console-errors.ts
+source_files: []
+depends_on: []
+related_to:
+    - path: renderer/settings_marketplace/settings
+      reason: allowed-sites.ts 调用 window.kettu.browser.allowedSites 与 removeAllowedSite，对应 browser_origin_policy 的来源许可策略。
+kk_module_id: 7dd05aa0-774c-4905-9951-26893aa676b4
+kk_ordinal: 1
+kk_cards:
+    architecture_design:
+        id: 503a23a4-f670-4e0f-a77c-af10cb95ea08
+        title: 内置浏览器导航源与安全策略
+    coding_conventions:
+        id: 8db83e05-89a3-4e28-b097-40e11e8a3b10
+        title: 内置浏览器导航源与安全策略
+    overview:
+        id: e0d595f9-f710-43e4-b36a-c60ddc171ddd
+        title: 内置浏览器导航源与安全策略
+    tech_stack:
+        id: 6346829d-9a31-40f7-af3b-fcdad5bfb7c3
+        title: 内置浏览器导航源与安全策略

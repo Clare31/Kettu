@@ -1,0 +1,26 @@
+schema_version: 1
+module_path: agent_host/file_access
+title: macOS 隐私文件访问授权与全盘访问探测
+scope:
+    - src/agent-host/file-access/
+source_files: []
+depends_on: []
+related_to: []
+kk_module_id: efefb818-df61-4e17-9314-f2807645a894
+kk_ordinal: 28
+kk_cards:
+    architecture_design:
+        id: 110ee572-3535-4561-b6db-0d776d0de3fe
+        title: macOS 隐私文件访问授权与全盘访问探测
+    coding_conventions:
+        id: b31369b4-77dd-41a7-852f-79320e1a5685
+        title: macOS 隐私文件访问授权与全盘访问探测
+    overview:
+        id: 7a15e739-58c4-4b2c-838c-bf4d2582f2d1
+        title: macOS 隐私文件访问授权与全盘访问探测
+    tech_stack:
+        id: 7074f8ee-4b39-45a3-9dd1-c6344ac9cad2
+        title: macOS 隐私文件访问授权与全盘访问探测
+    unique_setup_and_commands:
+        id: eb30b392-179d-4988-b543-d77dd6cc24cb
+        title: macOS 隐私文件访问授权与全盘访问探测
