@@ -5,9 +5,7 @@ scope:
     - src/renderer/src/features/artifacts/
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/artifacts/artifact_service
-      reason: 制品页面调用 host('artifacts.saveBack')、artifacts.comments、artifacts.file 读写版本内容与评论，由 artifact_service 承接。
+related_to: []
 kk_module_id: 368370ba-ff9b-4185-b7af-bad181534752
 kk_cards:
     architecture_design:

@@ -7,11 +7,7 @@ scope:
     - src/renderer/src/features/split/
 source_files: []
 depends_on: []
-related_to:
-    - path: main_process/browser
-      reason: 内嵌浏览器窗格调用 window.kettu.browser 的 show/navigate/setBounds/find 等 API，由 main_process/browser 的内置浏览器运行时处理。
-    - path: main_process/browser/browser_signins
-      reason: 登录态对话框 sign-ins-dialog.tsx 调用 window.kettu.signIns.sites/bring/cancel，由 browser_signins 服务迁移本机 Cookie。
+related_to: []
 kk_module_id: 41a8ebbf-344d-40ff-a3c0-2642f3d7bd10
 kk_ordinal: 10
 kk_cards:

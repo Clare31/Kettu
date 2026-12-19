@@ -20,19 +20,13 @@
 - [tools/harness-checks/check.mjs](file://tools/harness-checks/check.mjs)
 - [tools/harness-checks/common.mjs](file://tools/harness-checks/common.mjs)
 - [tools/harness-checks/report.mjs](file://tools/harness-checks/report.mjs)
-- [tools/harness-checks/acp.mjs](file://tools/harness-checks/acp.mjs)
 - [tools/harness-checks/claude-code.mjs](file://tools/harness-checks/claude-code.mjs)
 - [tools/harness-checks/claude-fields.mjs](file://tools/harness-checks/claude-fields.mjs)
 - [tools/harness-checks/codex.mjs](file://tools/harness-checks/codex.mjs)
 - [tools/harness-checks/codex-schema.mjs](file://tools/harness-checks/codex-schema.mjs)
-- [tools/harness-checks/deepseek.mjs](file://tools/harness-checks/deepseek.mjs)
-- [tools/harness-checks/cline-sdk.mjs](file://tools/harness-checks/cline-sdk.mjs)
-- [tools/harness-checks/opencode-server.mjs](file://tools/harness-checks/opencode-server.mjs)
-- [tools/harness-checks/qoder-cn.mjs](file://tools/harness-checks/qoder-cn.mjs)
-- [tools/harness-checks/autohand.mjs](file://tools/harness-checks/autohand.mjs)
-- [tools/harness-checks/muse.mjs](file://tools/harness-checks/muse.mjs)
 - [tools/harness-checks/hosted.mjs](file://tools/harness-checks/hosted.mjs)
 - [tools/harness-checks/kettu.mjs](file://tools/harness-checks/kettu.mjs)
+- [tools/harness-checks/package.json](file://tools/harness-checks/package.json)
 - [tools/lint/eslint-plugin.mjs](file://tools/lint/eslint-plugin.mjs)
 - [tools/lint/color-literals.mjs](file://tools/lint/color-literals.mjs)
 - [tools/lint/css-colors.mjs](file://tools/lint/css-colors.mjs)
@@ -40,6 +34,7 @@
 - [tools/lint/contrast.mjs](file://tools/lint/contrast.mjs)
 - [tools/lint/test-hygiene.mjs](file://tools/lint/test-hygiene.mjs)
 - [tools/testing/projects.mjs](file://tools/testing/projects.mjs)
+- [tools/testing/projects.d.mts](file://tools/testing/projects.d.mts)
 - [tools/build/integrity.ts](file://tools/build/integrity.ts)
 - [tools/build/page-runtime.ts](file://tools/build/page-runtime.ts)
 - [tools/build/pdfjs-data.ts](file://tools/build/pdfjs-data.ts)
@@ -68,7 +63,6 @@
 - [src/agent-host/usage/prices.json](file://src/agent-host/usage/prices.json)
 - [src/agent-host/claude/sdk.ts](file://src/agent-host/claude/sdk.ts)
 - [src/agent-host/codex/app-server.schema.json](file://src/agent-host/codex/app-server.schema.json)
-- [src/agent-host/cline/cline-host.ts](file://src/agent-host/cline/cline-host.ts)
 - [src/agent-host/mcp-router/router.test.ts](file://src/agent-host/mcp-router/router.test.ts)
 - [src/agent-host/plugin-runtime/client.test.ts](file://src/agent-host/plugin-runtime/client.test.ts)
 - [src/agent-host/plugin-runtime/files.test.ts](file://src/agent-host/plugin-runtime/files.test.ts)
@@ -99,7 +93,7 @@
 1. [概述](#概述)
 2. [tools 目录全景](#tools-目录全景)
 3. [fake-agent：脚本化测试智能体](#fake-agent脚本化测试智能体)
-4. [harness-checks：协议与版本兼容检查](#harness-checks协议与版本兼容检查)
+4. [harness-checks：Claude Agent SDK 与 Codex 版本巡检](#harness-checksclaude-agent-sdk-与-codex-版本巡检)
 5. [lint：静态校验工具链](#lint静态校验工具链)
 6. [testing：Vitest 项目划分](#testingvitest-项目划分)
 7. [build：构建期插件](#build构建期插件)
@@ -127,7 +121,7 @@
 `tools/` 是一组**独立的 Node.js 工程脚本**，不参与应用运行时打包，但贯穿开发、测试、构建、发版与合规的全过程。它们与 `src/` 的关系可以概括为三类：
 
 1. **测试替身**：`fake-agent` 用脚本化 ACP 智能体替代真实模型，驱动开发与自动化测试。
-2. **质量闸门**：`lint`、`testing`、`build` 在 `pnpm lint`、`pnpm test`、`pnpm build` 中强制执行规则；`harness-checks` 在 CI 中独立巡检外部智能体版本。
+2. **质量闸门**：`lint`、`testing`、`build` 在 `pnpm lint`、`pnpm test`、`pnpm build` 中强制执行规则；`harness-checks` 在 CI 中独立巡检 Claude Agent SDK 与 Codex 的版本兼容性。
 3. **发版供应链**：`workflow`、`harnesses`、`usage`、`contributors`、`brand` 负责签名、公证、版本清单、价格快照、贡献者墙与安装包视觉资产。
 
 所有工具目录都以私有 ESM 包形式存在（`"type": "module"`、`"private": true`），可直接用 Node.js 运行，且多数保持零第三方依赖。仓库要求 Node.js `>=22.13`，并通过 `pnpm` 脚本入口统一调用。
@@ -146,7 +140,7 @@
 graph TB
     subgraph Tools["tools 目录"]
         FA["fake-agent<br/>脚本化 ACP 智能体"]
-        HC["harness-checks<br/>协议与版本巡检"]
+        HC["harness-checks<br/>Claude 与 Codex 版本巡检"]
         LT["lint<br/>ESLint 插件与静态检查"]
         TS["testing<br/>Vitest 项目成员"]
         BD["build<br/>Vite 构建插件"]
@@ -182,9 +176,9 @@ graph TB
 | 目录 | 定位 | 主要入口/文件 | 被谁调用 |
 | --- | --- | --- | --- |
 | `tools/fake-agent/` | 脚本化 ACP v1/v2 智能体，永不调用模型 | `main.ts`、`agent.ts`、`v2.ts`、`scenarios.ts` | 开发调试、`agent-host` 集成测试 |
-| `tools/harness-checks/` | 外部智能体版本与协议巡检 | `check.mjs`、`report.mjs`、各目标脚本 | `.github/workflows/harness-checks.yml`、手动运行 |
+| `tools/harness-checks/` | Claude Agent SDK 与 Codex 的版本兼容巡检 | `check.mjs`、`report.mjs`、`claude-code.mjs`、`codex.mjs` 等 11 个文件 | `.github/workflows/harness-checks.yml`、手动运行 |
 | `tools/lint/` | ESLint 自定义插件、CSS/颜色/对比度/测试卫生检查 | `eslint-plugin.mjs` 等 6 个脚本 | `pnpm lint` |
-| `tools/testing/` | Vitest 项目成员清单 | `projects.mjs` | `vitest.config.mts`、`test-hygiene.mjs` |
+| `tools/testing/` | Vitest 项目成员清单 | `projects.mjs`、`projects.d.mts` | `vitest.config.mts`、`test-hygiene.mjs` |
 | `tools/build/` | 构建期 Vite 插件 | `integrity.ts`、`page-runtime.ts`、`pdfjs-data.ts`、`third-party-notices.ts`、`viewer-parts.ts` | `electron.vite.config.ts`、`vite.viewers.config.mts` |
 | `tools/brand/` | 图标、托盘、README 组合标、DMG 背景 | `build.mjs`、`fox.mjs`、`dmg-layout.mjs` | 手动执行、发版准备 |
 | `tools/contributors/` | 贡献者墙与双语发布说明 | `core.mjs`、`update-readme.mjs`、`release-notes.mjs` | GitHub Actions、维护者手动运行 |
@@ -370,58 +364,71 @@ sequenceDiagram
 - [tools/fake-agent/scenarios.ts:1-46](file://tools/fake-agent/scenarios.ts#L1-L46)
 - [tools/fake-agent/v2.ts:1-20](file://tools/fake-agent/v2.ts#L1-L20)
 
-## harness-checks：协议与版本兼容检查
+## harness-checks：Claude Agent SDK 与 Codex 版本巡检
 
-`harness-checks` 解决一个现实问题：外部智能体（Claude Agent SDK、Codex、DeepSeek、Qoder CN、Autohand、Muse、OpenCode、Cline）的版本更新速度远超 Kettu 的发版节奏，而 ACP Registry 并不覆盖全部版本。该工具在独立工作流中**每 6 小时**运行一次，也可手动触发，且**不持有任何厂商凭据**——每个检查都停在“需要登录”的边界之前。
+`harness-checks` 解决一个现实问题：Claude Agent SDK 携带的 Claude Code CLI 与 Codex 的 app-server 协议更新速度远超 Kettu 的发版节奏，而 ACP Registry 并不覆盖这些版本。该工具在独立工作流中**每 6 小时**运行一次，也可手动触发，且**不持有任何厂商凭据**——每项检查都停在“需要登录”的边界之前。
 
 ### 设计原则
 
-- 通过 Vite 的模块运行器加载 Kettu 自己的 catalog、安装器、版本顺序与“首选接口”连接代码，确保**安装方式、版本范围与驱动行为与应用完全一致**。
-- npm 安装不带安装脚本；厂商二进制下载后用 SHA-256 校验。
+- 通过 Vite 的模块运行器加载 Kettu 自己的 catalog、安装器、版本比较与内置版本表，确保**安装方式、版本范围与版本顺序与应用完全一致**。
+- npm 安装不带安装脚本，装入独立目录；检查进程使用独立 HOME，只继承 `PATH`（Windows 另加系统变量），避免运行器的凭据与设置泄漏进检查。
 - 检查结果写入 `harness-checks` 工件，作为已发布兼容清单的输入。
-- 检查失败不会让工作流失败；只有工具自身出错才失败，避免把脚本故障误判为版本损坏。
+- 检查失败不会让工作流失败；只有工具自身出错（例如 `TypeError`、`ReferenceError`）才失败，避免把脚本故障误判为版本损坏。
 
 **章节来源**
-- [tools/harness-checks/README.md:1-12](file://tools/harness-checks/README.md#L1-L12)
+- [tools/harness-checks/README.md:1-6](file://tools/harness-checks/README.md#L1-L6)
+- [tools/harness-checks/check.mjs:20-26](file://tools/harness-checks/check.mjs#L20-L26)
+- [tools/harness-checks/check.mjs:180-200](file://tools/harness-checks/check.mjs#L180-L200)
+- [tools/harness-checks/common.mjs:52-79](file://tools/harness-checks/common.mjs#L52-L79)
+
+### 检查范围
+
+当前 `HARNESSES` 只登记两项：
+
+```js
+export const HARNESSES = [claudeCode, codex]
+```
+
+因此工件只产出 `claude-code` 与 `codex` 两类结果，不执行任何“首选接口”检查。`interfaces` 字段仍保留在工件结构中，但只为兼容历史报告，当前恒为空。
+
+**章节来源**
+- [tools/harness-checks/check.mjs:19-20](file://tools/harness-checks/check.mjs#L19-L20)
+- [tools/harness-checks/README.md:3-5](file://tools/harness-checks/README.md#L3-L5)
 
 ### 版本挑选规则
 
 | 规则 | 含义 |
 | --- | --- |
-| 范围内 | catalog 接受的范围：Claude Agent SDK 与 DeepSeek 的更新范围、Codex 从映射所依据的最老版本起、Qoder CN/Autohand/Muse 从 Kettu 内置版本起；首选接口使用 catalog 的 `checked` 范围及下一个大版本之前 |
-| 发布满 6 小时 | npm 已有全平台包后再检查；Muse 无发布时间，则以首次看到该版本的运行时间计 |
+| 范围内 | Claude Agent SDK 使用 catalog 的更新范围；Codex 使用 catalog 支持的版本范围 |
+| 发布满 6 小时 | npm 已有全平台包后再检查 |
 | 新版本 | 比历史检查过的都新，每次最多 3 个，最新优先；首次检查只取最新版本 |
 | 重试 | 上一次失败且仅失败一次的版本，下次再查；连续两次失败即标记为损坏 |
 
 历史结果来自同分支上一次成功运行的工件；没有工件或工件超过 90 天则重新开始。
 
 **章节来源**
-- [tools/harness-checks/README.md:14-38](file://tools/harness-checks/README.md#L14-L38)
+- [tools/harness-checks/README.md:7-14](file://tools/harness-checks/README.md#L7-L14)
+- [tools/harness-checks/check.mjs:22-27](file://tools/harness-checks/check.mjs#L22-L27)
+- [tools/harness-checks/check.mjs:134-168](file://tools/harness-checks/check.mjs#L134-L168)
 
 ### 检查目标与停止点
 
-| 目标 | 步骤 | 未登录时的停止点 |
+| Harness | 步骤 | 未登录时的停止点 |
 | --- | --- | --- |
-| Claude Agent SDK | `install`、`cli`、`initialize`、`types` | `initialize` 之后 |
-| Codex | `install`、`schema`、`initialize`、`models`、`thread` | 临时 `thread/start` 之后 |
-| DeepSeek Harness | `install`、`models`、`initialize`、`session` | 会话内本地命令之后 |
-| Qoder CN | `install`、`initialize`、`session` | `session/new` 返回需要登录 |
-| Autohand Code | `install`、`initialize`、`session` | `session/new` 返回需要登录 |
-| Muse Code | `download`、`initialize`、`session` | `session/new` 返回需要登录 |
-| OpenCode server | `install`、`initialize`、`options`、`session` | 创建并删除会话之后 |
-| Cline SDK | `install`、`initialize`、`session` | SDK 拒绝会话并提示需要登录 |
+| Claude Agent SDK | `install`、`cli`、`initialize`、`types` | `initialize` 之后：继续一轮需要登录 |
+| Codex | `install`、`schema`、`initialize`、`models`、`thread` | 临时 `thread/start` 之后：继续一轮需要登录 |
 
 具体检查内容：
 
-- **Claude Agent SDK**：按应用方式安装 SDK 但不带其自带 CLI；再按 SDK 声明的 `claudeCodeVersion` 安装对应 Claude Code；用 SDK 跑通 `initialize` 并核对版本、模型与命令；`types` 用 `src/agent-host/claude/sdk.ts` 对照新 SDK 声明，检查 Kettu 引用的字段是否仍被声明。
-- **Codex**：安装 `@openai/codex` 并核对 `codex --version`；用 `app-server generate-json-schema --experimental` 生成 schema，与 `src/agent-host/codex/app-server.schema.json` 的“裁剪版”比较——新增内容通过，缺失的方法/字段/变体/值失败；再验证 `initialize`、`model/list` 与临时 `thread/start`。
-- **DeepSeek**：按应用方式安装；用应用自身列出模型（未登录为空），再取 dsh 自启会话所用模型；启动 `dsh --profile sdk` 并在会话中运行 `/plan`。
-- **OpenCode server**：安装 `@opencode/cli` 但不执行安装脚本，运行平台包二进制并核对版本；由 Kettu 自己的连接启动 `opencode serve --stdio`；读取目录的 agent 与模型；创建并删除会话。
-- **Cline SDK**：安装 `cline`（带 `@cline/sdk`）；用 `src/agent-host/cline/cline-host.ts` 构建进程并由 Kettu 连接启动；请求会话，成功或明确提示需要登录都算通过。
-- **Qoder CN / Autohand / Muse**：npm 安装或按厂商发布清单下载并校验 SHA-256；ACP 模式应答协议版本 1 与自身版本；`session/new` 打开会话或返回 ACP 的 `auth_required` 都算通过。
+- **Claude Agent SDK**：`install` 按应用方式安装 SDK 但不带其自带 CLI；`cli` 按 SDK 声明的 `claudeCodeVersion` 从 npm 安装对应 Claude Code，并定位平台原生程序；`initialize` 通过 SDK 启动该程序，核对版本、模型与命令；`types` 用 `src/agent-host/claude/sdk.ts` 对照新 SDK 声明，检查 Kettu 引用的字段是否仍被声明。字段检查以范围内最老 SDK 为基线，只把“基线声明过、新版本不再声明”的字段视为失败。
+- **Codex**：`install` 安装 `@openai/codex` 并核对 `codex --version`；`schema` 用 `codex app-server generate-json-schema --experimental` 生成 schema，与 `src/agent-host/codex/app-server.schema.json` 的“裁剪版”比较——新增内容通过，缺失的方法/字段/变体/值失败；`initialize` 启动 `codex app-server` 并核对 user agent 中的版本；`models` 验证 `model/list` 返回模型；`thread` 验证临时 `thread/start` 返回线程。
 
 **章节来源**
-- [tools/harness-checks/README.md:26-46](file://tools/harness-checks/README.md#L26-L46)
+- [tools/harness-checks/README.md:16-24](file://tools/harness-checks/README.md#L16-L24)
+- [tools/harness-checks/claude-code.mjs:24-100](file://tools/harness-checks/claude-code.mjs#L24-L100)
+- [tools/harness-checks/claude-fields.mjs:1-8](file://tools/harness-checks/claude-fields.mjs#L1-L8)
+- [tools/harness-checks/codex.mjs:19-91](file://tools/harness-checks/codex.mjs#L19-L91)
+- [tools/harness-checks/codex-schema.mjs:18-21](file://tools/harness-checks/codex-schema.mjs#L18-L21)
 
 ### 结果工件
 
@@ -432,21 +439,30 @@ sequenceDiagram
 | `generatedAt` | 本次运行开始时间（ISO 8601） |
 | `commit` | 检出的代码提交 |
 | `results` | 每个 harness 各版本的最新结果，最多 20 条，按 harness 与版本倒序 |
-| `interfaces` | 首选接口结果，额外含 `protocol` 与 `beyondCatalog` |
+| `interfaces` | 兼容旧报告的字段，当前无首选接口检查，恒为空 |
 | `seen` | 无发布时间的厂商版本首次被看到的时间 |
 
 每条结果包含 `harness`、`version`、`publishedAt`、`status`、`step`、`log`（最多 4 KB）、`checkedAt`、`failures`。`failures >= 2` 表示连续失败两次，不再检查。
 
+`check.mjs` 用 `tracked` 集合只保留当前 `HARNESSES` 中的 `claude-code` 与 `codex`：
+
+- 上一轮工件里其他 harness 的 `results`、`interfaces` 与 `seen` 会在合并时被丢弃；
+- 用 `--only` 跳过某个 harness 时，保留它上一轮的 `results`；
+- 版本超出当前范围的结果会被过滤，每个 harness 最多保留最新 20 条。
+
 **章节来源**
-- [tools/harness-checks/README.md:48-83](file://tools/harness-checks/README.md#L48-L83)
+- [tools/harness-checks/README.md:26-67](file://tools/harness-checks/README.md#L26-L67)
+- [tools/harness-checks/check.mjs:48-62](file://tools/harness-checks/check.mjs#L48-L62)
+- [tools/harness-checks/check.mjs:108-131](file://tools/harness-checks/check.mjs#L108-L131)
 
 ### 连续失败与运行方式
 
 ```mermaid
 flowchart TD
     Start(["工作流启动"]) --> Prev["读取同分支上次成功工件"]
-    Prev --> Select["挑选版本: 范围内, 满 6 小时, 新版本, 失败重试"]
-    Select --> Install["npm 安装或厂商下载并校验 SHA-256"]
+    Prev --> Track["tracked 过滤: 只保留 claude-code 与 codex"]
+    Track --> Select["挑选版本: 范围内, 满 6 小时, 新版本, 失败重试"]
+    Select --> Install["npm 安装（不带安装脚本）"]
     Install --> Steps["按目标执行检查步骤"]
     Steps --> Pass{"全部通过?"}
     Pass -->|是| Record["记录 pass, failures 归零"]
@@ -460,12 +476,12 @@ flowchart TD
 ```
 
 **图表来源**
-- [tools/harness-checks/README.md:38-46](file://tools/harness-checks/README.md#L38-L46)
-- [tools/harness-checks/README.md:85-95](file://tools/harness-checks/README.md#L85-L95)
-- [tools/harness-checks/check.mjs](file://tools/harness-checks/check.mjs)
-- [tools/harness-checks/report.mjs](file://tools/harness-checks/report.mjs)
+- [tools/harness-checks/README.md:69-73](file://tools/harness-checks/README.md#L69-L73)
+- [tools/harness-checks/README.md:77-91](file://tools/harness-checks/README.md#L77-L91)
+- [tools/harness-checks/check.mjs:48-62](file://tools/harness-checks/check.mjs#L48-L62)
+- [tools/harness-checks/report.mjs:14-45](file://tools/harness-checks/report.mjs#L14-L45)
 
-当某版本连续失败两次，`report.mjs` 会开一个标题为 `Harness check fails: <harness> <version>` 的 Bug issue，附失败步骤与日志尾部；同一标题的 issue 只会存在一个。只有 `main` 分支会真正开 issue，其他分支只打印将要创建的内容。
+当某版本连续失败两次，`report.mjs` 会开一个标题为 `Harness check fails: <harness> <version>` 的 Bug issue，附失败步骤与日志尾部；同一标题的 issue 只会存在一个。`report.mjs` 只处理 `results` 中 `claude-code` 与 `codex` 的条目，不再读取 `interfaces`。只有 `main` 分支会真正开 issue，其他分支只打印将要创建的内容。
 
 常用命令：
 
@@ -473,46 +489,38 @@ flowchart TD
 | --- | --- |
 | 全量检查 | `node tools/harness-checks/check.mjs --out harness-checks.json` |
 | 单目标单版本 | `node tools/harness-checks/check.mjs --only codex --version <v> --out codex.json` |
-| 首选接口 | `node tools/harness-checks/check.mjs --only opencode --version <v> --out opencode.json` |
 | 预演 issue | `GH_REPO=KettuAI/Kettu node tools/harness-checks/report.mjs harness-checks.json --dry-run` |
 | 重写/比较 Codex schema | `node tools/harness-checks/codex-schema.mjs write/compare ...` |
 
 **章节来源**
-- [tools/harness-checks/README.md:97-120](file://tools/harness-checks/README.md#L97-L120)
+- [tools/harness-checks/README.md:69-91](file://tools/harness-checks/README.md#L69-L91)
+- [tools/harness-checks/report.mjs:38-46](file://tools/harness-checks/report.mjs#L38-L46)
 
 ### 脚本分工
 
-| 脚本 | 职责（依据 README 与目录结构） |
+`tools/harness-checks/` 当前共 11 个文件：
+
+| 文件 | 职责 |
 | --- | --- |
-| `check.mjs` | 运行入口、版本挑选、步骤编排与工件写出 |
-| `report.mjs` | 连续失败时创建/复用 issue |
-| `common.mjs` | 各检查共享的辅助逻辑 |
-| `acp.mjs` | 通用 ACP 模式检查（Qoder CN、Autohand、Muse 等） |
+| `README.md` | 检查范围、版本规则、工件字段与运行命令 |
+| `check.mjs` | 运行入口、版本挑选、步骤编排、`tracked` 过滤与工件写出 |
+| `common.mjs` | 日志、进程运行、npm 查询、JSON-RPC 客户端与检查环境 |
+| `report.mjs` | 连续失败时创建/复用 issue，只处理 `claude-code` 与 `codex` |
+| `kettu.mjs` | 通过 Vite 模块运行器加载 catalog、安装器、版本比较与 `BUNDLED` 版本表 |
+| `hosted.mjs` | 首选接口检查的共享上下文与 `beyondCatalog` 辅助；当前 `HARNESSES` 未启用此类检查 |
 | `claude-code.mjs` | Claude Agent SDK 的安装、CLI、初始化与类型检查编排 |
 | `claude-fields.mjs` | Kettu 引用的 SDK 字段与声明对照 |
-| `codex.mjs` | Codex 安装、初始化、模型与线程检查 |
+| `codex.mjs` | Codex 安装、schema、初始化、模型与线程检查 |
 | `codex-schema.mjs` | schema 裁剪的写入与比较 |
-| `deepseek.mjs` | DeepSeek Harness 的模型、初始化与会话检查 |
-| `cline-sdk.mjs` | Cline SDK 的安装、进程构建与会话检查 |
-| `opencode-server.mjs` | OpenCode server 的安装、连接、选项与会话检查 |
-| `qoder-cn.mjs`、`autohand.mjs`、`muse.mjs` | 各厂商特定安装/下载与 ACP 会话检查 |
-| `hosted.mjs`、`kettu.mjs` | 其余支撑脚本（托管目标与 Kettu 自有模块装载） |
+| `package.json` | 私有 ESM 包声明 |
+
+`kettu.mjs` 加载的模块固定为 catalog、安装器、命令查找、Node 版本判断、版本比较与 `BUNDLED`；它不再加载任何厂商连接代码，检查所需的“应用侧行为”只来自这些模块。
 
 **章节来源**
-- [tools/harness-checks/README.md:1-46](file://tools/harness-checks/README.md#L1-L46)
-- [tools/harness-checks/acp.mjs](file://tools/harness-checks/acp.mjs)
-- [tools/harness-checks/claude-code.mjs](file://tools/harness-checks/claude-code.mjs)
-- [tools/harness-checks/claude-fields.mjs](file://tools/harness-checks/claude-fields.mjs)
-- [tools/harness-checks/codex.mjs](file://tools/harness-checks/codex.mjs)
-- [tools/harness-checks/codex-schema.mjs](file://tools/harness-checks/codex-schema.mjs)
-- [tools/harness-checks/deepseek.mjs](file://tools/harness-checks/deepseek.mjs)
-- [tools/harness-checks/cline-sdk.mjs](file://tools/harness-checks/cline-sdk.mjs)
-- [tools/harness-checks/opencode-server.mjs](file://tools/harness-checks/opencode-server.mjs)
-- [tools/harness-checks/qoder-cn.mjs](file://tools/harness-checks/qoder-cn.mjs)
-- [tools/harness-checks/autohand.mjs](file://tools/harness-checks/autohand.mjs)
-- [tools/harness-checks/muse.mjs](file://tools/harness-checks/muse.mjs)
-- [tools/harness-checks/hosted.mjs](file://tools/harness-checks/hosted.mjs)
-- [tools/harness-checks/kettu.mjs](file://tools/harness-checks/kettu.mjs)
+- [tools/harness-checks/kettu.mjs:1-45](file://tools/harness-checks/kettu.mjs#L1-L45)
+- [tools/harness-checks/check.mjs:8-20](file://tools/harness-checks/check.mjs#L8-L20)
+- [tools/harness-checks/README.md:73-91](file://tools/harness-checks/README.md#L73-L91)
+- [tools/harness-checks/package.json:1-4](file://tools/harness-checks/package.json#L1-L4)
 
 ## lint：静态校验工具链
 
@@ -632,7 +640,7 @@ ESLint 不读样式表与标记文件，因此该脚本独立扫描 `src/rendere
 
 ## testing：Vitest 项目划分
 
-`tools/testing/projects.mjs` 是 `vitest.config.mts` 与 `test-hygiene.mjs` 的**唯一事实来源**，只导出两个显式清单，不使用粗粒度目录通配：
+`tools/testing/projects.mjs` 是 `vitest.config.mts` 与 `test-hygiene.mjs` 的**唯一事实来源**，只导出两个显式清单，不使用粗粒度目录通配；`projects.d.mts` 提供对应的类型声明。
 
 - `INTEGRATION_TESTS`：会启动完整 AgentHost、真实 git/子进程、QuickJS 引擎或多套接字加密网络服务器的重测试。
 - `ISOLATED_UNIT_TESTS`：会修改模块 mock、全局对象或 `process.env` 的单元测试，必须在隔离子线程中运行。
@@ -643,10 +651,13 @@ ESLint 不读样式表与标记文件，因此该脚本独立扫描 `src/rendere
 | --- | --- | --- | --- |
 | `unit` | 未被列入两个清单的普通单元测试 | 非隔离、追求速度 | 共享纯函数、解析器、校验器 |
 | `isolated` | `ISOLATED_UNIT_TESTS` | 隔离工作线程 | `bots/*`、`main/ipc`、`sqlite`、`process-tree`、`stores/*-isolation`、`artifact-runtime` |
-| `integration` | `INTEGRATION_TESTS` | 冷启动 fork、真实进程 | `agent-host/integration/**`、`sessions`、各连接测试、`plugin-runtime/*`、`plugin-host/plugins` |
+| `integration` | `INTEGRATION_TESTS` | 冷启动 fork、真实进程 | `agent-host/integration/**`、`sessions`、`claude/connection`、`pi/connection`、`acp/antigravity`、`session-router`、`plugin-runtime/*`、`plugin-host/plugins` |
+
+当前 `INTEGRATION_TESTS` 的连接测试只包含 `src/agent-host/claude/connection.test.ts`、`src/agent-host/pi/connection.test.ts` 与 `src/agent-host/acp/antigravity.test.ts`，不再包含 OpenCode 连接测试。
 
 **章节来源**
-- [tools/testing/projects.mjs:1-48](file://tools/testing/projects.mjs#L1-L48)
+- [tools/testing/projects.mjs:1-47](file://tools/testing/projects.mjs#L1-L47)
+- [tools/testing/projects.d.mts:1-2](file://tools/testing/projects.d.mts#L1-L2)
 - [package.json:20-50](file://package.json#L20-L50)
 - [vitest.config.mts](file://vitest.config.mts)
 - [tools/lint/test-hygiene.mjs:10-40](file://tools/lint/test-hygiene.mjs#L10-L40)
@@ -795,9 +806,11 @@ DMG 的 Finder 窗口布局由 `dmg-layout.mjs` 统一定义：640×420 点、�
 
 `update-versions.mjs` 在发版前刷新 `src/agent-host/harness-versions.json`，内容由三部分组成：
 
-1. **ACP Registry 裁剪版**：每个智能体只保留 `id`、`version` 与 `distribution`；`distribution` 仅保留 `npx.package`、`uvx.package` 与按平台排序的 `binary`（`archive`、`cmd`、`args`、`sha256`）。
-2. **`kettu` 自有版本**：Registry 未列出、由 Kettu 自行安装的 harness 版本，该工具原样保留。
+1. **ACP Registry 裁剪版**：`bundle()` 只接受 `claude-acp`、`codex-acp`、`pi-acp`、`gemini`、`antigravity-acp`、`omp` 六个条目。每个条目只保留 `id`、`version` 与 `distribution`；`distribution` 仅保留 `npx.package`、`uvx.package` 与按平台排序的 `binary`（`archive`、`cmd`、`args`、`sha256`）。Registry 当日清单缺少其中某个 id 时，该条目不会写入。
+2. **`kettu` 自有版本**：只保留 `claude-code`，即 Registry 未列出、由 Kettu 自行安装的 harness 版本；该工具原样保留已提交的版本。
 3. **`manifest` 签名兼容清单**：从下载服务取回，用应用内置的 `harnesses.current` 与 `harnesses.next` 公钥验证 Ed25519 签名；`sequence` 必须为正整数且不得低于已提交版本，否则保留旧清单。
+
+当前文件中的 Registry 条目为 `antigravity-acp`、`claude-acp`、`codex-acp`、`gemini`、`pi-acp`，`kettu` 中只有 `claude-code`；这正是“按当日 Registry 清单裁剪 + 只保留 claude-code 自有版本”的结果。
 
 其他约束：
 
@@ -806,7 +819,9 @@ DMG 的 Finder 窗口布局由 `dmg-layout.mjs` 统一定义：640×420 点、�
 - 清单签名使用 base64url 校验格式，签名长度必须为 64 字节。
 
 **章节来源**
-- [tools/harnesses/update-versions.mjs:1-177](file://tools/harnesses/update-versions.mjs#L1-L177)
+- [tools/harnesses/update-versions.mjs:62-80](file://tools/harnesses/update-versions.mjs#L62-L80)
+- [tools/harnesses/update-versions.mjs:82-150](file://tools/harnesses/update-versions.mjs#L82-L150)
+- [tools/harnesses/update-versions.mjs:160-189](file://tools/harnesses/update-versions.mjs#L160-L189)
 - [src/agent-host/harness-versions.json](file://src/agent-host/harness-versions.json)
 - [src/main/update-keys.json](file://src/main/update-keys.json)
 
@@ -928,7 +943,7 @@ flowchart TD
 **图表来源**
 - [src/agent-host/catalog.ts](file://src/agent-host/catalog.ts)
 - [src/agent-host/drivers.ts](file://src/agent-host/drivers.ts)
-- [tools/testing/projects.mjs:1-48](file://tools/testing/projects.mjs#L1-L48)
+- [tools/testing/projects.mjs:1-47](file://tools/testing/projects.mjs#L1-L47)
 
 ## 扩展：新增 Agent
 
@@ -940,7 +955,7 @@ flowchart TD
 2. **登记目录**：在 `src/agent-host/catalog.ts` 注册。catalog 是安装器与版本顺序的唯一来源，`harness-checks` 也直接加载它，因此任何“只在渲染层写死”的智能体都不会被巡检覆盖。
 3. **接入驱动**：若智能体使用 ACP，复用现有 ACP 驱动；若使用厂商私有协议，按下一节新增 `AgentDriver` 并在 `src/agent-host/drivers.ts` 注册。
 4. **版本与安装**：确保 `src/agent-host/harness-versions.json` 能表达其安装方式（Registry 的 `npx`/`uvx`/`binary`，或 `kettu` 自有版本）。若需要兼容清单放行新版本，同步签名清单流程。
-5. **巡检**：在 `tools/harness-checks/` 增加目标脚本，或在 `acp.mjs` 基础上组合；必要时更新 Codex schema 裁剪或 Claude 字段对照。
+5. **巡检**：在 `tools/harness-checks/` 为新 Agent 增加检查模块（参考 `claude-code.mjs` 与 `codex.mjs`），并在 `check.mjs` 的 `HARNESSES` 中登记；同时更新 README 的检查表、工件字段与 `report.mjs` 的显示名映射。若该 Agent 无法在未登录前验证或不需要 npm 安装，应明确写入“不在当前巡检范围”，不能只在渲染层补图标。
 6. **端到端验证**：用 `fake-agent` 的对应场景验证会话、权限、取消、历史与错误路径。
 
 ```mermaid
@@ -969,14 +984,14 @@ flowchart TD
 | 智能体有稳定 `id`、显示名、图标、安装方式与版本来源 | `src/agent-host/agents/<id>.ts` | catalog 单元测试；渲染层智能体选择器快照由 `pnpm typecheck` 覆盖 |
 | catalog 能列出该智能体、其安装器与版本顺序 | `src/agent-host/catalog.ts` | `harness-checks` 通过 Vite 模块运行器加载 catalog 验证 |
 | 会话能初始化、提示、取消、恢复/分叉 | `src/agent-host/drivers.ts` 或现有驱动 | `src/agent-host/integration/**` 集成测试；`fake-agent` 场景 |
-| 版本范围与首选接口可被巡检 | `tools/harness-checks/check.mjs` 与目标脚本 | 单版本 `--only` 运行；工件字段完整 |
+| 版本范围可被巡检 | `tools/harness-checks/check.mjs` 与目标检查模块 | 单版本 `--only` 运行；工件字段完整 |
 | 发版时版本清单包含该智能体 | `src/agent-host/harness-versions.json`、`tools/harnesses/update-versions.mjs` | 运行 `update-versions.mjs` 后 diff 仅含预期变化 |
 
 ### 验收清单
 
 - [ ] `pnpm typecheck` 与 `pnpm lint` 通过。
 - [ ] `fake-agent` 能完成一次该智能体协议下的完整轮次。
-- [ ] `harness-checks --only <id>` 在未登录边界前通过或给出预期停止点。
+- [ ] 若纳入巡检，`harness-checks --only claude-code|codex --version <v>` 能跑到“需要登录”边界；若未纳入，README 明确说明原因。
 - [ ] `harness-versions.json` 中该智能体的安装方式与 catalog 一致。
 - [ ] 渲染层图标、名称、登录状态与错误文案可正确展示。
 - [ ] 不在渲染层硬编码版本号或安装命令。
@@ -986,7 +1001,7 @@ flowchart TD
 - [src/agent-host/drivers.ts](file://src/agent-host/drivers.ts)
 - [src/agent-host/agents/claude-code.ts](file://src/agent-host/agents/claude-code.ts)
 - [src/agent-host/agents/opencode.ts](file://src/agent-host/agents/opencode.ts)
-- [tools/harness-checks/README.md:1-12](file://tools/harness-checks/README.md#L1-L12)
+- [tools/harness-checks/README.md:1-24](file://tools/harness-checks/README.md#L1-L24)
 
 ## 扩展：新增协议驱动
 
@@ -998,7 +1013,7 @@ flowchart TD
 2. **实现契约**：初始化与能力协商、会话创建/加载/恢复/分叉、提示与流式更新、取消、权限请求与应答、配置项、MCP 服务器、可用命令与技能、鉴权、用量、关闭与进程回收。
 3. **注册**：在 `src/agent-host/drivers.ts` 挂载，确保 catalog 中的智能体可以按协议解析到该驱动。
 4. **错误语义**：把对方的错误码映射为统一的“鉴权需要登录、额度不足、限流、内部错误、取消”等类别；`fake-agent` 的 `error`、`auth-required`、`out-of-credit`、`limit-stop` 场景可作为对照。
-5. **测试**：优先用 `fake-agent` 的 v1/v2/dual 三种协议模式覆盖；对真实二进制使用 `harness-checks` 做版本级巡检。
+5. **测试**：优先用 `fake-agent` 的 v1/v2/dual 三种协议模式覆盖；若驱动对应纳入巡检的 Claude Agent SDK 或 Codex 版本，再用 `harness-checks` 做版本级验证。
 
 ### 契约—实现—测试
 
@@ -1018,13 +1033,13 @@ flowchart TD
 - [ ] 权限撤回、拒绝、始终允许三类结果均被正确处理。
 - [ ] 鉴权失败能触发登录流程并在登录后重试成功。
 - [ ] 集成测试列入 `INTEGRATION_TESTS`，不污染快速 `unit` 池。
-- [ ] `harness-checks` 能在真实版本上跑到“需要登录”边界。
+- [ ] 若属于当前巡检范围，`harness-checks` 能在真实版本上跑到“需要登录”边界。
 
 **章节来源**
 - [src/agent-host/drivers.ts](file://src/agent-host/drivers.ts)
 - [tools/fake-agent/turn.ts:30-73](file://tools/fake-agent/turn.ts#L30-L73)
 - [tools/fake-agent/options.ts:1-46](file://tools/fake-agent/options.ts#L1-L46)
-- [tools/testing/projects.mjs:10-30](file://tools/testing/projects.mjs#L10-L30)
+- [tools/testing/projects.mjs:10-22](file://tools/testing/projects.mjs#L10-L22)
 
 ## 扩展：新增 MCP 服务器与 Skills
 
@@ -1394,7 +1409,7 @@ flowchart LR
 3. **静态检查**：`pnpm lint`（ESLint + 颜色 + 变量 + 对比度 + 测试卫生）。
 4. **测试**：`pnpm test:unit` 快速回归，`pnpm test:integration` 覆盖进程/网络/宿主边界。
 5. **构建**：`pnpm build` 验证 SRI、页面运行时、PDF.js 数据、第三方声明与 viewers 分片。
-6. **外部兼容**：`node tools/harness-checks/check.mjs --only <id> --version <v>`。
+6. **外部兼容**：`node tools/harness-checks/check.mjs --only claude-code|codex --version <v>`。
 7. **发版工具**：在预演环境运行 `update-versions.mjs`、`update-prices.mjs` 与签名脚本，确认无意外 diff。
 
 常见失败与定位：
@@ -1409,6 +1424,7 @@ flowchart LR
 | 构建报“某包无许可证” | 新依赖未声明 license | 补充声明或加入精确的 `KNOWN_LICENSES` |
 | macOS 公证失败 68 | 票据服务暂不可用 | `mac-stapler.mjs` 自动重试；仍失败则重跑 |
 | 清单验签失败 | 私钥与内置公钥不匹配 | 检查 `UPDATE_SIGNING_KEY` 与 `update-keys.json` |
+| `harness-checks` 工件出现旧 harness | 上一轮工件含已停用条目 | `check.mjs` 的 `tracked` 会丢弃非当前 `HARNESSES` 的 `results` 与 `seen`，无需手工清理 |
 | `pnpm install` 报缺少 `app-deps.mjs` | `tools/install` 仅有 `package.json` | 确认安装脚本是否随仓库提供 |
 
 **章节来源**
@@ -1420,13 +1436,14 @@ flowchart LR
 - [tools/build/third-party-notices.ts:140-200](file://tools/build/third-party-notices.ts#L140-L200)
 - [tools/workflow/mac-stapler.mjs:1-47](file://tools/workflow/mac-stapler.mjs#L1-L47)
 - [tools/workflow/sign-update-files.mjs:1-64](file://tools/workflow/sign-update-files.mjs#L1-L64)
+- [tools/harness-checks/check.mjs:48-62](file://tools/harness-checks/check.mjs#L48-L62)
 
 ## 结论
 
 `tools/` 不是附属脚本集合，而是 Kettu 的**工程契约执行层**：
 
 - `fake-agent` 把不确定的外部智能体变成可重复的测试输入；
-- `harness-checks` 把版本兼容从“发版后才发现”提前到“每 6 小时巡检”；
+- `harness-checks` 把 Claude Agent SDK 与 Codex 的版本兼容从“发版后才发现”提前到“每 6 小时巡检”，并且只保留这两类结果；
 - `lint` 与 `testing` 把设计规范、可访问性与测试卫生变成不可绕过的闸门；
 - `build` 把完整性、运行时、字体/字符映射与合规声明固化进产物；
 - `workflow`、`harnesses`、`usage`、`contributors`、`brand` 把发版、签名、价格、致谢与视觉资产纳入同一条可审计链路。

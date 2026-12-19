@@ -5,13 +5,7 @@ scope:
     - src/renderer/src/features/marketplace/
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/marketplace
-      reason: 市场页面通过 scope.request('market.checkMcp')、market.addSkill、market.openConnect 调用宿主市场服务。
-    - path: main_process/native_plugins
-      reason: 原生插件主页调用 window.kettu.nativePlugins.install/update/rollback/uninstall 管理签名插件生命周期。
-    - path: agent_host/plugins
-      reason: 市场插件操作通过 scope.request('plugins.inspect')、plugins.install、plugins.setEnabled 与 agent_host/plugins 的安装服务交互。
+related_to: []
 kk_module_id: 6c0625fa-e448-4387-98ad-95219ffde2c6
 kk_ordinal: 1
 kk_cards:

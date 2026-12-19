@@ -5,9 +5,7 @@ scope:
     - src/renderer/src/features/bots/
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/memory
-      reason: Bot 记忆视图调用 host('memory.list')、host('memory.save')、host('memory.remove')，由 agent_host/memory 读写 Markdown 记忆条目。
+related_to: []
 kk_module_id: 18f4c67c-f392-47f0-8bbc-f6bcc537a0bf
 kk_ordinal: 8
 kk_cards:

@@ -5,11 +5,9 @@ scope:
     - src/agent-host/routines/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/automation/routines
-      reason: 例程页面通过宿主 RPC 调用 host('routines.runs') 等 routines.* 方法读取运行记录，由 agent_host/routines 承接。
+related_to: []
 kk_module_id: 16b8dd73-15be-4dbf-ad59-df90ccf6f17b
-kk_ordinal: 21
+kk_ordinal: 17
 kk_cards:
     architecture_design:
         id: 5c1980c9-d91b-465b-bb44-af59ec1e8a12

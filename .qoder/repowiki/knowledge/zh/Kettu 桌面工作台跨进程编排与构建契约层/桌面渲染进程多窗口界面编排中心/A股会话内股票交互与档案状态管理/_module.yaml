@@ -7,9 +7,7 @@ scope:
     - src/renderer/src/stores/stock-memory.ts
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/ashare_research
-      reason: A股研究面板调用 host('sessions.summarizeStock')、host('sessions.setStockMemory')，由 agent_host/ashare_research 维护股票档案记忆。
+related_to: []
 kk_module_id: 426583ea-9bbd-4862-a263-06b8c25c36f6
 kk_ordinal: 5
 kk_cards:

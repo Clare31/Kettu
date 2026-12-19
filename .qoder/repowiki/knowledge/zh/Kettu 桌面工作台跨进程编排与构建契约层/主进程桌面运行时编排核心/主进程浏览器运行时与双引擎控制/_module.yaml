@@ -5,9 +5,7 @@ scope:
     - src/main/browser/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/settings_marketplace/settings
-      reason: 浏览器引擎设置调用 window.kettu.browser.externalTest/externalStatus/externalSetDefaultInstance 管理双引擎。
+related_to: []
 kk_module_id: 70d4c5cd-4211-4454-8af4-7cd470d42faf
 kk_ordinal: 1
 kk_cards:

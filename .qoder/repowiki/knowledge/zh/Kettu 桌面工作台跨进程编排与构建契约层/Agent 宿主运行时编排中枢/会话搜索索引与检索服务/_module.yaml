@@ -5,11 +5,9 @@ scope:
     - src/agent-host/search/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/sidebar_navigation
-      reason: 全窗口搜索的 use-conversation-hits 调用 hostAt('sessions.search')，由 agent_host/search 的会话检索索引返回命中。
+related_to: []
 kk_module_id: 92e142b7-b384-4c49-82ff-2be9df1d5ab7
-kk_ordinal: 22
+kk_ordinal: 18
 kk_cards:
     architecture_design:
         id: 4288b470-3bf4-4f55-9ce4-8856a2f1b14e

@@ -6,9 +6,7 @@ scope:
     - src/renderer/src/features/requests/
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/model_requests
-      reason: 请求监控页面调用 host('sessions.modelRequests') 与 sessions.modelRequestRaw，由 agent_host/model_requests 分页读取模型请求记录。
+related_to: []
 kk_module_id: 8c126c32-d3b2-4e5f-aedd-41cf44535a5c
 kk_ordinal: 14
 kk_cards:

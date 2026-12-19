@@ -7,9 +7,7 @@ scope:
     - src/main/browser/console-errors.ts
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/settings_marketplace/settings
-      reason: allowed-sites.ts 调用 window.kettu.browser.allowedSites 与 removeAllowedSite，对应 browser_origin_policy 的来源许可策略。
+related_to: []
 kk_module_id: 7dd05aa0-774c-4905-9951-26893aa676b4
 kk_ordinal: 1
 kk_cards:

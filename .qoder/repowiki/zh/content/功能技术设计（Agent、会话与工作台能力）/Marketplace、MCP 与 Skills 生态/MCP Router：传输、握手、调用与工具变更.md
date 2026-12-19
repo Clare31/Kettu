@@ -13,6 +13,8 @@
 - [project-mcp.ts](file://src/agent-host/project-mcp.ts)
 - [mcp-fingerprint.ts](file://src/shared/mcp-fingerprint.ts)
 - [mcp-insight.ts](file://src/shared/mcp-insight.ts)
+- [agents.ts](file://src/shared/agents.ts)
+- [host.ts](file://src/agent-host/host.ts)
 - [marketplace.ts](file://src/shared/marketplace.ts)
 - [router.test.ts](file://src/agent-host/mcp-router/router.test.ts)
 - [engine.test.ts](file://src/agent-host/mcp-router/engine.test.ts)
@@ -51,8 +53,11 @@ Router 的职责可以概括为四件事：
 
 关键路径是 `http://127.0.0.1:<port>/servers/<digest>`，桥接路径使用 `http://127.0.0.1:<port>/bridge/...` 并以 `Upgrade: kettu-mcp` 切换到按行传输。`<digest>` 是服务器 id 的 SHA-256 前 24 位十六进制，不泄露原始 id，也不需要转义。
 
+调用记录以按天分文件的 JSONL 持久化。读取历史时，`calls.ts` 用 `isStoredAgentId` 校验 `agentId`，因此已停用 Harness 产生的旧记录仍能被读出并保留在历史中；这项兼容只作用于读取，不改变 Router 的授权、也不意味着已停用 Agent 能重新发起调用。
+
 **章节来源**
 - [router.ts:1-60](file://src/agent-host/mcp-router/router.ts#L1-L60)
+- [calls.ts:1-30](file://src/agent-host/mcp-router/calls.ts#L1-L30)
 
 ## 在 Agent Host 中的位置与信任边界
 
@@ -103,6 +108,7 @@ graph TB
     subgraph "宿主注入"
         Market["marketplace.ts<br/>服务器档案与运行设置"]
         Insight["mcp-insight.ts<br/>常量与日志/状态类型"]
+        Agents["agents.ts<br/>当前与已停用 Agent 身份"]
         Fingerprint["mcp-fingerprint.ts<br/>工具指纹"]
         ProjectMcp["project-mcp.ts<br/>项目级服务器注册"]
     end
@@ -117,6 +123,7 @@ graph TB
     Engine --> Command
     Router --> Market
     Router --> Insight
+    Calls --> Agents
     ToolChanges --> Fingerprint
     ProjectMcp --> Market
 ```
@@ -125,6 +132,7 @@ graph TB
 - [router.ts:1-120](file://src/agent-host/mcp-router/router.ts#L1-L120)
 - [engine.ts:1-120](file://src/agent-host/mcp-router/engine.ts#L1-L120)
 - [transports.ts:1-30](file://src/agent-host/mcp-router/transports.ts#L1-L30)
+- [calls.ts:1-30](file://src/agent-host/mcp-router/calls.ts#L1-L30)
 
 **章节来源**
 - [router.ts:1-120](file://src/agent-host/mcp-router/router.ts#L1-L120)
@@ -141,7 +149,7 @@ graph TB
 | `Link` | `engine.ts` | 一个代理到该实例的连接；负责 era 识别、工具过滤、拒绝策略、调用结果判定 |
 | `Answers` | `answers.ts` | 缓存 `initialize`/`server/discover` 与列表首页答案，导出 `specDigest` |
 | `ToolChanges` | `tool-changes.ts` | 记录用户已接受的工具定义，检测新增/变更，决定 `hold` 或 `note` |
-| `McpCalls` | `calls.ts` | 每次调用写一行 JSONL，按天分文件，保留 30 天 |
+| `McpCalls` | `calls.ts` | 每次调用写一行 JSONL，按天分文件，保留 30 天；读取时用 `isStoredAgentId` 兼容已停用 Harness 的历史 `agentId` |
 | `startCommand` | `command.ts` | 按给定命令、参数、环境在指定目录启动子进程并回传 stderr |
 
 **章节来源**
@@ -149,7 +157,7 @@ graph TB
 - [engine.ts:30-130](file://src/agent-host/mcp-router/engine.ts#L30-L130)
 - [transports.ts:10-30](file://src/agent-host/mcp-router/transports.ts#L10-L30)
 - [answers.ts:1-30](file://src/agent-host/mcp-router/answers.ts#L1-L30)
-- [calls.ts:1-30](file://src/agent-host/mcp-router/calls.ts#L1-L30)
+- [calls.ts:1-170](file://src/agent-host/mcp-router/calls.ts#L1-L170)
 - [tool-changes.ts:1-30](file://src/agent-host/mcp-router/tool-changes.ts#L1-L30)
 
 ## 架构总览
@@ -472,19 +480,44 @@ stdio 服务器启动前还会检查 `folder` 是否存在且为目录，不存�
 - 非 `ok` 时的 `error`（压缩空白并截断到 `MCP_CALL_ERROR_CHARS`）；
 - 没有会话时，才保留 `folder`（最多 1024 字符）与 `app`。
 
-读取时，超过 8192 字节的行、字段类型不正确、`result` 不在枚举内的行都会被丢弃；`app` 还会经过 `terminalApp` 校验。
-
 `McpCalls.add` 通过串行 Promise 保证写入顺序；写入前创建目录、每天清理一次过期文件、以 `0600` 权限追加，并通知存储层。写入失败只记日志，不向调用方抛错。
 
 `list` 支持按服务器、起始时间、结束时间、失败过滤与工具名子串查询，默认每页大小受 `MCP_CALLS_PAGE` 限制，结果按时间倒序。
 
+#### 读取时的行校验与历史 `agentId` 兼容
+
+`readLine` 把无法确认来源的行当作“不是 Kettu 写的”而丢弃：空行、超过 8192 字节的行、非 JSON、非对象、`at`/`serverId`/`tool`/`ms`/`bytes` 类型不对、`result` 不在五种枚举内的行都会返回 `null`。`folder` 只在 `sessionId === null` 且为字符串时保留；`app` 还会经过 `terminalApp` 校验，不合法时只省略该字段，不影响同一行的其余内容。
+
+`agentId` 的校验是这一读取路径的兼容点：
+
+- `agentId` 为 `null` 是允许的（例如应用自身文件发起的桥接没有 Agent）；
+- 非 `null` 时，`readLine` 调用 `isStoredAgentId(agentId)`，而不是运行时的 `isAgentId`。
+
+`isStoredAgentId` 接受当前 `HARNESS_IDS` 与 `RETIRED_HARNESS_IDS` 中的 Harness id；对 `<harness>~<slug>` 形式的附加 Agent，还接受 `deepseek`、`codebuddy`、`zcode` 以及 `MULTI_AGENT_HARNESSES`（`claude-code`、`codex`、`antigravity`）下的 id。因此：
+
+- 已停用 Harness 的普通 Agent id（如 `opencode`）仍能通过校验；
+- 已停用 Harness 下曾经创建的附加 Agent（如 `deepseek~old`）也能通过校验；
+- 这些既有日志不会被当作损坏行丢弃，而会继续出现在历史调用中。
+
+需要区分写入与读取：新调用记录由宿主在调用结束时写入，`agentId` 取自当前会话的 Agent，或桥接头指定的 Agent（可能为 `null`，见 [host.ts:1358-1366](file://src/agent-host/host.ts#L1358-L1366)）；读取端点只展示已落盘的记录。`isStoredAgentId` 兼容**不参与** Router 的鉴权、会话授予、服务器路径或工具开关，也**不表示**已停用 Harness 的 Agent 仍能发起新的 MCP 调用。它只是让历史工具日志在集成下线后仍可读。
+
+真正无法识别的 `agentId`（既非当前也非已停用 Harness）仍会使整行被丢弃。
+
 > **与目标描述的差异**：`calls.ts` 只负责调用记录，不负责实例 stderr 日志。`McpServerLog` 与“每个服务器保留最近 4 份已结束实例日志”（`ENDED_LOGS = 4`）由 `router.ts` 实现；`logsOf` 返回实例 id、服务器 id、会话 id、目录、是否运行中与 stderr 文本。
 
 **章节来源**
-- [calls.ts:1-170](file://src/agent-host/mcp-router/calls.ts#L1-L170)
-- [router.ts:200-230](file://src/agent-host/mcp-router/router.ts#L200-L230)
-- [router.ts:600-660](file://src/agent-host/mcp-router/router.ts#L600-L660)
-- [router.ts:895-923](file://src/agent-host/mcp-router/router.ts#L895-L923)
+- [calls.ts:1-29](file://src/agent-host/mcp-router/calls.ts#L1-L29)
+- [calls.ts:35-54](file://src/agent-host/mcp-router/calls.ts#L35-L54)
+- [calls.ts:56-88](file://src/agent-host/mcp-router/calls.ts#L56-L88)
+- [calls.ts:101-129](file://src/agent-host/mcp-router/calls.ts#L101-L129)
+- [calls.ts:133-170](file://src/agent-host/mcp-router/calls.ts#L133-L170)
+- [agents.ts:56-64](file://src/shared/agents.ts#L56-L64)
+- [agents.ts:66-111](file://src/shared/agents.ts#L66-L111)
+- [agents.ts:175-196](file://src/shared/agents.ts#L175-L196)
+- [mcp-insight.ts:143-166](file://src/shared/mcp-insight.ts#L143-L166)
+- [router.ts:54-64](file://src/agent-host/mcp-router/router.ts#L54-L64)
+- [router.ts:560-580](file://src/agent-host/mcp-router/router.ts#L560-L580)
+- [router.ts:840-870](file://src/agent-host/mcp-router/router.ts#L840-L870)
 
 ### 答案缓存与 `specDigest`
 
@@ -665,7 +698,7 @@ sequenceDiagram
 - [engine.ts:300-520](file://src/agent-host/mcp-router/engine.ts#L300-L520)
 - [engine.ts:760-1001](file://src/agent-host/mcp-router/engine.ts#L760-L1001)
 - [answers.ts:90-159](file://src/agent-host/mcp-router/answers.ts#L90-L159)
-- [calls.ts:100-140](file://src/agent-host/mcp-router/calls.ts#L100-L140)
+- [calls.ts:101-129](file://src/agent-host/mcp-router/calls.ts#L101-L129)
 
 ### 示例报文
 
@@ -750,7 +783,7 @@ Router 会用一个旧协议结果回答，版本取“客户端请求版本”�
   "at": 0,
   "serverId": "example/server",
   "sessionId": "session-id",
-  "agentId": "claude",
+  "agentId": "claude-code",
   "tool": "search",
   "ms": 12,
   "bytes": 42,
@@ -758,7 +791,7 @@ Router 会用一个旧协议结果回答，版本取“客户端请求版本”�
 }
 ```
 
-记录不含参数与返回值；失败时额外带 `error`，没有会话时才带 `folder` 与 `app`。
+记录不含参数与返回值；失败时额外带 `error`，没有会话时才带 `folder` 与 `app`。`agentId` 可以为 `null`；读取历史时，非 `null` 的 `agentId` 通过 `isStoredAgentId` 校验，因此已停用 Harness 的旧记录仍会保留。
 
 ## 超时、消息大小与取消
 
@@ -777,7 +810,7 @@ Router 会用一个旧协议结果回答，版本取“客户端请求版本”�
 | 桥接单行 | 16 MB | `transports.ts` 的 `MAX_LINE_BYTES` | 缓冲区超限且无换行时销毁连接 |
 | 单服务器答案缓存 | 1 MB | `answers.ts` | 超过则不缓存，进程会被真正启动 |
 | 单服务器工具集合 | 8 MB / 2000 个 | `tool-changes.ts` | 超出不读回 |
-| 调用记录单行 | 8192 字节 | `calls.ts` | 读取时丢弃异常行 |
+| 调用记录单行 | 8192 字节 | `calls.ts` 的 `readLine` | 读取时丢弃超长或异常行 |
 | 实例 stderr | `MCP_STDERR_BYTES` | `mcp-insight.ts` + `router.ts` | 只保留尾部 |
 
 **Router 不对工具结果做主动截断**。16 MB 是请求体与桥接单行的硬边界；结果本身通过 HTTP 或行传输返回，若超过传输能力会表现为连接/请求失败，而不是被静默裁剪。`CallOutcome.bytes` 只记录结果或错误的 JSON 字节数，便于在记录中判断结果规模。
@@ -796,7 +829,7 @@ Router 会用一个旧协议结果回答，版本取“客户端请求版本”�
 - [engine.ts:360-460](file://src/agent-host/mcp-router/engine.ts#L360-L460)
 - [engine.ts:600-700](file://src/agent-host/mcp-router/engine.ts#L600-L700)
 - [answers.ts:30-45](file://src/agent-host/mcp-router/answers.ts#L30-L45)
-- [calls.ts:30-40](file://src/agent-host/mcp-router/calls.ts#L30-L40)
+- [calls.ts:24-27](file://src/agent-host/mcp-router/calls.ts#L24-L27)
 
 ## 多服务器、同名工具与故障隔离
 
@@ -854,6 +887,7 @@ Router 不做描述合并。描述、参数 Schema 与 `isError` 结果都按服
 | 请求体过大 | 超过 16 MB | 返回 `413`；桥接单行超过 `MAX_LINE_BYTES` 会直接断链 |
 | 结果看似被截断 | 实际是上游返回较少，或客户端/网络中断 | Router 不主动截断结果；检查 `CallOutcome.bytes` 与上游日志 |
 | 工具变更后不可用 | 不受信服务器的工具新增或变更 | 在 Marketplace 中审阅并接受；受信服务器会放行但提示变更 |
+| 升级后历史调用记录中缺少某些旧行 | 该行的 `agentId` 不属于当前或已停用的 Harness，或该行超过 8192 字节、字段类型不合法 | `readLine` 用 `isStoredAgentId` 读取，已停用 Harness 的记录会保留；真正无法识别的行仍被丢弃。读取兼容不会恢复已停用 Agent 的调用能力 |
 
 > **关于 409 / 406**：当前实现不会返回 `409 Conflict` 或 `406 Not Acceptable`。会话相关失败表现为 `404`（会话不存在或不匹配）、`405`（非 POST）、`400`（未先 `initialize`）、`403`（未授予）或 `413`（请求体过大）。排障时应按这些状态码定位。
 
@@ -863,6 +897,7 @@ Router 不做描述合并。描述、参数 Schema 与 `isError` 结果都按服
 - [engine.ts:260-360](file://src/agent-host/mcp-router/engine.ts#L260-L360)
 - [engine.ts:860-960](file://src/agent-host/mcp-router/engine.ts#L860-L960)
 - [transports.ts:20-60](file://src/agent-host/mcp-router/transports.ts#L20-L60)
+- [calls.ts:56-88](file://src/agent-host/mcp-router/calls.ts#L56-L88)
 
 ## 契约—实现—测试对照
 
@@ -877,7 +912,8 @@ Router 不做描述合并。描述、参数 Schema 与 `isError` 结果都按服
 | `initialize` / `server/discover` 握手、版本协商、能力补全、旧新协议回退 | `engine.ts` 的 `Instance.open`、`legacyInit`、`modernDiscover` | `engine.test.ts` |
 | 请求编号重写、进度 token 映射、结果封装、反向请求 | `engine.ts` 的 `Instance` 与 `Link` | `engine.test.ts` |
 | 工具关闭/暂扣的过滤与 `-32602` 拒绝；五种调用结果判定 | `engine.ts` 的 `Link.filterTools`、`refusal`、`ended` | `engine.test.ts`、`tool-changes.test.ts` |
-| 调用记录字段白名单、按天分文件、30 天保留、查询过滤 | `calls.ts` 的 `McpCalls` | `calls.test.ts` |
+| 调用记录字段白名单、按天分文件、30 天保留、查询过滤 | `calls.ts` 的 `McpCalls`、`callLine`、`list` | `calls.test.ts` |
+| 历史记录读取以 `isStoredAgentId` 接受已停用 Harness 的 `agentId`，不把旧记录当作损坏行 | `calls.ts` 的 `readLine`、`agents.ts` 的 `isStoredAgentId` | `calls.test.ts`（`keeps historical calls from retired agents`） |
 | 握手与列表答案缓存、`specDigest` 只含环境变量名 | `answers.ts` 的 `Answers`、`specDigest` | `answers.test.ts` |
 | 首次列表视为接受；不受信来源变更后 `hold`；受信来源 `note` | `tool-changes.ts` 的 `toolGuard`、`trustedSource` | `tool-changes.test.ts` |
 | 工具指纹与 JSON Schema 归一化，避免误判与注入 | `tool-changes.ts`、`mcp-fingerprint.ts` | `tool-changes.test.ts` |
@@ -888,6 +924,8 @@ Router 不做描述合并。描述、参数 Schema 与 `isError` 结果都按服
 - [transports.ts:10-155](file://src/agent-host/mcp-router/transports.ts#L10-L155)
 - [engine.ts:200-1001](file://src/agent-host/mcp-router/engine.ts#L200-L1001)
 - [calls.ts:1-170](file://src/agent-host/mcp-router/calls.ts#L1-L170)
+- [calls.test.ts:34-39](file://src/agent-host/mcp-router/calls.test.ts#L34-L39)
+- [agents.ts:175-187](file://src/shared/agents.ts#L175-L187)
 - [answers.ts:1-159](file://src/agent-host/mcp-router/answers.ts#L1-L159)
 - [tool-changes.ts:1-200](file://src/agent-host/mcp-router/tool-changes.ts#L1-L200)
 
@@ -899,6 +937,7 @@ MCP Router 的核心设计是“**把授权、凭据与生命周期留在 Host �
 - `Instance` 负责上游连接、握手、共享范围、空闲停止与请求编号隔离；`Link` 负责单个代理的可见性、拒绝策略与调用结果判定；
 - 工具信任由 `tool-changes.ts` 与指纹模块共同完成，不受信服务器的新增/变更工具默认不可见、不可调用，受信服务器默认放行但仍提示；
 - 调用记录与实例日志分离：`calls.ts` 只写元数据，stderr 由 Router 保留最近若干份已结束实例日志；
+- 调用记录读取时用 `isStoredAgentId` 校验 `agentId`，已停用 Harness 的历史记录仍可显示；这仅是历史日志兼容，不改变鉴权、会话授予或调用入口；
 - 项目级与全局服务器以独立 id 并存，通过全局启停、会话授予、会话关闭与工具关闭四层条件决定可见性。
 
-需要特别记住的两个实现事实是：**Router 不主动截断工具结果**，16 MB 是请求体与桥接单行的边界；**elicitation/sampling 的反向转发在 `engine.ts`，不在 `answers.ts`**，后者只缓存握手与列表答案。排查问题时按这两个边界与真实的 HTTP 状态码定位，通常能快速缩小范围。
+需要特别记住的三个实现事实是：**Router 不主动截断工具结果**，16 MB 是请求体与桥接单行的边界；**elicitation/sampling 的反向转发在 `engine.ts`，不在 `answers.ts`**，后者只缓存握手与列表答案；**已停用 Harness 的调用记录仍可读取，但不能据此认为这些 Agent 还能发起新的 MCP 调用**。排查问题时按这些边界与真实的 HTTP 状态码定位，通常能快速缩小范围。

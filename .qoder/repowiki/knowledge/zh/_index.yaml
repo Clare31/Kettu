@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: a69c05101215c8ac93199afd42ac6307733559d5
+commit: e92aaf4455fbe584354e77a106be61b3e354d2fe
 branch: custom
-exported_at: "2026-12-19T00:52:17Z"
+exported_at: "2026-12-19T04:50:48Z"
 modules:
     agent_host:
         dir_name: Agent 宿主运行时编排中枢
@@ -19,12 +19,10 @@ modules:
             - agent_host/auto_compact
             - agent_host/bots
             - agent_host/claude_runtime
-            - agent_host/cline_runtime
             - agent_host/codebuddy_glm_credentials
             - agent_host/codex_runtime
             - agent_host/commands_roles_settings
             - agent_host/decision_genui
-            - agent_host/dsh_runtime
             - agent_host/file_access
             - agent_host/guide
             - agent_host/host_integration_tests
@@ -33,7 +31,6 @@ modules:
             - agent_host/mcp_router
             - agent_host/memory
             - agent_host/model_requests
-            - agent_host/opencode_runtime
             - agent_host/pi_runtime
             - agent_host/plugin_runtime
             - agent_host/plugins
@@ -46,7 +43,6 @@ modules:
             - agent_host/usage
             - agent_host/vendor_usage
             - agent_host/workflow
-            - agent_host/zcode_runtime
         depends_on: []
         related_to: []
     agent_host/acp_protocol:
@@ -189,15 +185,6 @@ modules:
         children: []
         depends_on: []
         related_to: []
-    agent_host/cline_runtime:
-        dir_name: Cline SDK 运行时驱动与协议适配
-        title: Cline SDK 运行时驱动与协议适配
-        scope:
-            - src/agent-host/cline/
-        source_files: []
-        children: []
-        depends_on: []
-        related_to: []
     agent_host/codebuddy_glm_credentials:
         dir_name: CodeBuddy 站点配置与 GLM 凭据管理
         title: CodeBuddy 站点配置与 GLM 凭据管理
@@ -227,26 +214,13 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/session/session_entries
-              reason: 会话设置变更条目调用 host('settings.answerChange') 与 settings.undoChange，由 agent_host/commands_roles_settings 的设置工具服务处理。
+        related_to: []
     agent_host/decision_genui:
         dir_name: Agent 可视化决策与生成式交互 UI 工具
         title: Agent 可视化决策与生成式交互 UI 工具
         scope:
             - src/agent-host/decision/
             - src/agent-host/genui/
-        source_files: []
-        children: []
-        depends_on: []
-        related_to:
-            - path: renderer/session/session_cards
-              reason: 决策卡与 GenUI 卡片通过 host('decisions.answer')、host('genui.submit') 与 agent_host/decision_genui 的决策/GenUI 工具交互。
-    agent_host/dsh_runtime:
-        dir_name: DeepSeek Harness 运行时适配
-        title: DeepSeek Harness 运行时适配
-        scope:
-            - src/agent-host/dsh/
         source_files: []
         children: []
         depends_on: []
@@ -324,15 +298,6 @@ modules:
         children: []
         depends_on: []
         related_to: []
-    agent_host/opencode_runtime:
-        dir_name: OpenCode 代理运行时适配层
-        title: OpenCode 代理运行时适配层
-        scope:
-            - src/agent-host/opencode/
-        source_files: []
-        children: []
-        depends_on: []
-        related_to: []
     agent_host/pi_runtime:
         dir_name: Pi Agent 运行时驱动与 RPC 桥接
         title: Pi Agent 运行时驱动与 RPC 桥接
@@ -350,9 +315,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/plugin_views
-              reason: 插件视图通过 HostRequest 调用 plugins.viewData 与 plugins.viewAction，由 agent_host/plugin_runtime 委派给插件宿主执行。
+        related_to: []
     agent_host/plugins:
         dir_name: 插件包校验与安装服务
         title: 插件包校验与安装服务
@@ -379,9 +342,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/automation/routines
-              reason: 例程页面通过宿主 RPC 调用 host('routines.runs') 等 routines.* 方法读取运行记录，由 agent_host/routines 承接。
+        related_to: []
     agent_host/search:
         dir_name: 会话搜索索引与检索服务
         title: 会话搜索索引与检索服务
@@ -390,9 +351,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/sidebar_navigation
-              reason: 全窗口搜索的 use-conversation-hits 调用 hostAt('sessions.search')，由 agent_host/search 的会话检索索引返回命中。
+        related_to: []
     agent_host/session_coordination:
         dir_name: 会话路由与多会话协调
         title: 会话路由与多会话协调
@@ -402,11 +361,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/board
-              reason: 会话看板调用 host('sessions.taskLog')、sessions.taskOutput 与 sessions.stopTask 读取/终止后台命令任务。
-            - path: renderer/session/session_new
-              reason: 新建会话流程调用 host('sessions.prepare')、host('sessions.discard') 和 sessions.setConfigOption，由 agent_host/session_coordination 创建会话。
+        related_to: []
     agent_host/testing_harness:
         dir_name: Agent Host 测试替身与宿主装配夹具
         title: Agent Host 测试替身与宿主装配夹具
@@ -451,17 +406,6 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/automation/tasks
-              reason: 任务工作台通过 host('tasks.update') 等 tasks.* 宿主 RPC 读写任务，由 agent_host/workflow 工作流引擎实现。
-    agent_host/zcode_runtime:
-        dir_name: ZCode 独立 CLI 宿主驱动与协议适配
-        title: ZCode 独立 CLI 宿主驱动与协议适配
-        scope:
-            - src/agent-host/zcode/
-        source_files: []
-        children: []
-        depends_on: []
         related_to: []
     main_process:
         dir_name: 主进程桌面运行时编排核心
@@ -485,11 +429,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/artifacts/artifacts_feature
-              reason: 制品菜单调用 window.kettu.artifacts.thumbnail/export/reveal，由 main_process/artifacts 的 kettu-artifact 协议服务供图与导出。
-            - path: renderer/artifacts/viewers_common
-              reason: 查看器 boot.ts 通过 window.kettu.use(CONTENT_CAPABILITY) 接入产物页面运行时，由 main_process/artifacts 的 _kettu 运行时协议提供。
+        related_to: []
     main_process/browser:
         dir_name: 主进程浏览器运行时与双引擎控制
         title: 主进程浏览器运行时与双引擎控制
@@ -500,9 +440,7 @@ modules:
             - main_process/browser/browser_origin_policy
             - main_process/browser/browser_signins
         depends_on: []
-        related_to:
-            - path: renderer/settings_marketplace/settings
-              reason: 浏览器引擎设置调用 window.kettu.browser.externalTest/externalStatus/externalSetDefaultInstance 管理双引擎。
+        related_to: []
     main_process/browser/browser_origin_policy:
         dir_name: 内置浏览器导航源与安全策略
         title: 内置浏览器导航源与安全策略
@@ -513,9 +451,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/settings_marketplace/settings
-              reason: allowed-sites.ts 调用 window.kettu.browser.allowedSites 与 removeAllowedSite，对应 browser_origin_policy 的来源许可策略。
+        related_to: []
     main_process/browser/browser_signins:
         dir_name: 浏览器登录态迁移服务
         title: 浏览器登录态迁移服务
@@ -542,9 +478,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: renderer/settings_marketplace/settings
-              reason: 设置页 island-state.ts 订阅 window.kettu.island.status/onChanged，读取 main_process/island 的灵动岛启用状态。
+        related_to: []
     main_process/native_plugins:
         dir_name: 客户端原生插件生命周期与签名分发
         title: 客户端原生插件生命周期与签名分发
@@ -641,9 +575,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/artifacts/artifact_service
-              reason: 制品页面调用 host('artifacts.saveBack')、artifacts.comments、artifacts.file 读写版本内容与评论，由 artifact_service 承接。
+        related_to: []
     renderer/artifacts/viewers_common:
         dir_name: 产物查看器公共基础层
         title: 产物查看器公共基础层
@@ -690,9 +622,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/ashare_research
-              reason: A股研究面板调用 host('sessions.summarizeStock')、host('sessions.setStockMemory')，由 agent_host/ashare_research 维护股票档案记忆。
+        related_to: []
     renderer/automation:
         dir_name: 自动化编排工作台（例程·任务·工作流）
         title: 自动化编排工作台（例程·任务·工作流）
@@ -751,9 +681,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/memory
-              reason: Bot 记忆视图调用 host('memory.list')、host('memory.save')、host('memory.remove')，由 agent_host/memory 读写 Markdown 记忆条目。
+        related_to: []
     renderer/monitoring_usage:
         dir_name: 用量统计与模型请求监控
         title: 用量统计与模型请求监控
@@ -763,9 +691,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/model_requests
-              reason: 请求监控页面调用 host('sessions.modelRequests') 与 sessions.modelRequestRaw，由 agent_host/model_requests 分页读取模型请求记录。
+        related_to: []
     renderer/plugin_views:
         dir_name: 插件视图渲染与动作执行
         title: 插件视图渲染与动作执行
@@ -794,15 +720,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/bots
-              reason: stores/bots.ts 调用 host('bots.dispatch')、bots.sendChat、bots.channelsList 等，由 agent_host/bots 的 BotManager 调度 Bot。
-            - path: agent_host/artifacts/artifact_service
-              reason: stores/artifacts.ts 调用 host('artifacts.rename')、artifacts.delete、artifacts.restoreVersion，由 agent_host/artifacts/artifact_service 的产物存储处理。
-            - path: agent_host/providers
-              reason: stores/providers.ts 调用 host('providers.list') 获取服务商库，由 agent_host/providers 管理 Host 侧服务商配置。
-            - path: agent_host/usage
-              reason: stores/usage.ts 调用 host('usage.status')、host('usage.reimport') 与 usage.clearRecord，由 agent_host/usage 用量数据库返回统计。
+        related_to: []
     renderer/session:
         dir_name: 会话工作台编排与交互仲裁层
         title: 会话工作台编排与交互仲裁层
@@ -860,9 +778,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/session_coordination
-              reason: 会话条目通过 host('permissions.respond')、host('sessions.retry') 等调用，由 agent_host/session_coordination 处理会话与权限请求。
+        related_to: []
     renderer/session/session_markdown:
         dir_name: 会话 Markdown 渲染与流式解析引擎
         title: 会话 Markdown 渲染与流式解析引擎
@@ -930,13 +846,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: agent_host/marketplace
-              reason: 市场页面通过 scope.request('market.checkMcp')、market.addSkill、market.openConnect 调用宿主市场服务。
-            - path: main_process/native_plugins
-              reason: 原生插件主页调用 window.kettu.nativePlugins.install/update/rollback/uninstall 管理签名插件生命周期。
-            - path: agent_host/plugins
-              reason: 市场插件操作通过 scope.request('plugins.inspect')、plugins.install、plugins.setEnabled 与 agent_host/plugins 的安装服务交互。
+        related_to: []
     renderer/settings_marketplace/settings:
         dir_name: 设置中心界面
         title: 设置中心界面
@@ -945,11 +855,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: main_process/native_plugins
-              reason: 设置页通过 window.kettu.nativePlugins.onChanged 监听原生插件状态快照变化。
-            - path: agent_host/auto_compact
-              reason: 自动压缩设置行通过 request('agents.autoCompact') 与 agents.setAutoCompact 读写阈值，由 agent_host/auto_compact 解析改写 harness 配置。
+        related_to: []
     renderer/sidebar_navigation:
         dir_name: 侧边栏导航、全局搜索与概览页
         title: 侧边栏导航、全局搜索与概览页
@@ -1046,11 +952,7 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to:
-            - path: main_process/browser
-              reason: 内嵌浏览器窗格调用 window.kettu.browser 的 show/navigate/setBounds/find 等 API，由 main_process/browser 的内置浏览器运行时处理。
-            - path: main_process/browser/browser_signins
-              reason: 登录态对话框 sign-ins-dialog.tsx 调用 window.kettu.signIns.sites/bring/cancel，由 browser_signins 服务迁移本机 Cookie。
+        related_to: []
     root:
         dir_name: Kettu 桌面工作台跨进程编排与构建契约层
         title: Kettu 桌面工作台跨进程编排与构建契约层

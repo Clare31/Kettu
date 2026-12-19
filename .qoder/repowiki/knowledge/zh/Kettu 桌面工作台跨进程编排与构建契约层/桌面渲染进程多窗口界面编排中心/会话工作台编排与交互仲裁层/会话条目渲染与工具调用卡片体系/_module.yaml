@@ -5,9 +5,7 @@ scope:
     - src/renderer/src/features/session/entries/
 source_files: []
 depends_on: []
-related_to:
-    - path: agent_host/session_coordination
-      reason: 会话条目通过 host('permissions.respond')、host('sessions.retry') 等调用，由 agent_host/session_coordination 处理会话与权限请求。
+related_to: []
 kk_module_id: 51b31a2c-bc7b-4991-8230-cc0b9a1fa48c
 kk_ordinal: 1
 kk_cards:

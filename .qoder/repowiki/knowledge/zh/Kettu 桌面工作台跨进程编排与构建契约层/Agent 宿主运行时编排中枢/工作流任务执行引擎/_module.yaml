@@ -5,11 +5,9 @@ scope:
     - src/agent-host/workflow/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/automation/tasks
-      reason: 任务工作台通过 host('tasks.update') 等 tasks.* 宿主 RPC 读写任务，由 agent_host/workflow 工作流引擎实现。
+related_to: []
 kk_module_id: 258a6a7f-81bc-431e-a4c4-f307e1835269
-kk_ordinal: 27
+kk_ordinal: 23
 kk_cards:
     architecture_design:
         id: 1f9fada0-8cd2-4275-a6d3-4af6b6bd1e30

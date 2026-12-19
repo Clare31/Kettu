@@ -5,11 +5,7 @@ scope:
     - src/renderer/src/features/settings/
 source_files: []
 depends_on: []
-related_to:
-    - path: main_process/native_plugins
-      reason: 设置页通过 window.kettu.nativePlugins.onChanged 监听原生插件状态快照变化。
-    - path: agent_host/auto_compact
-      reason: 自动压缩设置行通过 request('agents.autoCompact') 与 agents.setAutoCompact 读写阈值，由 agent_host/auto_compact 解析改写 harness 配置。
+related_to: []
 kk_module_id: 8657e35c-392d-4c1e-98cf-354dab0be785
 kk_cards:
     architecture_design:

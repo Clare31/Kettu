@@ -13,6 +13,8 @@
 - [prompt-cache.ts](file://src/shared/prompt-cache.ts)
 - [providers.ts](file://src/shared/providers.ts)
 - [turn-usage.ts](file://src/shared/turn-usage.ts)
+- [turn-phase.ts](file://src/shared/turn-phase.ts)
+- [auto-compact.ts](file://src/shared/auto-compact.ts)
 - [browser.ts](file://src/shared/browser.ts)
 - [control.ts](file://src/shared/control.ts)
 - [file-access.ts](file://src/shared/file-access.ts)
@@ -26,6 +28,9 @@
 - [genui.ts](file://src/shared/genui.ts)
 - [decision.ts](file://src/shared/decision.ts)
 - [swarm.ts](file://src/shared/swarm.ts)
+- [model.ts](file://src/agent-host/workflow/model.ts)
+- [library.ts](file://src/agent-host/workflow/library.ts)
+- [validate.ts](file://src/agent-host/validate.ts)
 </cite>
 
 ## 目录
@@ -52,9 +57,9 @@
 
 ## 引言
 
-`src/shared/thread.ts` 是 Kettu 自己的**会话与线程领域模型**，由 Agent 宿主（agent-host）与渲染层（renderer）共同使用，总长约 4256 行。它回答三个问题：
+`src/shared/thread.ts` 是 Kettu 自己的**会话与线程领域模型**，由 Agent 宿主（agent-host）与渲染层（renderer）共同使用，总长约 4257 行。它回答三个问题：
 
-- 一个会话（会话）当前是什么状态、属于哪个项目、用哪个模型、耗用了多少上下文与费用。
+- 一个会话当前是什么状态、属于哪个项目、用哪个模型、耗用了多少上下文与费用。
 - 线程里出现了什么（用户消息、Agent 回复、推理、工具调用、审批卡、计划、记忆写入、Bot 卡片、GenUI、Decision 等）。
 - 线程如何增量变化（补丁、快照、分页、修订序号），以及如何安全地接受来自 Agent 或磁盘的不可信 JSON。
 
@@ -64,8 +69,11 @@
 
 这样做的直接收益是：ACP 协议升级、字段改名或不同 harness 的差异，不会渗透到渲染层；渲染层只面对一组稳定的、带判别字段 `kind` 的领域对象。所有会话、线程、补丁、快照都保存在本地（工作区根目录或用户数据目录中的本地文件与本地 SQLite 线程库），不存在远端线程服务。
 
+线程模型同时也是**历史数据的读取契约**。线程条目里的 Agent 身份（如接管记录、Bot 派发与回执、任务交付、Routine 卡片、跨机委派等）按 `isStoredAgentId` 校验，因此旧线程即使引用已停用 Harness 的 Agent，也能正常载入历史。该兼容只针对**读取既有记录**，并不意味着这些 Agent 仍可被选择、新建或运行。
+
 **章节来源**
 - [thread.ts:1-2](file://src/shared/thread.ts#L1-L2)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ## 项目结构与文件定位
 
@@ -120,12 +128,14 @@ graph TB
 4. **增量补丁**：`Patch` 描述“追加、修改、截断、重置”，避免整线程重传。
 5. **防御式解析**：所有来自 Agent 或磁盘的 JSON 都经过 `is*` 守卫或 `parse*` 清洗函数。
 6. **重放锚点**：Kettu 自己添加的条目普遍带 `after`，用于会话重放后把卡片放回原位。
-7. **向后兼容**：大量可选字段与“旧数据缺省视为某值”的规则，保证旧快照仍可渲染。
+7. **向后兼容**：大量可选字段与“旧数据缺省视为某值”的规则，保证旧快照仍可渲染；持久化条目的 Agent 身份用 `isStoredAgentId` 而不是 `isAgentId` 校验，使引用已停用 Harness 的旧线程仍可读取。
+8. **只读兼容**：历史记录可载入不等于能力仍存在；新会话、新任务与新步骤选择仍按当前 Agent 校验。
 
 **章节来源**
 - [thread.ts:1007-1128](file://src/shared/thread.ts#L1007-L1128)
 - [thread.ts:2386-2417](file://src/shared/thread.ts#L2386-L2417)
 - [thread.ts:2508-2537](file://src/shared/thread.ts#L2508-L2537)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ## 核心组件
 
@@ -139,13 +149,15 @@ graph TB
 | `ThreadState` | 第 2508–2512 行 | 渲染/宿主内部使用的规范化线程状态 |
 | `applyPatches` / `applyPatchInPlace` | 第 2734–2876 行 | 按顺序应用补丁；前者结构共享，后者供宿主独占状态原地应用 |
 | `coalescePatches` | 第 4034–4115 行 | 发送前合并可等价的相邻补丁 |
-| `isThreadEntry` 及各 `is*` 守卫 | 第 3053–4033 行 | 对不可信 JSON 做运行时校验 |
+| `isThreadEntry` 及各 `is*` 守卫 | 第 3053–4033 行 | 对不可信 JSON 做运行时校验；条目内持久化 Agent 身份用 `isStoredAgentId` |
+| `isStoredAgentId` / `isAgentId` | `agents.ts` 第 164–195 行 | 持久化身份与当前身份的双口径校验；前者允许读取已停用 Harness 的旧记录，后者用于新请求 |
 
 **章节来源**
 - [thread.ts:131-228](file://src/shared/thread.ts#L131-L228)
 - [thread.ts:1007-1128](file://src/shared/thread.ts#L1007-L1128)
 - [thread.ts:2386-2423](file://src/shared/thread.ts#L2386-L2423)
 - [thread.ts:2508-2537](file://src/shared/thread.ts#L2508-L2537)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ## 架构总览
 
@@ -291,7 +303,7 @@ graph LR
 | 压缩 | `compaction` | `status`（`in_progress`、`completed`、`failed`、`cancelled`）、`summary` | 压缩进度/摘要卡 |
 | 回合结束 | `turn_end` | `stopReason`、`durationMs`、`after?`、`used?`、`usage?` | 回合底部分隔与用量行 |
 | 通知与错误 | `notice` | `severity`、`title`、`description?`、`cause?`、`model?`、`after?`、`configWarning?` | 提示卡；失败卡可带重试/报告问题 |
-| 接管 | `takeover` | `agentId`、`turns`、`omitted`、`carried`、`summarize?`、`after` | 接管分隔/事件行 |
+| 接管 | `takeover` | `agentId`（`isStoredAgentId`）、`turns`、`omitted`、`carried`、`summarize?`、`after` | 接管分隔/事件行 |
 | 仓库事件 | `git` | `event`（`commit`、`push`、`branch`、`pull_request`）及对应字段 | 仓库事件行 |
 | 产物写入 | `artifact` | `artifactId`、`title`、`action`、`version`、`writes`、`after` | 产物写入行 |
 | 站点授权 | `browser_origin` | `requestId`、`origin`、`decision`、`device?`、`after` | 新站点请求卡 |
@@ -302,23 +314,23 @@ graph LR
 | 文件夹 MCP | `project_mcp` | `servers`、`items?`、`files?`、`selfRun?`、`notice?`、`decision`、`after` | 文件夹配置授权卡 |
 | 文件夹 Hooks | `project_hooks` | `hooks`、`decision`、`after` | 文件夹 Hooks 授权卡 |
 | 问题报告 | `problem_report` | `title`、`details`、`error`、`at`、`outcome`、`after` | 问题报告确认卡 |
-| 任务交付 | `task_delivery` | `taskId`、`title`、`status`、`steps`、`durationMs`、`deliverables`、`written`、`publishAsked?`、`after` | 任务交付卡 |
-| 远机委派 | `remote_delegation` | `delegationId`、`phase`、目标主机/会话/Agent 字段、`outcome?`、`summary?`、`error?`、`at`、`after` | 委派开始/结果记录行 |
+| 任务交付 | `task_delivery` | `taskId`、`title`、`status`、`steps`、`durationMs`、`deliverables`、`written`（`agentId` 用 `isStoredAgentId`）、`publishAsked?`、`after` | 任务交付卡 |
+| 远机委派 | `remote_delegation` | `delegationId`、`phase`、目标主机/会话/Agent 字段（`targetAgentId` 用 `isStoredAgentId`）、`outcome?`、`summary?`、`error?`、`at`、`after` | 委派开始/结果记录行 |
 | 设置变更 | `settings_change` | `items: SettingChangeItem[]`、`asked`、`expiresAt`、`outcome`、`device?`、`after` | 设置变更确认卡或结果行 |
-| Routine 变更 | `routine_change` | `action`、`routineId`、`routine: RoutineCardFields`、`before`、`sessions`、`expiresAt`、`outcome`、`after` | Routine 确认卡 |
-| MCP 变更 | `mcp_change` | `action`、`server?`、`items`、`restore?`、`expiresAt`、`outcome`、`after` | MCP 添加/切换卡 |
+| Routine 变更 | `routine_change` | `action`、`routineId`、`routine: RoutineCardFields`（`agentId` 用 `isStoredAgentId`）、`before`、`sessions`、`expiresAt`、`outcome`、`after` | Routine 确认卡 |
+| MCP 变更 | `mcp_change` | `action`、`server?`、`items`、`restore?`、`expiresAt`、`outcome`、`after`；`server.agents` 用 `isStoredAgentId` 校验 | MCP 添加/切换卡 |
 | 插件拒绝 | `plugin_denial` | `pluginId`、`plugin`、`request`、`reason`、`after` | 插件拒绝事件行 |
 | 记忆写入 | `memory` | `layer`、`action`、`memoryId`、`title`、`status`、`undo`、`draft`、`device?`、`after` | 记忆写入卡/步骤卡 |
 | GenUI | `genui` | `format`、`mode`、`title`、`interaction`、`status`、`spec?`、`html?`、`height?`、`state`、`submission?`、`fallbackMarkdown?`、`after` | 会话内交互卡 |
 | Decision | `decision` | `format`、`version`、`title`、`context`、`options`、`compare`、`blocking`、`status`、`answer`、`history?`、`fallbackMarkdown`、`fallbackImages?`、`at`、`after` | 选项对比卡，支持版本历史 |
 | Bot 变更 | `bot_change` | `action`、`botId`、`bot: BotCardFields`、`before`、`sessions`、`proposer?`、`expiresAt`、`outcome`、`after` | Bot 创建/修改/删除确认卡 |
 | Bot 目标授权 | `bot_target_access` | `botId`、`botName`、`botHandle`、`hostId`、`hostName`、`platform`、`online`、`requestedProjectPath`、`availableProjects`、`existingProjects`、`level?`、`expiresAt`、`outcome` | Bot 即时授权卡 |
-| Bot 派发 | `bot_dispatch` | `requestId`、`botId`、`title`、目标主机/项目、`agentId`、`model`、`branch`、`scope`、`sessionId`、`status`、`summary`、`error` | Bot 主会话中的派发状态卡 |
-| Bot 工作请求 | `bot_work_request` | `workSessionId`、`workSessionTitle`、`workAgentId`、`toolTitle`、`toolKind`、`locations`、`permission`、`permissionResult`、`reason?` | Bot 主会话中的升级审批/问题卡 |
+| Bot 派发 | `bot_dispatch` | `requestId`、`botId`、`title`、目标主机/项目、`agentId`（`isStoredAgentId`）、`model`、`branch`、`scope`、`sessionId`、`status`、`summary`、`error` | Bot 主会话中的派发状态卡 |
+| Bot 工作请求 | `bot_work_request` | `workSessionId`、`workSessionTitle`、`workAgentId`（`isStoredAgentId`）、`toolTitle`、`toolKind`、`locations`、`permission`、`permissionResult`、`reason?` | Bot 主会话中的升级审批/问题卡 |
 | Bot 交接 | `bot_handoff` | `botId`、`botName`、`botHandle`、`botSessionId`、`prompt`、`status`、`summary`、`dispatches?`、`fromBot?`、`title?`、`endedAt?` | 普通会话中的 @Bot 交接行 |
 | Bot 渠道回复 | `bot_channel_reply` | `botId`、`replyId`、`channelKey`、`channelTitle`、`chatTitle`、`sendAs`、`ask`、`body`、`state`、`report?`、`by?`、`tookMs?`、`edited?`、`error?` | Bot 渠道会话中的回复卡/行 |
-| Bot 回执 | `bot_receipt` | `botId`、`jobs: BotReceiptJob[]` | Bot 主会话中的任务回执表 |
-| Bot 外部通知 | `bot_notice` | `botId`、`requestId`、`sourceKind`、`sourceLabel`、`channelKey?`、`senderLabel`、`asked`、`externalUrl?`、`job` | 仅用户可见的外部工作通知卡 |
+| Bot 回执 | `bot_receipt` | `botId`、`jobs: BotReceiptJob[]`（每个 job 的 `agentId` 用 `isStoredAgentId`） | Bot 主会话中的任务回执表 |
+| Bot 外部通知 | `bot_notice` | `botId`、`requestId`、`sourceKind`、`sourceLabel`、`channelKey?`、`senderLabel`、`asked`、`externalUrl?`、`job`（同 `BotReceiptJob`） | 仅用户可见的外部工作通知卡 |
 | Bot 事件 | `bot_event` | `botId`、`botName`、`event`（`paused`/`resumed`）、`at` | Bot 主会话中的静音事件行 |
 | Bot 交付 | `bot_delivery` | `botId`、`requestId`、`title`、`projectName`、`projectPath`、`targetHostId`、`branch`、`sessionId`、`delivery` | Bot 代码变更交付卡 |
 | 子代理 | `subagent` | `sessionId` | 子代理行，可展开到子会话 |
@@ -334,6 +346,30 @@ graph LR
 - [thread.ts:1321-1547](file://src/shared/thread.ts#L1547-L1547)
 - [thread.ts:1549-1843](file://src/shared/thread.ts#L1549-L1843)
 - [thread.ts:1855-2095](file://src/shared/thread.ts#L1855-L2095)
+
+#### 持久化条目中的 Agent 身份
+
+上表中 `takeover`、`task_delivery`、`remote_delegation`、`routine_change`、`mcp_change`、`bot_dispatch`、`bot_work_request`、`bot_receipt` 与 `bot_notice.job` 都可能保存 Agent 身份。这些字段在 `isThreadEntry` 及其辅助守卫中按 `isStoredAgentId` 校验，而不是按当前可用性更强的 `isAgentId` 校验：
+
+- `takeover.agentId`：`isStoredAgentId`。
+- `bot_dispatch.agentId` 与 `bot_work_request.workAgentId`：`isStoredAgentId`。
+- `remote_delegation.targetAgentId`：`isStoredAgentId`。
+- `task_delivery.written.agentId`：`isStoredAgentId`。
+- `routine_change.routine.agentId`（以及 `before`）：通过 `isRoutineCardFields` 调用 `isStoredAgentId`。
+- `bot_receipt.jobs[].agentId` 与 `bot_notice.job.agentId`：通过 `isBotReceiptJob` 调用 `isStoredAgentId`。
+- `mcp_change.server.agents[]`：每个 Agent id 用 `isStoredAgentId`。
+
+因此，旧线程即使引用已停用 Harness 的 Agent，也能通过校验并载入历史。这些条目保存的是**身份快照**（当时是谁做的、派发目标是谁），不是“该 Agent 现在仍可用”的授权。渲染层可以展示历史记录，但新建、选择或运行路径不能据此放行。
+
+**章节来源**
+- [thread.ts:3326-3336](file://src/shared/thread.ts#L3326-L3336)
+- [thread.ts:3491-3539](file://src/shared/thread.ts#L3491-L3539)
+- [thread.ts:3547-3564](file://src/shared/thread.ts#L3547-L3564)
+- [thread.ts:3613-3652](file://src/shared/thread.ts#L3613-L3652)
+- [thread.ts:3825-3840](file://src/shared/thread.ts#L3825-L3840)
+- [thread.ts:3888-3921](file://src/shared/thread.ts#L3888-L3921)
+- [thread.ts:3960-3975](file://src/shared/thread.ts#L3960-L3975)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 #### 对话内容：`UserContent`、`ContentRef`、`Attachment`
 
@@ -374,7 +410,7 @@ graph LR
 - `compaction`：压缩进行中、完成、失败或取消，`summary` 可流式追加。
 - `turn_end`：`stopReason` 取 `end_turn`、`max_tokens`、`max_turn_requests`、`refusal`、`cancelled`；`durationMs`、`used`、`usage` 记录回合耗时、结束时的上下文与逐模型用量。
 - `notice`：严重级别、标题、描述、`cause`、模型、`after`、可选的 `configWarning`。`cause` 可表示 Agent 停止、余额不足、回合失败、报告暂停、更新后恢复成功/受阻以及配置警告。
-- `takeover`：另一个 Agent 接管会话，记录已携带的回合数、被省略的回合数与摘要文本。
+- `takeover`：另一个 Agent 接管会话，记录已携带的回合数、被省略的回合数与摘要文本；`agentId` 按 `isStoredAgentId` 校验，旧接管记录可随历史载入。
 - `git`、`artifact`：Kettu 自己对仓库事件与产物写入的观察记录，不依赖 Agent 回放。
 - `plugin_denial`：插件拒绝权限请求，Agent 已被告知。
 
@@ -382,7 +418,7 @@ graph LR
 - [thread.ts:1164-1253](file://src/shared/thread.ts#L1164-L1253)
 - [thread.ts:1180-1231](file://src/shared/thread.ts#L1180-L1231)
 - [thread.ts:2354-2368](file://src/shared/thread.ts#L2354-L2368)
-- [thread.ts:1130-1163](file://src/shared/thread.ts#L1130-L1163)
+- [thread.ts:3326-3336](file://src/shared/thread.ts#L3326-L3336)
 
 #### 人工授权与控制结果
 
@@ -399,8 +435,8 @@ graph LR
 #### 领域动作：记忆、Routine、任务、GenUI、Decision
 
 - `memory`：`layer`（`global`、`project`、`bot`）、`action`（`remember`、`update`、`forget`）、`memoryId`、`title`、`status`（`written`、`undone`、`proposed`、`accepted`、`declined`）、`undo`、`draft`。`isMemoryProposal` 判断是否为需用户确认的提案；`isMemoryStep` 判断是否为立即写入步骤。
-- `routine_change`：动作 `create`、`update`、`delete`、`run`；`RoutineCardFields` 包含名称、提示、`Schedule`、项目路径、只读根目录、Agent、模型、推理强度、权限范围、权限模式、是否允许子会话、时限、是否启用。`before` 用于只显示差异。
-- `task_delivery`：任务结束后的交付记录，`deliverables` 为 `TaskDeliverable[]`（`pull_request`、`document`、`file`、`link`），`written` 指明写工作流的 Agent。
+- `routine_change`：动作 `create`、`update`、`delete`、`run`；`RoutineCardFields` 包含名称、提示、`Schedule`、项目路径、只读根目录、Agent、模型、推理强度、权限范围、权限模式、是否允许子会话、时限、是否启用。`before` 用于只显示差异。Routine 卡片中的 `agentId` 在读取历史时用 `isStoredAgentId` 校验，因此引用已停用 Harness 的旧 Routine 卡片仍可显示；这不表示该 Routine 现在能重新运行。
+- `task_delivery`：任务结束后的交付记录，`deliverables` 为 `TaskDeliverable[]`（`pull_request`、`document`、`file`、`link`），`written` 指明写工作流的 Agent（`agentId` 用 `isStoredAgentId`）。
 - `genui`：声明式或内联 HTML 的交互卡；`spec`/`html`、`state`/`initialState`、`submission`、`fallbackMarkdown`、`artifactId`；校验调用 `validateGenUiSpec`/`validateGenUiState`。
 - `decision`：选项对比卡；`version` 从 1 开始，每次修订递增并保留 `history`；`blocking` 表示 `wait: true` 的调用正在等；`compare` 为 `swipe`/`side`/`flip`；`fallbackMarkdown` 与 `fallbackImages` 服务旧客户端和手机。
 
@@ -418,20 +454,22 @@ Bot 相关条目覆盖一个完整的协作闭环：
 | --- | --- |
 | `bot_change` | Agent 提议创建、修改、删除 Bot 或编辑 `ROLE.md`；带 `bot` 快照、`before` 差异、`proposer`、过期时间与结果 |
 | `bot_target_access` | Bot 请求访问未授权的电脑或项目；列出可用项目、已有授权、请求级别与结果 |
-| `bot_dispatch` | Bot 主会话中跟踪本地或跨机派发的会话；含目标主机、项目、Agent、模型、分支、权限范围、状态与摘要 |
-| `bot_work_request` | 把工作会话的权限/问题/计划/elicitation 升级到 Bot 主会话，用户在那里回答后由 Kettu 转发 |
+| `bot_dispatch` | Bot 主会话中跟踪本地或跨机派发的会话；含目标主机、项目、Agent、模型、分支、权限范围、状态与摘要。`agentId` 按 `isStoredAgentId` 校验，旧派发记录可载入 |
+| `bot_work_request` | 把工作会话的权限/问题/计划/elicitation 升级到 Bot 主会话，用户在那里回答后由 Kettu 转发。`workAgentId` 按 `isStoredAgentId` 校验 |
 | `bot_handoff` | 普通会话中通过 `@handle` 把工作交给 Bot，显示提示、状态、摘要、可选派发列表 |
 | `bot_channel_reply` | Bot 渠道会话的回复：等待发送、已发送、保留或失败；含群名、发送身份、被回复消息、耗时与编辑标记 |
-| `bot_receipt` | 一次 Bot 会话回合派出的任务回执，每行一个 `BotReceiptJob` |
-| `bot_notice` | Bot 主会话中“外部工作（评论、Webhook）启动了会话”的仅用户可见卡片 |
+| `bot_receipt` | 一次 Bot 会话回合派出的任务回执，每行一个 `BotReceiptJob`；每个 job 的 `agentId` 按 `isStoredAgentId` 校验 |
+| `bot_notice` | Bot 主会话中“外部工作（评论、Webhook）启动了会话”的仅用户可见卡片；内嵌的 `job` 与 `BotReceiptJob` 同型同校验 |
 | `bot_event` | 用户对 Bot 执行暂停/恢复等操作的静音事件行 |
 | `bot_delivery` | Bot 的代码变更可交付时显示的卡片，含 `BotDelivery` 与目标主机/分支 |
 
-Bot 授权字段来自 `bots.ts`（如 `BotGrantLevel`、`BotCardFields`、`BotChangeOutcome`、`BotTargetAccessOutcome`、`BotRequestStatus`），`bot_delivery` 的 `delivery` 来自 `bot-delivery.ts`。
+Bot 授权字段来自 `bots.ts`（如 `BotGrantLevel`、`BotCardFields`、`BotChangeOutcome`、`BotTargetAccessOutcome`、`BotRequestStatus`），`bot_delivery` 的 `delivery` 来自 `bot-delivery.ts`。Bot 回执中保存的 Agent 身份只是历史任务快照；新的 Bot 派发请求仍由当前可用 Agent 校验。
 
 **章节来源**
 - [thread.ts:1792-2062](file://src/shared/thread.ts#L1792-L2062)
 - [thread.ts:1845-1853](file://src/shared/thread.ts#L1845-L1853)
+- [thread.ts:3491-3539](file://src/shared/thread.ts#L3491-L3539)
+- [thread.ts:3960-3975](file://src/shared/thread.ts#L3960-L3975)
 
 #### 子代理、侧聊与会话开始
 
@@ -596,6 +634,8 @@ flowchart LR
 | 守卫/解析器 | 位置 | 作用 |
 | --- | --- | --- |
 | `isThreadEntry` | 第 3259–4033 行 | 顶层判别校验：先要求对象且 `id` 为字符串，再按 `kind` 分支 |
+| `isStoredAgentId` | `agents.ts` 第 176–188 行 | 校验持久化 Agent 身份：接受当前/已停用 Harness 及历史 added Agent；只用于读取既有记录 |
+| `isAgentId` | `agents.ts` 第 189–195 行 | 校验当前可用 Agent 身份：当前 `HARNESS_IDS` 与当前多 Agent Harness 的 added Agent；用于新请求与选择 |
 | `isUserContent` | 第 3089 行附近 | 校验 `text`/`ref` 及可选 `CommandRun` |
 | `isContentRef` | 第 2989 行附近 | 校验图片 `data` 或 64 位十六进制 `blob`、音视频、链接、终端、页面、设备、插件项、附件 |
 | `isAttachment` | 第 3053 行 | 校验附件类型、发送方式、缩略图与 blob |
@@ -608,7 +648,9 @@ flowchart LR
 | `isMemoryWriteStatus` / `isMemoryDraft` | 第 3218 行附近 | 校验记忆写入状态与草稿 |
 | `validateGenUiSpec` / `validateGenUiState` | 来自 `genui.ts` | GenUI 规范与状态校验 |
 | `isDecisionOption` / `isDecisionAnswer` / `isDecisionSnapshot` | 来自 `decision.ts` | Decision 选项、答案与历史版本校验 |
-| `isRoutineCardFields` | 第 3880 行附近 | 校验 Routine 的调度、权限范围、权限模式、时限、只读根目录上限 |
+| `isRoutineCardFields` | 第 3888–3921 行 | 校验 Routine 的调度、权限范围、权限模式、时限、只读根目录上限；`agentId` 用 `isStoredAgentId` |
+| `isStepPick(value, stored = false)` | `workflow.ts` 第 842–858 行 | 校验步骤选择；`stored=true` 接受历史 Agent，默认 `false` 只接受当前 Agent |
+| `isTaskStepModelPolicy(value, stored = false)` | `workflow.ts` 第 860–869 行 | 校验任务步骤模型策略；`locked` 分支把 `stored` 传给 `isStepPick` |
 | `isBotCardFields`、`isBotGrantLevel`、`isBotChangeOutcome`、`isBotTargetAccessOutcome` | 来自 `bots.ts`，在 `isThreadEntry` 中调用 | Bot 卡片与授权级别校验 |
 | `isFileAccessMode`、`isFileAccessOutcome`、`isFileAccessCopiedFile` | 来自 `file-access.ts` | 文件访问结果校验 |
 | `isControlSurface`、`isControlStep`、`isControlOutcome` | 来自 `control.ts` | 控制面、步骤与结果校验 |
@@ -651,6 +693,7 @@ flowchart TD
 9. **浅合并语义**：`session.update` 与 `entry.update` 都是浅合并；嵌套对象（如 `usage`、`provider`、`delivery`）必须整体发送，不能只发子字段期望合并。
 10. **输出窗口固定**：工具流式输出最多保留 64 KiB 尾窗；合并补丁也遵守同一窗口，避免内存无界增长。
 11. **文本血缘稳定**：`entryTextLineage` 在文本未变时保持同一个符号，帮助渲染层判断“这次更新是否真的改了文本”。
+12. **持久化身份用 stored 口径**：线程条目、Routine 卡片、任务记录等已存数据中的 Agent 身份用 `isStoredAgentId` 校验，允许旧记录引用已停用 Harness；当前可选择性仍由 `isAgentId` 与默认的 `isStepPick` 决定。
 
 **章节来源**
 - [thread.ts:2386-2386](file://src/shared/thread.ts#L2386-L2386)
@@ -658,15 +701,66 @@ flowchart TD
 - [thread.ts:2956-2966](file://src/shared/thread.ts#L2956-L2966)
 - [thread.ts:2539-2705](file://src/shared/thread.ts#L2539-L2705)
 
+#### 已停用 Agent 的历史兼容（只读）
+
+`isAgentId` 与 `isStoredAgentId` 是两条不同的身份校验口径：
+
+- `isAgentId` 只接受当前 `HARNESS_IDS`，以及当前多 Agent Harness（`MULTI_AGENT_HARNESSES`）上的 added Agent。
+- `isStoredAgentId` 还接受 `RETIRED_HARNESS_IDS` 中的已停用 Harness，以及 `deepseek~…`、`codebuddy~…`、`zcode~…` 与多 Agent Harness 的历史 added Agent；其注释明确用途是“持久化记录的身份校验，包括来自已停用集成的账号”。
+
+因此，用 `isStoredAgentId` 读取线程、任务与 Routine 记录，是为了让旧数据继续可读，而不是恢复这些 Agent 的能力。
+
+| 读取位置 | 实际调用 | 结果 |
+| --- | --- | --- |
+| `takeover.agentId` | `isStoredAgentId` | 旧接管记录可载入 |
+| `bot_dispatch.agentId`、`bot_work_request.workAgentId` | `isStoredAgentId` | 旧 Bot 派发/工作请求可显示 |
+| `bot_receipt.jobs[].agentId`、`bot_notice.job.agentId` | `isStoredAgentId` | 旧回执与外部通知可显示 |
+| `remote_delegation.targetAgentId` | `isStoredAgentId` | 旧跨机委派记录可显示 |
+| `task_delivery.written.agentId` | `isStoredAgentId` | 旧任务交付卡可显示 |
+| `routine_change.routine.agentId`、`before` | `isRoutineCardFields` → `isStoredAgentId` | 旧 Routine 确认/结果卡可显示 |
+| `mcp_change.server.agents[]` | `isStoredAgentId` | 旧 MCP 变更记录中的 Agent 列表可读取 |
+| 工作流库旧 `pins` | `isStepPick(pick, true)` | 旧步骤选择保留 |
+| 任务库 `first.agentId`、`origin`、`stepModel`、`pins`、`round.by` | `isStoredAgentId` / `isStepPick(..., true)` / `isTaskStepModelPolicy(..., true)` | 旧任务可载入与继续查看 |
+| 新请求中的 `pick`、`pins`、`stepModel` | `stepPickOf` → `isStepPick(value)`（默认 `stored=false`） | 已停用 Agent 被拒绝 |
+
+工作流与任务数据库的具体读取路径如下：
+
+- 工作流库读取 `WorkflowsFile.pins` 时传 `stored = true`，只保留能通过 `isStepPick(pick, true)` 的旧 pin；`autoPick` 的键仍用 `isAgentId` 校验，不在本次放宽范围内。
+- 任务库的 `taskRecordOf` 读取 `first.agentId`、`origin`、`stepModel`、`pins` 时使用 stored 口径；`isRound` 校验 `round.by`、`isHeld` 校验 `by`、`isBlocked` 校验 `agentId` 时也传 `true`。这样旧任务即使引用了已停用 Harness 的 Agent，仍能被载入并显示历史。
+- 新请求走 `validate.ts` 的 `stepPickOf`，它调用默认 `stored = false` 的 `isStepPick`；`optionalTaskStepModelPolicy` 同样用 `stepPickOf` 校验 locked pick。因此已停用 Agent 不能在新的任务、pin 或 stepModel 中被选中。
+- `isTaskStepModelPolicy(value, stored = false)` 在 `locked` 分支把 `stored` 传给 `isStepPick(policy.pick, stored)`，两条守卫的口径始终一致。
+
+**边界**：该兼容只针对**读取既有记录**。它不表示已停用 Agent 仍可被选择、新建、启动或继续运行，也不应被 UI 当作可选能力展示。历史条目中的 Agent 身份只是当时的事实快照；一旦进入新的工作请求，当前 Agent 校验仍然生效。
+
+**章节来源**
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
+- [thread.ts:3326-3336](file://src/shared/thread.ts#L3326-L3336)
+- [thread.ts:3491-3539](file://src/shared/thread.ts#L3491-L3539)
+- [thread.ts:3547-3564](file://src/shared/thread.ts#L3547-L3564)
+- [thread.ts:3613-3652](file://src/shared/thread.ts#L3613-L3652)
+- [thread.ts:3825-3840](file://src/shared/thread.ts#L3825-L3840)
+- [thread.ts:3888-3921](file://src/shared/thread.ts#L3888-L3921)
+- [thread.ts:3960-3975](file://src/shared/thread.ts#L3960-L3975)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [library.ts:183-198](file://src/agent-host/workflow/library.ts#L183-L198)
+- [model.ts:248-250](file://src/agent-host/workflow/model.ts#L248-L250)
+- [model.ts:308](file://src/agent-host/workflow/model.ts#L308)
+- [model.ts:372](file://src/agent-host/workflow/model.ts#L372)
+- [model.ts:435-446](file://src/agent-host/workflow/model.ts#L435-L446)
+- [validate.ts:560-584](file://src/agent-host/validate.ts#L560-L584)
+- [validate.ts:595-616](file://src/agent-host/validate.ts#L595-L616)
+
 #### 信任边界与缺陷观察
 
 - 顶层 `isThreadEntry` 对安全敏感的结构做了较深校验：`channel` 走 `parseFromChannel`、`genui` 走专用 validate、`decision` 校验选项数量与限额、`routine` 校验权限范围、`file_access` 校验结果、Bot 走 `bots.ts` 守卫。
 - 但部分字段仍是“记录级”校验，例如 `tool.permission.options` 只要求是对象数组，`locations` 只要求是对象数组，`plan.items` 只要求是对象数组。渲染层仍需对这些字段做防御式读取。
 - `parseFromSession` 的策略值得注意：只要 `bot` 字段存在却无法通过 `isBotGrantLevel`，整个来源被丢弃，注释解释为“否则可能以比 Bot 允许更宽的权限运行”。这是安全优先的失败关闭策略。
+- `isStoredAgentId` 明显比 `isAgentId` 宽松，这是为历史记录服务的读取口径。任何“新建/启动/选择”路径都不应直接复用它；需要可运行 Agent 时应使用 `isAgentId` 或默认 `stored = false` 的 `isStepPick`。
 
 **章节来源**
 - [thread.ts:759-789](file://src/shared/thread.ts#L759-L789)
 - [thread.ts:3259-4033](file://src/shared/thread.ts#L3259-L4033)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ### 会话状态流转
 
@@ -713,7 +807,7 @@ stateDiagram-v2
 
 | 契约文件 | 引入内容 | 在线程模型中的落点 |
 | --- | --- | --- |
-| `agents.ts` | `AgentId`、`isAgentId` | 会话的 `agentId`、子代理、Bot 工作 Agent、接管 Agent、跨机委派目标 Agent |
+| `agents.ts` | `AgentId`、`isStoredAgentId` | 会话的 `agentId`、子代理、Bot 工作 Agent、接管 Agent、跨机委派目标 Agent；持久化条目的身份读取允许已停用 Harness 的旧记录，新请求仍用当前身份校验 |
 | `bots.ts` | `BotAvatar`、`BotCardFields`、`BotGrantLevel`、`BotChangeOutcome`、`BotTargetAccessOutcome`、`BotProposerInfo`、`BotRequestSourceKind`、`BotSessionRef`、`BotRequestStatus` | 所有 `bot_*` 卡片、`FromBot`、`FromSession.bot`、`SessionView.bot` |
 | `bot-delivery.ts` | `BotDelivery`、`parseBotDelivery` | `bot_delivery.delivery` |
 | `platform.ts` | `Platform` | Bot 目标授权、Bot 派发中的目标平台 |
@@ -731,20 +825,26 @@ stateDiagram-v2
 | `routines.ts` | `RoutineRef`、`Schedule`、`PermissionScope`、`TimeLimitMinutes`、路径上限常量及守卫 | `SessionView.routine`、`routine_change`、Bot 派发的 `scope` |
 | `settings-catalog.ts` | `CatalogSection`、`SettingScalar` | `settings_change` 的 `SettingChangeItem` |
 | `mcp-switch.ts` | `McpRestore`、`McpSwitchTarget` 及守卫 | `mcp_change` |
-| `workflow.ts` | `TaskDeliverable` | `task_delivery.deliverables` |
+| `workflow.ts` | `TaskDeliverable` | `task_delivery.deliverables`；步骤选择的 `isStepPick`/`isTaskStepModelPolicy` 由宿主读取路径使用 |
 | `genui.ts` | `GenUiSpec`、`GenUiState`、`GenUiSubmission`、`GenUiMode`、`GenUiStatus`、`GenUiInteraction`、`validateGenUiSpec`、`validateGenUiState` | `genui` 条目 |
 | `decision.ts` | `DecisionOption`、`DecisionAnswer`、`DecisionSnapshot`、`DecisionStatus`、`DecisionCompareMode`、`DECISION_LIMITS` 及守卫 | `decision` 条目与 `FromKettuEvent.decision_answer` |
 | `swarm.ts` | `SwarmSnapshot`、`SwarmMemberInfo` | `SessionView.swarm`、`SubagentInfo.swarmMember` |
 
-**关于 `turn-phase` 与 `auto-compact`**：`thread.ts` 的 import 列表中没有这两个模块。它们的效果以字段形式进入线程模型：会话状态与 `turn_end` 表达回合阶段；`compaction` 条目、`SessionUsage.pending`、`cacheDrop`、`turnCache` 表达压缩与缓存变化。因此阅读线程模型时，应把这两者理解为“上游产生字段的契约”，而不是 `thread.ts` 的直接依赖。
+**关于 `turn-phase` 与 `auto-compact`**：`thread.ts` 的 import 列表中没有这两个模块。`turn-phase.ts` 反过来依赖 `thread.ts`（消费 `Patch`、`ThreadState`、`ToolEntry`、`ToolKind`），从最新条目推断回合阶段；`auto-compact.ts` 也不被 `thread.ts` 导入。它们的效果以字段形式进入线程模型：会话状态与 `turn_end` 表达回合阶段；`compaction` 条目、`SessionUsage.pending`、`cacheDrop`、`turnCache` 表达压缩与缓存变化。因此阅读线程模型时，应把这两者理解为“上游/下游产生或消费字段的契约”，而不是 `thread.ts` 的直接依赖。
+
+**关于工作流步骤选择**：`thread.ts` 本身只从 `workflow.ts` 引入 `TaskDeliverable`；步骤选择（`StepPick`）的兼容校验发生在 `agent-host`。读取工作流库的 `pins` 与任务库的 `origin`、`stepModel`、`pins`、`round.by` 时传 `stored = true`，以接受历史记录中的已停用 Agent；新请求通过 `validate.ts` 的 `stepPickOf` 调用默认 `stored = false` 的 `isStepPick`，因此已停用 Agent 不能用于新工作。
 
 **章节来源**
 - [thread.ts:1-96](file://src/shared/thread.ts#L1-L96)
 - [thread.test.ts:47-52](file://src/shared/thread.test.ts#L47-L52)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [model.ts:435-446](file://src/agent-host/workflow/model.ts#L435-L446)
+- [library.ts:183-198](file://src/agent-host/workflow/library.ts#L183-L198)
+- [validate.ts:560-584](file://src/agent-host/validate.ts#L560-L584)
 
 ### 完整示例：新增一种线程条目类型
 
-下面以新增一个假设的 `stock_review`（股票复盘卡）为例，说明从类型定义到测试的完整改造路径。该 kind 目前**不存在**，此处只演示扩展方法。
+下面以新增一个假设的 `market_review`（大盘复盘卡）为例，说明从类型定义到测试的完整改造路径。该 kind 目前**不存在**，此处只演示扩展方法。
 
 #### 第一步：定义 kind 与字段
 
@@ -752,13 +852,13 @@ stateDiagram-v2
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `kind` | `'stock_review'` | 判别字段，字面量 |
+| `kind` | `'market_review'` | 判别字段，字面量 |
 | `id` | `string` | 线程内唯一 |
-| `symbol` | `string` | 股票代码；需限制字符集与长度 |
-| `name` | `string` | 股票名称 |
+| `market` | `string` | 指数或板块标识；需限制字符集与长度 |
+| `name` | `string` | 指数/板块名称 |
 | `verdict` | 枚举 | 例如 `watch` / `hold` / `avoid`，必须是闭合联合 |
 | `score` | `number` | 有限数，建议限定 0–100 |
-| `summary` | `string` | Markdown 摘要 |
+| `summary` | `string` | 研究摘要 Markdown |
 | `fallbackMarkdown` | `string` | 旧客户端与手机的降级文本 |
 | `at` | `number` | 记录时间 |
 | `after` | `string \| null` | 重放锚点，必须提供 |
@@ -768,19 +868,20 @@ stateDiagram-v2
 
 #### 第二步：在 `ThreadEntry` 注册
 
-在 `ThreadEntry` 联合中加入 `StockReviewEntry`。注意联合的顺序不影响判别，但应把新接口放在相关业务条目附近，便于导航。`kind` 必须是新字面量，避免与现有条目冲突。
+在 `ThreadEntry` 联合中加入 `MarketReviewEntry`。注意联合的顺序不影响判别，但应把新接口放在相关业务条目附近，便于导航。`kind` 必须是新字面量，避免与现有条目冲突。
 
 #### 第三步：补 `is*` 校验
 
-- 新增 `isStockReviewEntry`（或内联分支），校验：
-  - `symbol`/`name`/`summary`/`fallbackMarkdown` 是字符串，并限制最大长度；
+- 新增 `isMarketReviewEntry`（或内联分支），校验：
+  - `market`/`name`/`summary`/`fallbackMarkdown` 是字符串，并限制最大长度；
   - `verdict` 在枚举集合内；
   - `score` 是有限数且在范围内；
   - `at` 是有限数；
   - `after` 是 `null` 或字符串；
   - `device` 若存在，按设备结构校验。
-- 在 `isThreadEntry` 的 `switch` 中新增 `case 'stock_review'`，返回上述校验结果。
+- 在 `isThreadEntry` 的 `switch` 中新增 `case 'market_review'`，返回上述校验结果。
 - 若字段来自 Agent 或磁盘，先经过 `parse*` 清洗（trim、截断、拒绝控制字符），再进入 `is*`；不要直接信任 Agent 的字符串。
+- 如果该条目保存 Agent 身份，读取旧记录时应使用 `isStoredAgentId`（与 `takeover`、`task_delivery` 等一致），但不要把它用于新请求的可用性判断。
 - 记住默认分支返回 `false`：旧客户端会丢弃未知 kind，因此需要评估是否需要能力标记或降级渲染。
 
 #### 第四步：定义补丁合并规则
@@ -799,22 +900,23 @@ stateDiagram-v2
 #### 第五步：在渲染层渲染
 
 - 在线程列表的 `kind` 分发处新增分支，渲染独立卡片组件。
-- 卡片应显示 `name`、`symbol`、`verdict`、`score`、`summary`；提供可访问的文本标签与键盘焦点。
+- 卡片应显示 `name`、`market`、`verdict`、`score`、`summary`；提供可访问的文本标签与键盘焦点。
 - 旧客户端/手机会读取 `fallbackMarkdown`，因此必须生成稳定的降级文本。
-- 侧边栏、通知、搜索或导出若按 kind 过滤，也要加入新分支；用 `grep kind === 'stock_review'` 与 `grep 'stock_review'` 找全所有分发点。
-- 不要从渲染层反向依赖 ACP 或 Agent 原始 JSON；渲染层只消费 `StockReviewEntry`。
+- 侧边栏、通知、搜索或导出若按 kind 过滤，也要加入新分支；用 `grep kind === 'market_review'` 与 `grep 'market_review'` 找全所有分发点。
+- 不要从渲染层反向依赖 ACP 或 Agent 原始 JSON；渲染层只消费 `MarketReviewEntry`。
 
 #### 第六步：评估数据库 schema 影响
 
 | 评估项 | 结论/建议 |
 | --- | --- |
 | 条目表结构 | 若线程库以“会话 id + 位置/序号 + kind + payload JSON”存储，新增 kind 通常不需要改表；只需允许新的 kind 值与 payload |
-| 索引 | 现有按 `(session_id, pos)` 或 `(session_id, seq)` 的分页索引仍适用；若常按 `symbol` 查询，再考虑额外索引 |
+| 索引 | 现有按 `(session_id, pos)` 或 `(session_id, seq)` 的分页索引仍适用；若常按 `market` 查询，再考虑额外索引 |
 | 迁移 | 旧库没有该 kind，天然兼容；新库写入后，旧版本客户端会因 `isThreadEntry` 返回 `false` 而丢弃该条目，需要产品层面接受或加能力标记 |
 | 压缩 | gzip 在存储写入路径生效，新条目只影响 payload 大小；不要把已压缩的二进制再放进 JSON |
 | 分页 | 新条目必须能被 `SessionSnapshot`/`OlderPage` 正常携带；不要引入跨条目共享的可变引用 |
 | 摘要 | 若 `summary` 可能很大，考虑沿用工具输出的摘要策略；但条目级摘要需要新的传输能力标记，不能假设旧设备支持 |
 | Blob | 图片/附件走 SHA-256 引用，条目只存引用，避免数据库膨胀 |
+| Agent 身份 | 若条目持久化 Agent 身份，读取旧数据用 `isStoredAgentId`，新请求仍用 `isAgentId`；不要因为旧记录能载入就恢复选择能力 |
 
 #### 第七步：补测试
 
@@ -826,14 +928,15 @@ stateDiagram-v2
 4. **快照与分页**：`threadFromSnapshot` 去重；`prependEntries` 跳过已存在 id。
 5. **重放**：带 `after` 的条目在重放后回到正确位置；缺 `after` 的旧条目仍可读取。
 6. **兼容**：未知 kind 被 `isThreadEntry` 拒绝；旧数据缺可选字段仍能通过。
-7. **渲染契约**：若项目有渲染层快照测试，新增卡片的最小快照与 `fallbackMarkdown` 输出。
+7. **Agent 身份**：引用已停用 Harness 的持久化 Agent 与 `StepPick` 能通过 stored 口径读取，但默认口径拒绝。
+8. **渲染契约**：若项目有渲染层快照测试，新增卡片的最小快照与 `fallbackMarkdown` 输出。
 
 `thread.test.ts` 已经导入了 `isThreadEntry`、`isToolContent`、`applyPatches`、`applyPatchInPlace`、`coalescePatches`、`threadFromSnapshot`、`prependEntries`、`UnknownEntryError` 等，可直接复用其测试骨架与会话 fixture。
 
 ```mermaid
 flowchart LR
     D["定义接口与字段"] --> U["加入 ThreadEntry 联合"]
-    U --> G["新增 isStockReviewEntry 并在 isThreadEntry 分支"]
+    U --> G["新增 isMarketReviewEntry 并在 isThreadEntry 分支"]
     G --> P["确认补丁合并语义"]
     P --> R["渲染层按 kind 分发"]
     R --> S["评估存储 schema 与迁移"]
@@ -852,11 +955,11 @@ flowchart LR
 
 ### 大文件导航策略
 
-`thread.ts` 有 4256 行，按“区段 + 类型标题”跳转比从头阅读高效得多。建议的区段划分：
+`thread.ts` 有 4257 行，按“区段 + 类型标题”跳转比从头阅读高效得多。建议的区段划分：
 
 | 行号区段 | 内容 | 导航提示 |
 | --- | --- | --- |
-| 1–130 | 文件头、全部 import、`SessionStatus`、`SessionProviderView` | 先确认“不 import ACP”的边界与依赖清单 |
+| 1–130 | 文件头、全部 import、`SessionStatus`、`SessionProviderView` | 先确认“不 import ACP”的边界与依赖清单；第 4 行已导入 `isStoredAgentId` |
 | 131–390 | `SessionView`、`SessionInterrupted`、扩展 UI、侧聊、后台任务 | 查会话字段与临时状态 |
 | 389–520 | `QueuedPrompt`、`FromSession`、`FromKettuEvent`、事件解析 | 查跨会话来信与队列来源 |
 | 528–855 | `parseFromKettuEvent`、`parseFromHandoff`、`parseFromBot`、`parseFromChannel` | 查清洗与限额 |
@@ -871,9 +974,9 @@ flowchart LR
 | 2508–2707 | `ThreadState`、`threadFromSnapshot`、失败/重试判定 | 查线程级查询逻辑 |
 | 2708–2966 | `applyPatches`、`applyPatchInPlace`、工具输出截断/围栏/追加 | 查补丁应用与流式输出 |
 | 2968–3258 | 文本血缘、基础守卫、`isToolContent` | 查底层校验 |
-| 3259–4033 | `isThreadEntry` 全部分支 | 按 kind 搜索校验 |
+| 3259–4033 | `isThreadEntry` 全部分支 | 按 kind 搜索校验；`takeover`、Bot、任务、Routine、MCP 分支已用 `isStoredAgentId` |
 | 4034–4115 | `coalescePatches` | 查发送前合并 |
-| 4116–4256 | 旧 Bot 上下文清理、旧工作回报解析、`sessionReportFrom` | 查历史兼容 |
+| 4116–4257 | 旧 Bot 上下文清理、旧工作回报解析、`sessionReportFrom` | 查历史兼容 |
 
 实用检索方式：
 
@@ -883,10 +986,11 @@ flowchart LR
 - 找所有守卫：搜索 `export function is` 与 `function is`。
 - 找补丁语义：搜索 `case 'entry.` 与 `case 'thread.`。
 - 找兼容逻辑：搜索 `legacy`、`旧`、`older`、`digest`。
+- 找已停用 Agent 兼容：搜索 `isStoredAgentId`、`isStepPick(`、`stored = false`；`stored=true` 只应出现在读取路径，新请求保持默认 `false`。
 - 查测试期望：在 `thread.test.ts` 搜索同名函数或 kind。
 
 **章节来源**
-- [thread.ts:1-4256](file://src/shared/thread.ts#L1-L4256)
+- [thread.ts:1-4257](file://src/shared/thread.ts#L1-L4257)
 
 ### 常见问题
 
@@ -985,6 +1089,27 @@ flowchart LR
 **章节来源**
 - [thread.ts:2956-2986](file://src/shared/thread.ts#L2956-L2986)
 
+#### 8. 旧线程引用已停用 Agent 时被丢弃
+
+**症状**：升级后打开旧会话，接管记录、Bot 回执、任务交付或 Routine 卡片消失；任务库中的旧 `pins`、`origin`、`stepModel` 或 `round.by` 被清洗掉。
+
+**原因**：读取路径误用了 `isAgentId` 或默认 `stored = false` 的 `isStepPick`；这些校验只接受当前可用 Agent，因此旧记录中的已停用 Harness 身份无法通过。
+
+**正确做法**：
+
+- 线程条目中的持久化 Agent 身份用 `isStoredAgentId` 校验；它接受当前与已停用的 Harness，以及历史 added Agent。
+- 读取工作流库 `pins` 时传 `isStepPick(pick, true)`；读取任务库的 `first.agentId`、`origin`、`stepModel`、`pins`、`round.by` 时使用 stored 口径。
+- 新请求必须保持当前口径：`stepPickOf` 调用默认 `isStepPick(value)`，未通过说明该 Agent 不能用于新工作。
+- 不要把“历史可读”误当成“仍可选择”：UI 不应把已停用 Agent 放回选择列表，也不应允许用它启动新会话。
+
+**章节来源**
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
+- [thread.ts:3326-3336](file://src/shared/thread.ts#L3326-L3336)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [library.ts:183-198](file://src/agent-host/workflow/library.ts#L183-L198)
+- [model.ts:435-446](file://src/agent-host/workflow/model.ts#L435-L446)
+- [validate.ts:560-584](file://src/agent-host/validate.ts#L560-L584)
+
 ## 依赖分析
 
 ```mermaid
@@ -1011,24 +1136,32 @@ graph LR
     TH --> SC["settings-catalog.ts"]
     TH --> BR["browser.ts"]
     TH --> PR["providers.ts"]
+    TP["turn-phase.ts"] --> TH
+    AC["auto-compact.ts"] --> TH
     TS["thread.test.ts"] --> TH
     TS --> TU
 ```
 
 **图表来源**
 - [thread.ts:1-96](file://src/shared/thread.ts#L1-L96)
+- [turn-phase.ts:1-5](file://src/shared/turn-phase.ts#L1-L5)
+- [auto-compact.ts:1-5](file://src/shared/auto-compact.ts#L1-L5)
 - [thread.test.ts:1-52](file://src/shared/thread.test.ts#L1-L52)
 
 依赖特征：
 
 - **以类型依赖为主**：大多数周边契约只提供 `type`，不会把实现带入渲染层；少量运行时守卫（`isTurnUsage`、`isPermissionScope`、`validateGenUiSpec`、`parseBotDelivery` 等）是必要的校验入口。
-- **无环**：`thread.ts` 依赖更小的契约文件；这些契约不反向依赖 `thread.ts`，避免循环。
+- **无环**：`thread.ts` 依赖更小的契约文件；这些契约不反向依赖 `thread.ts`，避免循环。`turn-phase.ts` 与 `auto-compact.ts` 反过来依赖 `thread.ts`，因此不在 `thread.ts` 的导入列表中。
 - **不依赖 ACP**：协议映射层单向依赖 `thread.ts`，而不是相反。
+- **身份校验双口径**：`thread.ts` 从 `agents.ts` 导入 `isStoredAgentId` 用于持久化条目；`isAgentId` 仍由 `agents.ts` 导出，供新请求与选择路径使用。工作流库与任务库的读取路径使用 `stored = true`，新请求使用默认 `false`。
 - **测试依赖**：`thread.test.ts` 同时导入线程模型与 `turn-usage` 的费用函数（`estimateSessionCostFromTurns`、`hasValidSessionCost`、`resolveSessionUsageCost`、`rollupSessionCosts`），用于验证费用口径。
 
 **章节来源**
 - [thread.ts:1-96](file://src/shared/thread.ts#L1-L96)
 - [thread.test.ts:47-52](file://src/shared/thread.test.ts#L47-L52)
+- [turn-phase.ts:1-5](file://src/shared/turn-phase.ts#L1-L5)
+- [auto-compact.ts:1-5](file://src/shared/auto-compact.ts#L1-L5)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ## 性能考量
 
@@ -1044,7 +1177,8 @@ graph LR
 | 存储压缩 | 线程库写入路径的 gzip | 压缩不进入领域模型；避免重复压缩已压缩数据 |
 | 图片/附件 | SHA-256 blob 引用 | 不要把 base64 大图反复放进补丁 |
 | 线程扫描 | 失败/重试判定为倒序 O(N) | 仅在会话空闲时对末尾页扫描；避免在流式期间频繁调用 |
-| 模块体积 | 4256 行单文件 | 编译期成本可接受；阅读时按区段跳转，不要全文检索后再逐行阅读 |
+| 模块体积 | 4257 行单文件 | 编译期成本可接受；阅读时按区段跳转，不要全文检索后再逐行阅读 |
+| 身份兼容校验 | `isStoredAgentId` 与 `stored` 参数只是字符串/对象检查 | 读取旧记录时没有额外 I/O；不要为兼容而放宽新请求校验 |
 
 **章节来源**
 - [thread.ts:2522-2537](file://src/shared/thread.ts#L2522-L2537)
@@ -1063,6 +1197,7 @@ graph LR
 | 合并补丁后输出错位 | 自定义了合并逻辑 | 使用 `coalescePatches`；不要跨 `entry.add`/`truncate` 合并 |
 | 未知 kind 消失 | `isThreadEntry` 默认拒绝 | 升级客户端或增加能力标记；服务端不要假设旧客户端能渲染新 kind |
 | Bot 权限异常 | `level` 非法但被保留 | 使用 `parseFromSession`/`isBotGrantLevel`；非法时丢弃整个来源 |
+| 旧会话含已停用 Agent 的卡片被丢弃 | 读取路径误用 `isAgentId` 或默认 `stored=false` | 持久化字段使用 `isStoredAgentId`；任务库读取传 `stored=true`；新请求保持默认 |
 | 流式文本闪烁 | 文本血缘丢失或整线程重渲染 | 检查 `entryTextLineage` 与选择器粒度 |
 | 用量费用为 0 或缺失 | 只有估算来源且部分轮次无定价 | 检查 `SessionUsageCost.source`、`partial` 与逐轮 `turn_end.usage` |
 | 会话卡在 `starting` | 启动/恢复失败但未进入 `failed` | 检查 `error`、`interrupted` 与宿主恢复流程 |
@@ -1074,22 +1209,26 @@ graph LR
 3. 用 `isThreadEntry` 对可疑条目单独校验，定位具体失败分支。
 4. 若是渲染问题，检查该 kind 的分发与 `fallbackMarkdown`。
 5. 若是存储问题，确认分页游标、gzip 解压与 blob 读取是否正常。
+6. 若只有旧会话失败，确认持久化 Agent 身份是否走了 `isStoredAgentId`，以及任务读取是否传了 `stored=true`；同时确认新请求没有被错误放宽。
 
 **章节来源**
 - [thread.ts:131-139](file://src/shared/thread.ts#L131-L139)
 - [thread.ts:3259-4033](file://src/shared/thread.ts#L3259-L4033)
 - [thread.ts:2386-2423](file://src/shared/thread.ts#L2386-L2423)
+- [agents.ts:164-195](file://src/shared/agents.ts#L164-L195)
 
 ## 结论
 
 `thread.ts` 是 Kettu 的“领域真相”：它把协议差异挡在 ACP 映射层之外，用判别联合描述线程中的一切，用补丁与快照把增量更新和分页读取统一起来，并用大量运行时守卫守住来自 Agent 与磁盘的不可信输入。
 
-理解这份文件的关键，不是记住 4256 行的每个字段，而是掌握四条主线：
+理解这份文件的关键，不是记住 4257 行的每个字段，而是掌握四条主线：
 
 1. **会话层**：`SessionView` + `SessionUsage` + 状态机，回答“现在能不能发、发了会怎样、花了多少”。
 2. **条目层**：`ThreadEntry` 的 `kind` 分支，回答“线程里这条东西是什么、画在哪里”。
 3. **变更层**：`Patch`/`PatchBatch`/`ThreadState`/`SessionSnapshot`，回答“如何只更新变化的部分、如何分页、如何重放”。
 4. **校验层**：`is*`/`parse*`，回答“这条 JSON 能不能信、信到什么程度”。
+
+此外，历史兼容有明确的只读边界：线程条目、任务与 Routine 记录中的 Agent 身份用 `isStoredAgentId` 读取，使引用已停用 Harness 的旧数据仍能载入；但新请求、新选择和启动路径仍使用 `isAgentId` 或默认 `stored = false` 的 `isStepPick`，因此已停用 Agent 不会被误认为仍可用。
 
 新增条目类型时，只要沿“定义 → 注册 → 校验 → 补丁语义 → 渲染 → 存储评估 → 测试”这条路径推进，并保持 `kind`/`id` 不可变、`after` 锚点完整、未知 kind 有降级策略，就能在不破坏旧客户端与旧数据的前提下扩展线程模型。
 
@@ -1111,6 +1250,8 @@ graph LR
 | 部分状态（partial） | 只持有最新页的 `ThreadState`，旧页上的补丁被跳过 |
 | 侧聊（Side Chat） | 会话旁边的问答，不属于主线程对话 |
 | 子代理（Subagent） | 由父会话启动的子会话，以 `subagent` 条目与 `SubagentInfo` 表示 |
+| 已停用 Agent（stored） | 历史记录中引用、但当前不能新建或运行的一种 Agent 身份；由 `isStoredAgentId` 校验，读取旧线程/任务时仍可通过 |
+| stored 口径 | `isStepPick(value, stored = true)` 等读取旧记录时的校验方式；允许已停用 Harness，但不表示仍可选择 |
 
 ### 扩展检查清单
 
@@ -1122,10 +1263,15 @@ graph LR
 - [ ] 渲染层所有按 `kind` 分发的位置都已覆盖。
 - [ ] 旧客户端/手机的降级文本已提供。
 - [ ] 存储 schema、分页、gzip、blob 影响已评估。
+- [ ] 若条目保存 Agent 身份，读取旧记录使用 `isStoredAgentId`，而不是 `isAgentId`。
+- [ ] 若读取旧任务/工作流，`pins`、`origin`、`stepModel`、`round.by` 使用 `stored = true`。
+- [ ] 新请求仍使用 `isAgentId` 或默认 `stored = false` 的 `isStepPick`，没有因历史兼容而放宽能力。
 - [ ] `thread.test.ts` 覆盖守卫、补丁、分页、重放与兼容。
 - [ ] 未把 ACP 原始结构写入线程或数据库。
 
 **章节来源**
 - [thread.ts:1007-1128](file://src/shared/thread.ts#L1007-L1128)
 - [thread.ts:2386-2423](file://src/shared/thread.ts#L2386-L2423)
+- [thread.ts:3259-4033](file://src/shared/thread.ts#L3259-L4033)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
 - [thread.test.ts:1-52](file://src/shared/thread.test.ts#L1-L52)

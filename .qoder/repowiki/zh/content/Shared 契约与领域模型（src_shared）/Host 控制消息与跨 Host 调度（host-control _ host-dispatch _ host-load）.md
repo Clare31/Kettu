@@ -10,11 +10,11 @@
 - [ashare-stocks.ts](file://src/shared/ashare-stocks.ts)
 - [utility-host.ts](file://src/main/utility-host.ts)
 - [restart-policy.ts](file://src/main/restart-policy.ts)
-- [agent-host.ts](file://src/main/agent-host.ts)
-- [start.ts](file://src/agent-host/start.ts)
-- [index.ts](file://src/agent-host/index.ts)
-- [host.ts](file://src/agent-host/host.ts)
-- [harness.ts](file://src/agent-host/testing/harness.ts)
+- [agent-host.ts（Main）](file://src/main/agent-host.ts)
+- [start.ts（Agent Host）](file://src/agent-host/start.ts)
+- [index.ts（Agent Host 入口）](file://src/agent-host/index.ts)
+- [host.ts（Agent Host 实例）](file://src/agent-host/host.ts)
+- [driver.ts（HostedContext）](file://src/agent-host/driver.ts)
 </cite>
 
 ## 目录
@@ -43,13 +43,14 @@
 控制平面只负责"把进程拉起来、把状态喂给它、把少量宿主级问题问清楚"；真正的业务数据流走窗口端口。理解这一点，才能正确理解 `requestId` / `callId` 的配对规则，以及为什么很多控制消息**没有**错误应答。
 
 **章节源码**
-- [host-control.ts:1-53](file://src/shared/host-control.ts#L1-L53)
+- [host-control.ts:53-157](file://src/shared/host-control.ts#L53-L157)
+- [host-control.ts:265-403](file://src/shared/host-control.ts#L265-L403)
 - [host-request-limits.ts:1-11](file://src/shared/host-request-limits.ts#L1-L11)
-- [utility-host.ts:1-82](file://src/main/utility-host.ts#L1-L82)
+- [utility-host.ts:31-62](file://src/main/utility-host.ts#L31-L62)
 
 ## 2. 契约在系统架构中的位置
 
-Main 侧的 `AgentHost` 类持有一个 `UtilityHost<MainToHost, HostToMain>` 实例，负责 fork 子进程、投递 `host:init`、等待 `host:ready`、向窗口分发端口，并在崩溃时按退避策略重启。Host 侧的入口文件 `src/agent-host/index.ts` 把 Electron 的父端口与 `MessagePort` 适配成 `ControlChannel` / `PortChannel`，再交给 `startAgentHost()` 组装成 `AgentHost` 实例。
+Main 侧的 `AgentHost` 类持有一个 `UtilityHost<MainToHost, HostToMain>` 实例，负责 fork 子进程、投递 `host:init`、等待 `host:ready`、向窗口分发端口，并在崩溃时按退避策略重启。Host 侧的入口文件 `src/agent-host/index.ts` 把 Electron 的父端口与 `MessagePort` 适配成 `ControlChannel` / `PortChannel`，再交给 `startAgentHost()` 组装成 Host 实例。
 
 ```mermaid
 graph TB
@@ -82,8 +83,9 @@ graph TB
 ```
 
 **图表源码**
-- [agent-host.ts:449-523](file://src/main/agent-host.ts#L449-L523)
-- [utility-host.ts:82-200](file://src/main/utility-host.ts#L82-L200)
+- [agent-host.ts:453-504](file://src/main/agent-host.ts#L453-L504)
+- [utility-host.ts:100-163](file://src/main/utility-host.ts#L100-L163)
+- [utility-host.ts:326-354](file://src/main/utility-host.ts#L326-L354)
 - [index.ts:1-51](file://src/agent-host/index.ts#L1-L51)
 - [start.ts:44-110](file://src/agent-host/start.ts#L44-L110)
 
@@ -97,10 +99,11 @@ graph TB
 | `src/shared/host-request-limits.ts` | 定义窗口调用 HostMethod 的等待上限 | 30 秒、120 秒、无限三种档位，外加少量特例 |
 
 **章节源码**
-- [host-control.ts:53-158](file://src/shared/host-control.ts#L53-L158)
-- [host-dispatch.ts:1-51](file://src/shared/host-dispatch.ts#L1-L51)
-- [host-load.ts:1-17](file://src/shared/host-load.ts#L1-L17)
-- [host-request-limits.ts:1-11](file://src/shared/host-request-limits.ts#L1-L11)
+- [host-control.ts:53-157](file://src/shared/host-control.ts#L53-L157)
+- [host-control.ts:265-403](file://src/shared/host-control.ts#L265-L403)
+- [host-dispatch.ts:9-47](file://src/shared/host-dispatch.ts#L9-L47)
+- [host-load.ts:5-18](file://src/shared/host-load.ts#L5-L18)
+- [host-request-limits.ts:3-11](file://src/shared/host-request-limits.ts#L3-L11)
 
 ## 3. MainToHost 逐项说明
 
@@ -123,14 +126,15 @@ graph TB
 | `threadWorkerPath` | `string` | 线程存储 Worker 的入口路径，Host 用它构造 `Worker` |
 | `usageWorkerPath` | `string` | 用量统计 Worker 的入口路径 |
 | `sessionRouterPath` | `string` | 会话路由器入口。Main 传入的是**解包后的路径**，因为用户的 Node.js 无法读取 `app.asar` 内部 |
-| `clineHostPath` | `string` | Cline 宿主入口路径 |
 | `mcpBridgePath` | `string \| null`（可选） | MCP 桥接可执行文件。打包时位于 `resources/helpers`，开发时位于 `out/helpers` |
-| `mcpCommandPath` | `string \| null`（可选） | 与 MCP 命令相关的可选辅助路径 |
+| `mcpCommandPath` | `string \| null`（可选） | MCP 命令相关的可选辅助路径 |
 | `settings` | `HostSettings` | 初始设置快照。后续变更通过 `host:settings` 整体推送 |
 | `userAgent` | `string`（可选） | 网络请求标识，桌面端形如 `Kettu/版本 (平台; 架构)` |
 | `canResolveSystemProxy` | `boolean`（可选） | 声明 Main 是否具备解析系统代理的能力；为真时 Host 才能可靠地发起 `host:resolve-proxy` |
 | `hasMainBrowser` | `boolean`（可选） | 声明 Main 是否具备主浏览器能力；桌面端启动时固定为 `true` |
 | `isDesktopApp` | `boolean`（可选） | 是否为桌面应用形态；桌面端固定为 `true` |
+
+当前控制消息**不包含任何 CLI 宿主 bundle 路径**。Main 构造 `host:init` 时只放入上述字段，`startAgentHost()` 也只把 `sessionRouterPath`、`mcpBridgePath`、`mcpCommandPath` 等实际使用的路径传给 `AgentHost.start()`；`HostOptions`、`HostedContext` 与 `AgentManager` 都不再接收或传递此类 bundle 路径。构造初始化消息或读取 `host:init` 时，不应再按旧契约添加或访问这个已移除的字段。
 
 **顺序约束**：
 
@@ -142,10 +146,11 @@ graph TB
 `host:init` 的实际构造与消费位置分别在 Main 的初始化消息工厂和 Host 的 `init()` 函数中；后者把参数映射为 `AgentHost.start()` 的选项，并在开发模式下补上独立的 harness 目录。
 
 **章节源码**
-- [host-control.ts:53-73](file://src/shared/host-control.ts#L53-L73)
-- [agent-host.ts:449-523](file://src/main/agent-host.ts#L449-L523)
+- [host-control.ts:53-72](file://src/shared/host-control.ts#L53-L72)
+- [agent-host.ts:453-475](file://src/main/agent-host.ts#L453-L475)
 - [start.ts:49-84](file://src/agent-host/start.ts#L49-L84)
-- [index.ts:30-49](file://src/agent-host/index.ts#L30-L49)
+- [driver.ts:88-107](file://src/agent-host/driver.ts#L88-L107)
+- [host.ts:1977-1992](file://src/agent-host/host.ts#L1977-L1992)
 
 #### host:connect
 
@@ -161,10 +166,12 @@ graph TB
 **重连语义**：每次 `connect` 都创建新的 `MessageChannelMain`，窗口拿到新的 port2，Host 拿到 port1。窗口重载后必须重新发起连接请求，不能复用旧端口；旧端口在 Host 崩溃或主动撤销时会被重置事件通知。
 
 **章节源码**
-- [host-control.ts:74-74](file://src/shared/host-control.ts#L74-L74)
-- [agent-host.ts:510-516](file://src/main/agent-host.ts#L510-L516)
-- [index.ts:38-49](file://src/agent-host/index.ts#L38-L49)
-- [start.ts:19-33](file://src/agent-host/start.ts#L19-L33)
+- [host-control.ts:73](file://src/shared/host-control.ts#L73)
+- [agent-host.ts:495-497](file://src/main/agent-host.ts#L495-L497)
+- [agent-host.ts:545-556](file://src/main/agent-host.ts#L545-L556)
+- [index.ts:39-49](file://src/agent-host/index.ts#L39-L49)
+- [start.ts:425-434](file://src/agent-host/start.ts#L425-L434)
+- [utility-host.ts:326-343](file://src/main/utility-host.ts#L326-L343)
 
 ### 3.2 设置与密钥
 
@@ -186,14 +193,17 @@ graph TB
 | `botChannelSecrets` | `Record<string, Record<string, string>>`（可选） | Bot 渠道密钥，按连接分组 |
 | `providerKeys` | `Record<string, string>`（可选） | 模型服务商密钥，按服务商标识 |
 | `providerKeysPlainText` | `boolean`（可选） | 声明 `providerKeys` 是否为明文形式，供 Host 按同一编码处理 |
-| `backupKey` | `string`（可选） | MCP 备份相关密钥 |
+| `backupKey` | `string`（可选） | MCP 密钥库的备份/封存密钥 |
 
-这些字段只经控制通道从 Main 流向 Host，**不经过 Renderer**，也不应出现在日志里。
+这些字段只经控制通道从 Main 流向 Host，**不经过 Renderer**，也不应出现在日志里。Host 侧对格式不正确的整条消息会记警告并忽略；`providerKeys`、Webhook 与渠道密钥中的非字符串值会被过滤掉。
+
+A 股相关数据（股票档案、板块、概念、交易预案、研究论点、研究摘要）由 Host 侧的 A 股工具调用读写，均落在工作区根目录或用户数据目录下的本地 JSON / Markdown 文件中，不存在远端服务。相关研究输出**不构成投资建议**。
 
 **章节源码**
-- [host-control.ts:74-87](file://src/shared/host-control.ts#L74-L87)
-- [agent-host.ts:485-510](file://src/main/agent-host.ts#L485-L510)
-- [start.ts:116-136](file://src/agent-host/start.ts#L116-L136)
+- [host-control.ts:74-86](file://src/shared/host-control.ts#L74-L86)
+- [agent-host.ts:476-494](file://src/main/agent-host.ts#L476-L494)
+- [start.ts:143-159](file://src/agent-host/start.ts#L143-L159)
+- [host.ts:4803-4870](file://src/agent-host/host.ts#L4803-L4870)
 
 ### 3.3 请求—应答族
 
@@ -251,10 +261,10 @@ graph TB
 其中 `host:log-level` 直接在 Host 进程内设置日志模块，不要求 Host 实例已创建；`host:plugin-port` 与 `host:connect` 一样携带端口，由入口文件优先拦截。
 
 **章节源码**
-- [host-control.ts:88-158](file://src/shared/host-control.ts#L88-L158)
-- [host-control.ts:266-404](file://src/shared/host-control.ts#L266-L404)
-- [start.ts:113-435](file://src/agent-host/start.ts#L113-L435)
-- [agent-host.ts:849-969](file://src/main/agent-host.ts#L849-L969)
+- [host-control.ts:87-157](file://src/shared/host-control.ts#L87-L157)
+- [host-control.ts:265-403](file://src/shared/host-control.ts#L265-L403)
+- [start.ts:160-424](file://src/agent-host/start.ts#L160-L424)
+- [agent-host.ts:847-1305](file://src/main/agent-host.ts#L847-L1305)
 
 ### 3.4 环境通知
 
@@ -273,9 +283,9 @@ graph TB
 启动时的环境状态由 `startMessages()` 一次性补发：Marketplace 密钥、明暗模式、已知电池状态、浏览器标签快照、各窗口的节流间隔。这解释了为什么 Host 重启后不需要 Renderer 重新推送这些信息。
 
 **章节源码**
-- [host-control.ts:112-135](file://src/shared/host-control.ts#L112-L135)
-- [agent-host.ts:485-510](file://src/main/agent-host.ts#L485-L510)
-- [start.ts:395-425](file://src/agent-host/start.ts#L395-L425)
+- [host-control.ts:111-157](file://src/shared/host-control.ts#L111-L157)
+- [agent-host.ts:476-494](file://src/main/agent-host.ts#L476-L494)
+- [start.ts:350-424](file://src/agent-host/start.ts#L350-L424)
 
 ## 4. HostToMain 的方向与配对规则
 
@@ -313,6 +323,8 @@ graph TB
 5. 超时或发送失败时，Main 删除映射并用保守值完成 Promise，避免窗口永久等待；Host 不会重发，也不会主动补答。
 6. 取消只有少数请求支持：制品运行时用 `host:artifact-runtime-cancel` 结束流；窗口节流用 `paceMs = 0` 清除；其余请求依靠超时兜底。
 
+常见的 Main 侧等待上限包括：附件授权约 5 秒；制品内容、列表、导入约 10 秒；制品导出约 120 秒。忙碌查询由调用方传入超时。Host 退出时，`exited(clean)` 会把所有未完成请求用空数组、`failed`、`null` 或 `UNAVAILABLE` 等保守值完成并清空映射。
+
 ```mermaid
 sequenceDiagram
     participant W as "窗口"
@@ -331,14 +343,16 @@ sequenceDiagram
 ```
 
 **图表源码**
-- [agent-host.ts:421-447](file://src/main/agent-host.ts#L421-L447)
-- [agent-host.ts:660-700](file://src/main/agent-host.ts#L660-L700)
-- [start.ts:240-300](file://src/agent-host/start.ts#L240-L300)
-- [utility-host.ts:255-300](file://src/main/utility-host.ts#L255-L300)
+- [agent-host.ts:605-621](file://src/main/agent-host.ts#L605-L621)
+- [agent-host.ts:659-681](file://src/main/agent-host.ts#L659-L681)
+- [agent-host.ts:1155-1170](file://src/main/agent-host.ts#L1155-L1170)
+- [agent-host.ts:1280-1305](file://src/main/agent-host.ts#L1280-L1305)
+- [start.ts:265-360](file://src/agent-host/start.ts#L265-L360)
+- [utility-host.ts:236-278](file://src/main/utility-host.ts#L236-L278)
 
 **章节源码**
-- [host-control.ts:266-404](file://src/shared/host-control.ts#L266-L404)
-- [agent-host.ts:560-700](file://src/main/agent-host.ts#L560-L700)
+- [host-control.ts:265-403](file://src/shared/host-control.ts#L265-L403)
+- [agent-host.ts:847-1305](file://src/main/agent-host.ts#L847-L1305)
 
 ## 5. 生命周期编排：UtilityHost
 
@@ -364,9 +378,9 @@ stateDiagram-v2
 ```
 
 **图表源码**
-- [utility-host.ts:19-27](file://src/main/utility-host.ts#L19-L27)
-- [utility-host.ts:100-200](file://src/main/utility-host.ts#L100-L200)
-- [utility-host.ts:301-338](file://src/main/utility-host.ts#L301-L338)
+- [utility-host.ts:14-22](file://src/main/utility-host.ts#L14-L22)
+- [utility-host.ts:100-163](file://src/main/utility-host.ts#L100-L163)
+- [utility-host.ts:280-324](file://src/main/utility-host.ts#L280-L324)
 
 ### 5.2 关键常量
 
@@ -380,8 +394,8 @@ stateDiagram-v2
 `RestartPolicy` 的默认参数是：首次延迟 0.5 秒，逐次翻倍，上限 30 秒；健康运行 60 秒后重置延迟；120 秒内崩溃 5 次即放弃，进入 `failed`，只有用户手动重启才会恢复。
 
 **章节源码**
-- [utility-host.ts:72-75](file://src/main/utility-host.ts#L72-L75)
-- [restart-policy.ts:1-50](file://src/main/restart-policy.ts#L1-L50)
+- [utility-host.ts:59-62](file://src/main/utility-host.ts#L59-L62)
+- [restart-policy.ts:14-49](file://src/main/restart-policy.ts#L14-L49)
 
 ### 5.3 启动与握手顺序
 
@@ -413,8 +427,8 @@ sequenceDiagram
 ```
 
 **图表源码**
-- [utility-host.ts:201-260](file://src/main/utility-host.ts#L201-L260)
-- [agent-host.ts:449-523](file://src/main/agent-host.ts#L449-L523)
+- [utility-host.ts:201-305](file://src/main/utility-host.ts#L201-L305)
+- [agent-host.ts:453-504](file://src/main/agent-host.ts#L453-L504)
 - [start.ts:44-110](file://src/agent-host/start.ts#L44-L110)
 
 ### 5.4 端口分发与重连
@@ -433,9 +447,9 @@ sequenceDiagram
 退出处理根据 `stopping`/`shutDown` 区分：正常停止只记 `exit`；其余情况记 `crash` 并进入退避。`stoppedType` 是否先到，决定日志里是否标注"干净停止"。
 
 **章节源码**
-- [utility-host.ts:130-200](file://src/main/utility-host.ts#L130-L200)
-- [utility-host.ts:201-338](file://src/main/utility-host.ts#L201-L338)
-- [utility-host.ts:340-370](file://src/main/utility-host.ts#L340-L370)
+- [utility-host.ts:123-163](file://src/main/utility-host.ts#L123-L163)
+- [utility-host.ts:166-217](file://src/main/utility-host.ts#L166-L217)
+- [utility-host.ts:280-354](file://src/main/utility-host.ts#L280-L354)
 
 ## 6. 跨 Host 调度：host-dispatch
 
@@ -500,12 +514,13 @@ graph LR
 ```
 
 **图表源码**
-- [host-dispatch.ts:9-51](file://src/shared/host-dispatch.ts#L9-L51)
-- [host-dispatch.ts:149-232](file://src/shared/host-dispatch.ts#L149-L232)
+- [host-dispatch.ts:9-47](file://src/shared/host-dispatch.ts#L9-L47)
+- [host-dispatch.ts:184-229](file://src/shared/host-dispatch.ts#L184-L229)
 
 **章节源码**
-- [host-dispatch.ts:54-146](file://src/shared/host-dispatch.ts#L54-L146)
-- [host-dispatch.ts:195-232](file://src/shared/host-dispatch.ts#L195-L232)
+- [host-dispatch.ts:49-136](file://src/shared/host-dispatch.ts#L49-L136)
+- [host-dispatch.ts:138-182](file://src/shared/host-dispatch.ts#L138-L182)
+- [host-dispatch.ts:184-229](file://src/shared/host-dispatch.ts#L184-L229)
 
 ## 7. 负载、空闲释放与请求时限
 
@@ -555,15 +570,15 @@ flowchart TD
 ```
 
 **图表源码**
-- [host-load.ts:4-17](file://src/shared/host-load.ts#L4-L17)
-- [host-load.ts:61-108](file://src/shared/host-load.ts#L61-L108)
-- [host-load.ts:114-163](file://src/shared/host-load.ts#L114-L163)
+- [host-load.ts:5-8](file://src/shared/host-load.ts#L5-L8)
+- [host-load.ts:59-123](file://src/shared/host-load.ts#L59-L123)
+- [host-load.ts:125-164](file://src/shared/host-load.ts#L125-L164)
 
 **章节源码**
-- [host-load.ts:19-46](file://src/shared/host-load.ts#L19-L46)
-- [host-load.ts:127-157](file://src/shared/host-load.ts#L127-L157)
+- [host-load.ts:20-57](file://src/shared/host-load.ts#L20-L57)
+- [host-load.ts:125-164](file://src/shared/host-load.ts#L125-L164)
 - [host-request-limits.ts:3-11](file://src/shared/host-request-limits.ts#L3-L11)
-- [host-request-limits.ts:13-487](file://src/shared/host-request-limits.ts#L13-L487)
+- [host-request-limits.ts:13-495](file://src/shared/host-request-limits.ts#L13-L495)
 - [host-request-limits.ts:489-495](file://src/shared/host-request-limits.ts#L489-L495)
 - [idle-release.ts](file://src/shared/idle-release.ts)
 
@@ -573,17 +588,19 @@ flowchart TD
 
 `host:market-keys`、`host:plugin-secret`、`host:bot-webhook-secret`、`host:bot-channel-secret`、`host:provider-key`、`host:settings-call` 等携带敏感值的消息，只在 Main 与 Host 之间流转。Renderer 通过窗口端口看到的是业务结果，而不是这些原始值。Host 重启时，Main 在 `startMessages()` 中重放整份密钥库，避免 Host 因重启而丢失凭据。
 
+A 股相关文件同样是本地产物：股票档案、交易预案、研究论点、研究摘要均位于工作区根目录或用户数据目录，由 Host 侧工具读写，不需要远端服务。任何研究输出都**不构成投资建议**。
+
 ### 8.2 禁止写入日志
 
 `UtilityHost` 会把子进程的 stdout 逐行转到 `console.log`，把 stderr 逐行转到 `log.warn`。因此 Host 自己必须保证：**任何密钥、令牌、明文服务商密钥都不得写入标准输出、标准错误或自身日志**。控制消息本身也不应在日志里整体打印；日志只记录消息类型、请求标识与结果类别。
 
 ### 8.3 参数必须运行时校验
 
-Host 入口对每条消息都做结构校验，校验失败时**直接丢弃**，不抛异常、不回错误：
+Host 入口按消息分支做结构校验；校验失败时通常**直接丢弃**，不抛异常、不回错误。常见规则包括：
 
 | 校验点 | 规则 |
 |---|---|
-| 数值标识 | `Number.isSafeInteger(requestId/callId)` |
+| 数值标识 | 带 `callId` 的应答与多数带 `requestId` 的请求要求 `Number.isSafeInteger(...)`；少数查询请求在入口不再重复校验，由 Host 实例按自身逻辑处理 |
 | 布尔字段 | `typeof value === 'boolean'` |
 | 字符串字段 | `typeof value === 'string'`，部分要求非空 |
 | 附件授权 | `grantId` 为字符串、`path` 为字符串、`kind` 为 `file` 或 `folder`，并逐条过滤 |
@@ -618,15 +635,15 @@ flowchart TD
 
 **图表源码**
 - [start.ts:49-84](file://src/agent-host/start.ts#L49-L84)
-- [utility-host.ts:255-338](file://src/main/utility-host.ts#L255-L338)
-- [restart-policy.ts:1-50](file://src/main/restart-policy.ts#L1-L50)
+- [utility-host.ts:201-324](file://src/main/utility-host.ts#L201-L324)
+- [restart-policy.ts:14-49](file://src/main/restart-policy.ts#L14-L49)
 
 **章节源码**
-- [host-control.ts:74-87](file://src/shared/host-control.ts#L74-L87)
-- [start.ts:113-435](file://src/agent-host/start.ts#L113-L435)
-- [agent-host.ts:849-969](file://src/main/agent-host.ts#L849-L969)
-- [utility-host.ts:340-370](file://src/main/utility-host.ts#L340-L370)
-- [host-load.ts:61-108](file://src/shared/host-load.ts#L61-L108)
+- [host-control.ts:74-86](file://src/shared/host-control.ts#L74-L86)
+- [start.ts:160-424](file://src/agent-host/start.ts#L160-L424)
+- [agent-host.ts:847-1305](file://src/main/agent-host.ts#L847-L1305)
+- [utility-host.ts:356-370](file://src/main/utility-host.ts#L356-L370)
+- [host-load.ts:59-108](file://src/shared/host-load.ts#L59-L108)
 
 ## 9. 完整扩展示例
 
@@ -638,17 +655,18 @@ flowchart TD
 
 | 步骤 | 文件与位置 | 修改内容 |
 |---|---|---|
-| 1 | `src/shared/host-control.ts`，`host:init` 分支（第 53-73 行） | 增加可选字段 `configEpoch?: number`。设为可选，避免任何调用方遗漏时编译失败 |
-| 2 | `src/main/agent-host.ts`，初始化消息工厂（第 449-523 行） | 在 `host:init` 对象里填入 `configEpoch`，值来自 Main 持有的配置版本或依赖注入 |
+| 1 | `src/shared/host-control.ts`，`host:init` 分支（第 54-72 行） | 增加可选字段 `configEpoch?: number`。设为可选，避免任何调用方遗漏时编译失败 |
+| 2 | `src/main/agent-host.ts`，初始化消息工厂（第 453-475 行） | 在 `host:init` 对象里填入 `configEpoch`，值来自 Main 持有的配置版本或依赖注入 |
 | 3 | `src/agent-host/start.ts`，`init()`（第 49-84 行） | 读取该字段，做 `typeof === 'number' && Number.isSafeInteger(...)` 校验；非法时回退到 0 并记警告，或按"必需字段"处理并退出 |
-| 4 | `src/agent-host/host.ts`，`AgentHost.start()` 的选项类型 | 增加同名字段并在实例中保存，供缓存键或日志使用 |
-| 5 | `src/agent-host/testing/harness.ts` | 在测试中用捕获到的 `HostToMain` 消息验证启动路径，确认字段被消费且非法值不会导致半初始化 |
+| 4 | `src/agent-host/host.ts`，`HostOptions` 与 `AgentHost.start()` | 增加同名字段并在实例中保存，供缓存键或日志使用 |
+| 5 | 测试 | 用捕获到的 `HostToMain` 消息验证启动路径，确认字段被消费且非法值不会导致半初始化 |
 
 顺序上的注意点：
 
 - `host:init` 只受理一次，因此**不能**用"再发一次 init"来更新 `configEpoch`。运行中变更应走 `host:settings` 之类的独立消息，或接受"下次重启才生效"。
 - 新字段如果影响 `startMessages()` 的内容，必须在 `startMessages()` 生成之前就可用；`UtilityHost` 的投递顺序是 init → startMessages，不能颠倒。
 - 如果字段是必需项且缺失会导致错误行为，优先在启动阶段显式失败（退出码 1），让监管器的重启与 `failed` 状态把问题暴露出来，而不是静默使用错误配置。
+- 不要借这个示例重新引入已移除的 CLI 宿主 bundle 路径字段。当前 `host:init`、`HostOptions`、`HostedContext` 与 `AgentManager` 的路径参数只覆盖会话路由器与 MCP 桥接等实际使用的入口。
 
 ```mermaid
 sequenceDiagram
@@ -666,10 +684,9 @@ sequenceDiagram
 ```
 
 **图表源码**
-- [host-control.ts:53-73](file://src/shared/host-control.ts#L53-L73)
-- [agent-host.ts:449-523](file://src/main/agent-host.ts#L449-L523)
+- [host-control.ts:54-72](file://src/shared/host-control.ts#L54-L72)
+- [agent-host.ts:453-475](file://src/main/agent-host.ts#L453-L475)
 - [start.ts:49-84](file://src/agent-host/start.ts#L49-L84)
-- [harness.ts:328-350](file://src/agent-host/testing/harness.ts#L328-L350)
 
 ### 9.2 示例二：为一类请求增加 requestId 应答
 
@@ -680,10 +697,10 @@ sequenceDiagram
 | 1 | `src/shared/host-control.ts`，`MainToHost` | 增加 `{ type: 'host:theme-request'; requestId: number }` |
 | 2 | `src/shared/host-control.ts`，`HostToMain` | 增加 `{ type: 'host:theme-answer'; requestId: number; mode: 'light' \| 'dark' }` |
 | 3 | `src/agent-host/start.ts`，消息分发 | 增加分支：先校验 `requestId` 是安全整数，再用 `withHost` 调用 Host 实例方法 |
-| 4 | `src/agent-host/host.ts` | 增加实例方法，读取当前模式并通过 `send()` 回写同一条 `requestId` 的应答；`send` 的类型签名在文件第 464 行附近 |
+| 4 | `src/agent-host/host.ts` | 增加实例方法，读取当前模式并通过 `this.options.send()` 回写同一条 `requestId` 的应答 |
 | 5 | `src/main/agent-host.ts` | 增加 `themeRequests: Map<number, 回调>` 与 `nextThemeId`；公开方法负责分配 ID、登记回调、启动定时器、`post` 请求。`post` 返回 false 时立即用保守值完成并删除条目 |
 | 6 | `src/main/agent-host.ts`，`receive()` | 增加 `host:theme-answer` 分支：校验 `requestId` 与 `mode`，取回调、清定时器、删除条目、完成 Promise |
-| 7 | 测试 | 在 harness 中验证：正常应答、超时应答、非法 ID 被丢弃、Host 未就绪时的默认值 |
+| 7 | 测试 | 验证：正常应答、超时应答、非法 ID 被丢弃、Host 未就绪时的默认值 |
 
 实现要点：
 
@@ -711,10 +728,12 @@ sequenceDiagram
 ```
 
 **图表源码**
-- [host-control.ts:88-135](file://src/shared/host-control.ts#L88-L135)
-- [start.ts:113-200](file://src/agent-host/start.ts#L113-L200)
-- [host.ts:464-464](file://src/agent-host/host.ts#L464-L464)
-- [agent-host.ts:560-660](file://src/main/agent-host.ts#L560-L660)
+- [host-control.ts:87-157](file://src/shared/host-control.ts#L87-L157)
+- [host-control.ts:265-403](file://src/shared/host-control.ts#L265-L403)
+- [start.ts:300-360](file://src/agent-host/start.ts#L300-L360)
+- [host.ts:3470-3476](file://src/agent-host/host.ts#L3470-L3476)
+- [agent-host.ts:605-621](file://src/main/agent-host.ts#L605-L621)
+- [agent-host.ts:1145-1150](file://src/main/agent-host.ts#L1145-L1150)
 
 ## 10. 常见排障
 
@@ -726,14 +745,14 @@ sequenceDiagram
 | 20 秒就绪超时 | 没有 `host:ready` 会在 20 秒后被杀；日志会出现"超时未就绪即杀掉"的告警 |
 | 初始化失败 | `AgentHost.start()` 拒绝会以退出码 1 结束。查看 stderr 转发出来的错误 |
 | 重复初始化 | `host:init` 第二次到达会被忽略；如果第一次的参数是错的，第二次不会修正 |
-| 路径问题 | Worker、路由器、MCP 桥接路径来自 `host:init`；路径不存在会在启动阶段暴露。注意路由器必须使用解包后的路径 |
+| 路径问题 | Worker、会话路由器、MCP 桥接路径来自 `host:init`；路径不存在会在启动阶段暴露。注意路由器必须使用解包后的路径。当前契约没有 CLI 宿主 bundle 路径字段，若仍按旧字段构造初始化消息，会出现类型错误或运行时字段缺失 |
 | 崩溃预算 | 120 秒内 5 次崩溃后进入 `failed`，不会再自动重启，只能通过 `restart()` 恢复 |
 
 ### 10.2 requestId 无应答
 
 | 可能原因 | 证据与处理 |
 |---|---|
-| 载荷未通过校验 | Host 入口对非法 `requestId`、非法字段直接丢弃且不回错误。逐项对照第 8.3 节的校验规则 |
+| 载荷未通过校验 | Host 入口对多数非法 `requestId`、非法字段直接丢弃且不回错误。逐项对照第 8.3 节的校验规则 |
 | Host 未就绪 | Main 的多数请求在 `state !== 'ready'` 时直接返回保守值，不会真正发送 |
 | 发送失败 | `post()` 在无子进程或正在停止时返回 false；Main 应立即完成 Promise 并删除映射 |
 | 超时日志 | Main 会记录类似"在 N 毫秒内没有收到应答"的告警；结合该日志定位是哪一族请求 |
@@ -767,17 +786,17 @@ sequenceDiagram
 - **A 股研究结果**：股票档案、交易预案、研究论点、研究摘要均为本地 JSON/Markdown 文件，位于工作区根目录或用户数据目录；相关输出**不构成投资建议**。
 
 **章节源码**
-- [utility-host.ts:19-36](file://src/main/utility-host.ts#L19-L36)
-- [utility-host.ts:201-370](file://src/main/utility-host.ts#L201-L370)
+- [utility-host.ts:14-62](file://src/main/utility-host.ts#L14-L62)
+- [utility-host.ts:100-324](file://src/main/utility-host.ts#L100-L324)
 - [start.ts:86-110](file://src/agent-host/start.ts#L86-L110)
-- [agent-host.ts:560-700](file://src/main/agent-host.ts#L560-L700)
-- [host-load.ts:4-7](file://src/shared/host-load.ts#L4-L7)
+- [agent-host.ts:605-700](file://src/main/agent-host.ts#L605-L700)
+- [host-load.ts:5-8](file://src/shared/host-load.ts#L5-L8)
 
 ## 11. 结论
 
 `host-control.ts` 定义的是**进程监管与宿主级消息**，而不是 Renderer 可调用的 Host 方法。它的设计可以归纳为五点：
 
-1. **单一启动消息**：`host:init` 承载全部启动参数，只受理一次；启动失败即退出，把问题交给监督器。
+1. **单一启动消息**：`host:init` 承载全部启动参数，只受理一次；启动失败即退出，把问题交给监督器。当前启动参数只包含工作区路径、版本、平台、Node 运行时、Worker / 会话路由器 / MCP 桥接路径、设置与少量能力声明，不再包含已移除的 CLI 宿主 bundle 路径。
 2. **两个关联字段**：Main 问 Host 用 `requestId`，Host 问 Main 用 `callId`；每个消息族独立计数、独立映射，迟到的应答安全丢弃。
 3. **监督器负责韧性**：20 秒就绪超时、0.5 秒起翻倍至 30 秒的退避、120 秒 5 次崩溃后停止自动重启、6 秒优雅停止加 2 秒强杀宽限。
 4. **端口即连接**：`host:connect` 每次分发新的 `MessagePort`；窗口重载必须重连；控制平面不缓存事件。

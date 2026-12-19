@@ -6,11 +6,9 @@ scope:
     - src/agent-host/genui/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/session/session_cards
-      reason: 决策卡与 GenUI 卡片通过 host('decisions.answer')、host('genui.submit') 与 agent_host/decision_genui 的决策/GenUI 工具交互。
+related_to: []
 kk_module_id: 92c404bc-4360-4308-949f-478ad022a004
-kk_ordinal: 33
+kk_ordinal: 29
 kk_cards:
     architecture_design:
         id: 3245d223-397a-4cde-9b9a-a16aaaf98292

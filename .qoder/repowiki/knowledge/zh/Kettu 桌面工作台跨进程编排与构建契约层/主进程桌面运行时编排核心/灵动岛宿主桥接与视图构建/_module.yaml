@@ -5,9 +5,7 @@ scope:
     - src/main/island/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/settings_marketplace/settings
-      reason: 设置页 island-state.ts 订阅 window.kettu.island.status/onChanged，读取 main_process/island 的灵动岛启用状态。
+related_to: []
 kk_module_id: 6eeef7c5-1f45-4fc0-a1fb-dfd34341f7cd
 kk_ordinal: 2
 kk_cards:

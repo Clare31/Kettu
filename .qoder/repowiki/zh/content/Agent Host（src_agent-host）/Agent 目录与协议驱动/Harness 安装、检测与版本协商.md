@@ -25,17 +25,10 @@
 - [check.mjs](file://tools/harness-checks/check.mjs)
 - [common.mjs](file://tools/harness-checks/common.mjs)
 - [report.mjs](file://tools/harness-checks/report.mjs)
-- [acp.mjs](file://tools/harness-checks/acp.mjs)
 - [claude-code.mjs](file://tools/harness-checks/claude-code.mjs)
 - [claude-fields.mjs](file://tools/harness-checks/claude-fields.mjs)
 - [codex.mjs](file://tools/harness-checks/codex.mjs)
 - [codex-schema.mjs](file://tools/harness-checks/codex-schema.mjs)
-- [cline-sdk.mjs](file://tools/harness-checks/cline-sdk.mjs)
-- [deepseek.mjs](file://tools/harness-checks/deepseek.mjs)
-- [opencode-server.mjs](file://tools/harness-checks/opencode-server.mjs)
-- [autohand.mjs](file://tools/harness-checks/autohand.mjs)
-- [muse.mjs](file://tools/harness-checks/muse.mjs)
-- [qoder-cn.mjs](file://tools/harness-checks/qoder-cn.mjs)
 - [kettu.mjs](file://tools/harness-checks/kettu.mjs)
 - [hosted.mjs](file://tools/harness-checks/hosted.mjs)
 - [update-versions.mjs](file://tools/harnesses/update-versions.mjs)
@@ -117,7 +110,7 @@ flowchart TD
 - **版本不猜测**：没有可用版本时返回明确的 `no-version`，而不是任意挑一个版本运行。
 
 **图表来源**
-- [catalog.ts:1097](file://src/agent-host/catalog.ts#L1097)
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 - [harness-versions.ts](file://src/agent-host/harness-versions.ts)
 - [harness-manifest.ts](file://src/agent-host/harness-manifest.ts)
 - [registry.ts](file://src/agent-host/registry.ts)
@@ -158,7 +151,7 @@ flowchart TD
 `nodeRuntime` 的 `command` 与 `env` 会被写入 `LaunchSpec`，因此 `node-script` 不需要用户安装 Node；而包安装是否可用，仍然取决于 `ctx.node`。
 
 **本节来源**
-- [catalog.ts:674](file://src/agent-host/catalog.ts#L674)
+- [catalog.ts:521](file://src/agent-host/catalog.ts#L521)
 - [agent-host.ts:529](file://src/shared/agent-host.ts#L529)
 - [shell-env.ts](file://src/agent-host/shell-env.ts)
 
@@ -198,7 +191,7 @@ flowchart TD
 当用户自带程序存在但被拒绝时，检测会继续走 Kettu 自身的安装路径，并把 `unused` 挂在结果上，让 UI 能解释“为什么忽略了你的程序”。
 
 **本节来源**
-- [catalog.ts](file://src/agent-host/catalog.ts)
+- [catalog.ts:407](file://src/agent-host/catalog.ts#L407)
 - [agent-host.ts:529](file://src/shared/agent-host.ts#L529)
 - [agent-host.ts:543](file://src/shared/agent-host.ts#L543)
 - [agent-host.ts:709](file://src/shared/agent-host.ts#L709)
@@ -242,7 +235,8 @@ flowchart TD
 `packageSpec` 生成 `node <entry> [args]`；`librarySpec` 生成“由驱动加载入口模块”的启动规格；`installedSpec` 在两者之间选择，并在缺少 Node 时抛出明确错误。`programRange(launch)` 会把 `launch.updates` 与 `>=${launch.minimum}` 合并成用户程序的 npm 范围。
 
 **本节来源**
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [catalog.ts:379](file://src/agent-host/catalog.ts#L379)
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 - [adapter-install.ts](file://src/agent-host/adapter-install.ts)
 - [installed-cli.ts](file://src/agent-host/installed-cli.ts)
 - [versions.ts](file://src/agent-host/versions.ts)
@@ -285,9 +279,9 @@ flowchart TD
 ```
 
 **图表来源**
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 - [catalog.ts:1026](file://src/agent-host/catalog.ts#L1026)
 - [catalog.ts:1097](file://src/agent-host/catalog.ts#L1097)
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
 - [archive-install.ts](file://src/agent-host/archive-install.ts)
 - [desktop-app-binary.ts](file://src/agent-host/desktop-app-binary.ts)
 
@@ -303,7 +297,7 @@ flowchart TD
 6. 有版本时生成 `LaunchSpec`：命令是 `uvx`，参数是 `package==version` 加 `launch.args`，`release` 为 `{ version, dir: null }`。
 
 **本节来源**
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 - [uvx-install.ts](file://src/agent-host/uvx-install.ts)
 - [versions.ts](file://src/agent-host/versions.ts)
 
@@ -312,7 +306,7 @@ flowchart TD
 `node-script` 最简单：用 `ctx.isFile`（缺省为 `stat().isFile()`）检查 `launch.script` 是否存在。不存在时返回 `not-installed`，原因 `cannot-run`，`why` 直接说明脚本缺失。存在时用 `ctx.nodeRuntime.command` 运行脚本，`shell` 为 `false`，因此不依赖用户机器上的 Node。
 
 **本节来源**
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 
 ### 用户程序的优先级
 
@@ -329,7 +323,7 @@ flowchart TD
 这条优先级是“用户程序 → Kettu 安装”的具体实现，也是 `UnusedProgram` 存在的原因：UI 需要知道用户程序为什么没有被采用。
 
 **本节来源**
-- [catalog.ts:1097](file://src/agent-host/catalog.ts#L1097)
+- [catalog.ts:944](file://src/agent-host/catalog.ts#L944)
 - [catalog.ts:779](file://src/agent-host/catalog.ts#L779)
 - [harness-manifest.ts](file://src/agent-host/harness-manifest.ts)
 
@@ -346,7 +340,8 @@ flowchart TD
 `SHIM_LIMIT` 是 64 KB。代码注释说明 npm 和 pnpm 的 shim 通常小于 1 KB，因此超过该限制的 `.cmd` 不会被当作它们的 shim 来展开。
 
 **本节来源**
-- [installed-cli.ts](file://src/agent-host/installed-cli.ts)
+- [installed-cli.ts:22](file://src/agent-host/installed-cli.ts#L22)
+- [installed-cli.ts:43](file://src/agent-host/installed-cli.ts#L43)
 
 ### AdapterCli 契约
 
@@ -365,7 +360,7 @@ flowchart TD
 | `oldest` | Harness 自己运行 CLI 时的最旧可运行版本 |
 
 **本节来源**
-- [installed-cli.ts](file://src/agent-host/installed-cli.ts)
+- [installed-cli.ts:45](file://src/agent-host/installed-cli.ts#L45)
 
 ### 查找：findInstalledCli 与 findCommands
 
@@ -385,7 +380,7 @@ flowchart TD
 `findCommands` 与 `needsShell` 来自 `find-command.ts`。前者负责按 PATH 顺序产出候选，后者判断在 Windows 上是否需要通过 shell 启动 `.cmd`/`.bat`。
 
 **本节来源**
-- [installed-cli.ts:534](file://src/agent-host/installed-cli.ts#L534)
+- [installed-cli.ts:458](file://src/agent-host/installed-cli.ts#L458)
 - [find-command.ts](file://src/agent-host/find-command.ts)
 
 ### Windows shim 与 needsShell
@@ -447,8 +442,8 @@ Windows 上的命令经常是 `.cmd` 或 `.bat` shim。`startable` 负责把 shi
 版本比较统一使用 `compareVersions`，它负责处理版本字符串之间的先后关系，避免各处自行解析。
 
 **本节来源**
-- [installed-cli.ts](file://src/agent-host/installed-cli.ts)
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [installed-cli.ts:589](file://src/agent-host/installed-cli.ts#L589)
+- [catalog.ts:642](file://src/agent-host/catalog.ts#L642)
 - [versions.ts](file://src/agent-host/versions.ts)
 
 ### 内建 CLI 定义
@@ -467,7 +462,10 @@ Windows 上的命令经常是 `.cmd` 或 `.bat` shim。`startable` 负责把 shi
 `CLAUDE_CLI` 的注释说明了为什么 `pinsVersion` 为 `false`：它只强制 stream-json / apply_flag_settings 协议的固定下限，而不把用户 CLI 锁死到 SDK 包滚动的 `claudeCodeVersion` 上。
 
 **本节来源**
-- [installed-cli.ts:201](file://src/agent-host/installed-cli.ts#L201)
+- [installed-cli.ts:194](file://src/agent-host/installed-cli.ts#L194)
+- [installed-cli.ts:220](file://src/agent-host/installed-cli.ts#L220)
+- [installed-cli.ts:251](file://src/agent-host/installed-cli.ts#L251)
+- [installed-cli.ts:281](file://src/agent-host/installed-cli.ts#L281)
 - [codex-binary.ts](file://src/agent-host/codex-binary.ts)
 
 ## ACP Registry：registry.ts
@@ -502,7 +500,11 @@ Registry 的校验是严格白名单式的，只接受明确允许的字段和�
 `parseRegistry` 在解析失败、字段缺失或格式不符时拒绝整份数据；不存在“部分信任”的降级路径。这样版本选择只能看到结构明确、格式合法的 release。
 
 **本节来源**
-- [registry.ts](file://src/agent-host/registry.ts)
+- [registry.ts:12](file://src/agent-host/registry.ts#L12)
+- [registry.ts:44](file://src/agent-host/registry.ts#L44)
+- [registry.ts:58](file://src/agent-host/registry.ts#L58)
+- [registry.ts:98](file://src/agent-host/registry.ts#L98)
+- [registry.ts:211](file://src/agent-host/registry.ts#L211)
 
 ## 兼容性清单：harness-manifest.ts
 
@@ -544,7 +546,12 @@ Registry 的校验是严格白名单式的，只接受明确允许的字段和�
 在检测链路中，`ctx.manifestRule` 会被传给 `userPackageProgram`，用于判断用户自己的包命令版本是否 `usable`。如果不通过，检测会继续安装 Kettu 自己的版本，并返回 `UnusedProgram`，其 `why.kind` 为 `manifest` 或 `range`。
 
 **本节来源**
-- [harness-manifest.ts](file://src/agent-host/harness-manifest.ts)
+- [harness-manifest.ts:12](file://src/agent-host/harness-manifest.ts#L12)
+- [harness-manifest.ts:15](file://src/agent-host/harness-manifest.ts#L15)
+- [harness-manifest.ts:24](file://src/agent-host/harness-manifest.ts#L24)
+- [harness-manifest.ts:139](file://src/agent-host/harness-manifest.ts#L139)
+- [harness-manifest.ts:194](file://src/agent-host/harness-manifest.ts#L194)
+- [harness-manifest.ts:203](file://src/agent-host/harness-manifest.ts#L203)
 - [catalog.ts:779](file://src/agent-host/catalog.ts#L779)
 
 ## 版本选择：harness-versions.ts 与 harness-versions.json
@@ -568,13 +575,15 @@ flowchart TD
     B -->|"否"| N["no-version"]
 ```
 
+对于不由 Registry 列出的 Harness，`targetRelease` 只接受清单推荐；没有推荐时返回 `null`，由该 Harness 保留内置版本并跟随厂商自己的更新。
+
 `KettuRelease.archives` 描述平台/架构到归档的映射，键的格式是 `<platform>-<arch>`，例如 `darwin-arm64`、`win32-x64`、`linux-x64`。`binary-install.ts` 的 `archiveKey` 负责构造同样的键，确保版本表、Registry 与本地安装记录使用同一套平台标识。
 
 `VersionChoice` 表达“这次启动想要什么版本、之前跑过什么、哪些失败过”：
 
 | 字段 | 含义 |
 | --- | --- |
-| 想要版本（在 `catalog.ts` 中读取为 `choice.wanted`） | 本次启动优先尝试的版本 |
+| `wanted` | 本次启动优先尝试的版本（在 `catalog.ts` 中读取为 `choice.wanted`） |
 | `ran` | 之前成功运行过的版本 |
 | `failed` | 失败过的版本集合，应避免再次选择 |
 
@@ -598,11 +607,15 @@ flowchart TD
 
 当 `ctx.versions` 为 `null` 时，`package` 与 `uvx` 分支会直接返回 `no-version`，因为该 Harness 不由 Kettu 安装，也就没有“Kettu 的版本选择”。
 
+`harness-versions.json` 是构建期写入的内置版本表。其 `registry.agents` 只保留版本脚本白名单中的六个 Registry id（`claude-acp`、`codex-acp`、`pi-acp`、`gemini`、`antigravity-acp`、`omp`）中实际出现在 listing 的条目；`kettu` 只保留 `claude-code`。因此运行时的 `BUNDLED.kettu` 表只含 `claude-code`，其它 Harness 不会从这里获得内置版本。文件里的 `manifest` 字段仍是未经校验的签名信封，只有通过 `verifyManifest` 后才可使用。
+
 **本节来源**
-- [harness-versions.ts](file://src/agent-host/harness-versions.ts)
-- [harness-versions.json](file://src/agent-host/harness-versions.json)
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
-- [binary-install.ts](file://src/agent-host/binary-install.ts)
+- [harness-versions.ts:40](file://src/agent-host/harness-versions.ts#L40)
+- [harness-versions.ts:253](file://src/agent-host/harness-versions.ts#L253)
+- [harness-versions.ts:277](file://src/agent-host/harness-versions.ts#L277)
+- [harness-versions.ts:296](file://src/agent-host/harness-versions.ts#L296)
+- [harness-versions.json:125](file://src/agent-host/harness-versions.json#L125)
+- [binary-install.ts:109](file://src/agent-host/binary-install.ts#L109)
 
 ## 安装通道
 
@@ -650,8 +663,11 @@ graph TD
 安装发生在 `adaptersDir/<id>/<version>`，并通过 `node_modules/<package>` 形成可运行的入口。`Detection.spec` 允许为 `null`，正是因为检测只产生安装计划；首次启动时，启动路径才会调用安装能力。
 
 **本节来源**
-- [adapter-install.ts](file://src/agent-host/adapter-install.ts)
-- [catalog.ts](file://src/agent-host/catalog.ts)
+- [adapter-install.ts:17](file://src/agent-host/adapter-install.ts#L17)
+- [adapter-install.ts:133](file://src/agent-host/adapter-install.ts#L133)
+- [adapter-install.ts:254](file://src/agent-host/adapter-install.ts#L254)
+- [adapter-install.ts:339](file://src/agent-host/adapter-install.ts#L339)
+- [adapter-install.ts:416](file://src/agent-host/adapter-install.ts#L416)
 
 ### archive-install：发布归档
 
@@ -666,8 +682,10 @@ graph TD
 归档安装的命令来自 `InstalledArchive.cmd`，参数来自 `InstalledArchive.args`。检测在 PATH 找不到程序时，才会使用这些安装。
 
 **本节来源**
-- [archive-install.ts](file://src/agent-host/archive-install.ts)
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [archive-install.ts:56](file://src/agent-host/archive-install.ts#L56)
+- [archive-install.ts:84](file://src/agent-host/archive-install.ts#L84)
+- [archive-install.ts:243](file://src/agent-host/archive-install.ts#L243)
+- [archive-install.ts:275](file://src/agent-host/archive-install.ts#L275)
 
 ### binary-install：归档入口的描述
 
@@ -680,25 +698,24 @@ graph TD
 `KettuRelease.archives` 与 `archiveKey` 使用同一套键格式，因此版本表、Registry 与本地安装记录可以互相对齐。
 
 **本节来源**
-- [binary-install.ts](file://src/agent-host/binary-install.ts)
-- [harness-versions.ts](file://src/agent-host/harness-versions.ts)
+- [binary-install.ts:16](file://src/agent-host/binary-install.ts#L16)
+- [binary-install.ts:52](file://src/agent-host/binary-install.ts#L52)
+- [binary-install.ts:109](file://src/agent-host/binary-install.ts#L109)
 
 ### uvx-install：记录版本而不是扫描缓存
 
 `uvx-install.ts` 的 `readUvxVersion(adaptersDir, id)` 读取 Kettu 记录的 uvx 版本。检测只承认“Kettu 安装过”或“之前明确运行过”的版本，而不会因为 `uvx` 在 PATH 上或 uv 缓存里存在某个包，就把该 Harness 标记为已安装。这避免了“用户碰巧用过一次 uvx”导致 Kettu 误判安装状态。
 
 **本节来源**
-- [uvx-install.ts](file://src/agent-host/uvx-install.ts)
-- [catalog.ts:1119](file://src/agent-host/catalog.ts#L1119)
+- [uvx-install.ts:16](file://src/agent-host/uvx-install.ts#L16)
 
 ### desktop-app-binary：不启动 GUI 也能识别
 
 `desktop-app-binary.ts` 导出 `isDesktopAppBinary(file, platform)`。它通过静态文件检查识别桌面 GUI 应用二进制，而不是启动程序。检测代码和 `CliVersions` 都会在探测版本之前调用它，因此 Antigravity 这类 GUI 可执行文件不会被误当成 CLI，也不会被 `spawn` 去询问版本。
 
 **本节来源**
-- [desktop-app-binary.ts](file://src/agent-host/desktop-app-binary.ts)
+- [desktop-app-binary.ts:1024](file://src/agent-host/desktop-app-binary.ts#L1024)
 - [catalog.ts:1026](file://src/agent-host/catalog.ts#L1026)
-- [installed-cli.ts:419](file://src/agent-host/installed-cli.ts#L419)
 
 ### codex-binary：穿透 npm 包装
 
@@ -711,8 +728,9 @@ graph TD
 这样既保留了用户自己的安装，又不会把包装脚本误当作最终程序。
 
 **本节来源**
-- [codex-binary.ts](file://src/agent-host/codex-binary.ts)
-- [installed-cli.ts:201](file://src/agent-host/installed-cli.ts#L201)
+- [codex-binary.ts:29](file://src/agent-host/codex-binary.ts#L29)
+- [codex-binary.ts:59](file://src/agent-host/codex-binary.ts#L59)
+- [codex-binary.ts:77](file://src/agent-host/codex-binary.ts#L77)
 
 ### 惰性安装策略
 
@@ -744,49 +762,104 @@ graph TD
 这些能力被 `agents.ts` 的监督器用于版本检查。它们是**按需触发的探测**，不会在后台自动安装新版本，也不存在常驻 Daemon 或自动更新服务。检测链路本身不会调用更新探测；更新检查是独立动作。
 
 **本节来源**
-- [agent-updates.ts](file://src/agent-host/agent-updates.ts)
+- [agent-updates.ts:221](file://src/agent-host/agent-updates.ts#L221)
+- [agent-updates.ts:120](file://src/agent-host/agent-updates.ts#L120)
+- [agent-updates.ts:246](file://src/agent-host/agent-updates.ts#L246)
+- [agent-updates.ts:321](file://src/agent-host/agent-updates.ts#L321)
 - [agents.ts:1432](file://src/agent-host/agents.ts#L1432)
 
 ### tools/harness-checks：端到端协议检查
 
-`tools/harness-checks` 是开发与 CI 使用的端到端检查工具，不属于桌面应用运行时。`README.md` 说明如何运行，`check.mjs` 是入口，`common.mjs` 提供共享的运行与断言工具，`report.mjs` 负责输出报告。
+`tools/harness-checks` 是开发与 CI 使用的端到端检查工具，不属于桌面应用运行时。它使用与桌面应用相同的 catalog、安装器和版本比较，因此检查看到的就是应用看到的行为。README 说明当前检查范围只有两个 Harness：**Claude Agent SDK（`claude-code`）与 Codex（`codex`）**，且无需登录即可运行；检查结果用于兼容性清单。
 
-各协议模块覆盖不同的 Harness：
+`check.mjs` 的 `HARNESSES` 只包含 `claudeCode` 与 `codex`：
 
-| 模块 | 检查对象 |
+```ts
+export const HARNESSES = [claudeCode, codex]
+```
+
+检查模块按职责划分：
+
+| 模块 | 作用 |
 | --- | --- |
-| `acp.mjs` | ACP 协议 |
-| `claude-code.mjs`、`claude-fields.mjs` | Claude Code 及其字段 |
-| `codex.mjs`、`codex-schema.mjs` | Codex 及其 schema |
-| `cline-sdk.mjs` | Cline SDK |
-| `deepseek.mjs` | DeepSeek |
-| `opencode-server.mjs` | OpenCode server |
-| `autohand.mjs` | Autohand |
-| `muse.mjs` | Muse |
-| `qoder-cn.mjs` | Qoder 中国版 |
-| `kettu.mjs` | Kettu 自身 |
-| `hosted.mjs` | 托管型 Harness |
+| `check.mjs` | 入口：读取上次工件、挑选版本、运行检查、写出 `harness-checks.json` |
+| `report.mjs` | 为连续失败的版本开 Issue |
+| `common.mjs` | 共享的日志、程序运行、npm 查询与逐行 JSON-RPC 客户端 |
+| `kettu.mjs` | 通过 Vite 模块运行器加载应用的 catalog、安装器、版本比较与 `BUNDLED` |
+| `hosted.mjs` | 带 preferred interface 的 Harness 所用的候选版本范围与托管上下文辅助函数 |
+| `claude-code.mjs`、`claude-fields.mjs` | Claude Agent SDK 的检查流程与 Kettu SDK 字段比对 |
+| `codex.mjs`、`codex-schema.mjs` | Codex 的检查流程与 app-server schema 裁剪/比对 |
 
-这些检查的价值在于：它们验证“真实程序 + 真实协议”的端到端行为，而 `harness-manifest.test.ts` 之类单元测试只验证数据解析和签名。两者互补，前者发现协议漂移，后者保证恶意或损坏的元数据不能进入选择逻辑。
+`kettu.mjs` 通过 `runnerImport` 从源码加载 `buildCatalog`、`installAdapter`、`installArchive`、`programPath`、`findCommand`、`isExecutableFile`、`satisfiesNode`、`compareVersions`、`versionAtLeast` 与 `BUNDLED`，因此检查不会另造一套安装或版本逻辑。
+
+#### 版本挑选
+
+- **范围内的版本**：Claude Agent SDK 的更新范围，以及 catalog 支持的 Codex 版本。
+- **发布满 6 小时**：版本发布至少 6 小时后才检查，给 npm 留出上传全部平台包的时间（`WAIT_MS`）。
+- **新版本**：只检查比此前所有版本都新的版本；一次运行每个 Harness 最多检查 3 个（`NEW_PER_RUN`），从最新开始。第一次检查的 Harness 只取最新版本。
+- **再次检查**：此前失败过一次的版本会在下一轮重试；重试通过就清除失败，连续第二次失败才会被标记为损坏。
+
+每个 Harness 最多保留 20 条结果（`KEPT_PER_HARNESS`），只保留最新版本。
+
+#### 工件与 tracked 集合
+
+产出工件时，`check.mjs` 以当前 `HARNESSES` 构造 `tracked` 集合：
+
+- `seen` 只保留 `tracked` 中 Harness 的记录；
+- 上一轮 `results` 中不属于当前 Harness 的条目会被丢弃；
+- 用 `--only` 排除的 Harness 会保留上一轮同一列表中的结果，但前提仍是它属于 `tracked`。
+
+因此，已删除 Harness 的旧结果不会继续留在新工件中。当前两个 Harness 都不声明 `protocol`，新的运行不会写入 `interfaces`；该字段仅为兼容旧工件保留，当前为空。`results` 与 `interfaces` 都按 Harness 顺序、再按版本从新到旧排序。
+
+工件写入采用 `${out}.partial` 再 `rename` 的方式，避免留下半个文件。工件包含 `generatedAt`、`commit`、`results`、`interfaces`、`seen`；每条结果记录 `harness`、`version`、`publishedAt`、`status`、`step`、`log`（末尾最多 4 KB）、`checkedAt` 与连续失败次数 `failures`。
+
+#### 检查内容
+
+| Harness | 步骤 | 无从登录时的停止点 |
+| --- | --- | --- |
+| Claude Agent SDK | `install`、`cli`、`initialize`、`types` | `initialize` 之后：继续一轮需要登录 |
+| Codex | `install`、`schema`、`initialize`、`models`、`thread` | 临时 `thread/start` 之后：继续一轮需要登录 |
+
+- **Claude Agent SDK**：`install` 像应用一样安装 SDK 但不带它附带的 CLI；`cli` 从 npm 安装 SDK 在 `claudeCodeVersion` 中指定的 Claude Code 版本，模拟用户自己的 `claude`；`initialize` 通过 SDK 运行它，并期望版本、模型和命令一致；`types` 把 Kettu 自己的 SDK 类型（`src/agent-host/claude/sdk.ts`）与新 SDK 声明比对，只有“范围内最旧 SDK 声明、而新 SDK 不再声明”的字段才会导致失败。
+- **Codex**：`install` 从 npm 安装 `@openai/codex`，并期望 `codex --version` 指向它；`schema` 运行 `codex app-server generate-json-schema --experimental`，与 `src/agent-host/codex/app-server.schema.json` 的裁剪版比较——新 schema 增加内容通过，缺失裁剪版中的方法、字段、标记变体或值则失败；`initialize` 启动 `codex app-server` 并检查 user agent 中的版本；`models` 期望 `model/list` 返回模型；`thread` 期望临时 `thread/start` 返回线程。
+
+检查失败会记录失败步骤与日志尾部，但整轮运行仍然成功，使工件成为最新结果；某个 Harness 当天无法读取版本（npm 或厂商侧失败）时保留此前结果；只有工具自身出错（例如脚本中的 `TypeError`、`ReferenceError`）才会让运行失败，避免工具缺陷把某个版本误标为损坏。
+
+#### report.mjs：只为当前两个 Harness 开 Issue
+
+`report.mjs` 的 `NAMES` 只映射 `claude-code` 与 `codex`：
+
+```ts
+const NAMES = {
+  'claude-code': 'Claude Agent SDK',
+  codex: 'Codex',
+}
+```
+
+它只遍历工件中的 `results`，并先用 `Object.hasOwn(NAMES, result.harness)` 过滤，因此不会处理已删除 Harness 的旧条目。对连续失败 `failures >= 2` 的版本，最多开一个 Issue：
+
+- 标题为 `Harness check fails: <Harness 名称> <version>`；
+- 正文包含失败步骤、发布时间、最后检查时间、可用的运行链接与日志尾部；
+- 若同标题的 Issue 已存在（无论打开还是关闭），不再新建；
+- 需要 `GH_TOKEN` 与 `GH_REPO`；`--dry-run` 只打印将开的内容；
+- 只有 `main` 分支的运行会真正开 Issue，其它分支只打印。
+
+`report.mjs` 不再处理 `protocol` 或 `interfaces`：它只读取 `results`，当前检查也不产生 interface 结果。
 
 **本节来源**
-- [README.md](file://tools/harness-checks/README.md)
-- [check.mjs](file://tools/harness-checks/check.mjs)
+- [README.md:3](file://tools/harness-checks/README.md#L3)
+- [check.mjs:19](file://tools/harness-checks/check.mjs#L19)
+- [check.mjs:49](file://tools/harness-checks/check.mjs#L49)
+- [check.mjs:60](file://tools/harness-checks/check.mjs#L60)
 - [common.mjs](file://tools/harness-checks/common.mjs)
-- [report.mjs](file://tools/harness-checks/report.mjs)
-- [acp.mjs](file://tools/harness-checks/acp.mjs)
+- [kettu.mjs](file://tools/harness-checks/kettu.mjs)
+- [hosted.mjs](file://tools/harness-checks/hosted.mjs)
 - [claude-code.mjs](file://tools/harness-checks/claude-code.mjs)
 - [claude-fields.mjs](file://tools/harness-checks/claude-fields.mjs)
 - [codex.mjs](file://tools/harness-checks/codex.mjs)
 - [codex-schema.mjs](file://tools/harness-checks/codex-schema.mjs)
-- [cline-sdk.mjs](file://tools/harness-checks/cline-sdk.mjs)
-- [deepseek.mjs](file://tools/harness-checks/deepseek.mjs)
-- [opencode-server.mjs](file://tools/harness-checks/opencode-server.mjs)
-- [autohand.mjs](file://tools/harness-checks/autohand.mjs)
-- [muse.mjs](file://tools/harness-checks/muse.mjs)
-- [qoder-cn.mjs](file://tools/harness-checks/qoder-cn.mjs)
-- [kettu.mjs](file://tools/harness-checks/kettu.mjs)
-- [hosted.mjs](file://tools/harness-checks/hosted.mjs)
+- [report.mjs:16](file://tools/harness-checks/report.mjs#L16)
+- [report.mjs:36](file://tools/harness-checks/report.mjs#L36)
 
 ### harness-manifest.test.ts：解析与签名失败场景
 
@@ -798,21 +871,36 @@ graph TD
 - 使用错误公钥或不匹配的 `payload` 导致 Ed25519 验证失败；
 - 已验证的清单才能产生 `HarnessRule`。
 
+测试还覆盖规则匹配：第一个 Kettu 版本范围命中的规则生效；`broken` 与 `supported` 决定版本是否可用；`fallback` 把版本从 preferred interface 扣回；`preferred` 让版本越过 catalog 的检查范围；`claude-cli` 与 `claude-code` 的规则相互独立。
+
 这些测试保证：清单解析器不会因为一个畸形响应而接受未经验证的版本建议，也不会把未知字段带入运行时。
 
 **本节来源**
-- [harness-manifest.test.ts](file://src/agent-host/harness-manifest.test.ts)
+- [harness-manifest.test.ts:34](file://src/agent-host/harness-manifest.test.ts#L34)
+- [harness-manifest.test.ts:93](file://src/agent-host/harness-manifest.test.ts#L93)
+- [harness-manifest.test.ts:152](file://src/agent-host/harness-manifest.test.ts#L152)
 - [harness-manifest.ts](file://src/agent-host/harness-manifest.ts)
 
 ### 版本与价格维护脚本
 
-`tools/harnesses/update-versions.mjs` 是构建期维护 Harness 版本数据的脚本，用于更新 Registry/内置版本表相关内容；它不参与桌面应用的运行时检测与安装。
+`tools/harnesses/update-versions.mjs` 是**构建期**维护脚本，由 Release workflow 在构建前运行，用来写入 `src/agent-host/harness-versions.json`；它不参与运行时检测、安装或版本协商。脚本的主要行为：
 
-`tools/usage/update-prices.mjs` 维护的是模型价格数据，与 Harness 的安装、检测和版本协商无关，不应被误认为版本来源。
+- `SOURCE` 指向 ACP Registry 的 listing，`MANIFEST` 指向 `https://download.kettu.sh/harnesses.json`，`TARGET` 是 `src/agent-host/harness-versions.json`，签名公钥读取自 `src/main/update-keys.json`。
+- `cutAgent(agent)` 只保留 Registry agent 的 `id`、`version` 与 `distribution`；`distribution` 只保留 `npx.package`、`uvx.package`，以及 `binary` 中每个平台条目的 `archive`、`cmd`、`args`、`sha256`。Registry 自己的参数与环境变量被丢弃，因为每个 Harness 的 launch 另有定义。
+- `bundle(listing, kettu, manifest)` 用固定白名单只保留六个 Registry id：`claude-acp`、`codex-acp`、`pi-acp`、`gemini`、`antigravity-acp`、`omp`；并把 `kettu` 过滤为只保留 `claude-code`。因此生成的 `harness-versions.json` 不再包含其它 Harness 的内置条目。
+- `manifestSequence` 与 `readManifest` 用应用同一套密钥校验清单：`payload`/`signature` 必须是 base64url，Ed25519 签名必须成立，文档的 `sequence` 必须是正整数；服务返回的 `sequence` 不能旧于已提交的清单。Registry 或清单获取失败时，脚本保留已提交的部分并打印 warning。
+- 写出前用 Prettier 的仓库配置格式化，确保通过格式检查。
+
+因此，`harness-versions.json` 中 `registry.agents` 的内容来自上述六个 id 的白名单交集，`kettu` 只含 `claude-code`（当前文件中的 `kettu.claude-code.version` 即由该路径维护）。这些数据只在应用启动时被 `parseBundled` 读取为 `BUNDLED`，脚本本身不会在运行时执行。
+
+`tools/usage/update-prices.mjs` 维护的是 LiteLLM 的模型价格快照，写入 `src/agent-host/usage/prices.json`，供用量页面使用；它与 Harness 的安装、检测和版本协商无关，不应被误认为版本来源。它同样由 Release workflow 在构建前运行，应用运行时不发起价格请求。
 
 **本节来源**
-- [update-versions.mjs](file://tools/harnesses/update-versions.mjs)
-- [update-prices.mjs](file://tools/usage/update-prices.mjs)
+- [update-versions.mjs:63](file://tools/harnesses/update-versions.mjs#L63)
+- [update-versions.mjs:91](file://tools/harnesses/update-versions.mjs#L91)
+- [update-versions.mjs:167](file://tools/harnesses/update-versions.mjs#L167)
+- [harness-versions.json:125](file://src/agent-host/harness-versions.json#L125)
+- [update-prices.mjs:1](file://tools/usage/update-prices.mjs#L1)
 
 ## 常见问题与排障
 
@@ -862,6 +950,7 @@ graph TD
 - 安装是惰性的：首次启动才落盘，减少不必要的下载和磁盘占用。
 - 旧版本由 `removeStaleInstalls` 与 `removeStaleArchives` 清理，避免安装目录无限增长。
 - 版本选择先读本地数据，Registry 不可达时直接回退 bundled，不在启动路径上做无界网络等待。
+- `tools/harness-checks` 是独立 CI 工具，不进入桌面应用运行路径；它每个版本最多检查一次，并对失败版本只重试一次，控制 CI 时间与 npm 压力。
 
 ## 结论
 
@@ -874,6 +963,6 @@ Kettu 的 Harness 安装、检测与版本协商可以概括为一条清晰的�
 - `harness-versions.ts` 负责“清单 → Registry → 内置”的版本优先级，并用 `orderInstalls` 落实“想要版本优先、之前跑过次之、失败版本跳过”的规则；
 - `adapter-install.ts`、`archive-install.ts`、`uvx-install.ts` 分别把 npm 包、发布归档和 uvx 包装到本地目录；
 - `desktop-app-binary.ts` 与 `codex-binary.ts` 处理两类容易被误判的程序：桌面 GUI 应用和 npm 包装脚本；
-- `agent-updates.ts` 与 `tools/harness-checks` 分别覆盖按需版本探测和端到端协议检查。
+- `agent-updates.ts` 覆盖按需版本探测，`tools/harness-checks` 只对 Claude Agent SDK 与 Codex 做端到端协议检查，`tools/harnesses/update-versions.mjs` 在构建期维护内置版本表。
 
 这条链路不涉及任何用户交易或行情服务，也不存在远端安装服务或后台自动更新服务。它只回答一个问题：在兼容性约束下，用户机器上哪一个程序或哪一个本地安装可以被安全地启动。

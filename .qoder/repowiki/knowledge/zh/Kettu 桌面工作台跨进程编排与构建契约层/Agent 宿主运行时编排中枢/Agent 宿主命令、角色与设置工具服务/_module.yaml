@@ -7,11 +7,9 @@ scope:
     - src/agent-host/settings/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/session/session_entries
-      reason: 会话设置变更条目调用 host('settings.answerChange') 与 settings.undoChange，由 agent_host/commands_roles_settings 的设置工具服务处理。
+related_to: []
 kk_module_id: 1d322d20-f577-4fa6-9069-cf4aa9441473
-kk_ordinal: 32
+kk_ordinal: 28
 kk_cards:
     architecture_design:
         id: b4a5c31d-2df5-42cf-b80f-0799beb12110

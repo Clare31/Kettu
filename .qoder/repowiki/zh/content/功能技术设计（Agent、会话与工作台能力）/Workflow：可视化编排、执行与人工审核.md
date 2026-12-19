@@ -1,38 +1,32 @@
-# 工作流（Workflow）：可视化编排、执行与人工审核
+# Workflow：可视化编排、执行与人工审核
 
 <cite>
 **本文引用的文件**
-- [workflow.ts](file://src/shared/workflow.ts) — 工作流、任务、轮次、审批、建议卡片的共享类型与常量
+- [workflow.ts](file://src/shared/workflow.ts) — 工作流、步骤、结果、任务、轮次、审批、交付物的共享类型与限制常量
 - [workflow-ast.ts](file://src/shared/workflow-ast.ts) — 无损 YAML AST 编辑与实时校验
 - [workflow-diff.ts](file://src/shared/workflow-diff.ts) — 已审批版本与新版本之间的安全差异
-- [engine.ts](file://src/agent-host/workflow/engine.ts) — 任务执行引擎与状态机
-- [model.ts](file://src/agent-host/workflow/model.ts) — 任务、轮次、等待步骤、通道的持久化记录
+- [engine.ts](file://src/agent-host/workflow/engine.ts) — 任务执行引擎、状态机、启动校验与重启恢复
+- [model.ts](file://src/agent-host/workflow/model.ts) — 任务、轮次、等待步骤、通道的持久化记录与读取校验
 - [graph.ts](file://src/agent-host/workflow/graph.ts) — 流程图查询：出边推导、回边计数键、同构判断
 - [format.ts](file://src/agent-host/workflow/format.ts) — 宿主侧工作流结构与图校验
 - [library.ts](file://src/agent-host/workflow/library.ts) — 工作流库条目、审批、Pin 与 Auto 选人
-- [tools.ts](file://src/agent-host/workflow/tools.ts) — 暴露给 Agent 的工作流查看、建议与创建工具
+- [tools.ts](file://src/agent-host/workflow/tools.ts) — 暴露给 Agent 的工作流查看、建议、创建、报告与选人工具
+- [views.ts](file://src/agent-host/workflow/views.ts) — 任务视图、摘要、需要用户的状态聚合
 - [picks.ts](file://src/agent-host/workflow/picks.ts) — 步骤执行者的解析、校验与跨审查避让
 - [prompts.ts](file://src/agent-host/workflow/prompts.ts) — 步骤提示词、提醒、续跑与结构化报告
-- [remote.ts](file://src/agent-host/workflow/remote.ts) — 远端主机目标解析与会话参数
 - [suggestions.ts](file://src/agent-host/workflow/suggestions.ts) — 会话内工作流建议卡片
-- [views.ts](file://src/agent-host/workflow/views.ts) — 任务视图、摘要、需要用户的状态聚合
 - [host-agents.ts](file://src/agent-host/workflow/host-agents.ts) — 工作流选项与宿主 Agent 选项合并
 - [completion-report.ts](file://src/agent-host/workflow/completion-report.ts) — 步骤完成报告处理
 - [permission-modes.ts](file://src/shared/permission-modes.ts) — 任务级权限策略与各 Harness 模式映射
-- [workflow-editor.tsx](file://src/renderer/src/features/workflows/workflow-editor.tsx) — 画布编辑器入口
-- [workflow-step-inspector.tsx](file://src/renderer/src/features/session/new-session/workflow-step-inspector.tsx) — 步骤检查器
-- [workflow-blueprint.tsx](file://src/renderer/src/features/session/new-session/workflow-blueprint.tsx) — 新建会话中的工作流蓝图
-- [workflow-preview.tsx](file://src/renderer/src/features/session/new-session/workflow-preview.tsx) — 工作流预览
-- [workflows.tsx](file://src/renderer/src/features/marketplace/workflows.tsx) — 工作流市场/列表页面
-- [workflow-listing.tsx](file://src/renderer/src/features/marketplace/workflow-listing.tsx) — 市场列表条目
-- [workflow-flow.tsx](file://src/renderer/src/features/marketplace/workflow-flow.tsx) — 画布交互渲染
-- [workflow-diagram.tsx](file://src/renderer/src/features/marketplace/workflow-diagram.tsx) — 流程图图示
-- [workflow-chart.tsx](file://src/renderer/src/features/tasks/workflow-chart.tsx) — 任务运行图与运行面板
-- [workflow-settings.tsx](file://src/renderer/src/features/settings/workflow-settings.tsx) — 工作流设置
-- [workflow-cards.tsx](file://src/renderer/src/features/session/entries/workflow-cards.tsx) — 会话内建议/创建卡片
-- [workflow-edit-strip.tsx](file://src/renderer/src/features/session/composer/workflow-edit-strip.tsx) — 会话编辑器内的工作流编辑条
-- [workflow-launch-card.tsx](file://src/renderer/src/features/session/new-session/workflow-launch-card.tsx) — 新建会话的启动卡片
-- [package.json](file://tools/workflow/package.json) — 发布、签名与清单构建脚本（非运行时工作流能力）
+- [agents.ts](file://src/shared/agents.ts) — 接入 ID、停用接入与 `isAgentId` / `isStoredAgentId`
+- [errors.ts](file://src/agent-host/errors.ts) — `invalid_params` 等 RPC 错误构造
+- [workflow-editor.tsx](file://src/renderer/src/features/workflows/workflow-editor.tsx) — 画布/分屏/YAML 三视图编辑器
+- [editor-dag-canvas.tsx](file://src/renderer/src/features/workflows/editor-dag-canvas.tsx) — 基于 `@xyflow/react` 的 DAG 画布
+- [step-inspector.tsx](file://src/renderer/src/features/workflows/step-inspector.tsx) — 步骤属性与流程设置检查器
+- [yaml-pane.tsx](file://src/renderer/src/features/workflows/yaml-pane.tsx) — CodeMirror 6 YAML 源文本面板
+- [workflows.ts](file://src/renderer/src/stores/workflows.ts) — 按主机缓存工作流列表与设置的 store
+- [host.json](file://src/shared/locales/zh-CN/host.json) — `agent.retiredSelect` 等宿主侧中文文案
+- [package.json](file://tools/workflow/package.json) — 发布、签名与清单构建脚本，不是运行时工作流能力
 </cite>
 
 ## 目录
@@ -53,62 +47,68 @@
 
 ## 1. 概念与定位
 
-工作流（Workflow）是 Kettu 中“把一项需求跑完”的多步骤编排。它用一张有向图表达流程：**节点**是步骤（Step），**边**是步骤的结果去向（Outcome），边可以并行指向多个后续节点，也可以指回自身或更早的节点形成“打回”（回边）。任务（Task）是一次具体需求的运行实例；每个 Agent 步骤在自己的会话中执行，因此一个任务会展开成多个轮次（Round）。
+工作流（Workflow）是 Kettu 中“把一项需求跑完”的多步骤编排。它用一张有向图表达流程：**节点**是步骤（Step），**边**是步骤的结果去向（Outcome）；边可以并行指向多个后续节点，也可以指回自身或更早的节点形成“打回”（回边）。任务（Task）是一次具体需求的运行实例；每个 Agent 步骤在自己的会话中执行，因此一个任务会展开成多个轮次（Round）。
 
-仓库当前实现与常见编排系统存在四点需要明确的差异，本文以源码为准：
+当前实现与常见编排系统存在五点需要明确的差异：
 
-1. **Agent 节点**：`WorkflowStep.by = 'agent'`，由某个 Agent 在其独立会话中执行。所有支持的 Harness 都可以执行工作流步骤（`WORKFLOW_STEP_HARNESSES` 直接取全部 Harness）。
+1. **Agent 节点**：`WorkflowStep.by = 'agent'`，由某个 Agent 在其独立会话中执行。`WORKFLOW_STEP_HARNESSES` 直接取当前 `HARNESS_IDS`，不包含已停用接入；因此只有当前受支持的 Harness 能执行新步骤。[workflow.ts:22-27](file://src/shared/workflow.ts#L22-L27)
 2. **人工节点与人工审核**：`by = 'you'` 表示由人完成的步骤；`youReview = true` 表示 Agent 交稿后必须由人批准，批准前它的出边不会被跟随；`interactive` 可选地允许步骤与用户多轮自由对话后再上报完成。
 3. **工具动作**：当前格式没有独立的“工具节点”类型。工具以 `StepTools` 的形式挂在步骤上，声明该步骤会话可用的 MCP 服务器与 Skills；工具是否可用由宿主按名称校验，缺失时该步骤会被阻塞。
-4. **子工作流**：`format: 1` 不提供嵌套子工作流节点。复用通过工作流库条目、插件、市场安装、以及 Agent 生成的草稿（draft）与建议卡片完成，而不是在一个工作流内部调用另一个工作流。
+4. **子工作流**：`format: 1` 不提供嵌套子工作流节点。复用通过工作流库条目、插件、市场安装，以及 Agent 生成的草稿与建议卡片完成，而不是在一个工作流内部调用另一个工作流。
+5. **接入生命周期**：新建任务只接受当前可用的 Agent ID（`isAgentId`）；读取历史任务、轮次、Pin、origin 与 stepModel 时使用 `isStoredAgentId`，因此指向已停用接入的历史记录仍可载入，但不会被当作可启动的新步骤。启动与重启恢复的具体规则见第 6、8、10 节。
 
 因此，本文所说的 DAG 是“带受控回边的前向图”：前向边只指向更晚的步骤，回边触发重做并计入次数；引擎只沿着声明的边走，不跳步、不自行判断内容质量。
 
 数据传递也不是通用键值变量表。节点之间传递的是：**结果名（Outcome name）**用于选路，**文档 Artifact 版本**、**备注（note）**与**交付物（Deliverable）**用于携带产物。理解这一点是排查“变量为空”的关键。
 
-> 说明：工作流可能被用于生成研究摘要、复盘等文本产物，这些只是工具输出，不构成投资建议。
+> 说明：工作流可能被用于生成研究摘要、复盘等文本产物，这些只是步骤的文档或交付物，不构成投资建议。
 
 **本节源码**
 - [workflow.ts:1-200](file://src/shared/workflow.ts#L1-L200)
 - [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
-- [graph.ts:1-60](file://src/agent-host/workflow/graph.ts#L1-L60)
+- [agents.ts:120-194](file://src/shared/agents.ts#L120-L194)
+- [graph.ts](file://src/agent-host/workflow/graph.ts)
 
 ## 2. 模块与进程布局
 
-工作流横跨四个进程/层次：共享类型层、Agent Host 执行层、渲染层与构建工具层。
+工作流横跨共享类型层、Agent Host 执行层、渲染层与构建工具层。
 
 | 层次 | 位置 | 职责 |
 | --- | --- | --- |
 | 共享契约 | `src/shared/workflow.ts` | 工作流、步骤、结果、任务、轮次、审批、建议卡片、交付物的类型与限制常量 |
+| 共享身份 | `src/shared/agents.ts` | 当前接入与停用接入的 ID 校验：`isAgentId` / `isStoredAgentId` |
 | 共享编辑 | `src/shared/workflow-ast.ts` | 无损 YAML AST 解析、节点级补丁、实时结构校验 |
-| 共享安全差异 | `src/shared/workflow-diff.ts` | 已审批版本与新版本的步骤/工具/审核门/远端主机差异与风险标记 |
-| Agent Host 执行 | `src/agent-host/workflow/engine.ts` | 任务状态机、并发调度、报告/选人/审核/重试/取消 |
+| 共享安全差异 | `src/shared/workflow-diff.ts` | 已审批版本与新版本的步骤/工具/审核门/目标主机差异与风险标记 |
+| Agent Host 执行 | `src/agent-host/workflow/engine.ts` | 任务状态机、并发调度、报告/选人/审核/重试/取消、启动与重启恢复 |
 | 持久化模型 | `src/agent-host/workflow/model.ts` | 任务记录、轮次记录、等待记录、通道记录的存储结构与读取校验 |
 | 图与校验 | `graph.ts`、`format.ts` | 前向可达性、回边键、同构判断；结构与图合法性校验 |
+| 库与 Pin | `src/agent-host/workflow/library.ts` | 工作流文件、库条目、审批哈希、Pin、Auto 设置 |
 | 选人策略 | `picks.ts`、`host-agents.ts` | 默认/锁定/Pin 策略、可用性检查、跨审查避让、选项合并 |
-| 提示词 | `prompts.ts`、`completion-report.ts` | 步骤提示、提醒、续跑、结构化报告与远端报告解析 |
-| 远端 | `remote.ts` | 目标主机解析、远端项目路径、远端会话键与参数 |
-| Agent 工具 | `tools.ts`、`suggestions.ts` | `list_workflows`、`suggest_workflow`、`create_workflow` 等与建议卡片 |
-| 视图 | `views.ts` | `TaskView`/`TaskSummary`、需要用户的聚合、可 Pin 判断 |
-| 渲染层 | `src/renderer/src/features/**` | 编辑器、画布、步骤检查器、列表、设置、运行图、会话卡片 |
+| 提示词 | `prompts.ts`、`completion-report.ts` | 步骤提示、提醒、续跑、结构化报告与完成报告解析 |
+| Agent 工具 | `tools.ts`、`suggestions.ts` | `list_workflows`、`suggest_workflow`、`create_workflow`、步骤报告与选人，以及建议卡片 |
+| 视图 | `views.ts` | `TaskView` / `TaskSummary`、需要用户的状态聚合、可 Pin 判断 |
+| 渲染层编辑器 | `src/renderer/src/features/workflows/*` | `workflow-editor.tsx`、`editor-dag-canvas.tsx`、`step-inspector.tsx`、`yaml-pane.tsx` |
+| 渲染层数据 | `src/renderer/src/stores/workflows.ts` | 按主机读取并缓存 `workflows.list` 与 `workflows.settings` |
+| 文案 | `src/shared/locales/zh-CN/host.json` | `agent.retiredSelect` 等宿主侧消息 |
 | 构建工具 | `tools/workflow/**` | 原生插件清单、macOS 签名/装订、发布同步等，不是 Agent 可见的工作流工具 |
 
-需要特别区分两个“tools”：`src/agent-host/workflow/tools.ts` 才是暴露给 Agent 的工作流创建/建议能力；`tools/workflow/` 是发布流水线脚本目录。
+需要特别区分两个“tools”：`src/agent-host/workflow/tools.ts` 才是暴露给 Agent 的工作流创建/建议/报告/选人能力；`tools/workflow/` 是发布流水线脚本目录。
 
 ```mermaid
 graph TB
     subgraph "渲染层"
-        Editor["画布编辑器<br/>workflow-editor.tsx"]
-        Inspector["步骤检查器<br/>workflow-step-inspector.tsx"]
-        List["工作流列表/市场<br/>workflows.tsx"]
-        Chart["运行面板与历史<br/>workflow-chart.tsx"]
-        Cards["会话建议卡片<br/>workflow-cards.tsx"]
+        Editor["workflow-editor.tsx<br/>画布 / 分屏 / YAML"]
+        Canvas["editor-dag-canvas.tsx<br/>@xyflow/react"]
+        Inspector["step-inspector.tsx<br/>步骤属性 / 流程设置"]
+        Yaml["yaml-pane.tsx<br/>CodeMirror 6"]
+        Store["stores/workflows.ts<br/>按主机缓存库"]
     end
 
     subgraph "共享契约"
         Types["workflow.ts"]
         AST["workflow-ast.ts"]
         Diff["workflow-diff.ts"]
+        Agents["agents.ts<br/>isAgentId / isStoredAgentId"]
     end
 
     subgraph "Agent Host"
@@ -119,39 +119,44 @@ graph TB
         Library["库与审批<br/>library.ts"]
         Picks["选人策略<br/>picks.ts"]
         Tools["Agent 工具<br/>tools.ts"]
-        Remote["远端桥接<br/>remote.ts"]
+        Views["任务视图<br/>views.ts"]
     end
 
+    Editor --> Canvas
+    Editor --> Inspector
+    Editor --> Yaml
     Editor --> AST
     Editor --> Types
-    Inspector --> Types
-    List --> Library
-    Chart --> Engine
-    Cards --> Tools
-    AST --> Format
-    Diff --> Library
+    Store -.-> Library
     Engine --> Model
     Engine --> Graph
     Engine --> Picks
     Engine --> Library
-    Engine --> Remote
     Tools --> Library
     Library --> Format
+    Model --> Agents
+    Types --> Agents
     Engine --> Types
+    Views --> Model
 ```
 
 **图表来源**
 - [workflow.ts](file://src/shared/workflow.ts)
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
-- [engine.ts:553-620](file://src/agent-host/workflow/engine.ts#L553-L620)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
-- [workflow-editor.tsx](file://src/renderer/src/features/workflows/workflow-editor.tsx)
-- [workflow-chart.tsx](file://src/renderer/src/features/tasks/workflow-chart.tsx)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
+- [agents.ts:120-194](file://src/shared/agents.ts#L120-L194)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
+- [workflow-editor.tsx:1-100](file://src/renderer/src/features/workflows/workflow-editor.tsx#L1-L100)
+- [editor-dag-canvas.tsx:1-60](file://src/renderer/src/features/workflows/editor-dag-canvas.tsx#L1-L60)
+- [step-inspector.tsx:1-80](file://src/renderer/src/features/workflows/step-inspector.tsx#L1-L80)
+- [yaml-pane.tsx:1-60](file://src/renderer/src/features/workflows/yaml-pane.tsx#L1-L60)
+- [stores/workflows.ts:1-80](file://src/renderer/src/stores/workflows.ts#L1-L80)
 
 **本节源码**
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
-- [workflow-diff.ts:1-278](file://src/shared/workflow-diff.ts#L1-L278)
-- [engine.ts:553-620](file://src/agent-host/workflow/engine.ts#L553-L620)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
+- [workflow-diff.ts](file://src/shared/workflow-diff.ts)
+- [engine.ts:616-918](file://src/agent-host/workflow/engine.ts#L616-L918)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
 - [package.json](file://tools/workflow/package.json)
 
 ## 3. 数据模型
@@ -163,7 +168,7 @@ graph TB
 | 工作流 | `Workflow` | `format: 1`、名称、描述、`when`、语言包、`sendBackLimit`、有序步骤数组（首个为起点） |
 | 步骤 | `WorkflowStep` | `id`、`name`、`prompt`、`by`、`handIn`、`outcomes`、`youReview`、`interactive`、`hint`、`reviewOf`、`tools`、`role`、`host`、`project` |
 | 边 | `WorkflowOutcome` | `name`、`to: string[]`、`end: TaskEnd \| null`、`limit: number \| null` |
-| 运行 | `TaskRecord` / `TaskView` | 任务级记录与对外视图；包含工作流快照、Pin、轮次、等待、通道、箭头计数、备注、结束信息 |
+| 运行 | `TaskRecord` / `TaskView` | 任务级记录与对外视图；包含工作流快照、Pin、轮次、等待、通道、箭头计数、备注、origin、权限策略、stepModel、结束信息 |
 | 步骤运行 | `RoundRecord` / `RoundView` | 某一步骤的一次执行；`state`、执行者、会话、分支、结果、文档、交付物、打回、卡住、合并 |
 | 等待节点 | `WaitingRecord` / `WaitingView` | 已被箭头到达但尚未启动的步骤；记录到达通道、打回信息、阻塞原因、选人者 |
 | 交付物 | `StepDeliverable` / `TaskDeliverable` | 步骤交出的文件或链接；任务层聚合拉取请求、文档与步骤交付物 |
@@ -175,7 +180,28 @@ graph TB
 - 默认回边次数 3，最多可扩展到 20。
 - 单个任务同时最多 3 个步骤会话工作；宿主级同时工作步骤可在 1–12 之间设置，默认 6。
 - 步骤 ID 匹配 `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`，最长 40；结果名最长 60；工具名最长 128。
-- 任务 ID 形如 `t-` 加 12 位十六进制，并在创建时校验。
+- 任务 ID 形如 `t-` 加 12 位十六进制，并在创建时校验。[model.ts:30](file://src/agent-host/workflow/model.ts#L30)
+
+### 3.1 身份校验：读取用 stored，新建用 active
+
+身份校验在共享层分成两条路径。`isStepPick(value, stored = false)` 在 `stored = false` 时使用 `isAgentId`，在 `stored = true` 时使用 `isStoredAgentId`；`isTaskStepModelPolicy` 也把 `stored` 透传给它的 `locked` pick。[workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+
+| 场景 | 代码位置 | 实际校验 | 结果 |
+| --- | --- | --- | --- |
+| 任务记录 `first.agentId` | `taskRecordOf` | `isStoredAgentId` | 指向停用接入的历史任务仍可载入 |
+| 轮次 `RoundRecord.by` | `isRound` | `isStepPick(value.by, true)` | 历史轮次仍可载入 |
+| 任务 `pins` | `taskRecordOf` | `isStepPick(pick, true)` | 旧 Pin 不被丢弃 |
+| 任务 `origin` | `taskRecordOf` | `isStepPick(value.origin, true)` | 历史来源信息仍可载入 |
+| 任务 `stepModel` | `taskRecordOf` | `isTaskStepModelPolicy(value.stepModel, true)` | `locked` pick 可为停用接入 |
+| 预选（`ahead`） | `isHeld` | `isStepPick(value.by, true)` | 历史预选仍可载入 |
+| 阻塞原因 `BlockedReason.agentId` | `isBlocked` | `isStoredAgentId` | 历史 `limit` / `unusable` 原因仍可载入 |
+| 工作流库 `pins` | `parseWorkflowsFile` | `isStepPick(pick, true)` | 旧 Pin 保留，避免历史文件丢数据 |
+
+这些读取路径集中在 [model.ts:244-252](file://src/agent-host/workflow/model.ts#L244-L252)、[model.ts:303-375](file://src/agent-host/workflow/model.ts#L303-L375) 与 [model.ts:420-446](file://src/agent-host/workflow/model.ts#L420-L446)；库侧 Pin 的读取在 [library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)。
+
+`isStoredAgentId` 接受当前 Harness、`RETIRED_HARNESS_IDS` 中的停用 Harness，以及 `deepseek`、`codebuddy`、`zcode` 和多 Agent Harness 的附加 Agent；`isAgentId` 只接受当前 `HARNESS_IDS` 与多 Agent Harness 的附加 Agent。[agents.ts:175-194](file://src/shared/agents.ts#L175-L194)
+
+因此，“stored 模式”只表示**历史记录可读**，不表示该接入可以执行新步骤。新建任务时的 active 校验见第 6.2 节；运行中轮次在重启时的处理见第 6.5 节与第 8.3 节。
 
 ```mermaid
 erDiagram
@@ -258,9 +284,13 @@ erDiagram
 **图表来源**
 - [workflow.ts:1-200](file://src/shared/workflow.ts#L1-L200)
 - [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
+- [model.ts:30-180](file://src/agent-host/workflow/model.ts#L30-L180)
 
-轮次状态是任务推进的核心，状态含义与界面颜色一一对应：`done` 绿色、`running` 橙色、`needs_you` 琥珀色、`error` 红色，其余灰色。`RoundState` 取值包括 `queued`、`starting`、`working`、`picking`、`reviewing`、`person`、`stuck`、`done`、`stopped`。
+### 3.2 轮次状态
+
+`RoundState` 取值包括 `queued`、`starting`、`working`、`picking`、`reviewing`、`person`、`stuck`、`done`、`stopped`。界面颜色与状态对应：`done` 绿色、`running` 橙色、`needs_you` 琥珀色、`error` 红色，其余灰色。
+
+`stuck.reason` 才是更细的失败原因，`start_failed` 是其中一个值，不是独立的 `RoundState`。当重启发现某活动轮次的执行者为停用接入时，引擎会把轮次置为 `stuck`，并写入 `stuck.reason = 'start_failed'` 与本地化详情。
 
 ```mermaid
 stateDiagram-v2
@@ -275,8 +305,10 @@ stateDiagram-v2
     reviewing --> working : "打回重做"
     person --> done : "人工完成并推进"
     picking --> done : "选人完成并推进"
-    working --> stuck : "未报告或会话异常"
-    picking --> stuck : "未选人或连续被拒"
+    queued --> stuck : "重启时接入已停用"
+    starting --> stuck : "重启时接入已停用"
+    working --> stuck : "未报告、会话异常或接入已停用"
+    picking --> stuck : "未选人、连续被拒或接入已停用"
     stuck --> queued : "重试"
     working --> stopped : "取消或流程终止"
     queued --> stopped : "取消"
@@ -285,21 +317,21 @@ stateDiagram-v2
 ```
 
 **图表来源**
-- [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
-- [engine.ts:615-745](file://src/agent-host/workflow/engine.ts#L615-L745)
+- [workflow.ts:300-360](file://src/shared/workflow.ts#L300-L360)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
 
 **本节源码**
 - [workflow.ts:1-200](file://src/shared/workflow.ts#L1-L200)
 - [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
-- [graph.ts:1-60](file://src/agent-host/workflow/graph.ts#L1-L60)
+- [model.ts:30-446](file://src/agent-host/workflow/model.ts#L30-L446)
+- [graph.ts](file://src/agent-host/workflow/graph.ts)
 
 ## 4. 架构总览
 
 整体数据流分为三条主链：
 
 1. **编辑链**：画布或文本编辑 → 无损 YAML AST → 实时校验（`WorkflowAstView.problems`）→ 保存契约（`WorkflowSaveParams`）→ 库条目与审批哈希。
-2. **执行链**：启动任务 → 引擎解析工作流与首步执行者 → 创建步骤会话 → Agent 通过工具报告/选人 → 引擎校验并沿箭头推进 → 人工审核节点阻塞或放行。
+2. **执行链**：启动任务 → 验证默认/来源 Agent 是否为当前可用接入 → 引擎解析工作流与首步执行者 → 创建步骤会话 → Agent 通过工具报告/选人 → 引擎校验并沿箭头推进 → 人工审核节点阻塞或放行。
 3. **反馈链**：引擎通过事件把任务视图变化、任务移除、需要用户提醒推给客户端；客户端再刷新运行面板、侧栏与卡片。
 
 ```mermaid
@@ -313,29 +345,31 @@ graph LR
 
     subgraph "执行"
         E --> F["TaskEngine.start"]
-        F --> G["步骤会话<br/>Agent Harness"]
-        G --> H["report / pick"]
-        H --> I["引擎校验与推进"]
-        I --> J{"人工审核?"}
-        J -->|"是"| K["等待用户批准"]
-        K -->|"批准"| I
-        J -->|"否"| L["沿出边到下一节点"]
+        F --> G{"默认/来源 Agent<br/>通过 isAgentId?"}
+        G -->|"否"| H["invalid_params<br/>agent.retiredSelect"]
+        G -->|"是"| I["步骤会话<br/>Agent Harness"]
+        I --> J["report / pick"]
+        J --> K["引擎校验与推进"]
+        K --> L{"人工审核?"}
+        L -->|"是"| M["等待用户批准"]
+        M -->|"批准"| K
+        L -->|"否"| N["沿出边到下一节点"]
     end
 
     subgraph "反馈"
-        I --> M["TaskEvents"]
-        M --> N["运行面板/侧栏/卡片"]
+        K --> O["TaskEvents"]
+        O --> P["运行面板/侧栏/卡片"]
     end
 ```
 
 **图表来源**
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
-- [engine.ts:858-1255](file://src/agent-host/workflow/engine.ts#L858-L1255)
-- [workflow-diff.ts:201-278](file://src/shared/workflow-diff.ts#L201-L278)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
+- [engine.ts:868-918](file://src/agent-host/workflow/engine.ts#L868-L918)
+- [workflow-diff.ts](file://src/shared/workflow-diff.ts)
 - [workflow.ts:601-866](file://src/shared/workflow.ts#L601-L866)
 
 **本节源码**
-- [engine.ts:553-745](file://src/agent-host/workflow/engine.ts#L553-L745)
+- [engine.ts:616-918](file://src/agent-host/workflow/engine.ts#L616-L918)
 - [library.ts](file://src/agent-host/workflow/library.ts)
 - [format.ts](file://src/agent-host/workflow/format.ts)
 
@@ -343,17 +377,17 @@ graph LR
 
 ### 5.1 权威格式是 YAML，画布是它的视图
 
-工作流的权威存储是 `format: 1` 的 YAML 文本。编辑器采用“无损 AST”策略：每一次可视化修改只补丁目标 YAML 节点，而不是把整份文件重新序列化。这样能保留：
+工作流的权威存储是 `format: 1` 的 YAML 文本。编辑器采用“无损 AST”策略：每一次可视化修改只补丁目标 YAML 节点，而不是把整份文件重新序列化。这样能保留注释、键顺序、`locales`、`when`、`tools`、`role`、并行 `to: [...]`、多结果与每个结果自己的 `limit`，以及跨主机 `host` / `project` 声明。
 
-- 注释与键顺序；
-- `locales`、`when`、`tools`、`role`；
-- 并行 `to: [...]` 数组；
-- 多结果与每个结果自己的 `limit`；
-- 跨主机 `host` 与 `project` 声明。
+渲染层的实际结构如下：
 
-渲染层的编辑器入口是 `workflow-editor.tsx`，画布交互与图示分别在 `workflow-flow.tsx`、`workflow-diagram.tsx`。步骤检查器 `workflow-step-inspector.tsx` 负责编辑单个节点的字段，新建会话的 `workflow-blueprint.tsx`、`workflow-preview.tsx`、`workflow-launch-card.tsx` 负责在启动前展示蓝图与预览。列表与市场页面由 `workflows.tsx`、`workflow-listing.tsx` 承载，设置页面在 `workflow-settings.tsx`。
+- `workflow-editor.tsx` 是无损三视图编排器：**画布 | 分屏 | YAML**。原始 YAML 是唯一真实来源；表单与顶栏读取即时解析视图，仅对重型 DAG 画布做延迟渲染。[workflow-editor.tsx:1-2](file://src/renderer/src/features/workflows/workflow-editor.tsx#L1-L2)
+- `editor-dag-canvas.tsx` 是基于 `@xyflow/react` 与 `layoutFlow` 的交互式 DAG 画布，支持并排并行分支、汇合圆点、多出口分支与琥珀色退回轨道。[editor-dag-canvas.tsx:1-4](file://src/renderer/src/features/workflows/editor-dag-canvas.tsx#L1-L4)
+- `step-inspector.tsx` 是右侧双 Tab 检查器：**步骤属性**与**流程设置**。步骤属性包含名称、步骤 ID、执行方式与交付物、提示词、出口路由、高级区（模型提示、审阅、工具/角色、跨主机）；流程设置承载简介、适用场景、全局退回上限、来源与多语言保留状态。[step-inspector.tsx:1-5](file://src/renderer/src/features/workflows/step-inspector.tsx#L1-L5)
+- `yaml-pane.tsx` 是 CodeMirror 6 的 YAML 源文本面板，提供行号、缩进、搜索与报错点击定位。[yaml-pane.tsx:1-2](file://src/renderer/src/features/workflows/yaml-pane.tsx#L1-L2)
+- 工作流列表由库条目驱动，渲染层通过 `stores/workflows.ts` 按主机读取并缓存 `workflows.list` 与 `workflows.settings`。[stores/workflows.ts:1-80](file://src/renderer/src/stores/workflows.ts#L1-L80)
 
-文档目标提到“React Flow 画布”和“YAML/JSON 视图”。就仓库契约而言：**YAML 是唯一保存格式**（保存参数明确接收原始 `format: 1` YAML 文本），JSON 若作为查看或传输表示，并不构成独立的持久化模型；画布渲染的具体第三方实现集中在上列渲染文件中，本文不对其版本作假设。
+关于“YAML/JSON 视图”：当前编辑器只有画布、分屏与 YAML 三种视图，**YAML 是唯一保存格式**（保存参数明确接收原始 `format: 1` YAML 文本）。JSON 若作为查看或传输表示，并不构成独立的持久化模型。
 
 ### 5.2 AST 解析与安全限制
 
@@ -412,21 +446,16 @@ flowchart TD
 ```
 
 **图表来源**
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
 - [workflow.ts:201-330](file://src/shared/workflow.ts#L201-L330)
 
 **本节源码**
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
 - [workflow.ts:201-330](file://src/shared/workflow.ts#L201-L330)
-- [workflow-editor.tsx](file://src/renderer/src/features/workflows/workflow-editor.tsx)
-- [workflow-step-inspector.tsx](file://src/renderer/src/features/session/new-session/workflow-step-inspector.tsx)
-- [workflow-blueprint.tsx](file://src/renderer/src/features/session/new-session/workflow-blueprint.tsx)
-- [workflow-preview.tsx](file://src/renderer/src/features/session/new-session/workflow-preview.tsx)
-- [workflows.tsx](file://src/renderer/src/features/marketplace/workflows.tsx)
-- [workflow-listing.tsx](file://src/renderer/src/features/marketplace/workflow-listing.tsx)
-- [workflow-flow.tsx](file://src/renderer/src/features/marketplace/workflow-flow.tsx)
-- [workflow-diagram.tsx](file://src/renderer/src/features/marketplace/workflow-diagram.tsx)
-- [workflow-settings.tsx](file://src/renderer/src/features/settings/workflow-settings.tsx)
+- [workflow-editor.tsx:1-100](file://src/renderer/src/features/workflows/workflow-editor.tsx#L1-L100)
+- [editor-dag-canvas.tsx:1-60](file://src/renderer/src/features/workflows/editor-dag-canvas.tsx#L1-L60)
+- [step-inspector.tsx:1-80](file://src/renderer/src/features/workflows/step-inspector.tsx#L1-L80)
+- [yaml-pane.tsx:1-60](file://src/renderer/src/features/workflows/yaml-pane.tsx#L1-L60)
 
 ## 6. 执行引擎
 
@@ -437,22 +466,30 @@ flowchart TD
 引擎依赖一组最小接口，便于测试与替换：
 
 - `TaskSessions`：创建步骤会话、发送消息（可排队、可唤醒可中断等待）、取消、撤回待答请求、删除、判断是否存在、判断是否走结构化报告；
-- `TaskDocuments`：检查某会话是否在某个时间点之后写入了文档版本、读取未关闭评论、把远端报告落盘为本机文档；
+- `TaskDocuments`：检查某会话是否在某个时间点之后写入了文档版本、读取未关闭评论、把跨主机报告落盘为本机文档；
 - `TaskRemoteBridge`：本机 ID/名称、跨主机调用、事件需要开关、超时覆盖。
 
 ### 6.2 启动任务
 
-`start()` 的关键步骤如下：
+`start()` 的关键步骤如下：[engine.ts:868-918](file://src/agent-host/workflow/engine.ts#L868-L918)
 
 1. 解析工作流：来自库条目，或调用方已在卡片上批准的 `ResolvedWorkflow`；
 2. 解析项目路径，取第一个步骤作为起点；
 3. 计算首步的目标主机：任务 Pin 优先于工作流 Pin，再优先于步骤声明；本地别名或本机名称视为本机；
-4. 捕获任务级权限意图：显式 `permissionMode`、Codex 计划模式映射为询问、或继承发起会话的有效模式；
-5. 解析首步执行者：显式 Pin/角色 > 任务级锁定策略 > 宿主默认策略（`auto`/`session`/`pinned`）；
-6. 若需要 Auto 选人，则从“未禁用、未缺失、Harness 可运行步骤、允许 Auto、当前无阻塞”的池中选择，优先无 API Key 的订阅型 Agent；
-7. 若存在远端步骤，刷新远端目标；
-8. 生成 `TaskRecord`：锁定工作流快照与哈希、记录 `origin`、Pin、权限策略、`stepModel`、`ignorePlanLimits`、主通道；
-9. 在串行锁内 `activate` 首步、`advance`、持久化、`pump` 调度。
+4. 解析任务级 `stepModel` 与默认步骤策略：`stepModel.mode = 'auto'` 时覆盖为 Auto；否则使用宿主默认 `WorkflowDefaultStepAgent`（默认 `session`）；
+5. 解析 `origin`：从会话启动时取该会话的 Agent 与选项；从新建会话页主动发起且未切 Auto 时，取托盘所选 Agent/自定义模型/Effort；
+6. **停用接入校验**：如果 `defaultStepAgent.mode === 'pinned'` 且其 `agentId` 不被 `isAgentId` 接受，或者 `defaultStepAgent.mode === 'session'` 且 `origin.agentId` 不被 `isAgentId` 接受，则抛出 `invalidParams(t('agent.retiredSelect', { agent }))`。这会形成 `HostError`，RPC 错误码为 `invalid_params`；[errors.ts:22-24](file://src/agent-host/errors.ts#L22-L24)
+7. 捕获任务级权限意图：显式 `permissionMode`、Codex 计划模式映射为询问、或继承发起会话的有效模式；
+8. 解析首步执行者：显式 Pin/角色 > 任务级锁定策略 > 宿主默认策略（`auto`/`session`/`pinned`）；
+9. 若需要 Auto 选人，则从“未禁用、未缺失、Harness 可运行步骤、允许 Auto、当前无阻塞”的池中选择，优先无 API Key 的订阅型 Agent；
+10. 若存在跨主机步骤，刷新目标主机；
+11. 生成 `TaskRecord`：锁定工作流快照与哈希、记录 `origin`、Pin、权限策略、`stepModel`、`ignorePlanLimits`、主通道；
+12. 在串行锁内 `activate` 首步、`advance`、持久化、`pump` 调度。
+
+停用接入校验发生在捕获权限意图之前，也在创建 `TaskRecord`、`activate` 与 `pump` 之前。因此失败时不会留下“半启动”的任务，也不会创建步骤会话。`agent.retiredSelect` 的中文文案为：
+
+> `{{agent}} 接入已停用，请选择受支持的接入后继续。`
+> [host.json:434-436](file://src/shared/locales/zh-CN/host.json#L434-L436)
 
 ### 6.3 等待、汇合与推进
 
@@ -477,13 +514,18 @@ flowchart TD
 
 任务记录存放在线程数据库中（`model.ts` 明确其为 Agent Host 在 thread database 中保存的记录），引擎在内存中维持 `tasks`、按会话索引的 `bySession`、按“主机:会话”索引的 `byRemoteSession`。读取记录时会校验字段形状，并容忍旧版本缺失的可选字段。
 
-`load()` 的恢复逻辑非常关键：
+读取阶段使用 stored 身份校验：`first.agentId`、`pins`、`origin`、`stepModel`、`RoundRecord.by`、预选 `ahead` 与阻塞原因中的 `agentId` 都允许已停用接入。因此，历史任务不会因为接入停用而整条记录被丢弃或读不出来。[model.ts:420-446](file://src/agent-host/workflow/model.ts#L420-L446)
 
-- 未答的权限/问题卡片存在于内存，重启后清空 `asking`；
-- 处于 `starting` 的轮次回到 `queued`，重新创建会话；
-- 处于 `working`/`picking` 且未被套餐限额挂起的轮次，若会话仍在则发送续跑提示；若会话 ID 丢失则标记为 `start_failed`；若为远端轮次则延迟到启动后异步对账；
-- 交互式步骤若重启前已在等待用户自由回复，则保持等待，绝不误发催促；
-- 之后统一 `pump()` 调度。
+`load()` 的恢复逻辑按以下顺序处理处于 `running` 的任务：[engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+
+1. 未答的权限/问题卡片存在于内存，重启后清空 `asking`；
+2. **停用接入检查**：若 `round.by` 存在、`round.hostId` 为空、`!isAgentId(round.by.agentId)`，且状态为 `starting`、`working`、`picking` 或 `queued`，引擎调用 `stick(round, 'start_failed', t('agent.retiredSelect', { agent: round.by.agentId }))`，保存任务并 `continue`。该轮次直接成为 `stuck`，`stuck.reason = 'start_failed'`，**不会**再尝试创建会话、重新排队或发送续跑提示；
+3. 处于 `starting` 的轮次回到 `queued`，重新创建会话；
+4. 处于 `working`/`picking` 且未被套餐限额挂起的轮次，若会话仍在则发送续跑提示；若会话 ID 丢失则标记为 `start_failed`；带 `hostId` 的跨主机轮次延迟到启动后异步对账；
+5. 交互式步骤若重启前已在等待用户自由回复，则保持等待，绝不误发催促；
+6. 之后统一 `pump()` 调度。
+
+停用接入检查排在第 2 步，位于 `starting → queued` 和第 4 步续跑之前，因此命中后不会被后续分支重新启动。`hostId` 非空的跨主机轮次不参与该检查，由跨主机对账路径处理。
 
 ```mermaid
 sequenceDiagram
@@ -492,65 +534,59 @@ sequenceDiagram
     participant E as "TaskEngine"
     participant L as "工作流库"
     participant S as "步骤会话"
-    participant R as "远端主机"
 
     UI->>H: 启动任务(TaskStart)
     H->>E: start(params)
     E->>L: resolve(workflowId) / pins()
     L-->>E: 工作流快照、来源、哈希、Pin
-    E->>E: 解析首步执行者与权限策略
-    alt 首步在远端
-        E->>R: 刷新目标/启动远端会话
-        R-->>E: 会话与状态
-    else 本机
-        E->>S: createStep(prompt, options, role, task ref)
+    E->>E: 解析默认步骤策略与 origin
+    alt 默认 pinned 或 session origin 为停用接入
+        E-->>UI: invalid_params + agent.retiredSelect
+    else 通过 isAgentId
+        E->>E: 解析首步执行者与权限策略
+        E->>S: createStep(...)
         S-->>E: 会话摘要
+        E-->>UI: TaskView(初始)
+        S->>E: report_step(outcome, note, document, deliverables)
+        E->>E: 校验报告/完成报告
+        alt 需要人工审核
+            E-->>UI: 事件: needs-you(review)
+            UI->>E: review(...)
+        else 需要选人
+            E->>E: checkPick + 选择下一个执行者
+        end
+        E->>E: 沿出边 activate 后续步骤
+        E-->>UI: 事件: changed(TaskView)
     end
-    E-->>UI: TaskView(初始)
-    S->>E: report_step(outcome, note, document, deliverables)
-    E->>E: 校验报告/完成报告
-    alt 需要人工审核
-        E-->>UI: 事件: needs-you(review)
-        UI->>E: review(...)
-    else 需要选人
-        E->>E: checkPick + 选择下一个执行者
-    end
-    E->>E: 沿出边 activate 后续步骤
-    E->>S: 发送下一步或取消/打回消息
-    E-->>UI: 事件: changed(TaskView)
 ```
 
 **图表来源**
-- [engine.ts:858-1255](file://src/agent-host/workflow/engine.ts#L858-L1255)
-- [engine.ts:3279-4196](file://src/agent-host/workflow/engine.ts#L3279-L4196)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
+- [engine.ts:616-918](file://src/agent-host/workflow/engine.ts#L616-L918)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
 - [picks.ts](file://src/agent-host/workflow/picks.ts)
 - [prompts.ts](file://src/agent-host/workflow/prompts.ts)
-- [remote.ts](file://src/agent-host/workflow/remote.ts)
+- [library.ts](file://src/agent-host/workflow/library.ts)
 
 ### 6.6 暴露给 Agent 的创建与修改能力
 
-`tools.ts` 把工作流能力做成 Agent 可调用的工具，并在 `suggestions.ts` 中转换成会话内卡片。共享注释明确了两类普通会话可见的工具：
+`tools.ts` 把工作流能力做成 Agent 可调用的工具，并在 `suggestions.ts` 中转换成会话内卡片。工具名常量集中定义在 [tools.ts:41-47](file://src/agent-host/workflow/tools.ts#L41-L47)：
 
 - `list_workflows`：列出可用工作流；
 - `suggest_workflow`：建议用某个工作流启动任务；
-- `create_workflow`：写出为一个需求定制的工作流，并以“保存”为用途的建议卡片呈现。
+- `create_workflow`：写出为一个需求定制的工作流，并以“保存”为用途的建议卡片呈现；
+- 步骤报告工具与选人工具（`REPORT_TOOL`、`PICK_TOOL`）：只发给步骤会话，用于提交报告与选择后续执行者。
 
 建议卡片的来源有三类：库条目、市场条目、会话内草稿。卡片的“开始”流程按顺序执行：连接需要登录的工具、把市场工作流加入库、安装缺少的 MCP/Skill、最后批准卡片所画的工作流并启动任务。`WorkflowSuggestion.answer` 记录等待、启动中、失败、已启动、已拒绝、已保存、未保存等状态。
 
 **本节源码**
-- [engine.ts:553-745](file://src/agent-host/workflow/engine.ts#L553-L745)
-- [engine.ts:858-1255](file://src/agent-host/workflow/engine.ts#L858-L1255)
-- [engine.ts:3279-4196](file://src/agent-host/workflow/engine.ts#L3279-L4196)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
-- [graph.ts:1-60](file://src/agent-host/workflow/graph.ts#L1-L60)
-- [tools.ts](file://src/agent-host/workflow/tools.ts)
+- [engine.ts:616-918](file://src/agent-host/workflow/engine.ts#L616-L918)
+- [engine.ts](file://src/agent-host/workflow/engine.ts)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
+- [tools.ts:1-120](file://src/agent-host/workflow/tools.ts#L1-L120)
+- [views.ts:1-100](file://src/agent-host/workflow/views.ts#L1-L100)
 - [suggestions.ts](file://src/agent-host/workflow/suggestions.ts)
 - [completion-report.ts](file://src/agent-host/workflow/completion-report.ts)
 - [host-agents.ts](file://src/agent-host/workflow/host-agents.ts)
-- [workflow-cards.tsx](file://src/renderer/src/features/session/entries/workflow-cards.tsx)
-- [workflow-edit-strip.tsx](file://src/renderer/src/features/session/composer/workflow-edit-strip.tsx)
-- [workflow-launch-card.tsx](file://src/renderer/src/features/session/new-session/workflow-launch-card.tsx)
 
 ## 7. 人工审核与审批管线
 
@@ -595,11 +631,10 @@ flowchart TD
 
 **图表来源**
 - [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
-- [engine.ts:3981-4051](file://src/agent-host/workflow/engine.ts#L3981-L4051)
-- [engine.ts:3667-3981](file://src/agent-host/workflow/engine.ts#L3667-L3981)
-- [graph.ts:1-60](file://src/agent-host/workflow/graph.ts#L1-L60)
+- [engine.ts](file://src/agent-host/workflow/engine.ts)
+- [graph.ts](file://src/agent-host/workflow/graph.ts)
 
-### 7.4 版本变更时的安全差异
+### 7.4 版本变更时的安全差异与 Pin 保留
 
 `diffWorkflows(prev, next, pins)` 在“已批准快照”和“候选修订”之间计算结构化差异：
 
@@ -609,12 +644,16 @@ flowchart TD
 - 风险标记：`new_tools`、`review_gate_removed`、`remote_host_changed`、`prompt_changed`；
 - Pin 保留情况：仍为 Agent 步骤的 Pin 保留，步骤被删除或改为人工的 Pin 丢弃。
 
-这使“升级工作流”不只是一个文本 diff，而是一次可审计的安全审查：新增工具、移除审核门、改变远端主机、改变提示词都会被显式标出。
+工作流库读取旧 Pin 时使用 stored 模式：`parseWorkflowsFile` 对每个 `pick` 调用 `isStepPick(pick, true)`，因此即使 Pin 指向已停用的接入，也不会在重新加载 `state/workflows.json` 时被静默删除。[library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)
+
+这是一项历史数据保护：Pin 文件仍完整保留，便于审计与展示；但它不放宽新任务的执行条件。新建任务时，默认 pinned Agent 与 session origin 仍要通过 `isAgentId`；被解析为步骤执行者时也要经过既有的启动/选人可用性检查。若希望继续运行，应把 Pin 改为受支持的 Agent，而不是删除库文件。
+
+这使“升级工作流”不只是一个文本 diff，而是一次可审计的安全审查：新增工具、移除审核门、改变目标主机、改变提示词都会被显式标出。
 
 **本节源码**
 - [workflow.ts:180-330](file://src/shared/workflow.ts#L180-L330)
-- [workflow-diff.ts:1-278](file://src/shared/workflow-diff.ts#L1-L278)
-- [engine.ts:3981-4051](file://src/agent-host/workflow/engine.ts#L3981-L4051)
+- [workflow-diff.ts](file://src/agent-host/workflow/workflow-diff.ts)
+- [library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)
 - [picks.ts](file://src/agent-host/workflow/picks.ts)
 
 ## 8. 失败、重试与断点
@@ -630,8 +669,10 @@ flowchart TD
 | `no_pick` | 会话结束但没有完成选人 | 重新选人或由用户 Pin |
 | `picks_refused` | 连续 3 次选人不成立 | 检查可用 Agent/模型/工具/限额 |
 | `session_gone` | 步骤会话被删除 | Retry 重建会话 |
-| `start_failed` | 会话无法启动（含重启前未落盘） | 检查 Harness/Agent/远端，Retry |
+| `start_failed` | 会话无法启动（含重启前未落盘、跨主机桥不可用、或重启时发现执行者为停用接入） | 检查 Harness/Agent/目标主机，改选受支持接入后 Retry |
 | `merge_failed` | 结束合并冲突或失败 | 由人解决冲突后继续 |
+
+当 `start_failed` 来自停用接入时，`stuck.detail` 为 `agent.retiredSelect` 的本地化文本；此时任务记录仍在，历史仍可查看，但引擎不会自动尝试启动该轮次。
 
 ### 8.2 重试与恢复操作
 
@@ -641,11 +682,13 @@ flowchart TD
 - `extendSendBackLimit(taskId, stepId)`：只扩展该步骤的回边额度；
 - `reopenRound(taskId, roundId, note)`：重新打开已停止的轮次，让用户补充要求；
 - `clearAsking(taskId, roundId)`：清除遗留的待答状态，防止界面一直显示“正在询问”；
-- `runLocal(taskId, stepId)`：把原本远端/不可用的步骤改为本机执行；
+- `runLocal(taskId, stepId)`：把原本跨主机/不可用的步骤改为本机执行；
 - `pinStep(taskId, stepId, pick | null)`：为步骤固定执行者，或清除固定；
 - `answer(...)`：回答权限、问题或计划请求；
 - `note(taskId, text)`：追加任务备注，供后续步骤参考；
 - `cancel(taskId)`：取消任务并停止其会话。
+
+若某轮次因停用接入被置为 `start_failed`，用户应先通过 `pinStep` 或宿主默认策略选择一个受支持的 Agent，再调用 `retry`。直接 Retry 而仍保留停用接入，会再次落回 `start_failed`。
 
 ### 8.3 断点语义
 
@@ -655,18 +698,26 @@ flowchart TD
 - `working`/`picking` 会收到续跑提示（普通或结构化报告模式）；
 - 被套餐限额挂起的轮次记录 `limited`，等额度恢复或用户重试；
 - 交互式步骤的 `awaitingUser` 在重启后保持，不会被误催；
-- 远端轮次在启动后异步对账，避免把仍在大厅主机上运行的步骤误判为失败；
-- 因重启被标记为卡住的远端轮次会在重连后自动恢复。
+- 跨主机轮次在启动后异步对账，避免把仍在目标主机上运行的步骤误判为失败；
+- 因重启被标记为卡住的跨主机轮次会在重连后自动恢复。
+
+停用接入的恢复是一条例外于“自动续跑”的规则：
+
+1. 恢复先清空 `asking`；
+2. 若活动轮次的 `round.by` 指向停用接入、没有 `hostId`，且状态为 `queued`/`starting`/`working`/`picking`，立即置为 `stuck` + `start_failed`，并跳过该轮次；
+3. 之后的 `starting → queued`、会话续跑、交互式等待等逻辑都不会再处理该轮次；
+4. 用户显式 Retry 并更换执行者后，才会重新进入调度。
+
+因此，这一行为不是“丢失运行记录”，而是把不可执行的活跃轮次转成可人工纠正的卡住状态。已完成的历史任务与历史轮次不受影响，因为读取阶段使用 stored 身份校验。
 
 另外，引擎维护 `resumedFromStuck`：被用户消息重新唤醒、但本轮没有推进状态的轮次，会回到原先的卡住状态，而不是停留在“工作但无进展”。
 
 **本节源码**
 - [workflow.ts:300-430](file://src/shared/workflow.ts#L300-L430)
-- [engine.ts:615-745](file://src/agent-host/workflow/engine.ts#L615-L745)
-- [engine.ts:4051-4196](file://src/agent-host/workflow/engine.ts#L4051-L4196)
-- [engine.ts:4196-4336](file://src/agent-host/workflow/engine.ts#L4196-L4336)
-- [engine.ts:4336-4463](file://src/agent-host/workflow/engine.ts#L4336-L4463)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+- [engine.ts](file://src/agent-host/workflow/engine.ts)
 - [prompts.ts](file://src/agent-host/workflow/prompts.ts)
+- [host.json:434-436](file://src/shared/locales/zh-CN/host.json#L434-L436)
 
 ## 9. 通信接口与事件
 
@@ -685,7 +736,7 @@ flowchart TD
 | 方法 | 作用 |
 | --- | --- |
 | `list()` / `get(taskId)` | 任务摘要列表 / 单个任务完整视图 |
-| `start(params, from?, resolved?)` | 启动任务 |
+| `start(params, from?, resolved?)` | 启动任务；默认 pinned Agent 或 session origin 为停用接入时抛 `invalid_params` |
 | `report(...)` | 步骤 Agent 提交完成报告 |
 | `pick(sessionId, picks)` | 步骤 Agent 选人 |
 | `review(...)` | 人工审核批准/打回 |
@@ -698,6 +749,8 @@ flowchart TD
 | `pastRuns(workflowId)` | 运行次数与中位耗时 |
 | `toolsOf(ref)` / `refOf(sessionId)` | 步骤工具 / 会话所属任务引用 |
 
+`start` 的停用接入错误使用 `invalidParams` 构造，`invalidParams(message)` 返回 `new HostError('invalid_params', message)`；消息取自 `agent.retiredSelect`，并带上导致失败的 `agent` 值。[errors.ts:22-24](file://src/agent-host/errors.ts#L22-L24)
+
 ### 9.3 事件订阅
 
 引擎通过 `TaskEvents` 向外广播三类事件：
@@ -706,7 +759,7 @@ flowchart TD
 - `removed(taskId)`：任务被删除；
 - `attention(task, 'needs-you' | 'ended')`：需要用户或任务结束的提醒。
 
-跨主机场景另有 `HostBridgeEvent`，由远端桥接转发远端轮次状态；引擎在需要时通过 `onEventsNeeded(boolean)` 开关订阅，避免无远端任务时持续占用通道。发送给步骤会话的消息有四种投递结果：`sent`、`steered`、`queued`、`dropped`，并可携带“投递成功/被丢弃”的回调；对于阻塞在可中断等待（如计时器）的轮次，可以请求唤醒。
+跨主机场景另有 `HostBridgeEvent`，由跨主机桥接转发轮次状态；引擎在需要时通过 `onEventsNeeded(boolean)` 开关订阅，避免无跨主机任务时持续占用通道。发送给步骤会话的消息有四种投递结果：`sent`、`steered`、`queued`、`dropped`，并可携带“投递成功/被丢弃”的回调；对于阻塞在可中断等待（如计时器）的轮次，可以请求唤醒。
 
 ```mermaid
 sequenceDiagram
@@ -716,30 +769,34 @@ sequenceDiagram
     participant D as "文档服务"
 
     C->>E: start(TaskStart)
-    E-->>C: TaskView
-    S->>E: report(document, outcome, deliverables)
-    E->>D: written(artifactId, sessionId, since)
-    D-->>E: ok / not_found / not_document / not_written
-    E-->>C: changed(TaskView)
-    C->>E: review(approve)
-    E->>S: 发送后续步骤/打回消息
-    E-->>C: attention(needs-you / ended)
-    C->>E: cancel(taskId)
-    E->>S: cancel(sessionId)
-    E-->>C: changed(TaskView)
+    alt 停用接入
+        E-->>C: invalid_params(agent.retiredSelect)
+    else 校验通过
+        E-->>C: TaskView
+        S->>E: report(document, outcome, deliverables)
+        E->>D: written(artifactId, sessionId, since)
+        D-->>E: ok / not_found / not_document / not_written
+        E-->>C: changed(TaskView)
+        C->>E: review(approve)
+        E->>S: 发送后续步骤/打回消息
+        E-->>C: attention(needs-you / ended)
+        C->>E: cancel(taskId)
+        E->>S: cancel(sessionId)
+        E-->>C: changed(TaskView)
+    end
 ```
 
 **图表来源**
-- [engine.ts:204-390](file://src/agent-host/workflow/engine.ts#L204-L390)
-- [engine.ts:3279-3667](file://src/agent-host/workflow/engine.ts#L3279-L3667)
-- [engine.ts:4416-4463](file://src/agent-host/workflow/engine.ts#L4416-L4463)
+- [engine.ts:868-918](file://src/agent-host/workflow/engine.ts#L868-L918)
+- [engine.ts](file://src/agent-host/workflow/engine.ts)
 - [workflow.ts:330-430](file://src/shared/workflow.ts#L330-L430)
+- [host.json:434-436](file://src/shared/locales/zh-CN/host.json#L434-L436)
 
 **本节源码**
-- [engine.ts:204-390](file://src/agent-host/workflow/engine.ts#L204-L390)
-- [engine.ts:794-858](file://src/agent-host/workflow/engine.ts#L794-L858)
-- [engine.ts:4416-4463](file://src/agent-host/workflow/engine.ts#L4416-L4463)
 - [workflow.ts:330-430](file://src/shared/workflow.ts#L330-L430)
+- [engine.ts](file://src/agent-host/workflow/engine.ts)
+- [views.ts:1-100](file://src/agent-host/workflow/views.ts#L1-L100)
+- [errors.ts:22-24](file://src/agent-host/errors.ts#L22-L24)
 
 ## 10. 安全边界
 
@@ -758,9 +815,9 @@ sequenceDiagram
 ### 10.2 命令执行边界
 
 - 工作流 YAML **不包含可执行命令**。`prompt` 是给 Agent 的指令，不是 shell 脚本；实际的命令执行发生在各 Harness 的会话中，受任务权限策略约束。
-- Agent 工具只暴露工作流查看、建议、创建等能力；工作流不能借助 YAML 直接调用任意工具。
+- Agent 工具只暴露工作流查看、建议、创建、报告与选人等能力；工作流不能借助 YAML 直接调用任意工具。
 - 步骤工具必须在文件中声明，且名称要在宿主上真实存在；缺失的工具会让步骤以 `blocked: tools` 停在等待状态，而不是静默降级。
-- 远端执行要求目标主机已配对、在线且能找到项目路径；否则出现 `host_offline` 或 `host_unknown` 阻塞。
+- 跨主机执行要求目标主机已配对、在线且能找到项目路径；否则出现 `host_offline` 或 `host_unknown` 阻塞。
 - 每个步骤在独立会话中运行，并落在任务主通道或并行通道的 worktree 中；这构成文件系统层面的工作边界。
 - YAML 禁止别名、限制 256 KB、限制步骤/结果/工具数量；语言包查表使用自有属性检查，避免 `constructor` 之类的键污染原型。
 
@@ -768,17 +825,28 @@ sequenceDiagram
 
 - 只有 `approved`（或旧版 `official`）且无问题、已启用的工作流可启动任务；
 - 文件哈希与“上次批准内容”绑定，未批准的变化显示为 `changed`；
-- 版本差异会显式标记“新增工具”“移除审核门”“改变远端主机”“修改提示词”，这些正是安全敏感变更；
+- 版本差异会显式标记“新增工具”“移除审核门”“改变目标主机”“修改提示词”，这些正是安全敏感变更；
 - 建议卡片的“开始”会先批准卡片所画的精确版本，再启动任务，避免“显示的”和“运行的”不一致。
 
+### 10.4 停用接入的生命周期
+
+停用接入通过四条规则同时满足“历史可审计”与“新任务不执行”：
+
+1. **新任务拒绝**：启动时默认 pinned Agent 或 session origin 未通过 `isAgentId`，直接抛 `invalid_params` + `agent.retiredSelect`，不会创建任务记录或步骤会话；
+2. **重启不启动**：`load()` 发现活动轮次的 `round.by` 为停用接入、无 `hostId` 且状态为 `queued`/`starting`/`working`/`picking` 时，置为 `stuck` + `start_failed`，不尝试启动；
+3. **历史可读**：任务记录、轮次、Pin、origin、stepModel 与预选使用 stored 身份校验，历史任务仍能载入；
+4. **库 Pin 保留**：工作流库读取 Pin 使用 `isStepPick(pick, true)`，避免因接入停用而丢失历史 Pin。
+
+这套规则也解释了为什么“旧 Pin 还在”和“任务无法启动”可以同时成立：Pin 是历史数据，启动是新的执行决策。
+
 **本节源码**
-- [workflow.ts:180-330](file://src/shared/workflow.ts#L180-L330)
-- [workflow-diff.ts:201-278](file://src/shared/workflow-diff.ts#L201-L278)
+- [agents.ts:175-194](file://src/shared/agents.ts#L175-L194)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+- [engine.ts:868-918](file://src/agent-host/workflow/engine.ts#L868-L918)
+- [library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)
+- [workflow-diff.ts](file://src/shared/workflow-diff.ts)
 - [permission-modes.ts](file://src/shared/permission-modes.ts)
-- [engine.ts:858-1080](file://src/agent-host/workflow/engine.ts#L858-L1080)
-- [picks.ts](file://src/agent-host/workflow/picks.ts)
-- [remote.ts](file://src/agent-host/workflow/remote.ts)
-- [workflow-ast.ts:100-175](file://src/shared/workflow-ast.ts#L100-L175)
 
 ## 11. 排障指南
 
@@ -800,7 +868,7 @@ sequenceDiagram
 - `no_report`/`no_pick`：通常只是会话结束未调用工具；进入步骤会话继续，或 Retry；引擎已提醒过一次。
 - `picks_refused`：检查候选 Agent 是否禁用/缺失、模型是否不可用、思考层级是否不被支持、工具是否缺失、套餐限额是否耗尽。
 - `send_back_limit`：Retry（增加额外次数）或扩展上限；同时确认打回理由是否真的能通过上一轮解决。
-- `session_gone`/`start_failed`：Retry 重建会话；远端场景检查主机在线与项目路径。
+- `session_gone`/`start_failed`：Retry 重建会话；跨主机场景检查主机在线与项目路径。若 `start_failed` 的详情是 `agent.retiredSelect`，说明执行者是停用接入，必须先改选受支持的 Agent。
 - `merge_failed`：属于结束合并阶段，需要人工解决冲突后再继续。
 
 ### 11.3 变量传递为空
@@ -815,40 +883,57 @@ sequenceDiagram
 | 交付物 | 步骤未声明或未上交，或数量超过 10 条 | `StepDeliverable[]`、长度限制 |
 | 工具 | 声明的 MCP/Skill 未安装/未启用 | `BlockedReason.kind = 'tools'` 的 `missing` |
 | 下游启动 | 汇合分支尚未全部到达 | `joinReady()` 与 `forwardReach()` |
-| 远端产物 | 远端报告未落盘为本机文档 | `TaskDocuments.createFromRemote()` |
+| 跨主机产物 | 跨主机报告未落盘为本机文档 | `TaskDocuments.createFromRemote()` |
 
 ### 11.4 运行记录缺失
 
-- 运行历史由任务记录推导；`pastRuns()` 只统计 `status = 'done'` 且 `endedAt` 非空的任务，因此取消（`cancelled`）、丢弃（`dropped`）不会进入耗时统计。
+- 运行历史由任务记录推导；`pastRuns()` 只统计 `status = 'done'` 且 `endedAt` 非空的任务，因此取消（`cancelled`）、丢弃（`dropped`）不会进入耗时统计。[engine.ts:842-852](file://src/agent-host/workflow/engine.ts#L842-L852)
 - 若任务刚重启：`starting` 会回到队列，`working`/`picking` 会续跑；此时“看不到进展”可能是一轮尚未完成，而不是记录丢失。
 - 若任务被删除，记录随删除消失；`draftIds()`/`writtenDraft()` 只保留 Agent 草稿任务对应的 ID。
 - 若某个轮次在重启前尚未落盘会话，它会被标记为 `start_failed`，需要在界面中显式 Retry，而不是自动恢复。
-- 运行面板与侧栏读取的是 `TaskView`/`TaskSummary`；`workflow-chart.tsx` 是运行图与历史的渲染入口。
+- 若任务记录中的 Agent 已停用，记录本身仍会载入，因为读取使用 `isStoredAgentId`；只有“仍处于活动状态且需要重启”的轮次会被置为 `start_failed`。已完成的任务不会被改写。
+- 运行面板与侧栏读取的是 `TaskView`/`TaskSummary`，由 `views.ts` 从 `TaskRecord`/`RoundRecord` 投影；`needsOf()` 决定“需要你”的种类。
+
+### 11.5 接入已停用（`agent.retiredSelect`）
+
+这是与历史数据最容易被误判的一类问题：
+
+| 现象 | 触发位置 | 原因 | 处理 |
+| --- | --- | --- | --- |
+| 启动任务立即失败，RPC 返回 `invalid_params` | `TaskEngine.start` | 宿主默认步骤策略为 `pinned` 且 `agentId` 已停用；或 `session` 模式的 `origin.agentId` 已停用 | 在托盘/默认策略/Pin 中改选受支持的 Agent，或从使用受支持 Agent 的会话重新发起 |
+| 重启后任务显示卡住，`stuck.reason = start_failed` | `TaskEngine.load` | 活动轮次的 `round.by` 指向停用接入，且没有 `hostId`，状态为 `queued`/`starting`/`working`/`picking` | 用 `pinStep` 改选受支持 Agent 后 `retry` |
+| 工作流库中仍有旧 Pin，但任务不能用它执行 | `parseWorkflowsFile` | 库 Pin 以 stored 模式保留，避免历史文件丢数据 | 更新 Pin；不要通过删除 `state/workflows.json` 来“修复” |
+| 历史任务仍能看到，但无法继续某一步 | `taskRecordOf` / `isRound` | 读取使用 stored 模式，历史可载入 | 查看记录可以，继续执行需换用受支持 Agent |
+
+错误文案为“`{{agent}} 接入已停用，请选择受支持的接入后继续。`”。这里的“接入”是宿主对 Harness/Agent 集成的称呼，不是工作流步骤本身。若同一个工作流中其他步骤仍使用受支持 Agent，无需重建整个工作流；先修正默认策略或该步骤的 Pin，再重试即可。
 
 **本节源码**
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
 - [workflow.ts:90-130](file://src/shared/workflow.ts#L90-L130)
-- [workflow.ts:201-330](file://src/shared/workflow.ts#L201-L330)
-- [engine.ts:615-745](file://src/agent-host/workflow/engine.ts#L615-L745)
-- [engine.ts:829-858](file://src/agent-host/workflow/engine.ts#L829-L858)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
-- [workflow-chart.tsx](file://src/renderer/src/features/tasks/workflow-chart.tsx)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+- [engine.ts:842-852](file://src/agent-host/workflow/engine.ts#L842-L852)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
+- [library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)
+- [views.ts:1-100](file://src/agent-host/workflow/views.ts#L1-L100)
+- [host.json:434-436](file://src/shared/locales/zh-CN/host.json#L434-L436)
 
 ## 12. 性能与容量
 
 - **串行化变更**：引擎用一条 Promise 链作为非重入串行锁，所有状态变更依次执行；支持超时与取消感知的排队，避免迟到的提交推进状态机。
 - **两级并发控制**：单任务最多 3 个步骤会话并发，宿主级最多 1–12 个（默认 6），防止一个任务占满所有空闲会话。
-- **远端延迟启动**：远端目标发现与对账在 `host:ready` 之后进行，启动阶段不等待跨主机 IPC；目标列表有缓存与超时覆盖。
+- **跨主机延迟启动**：跨主机目标发现与对账在启动后异步进行，启动阶段不等待跨主机 IPC；目标列表有缓存与超时覆盖。
 - **报告超时**：默认 30 秒，超时即中止，避免某个 Agent 卡住整个推进链。
 - **容量硬上限**：256 KB 文件、30 步、8 结果/步、20 工具/步、20 次回边上限、50 条任务备注、10 个交付物/步、20,000 字符步骤提示、2,000 字符描述、120 字符标题。
 - **统计成本**：`pastRuns()` 在内存任务集合上过滤并排序，适合常规规模；运行历史越长，排序成本线性增长。
 - **编辑器成本**：无损 AST 只补丁目标节点，避免整文件重排；但每次修改仍会重新解析与校验，超大文件会接近 256 KB 上限。
+- **身份校验成本**：stored/active 校验都是字符串与正则判断，读取历史任务时不会因停用接入额外扫描或重建数据。
 
 **本节源码**
-- [engine.ts:553-745](file://src/agent-host/workflow/engine.ts#L553-L745)
-- [engine.ts:829-858](file://src/agent-host/workflow/engine.ts#L829-L858)
+- [engine.ts:842-852](file://src/agent-host/workflow/engine.ts#L842-L852)
 - [workflow.ts:1-90](file://src/shared/workflow.ts#L1-L90)
-- [workflow-ast.ts:1-120](file://src/shared/workflow-ast.ts#L1-L120)
+- [workflow-ast.ts](file://src/shared/workflow-ast.ts)
+- [agents.ts:175-194](file://src/shared/agents.ts#L175-L194)
 
 ## 13. 结语
 
@@ -857,9 +942,10 @@ Kettu 的工作流不是“任意脚本编排器”，而是一套**受审批约
 - 编排层用无损 YAML AST 保证可审计、可回写；
 - 执行层用单一引擎状态机保证“只沿声明的边走、只检查交付是否存在”；
 - 审批层用哈希绑定内容，用安全差异暴露工具、审核门、主机与提示词变化；
-- 运行层用轮次、等待、卡住、重试与断点恢复，把长流程变成可观察、可纠偏的任务。
+- 运行层用轮次、等待、卡住、重试与断点恢复，把长流程变成可观察、可纠偏的任务；
+- 接入生命周期把“历史可读”和“新任务可执行”分开：读取用 `isStoredAgentId`，新建用 `isAgentId`，避免了因停用接入而丢失历史，也避免了重启后继续启动不可用的步骤。
 
-理解“节点类型只有 Agent 与人工、工具是步骤属性、数据靠结果名与交付物传递、权限是任务级”这四点，就能解释绝大多数使用与排障现象。
+理解“节点类型只有 Agent 与人工、工具是步骤属性、数据靠结果名与交付物传递、权限是任务级、停用接入只保留历史不可新启”这五点，就能解释绝大多数使用与排障现象。
 
 ## 14. 附录：三张速查表
 
@@ -873,11 +959,12 @@ Kettu 的工作流不是“任意脚本编排器”，而是一套**受审批约
 | 工具声明 | `StepTools` | `mcp[]`、`skills[]` | 名称需在宿主存在 |
 | 库条目 | `WorkflowEntry` | `source`、`workflow`、`problems`、`approval`、`hash`、`origin`、`file`、`pins`、`enabled` | `usableWorkflow()` 判定可启动性 |
 | 审批快照 | `ApprovedWorkflow` | `hash`、`text`、`workflow`、`approvedAt`、`changedAt` | 旧记录可能无文本 |
-| 任务（运行） | `TaskRecord`（`model.ts`） | `id`、`workflow`、`workflowHash`、`status`、`rounds`、`waiting`、`lanes`、`arrows`、`extra`、`ahead`、`notes`、`ending` | 持久化于线程数据库 |
-| 轮次（步骤运行） | `RoundRecord` / `RoundView` | `state`、`by`、`sessionId`、`lane`、`outcome`、`document`、`deliverables`、`sentBack`、`stuck`、`asking`、`merge` | 状态含 9 种 |
+| 任务（运行） | `TaskRecord`（`model.ts`） | `id`、`workflow`、`workflowHash`、`status`、`rounds`、`waiting`、`lanes`、`arrows`、`extra`、`ahead`、`notes`、`origin`、`pins`、`stepModel`、`permission`、`ending` | 持久化于线程数据库；读取用 stored 身份校验 |
+| 轮次（步骤运行） | `RoundRecord` / `RoundView` | `state`、`by`、`sessionId`、`lane`、`outcome`、`document`、`deliverables`、`sentBack`、`stuck`、`asking`、`merge` | 状态含 9 种；`start_failed` 是 `stuck.reason` |
 | 等待节点 | `WaitingRecord` / `WaitingView` | `stepId`、`arrivals`、`blocked`、`picker` | 汇合与阻塞信息 |
 | 交付物 | `StepDeliverable` / `TaskDeliverable` | `kind`、`title`、`detail`、`path`/`url`/`artifactId` | 任务层含拉取请求与文档 |
 | 建议卡片 | `WorkflowSuggestion` | `purpose`、`source`、`workflow`、`hash`、`approves`、`tools`、`answer` | 启动前批准精确哈希 |
+| 身份校验 | `isStepPick(value, stored)` / `isAgentId` / `isStoredAgentId` | `stored=false` 用于新建，`stored=true` 用于读取 | 历史容忍停用接入，新任务拒绝 |
 
 ### 表二：接口与事件速查
 
@@ -888,17 +975,18 @@ Kettu 的工作流不是“任意脚本编排器”，而是一套**受审批约
 | 加入 | `WorkflowAddSource` | URL 或文件文本 | 新库条目 |
 | 列表 | `TaskEngine.list()` | 无 | `TaskSummary[]` |
 | 读取 | `TaskEngine.get(taskId)` | 任务 ID | `TaskView` |
-| 启动 | `TaskEngine.start(...)` | `TaskStart`、来源会话、已解析工作流 | 初始 `TaskView` |
+| 启动 | `TaskEngine.start(...)` | `TaskStart`、来源会话、已解析工作流 | 初始 `TaskView`；停用接入抛 `invalid_params` |
+| 启动错误 | `invalidParams(...)` → `HostError('invalid_params')` | `agent.retiredSelect` 与 `agent` | 不创建任务、不启动会话 |
 | 报告 | `TaskEngine.report(...)` | 结果、备注、文档、交付物 | `ReportResult` 与检查行 |
 | 选人 | `TaskEngine.pick(...)` | 选人列表 | `PickResult` 与检查行 |
 | 审核 | `TaskEngine.review(...)` | 批准/打回与评论 | 最新 `TaskView` |
 | 回答 | `TaskEngine.answer(...)` | 权限/问题/计划答案 | 最新 `TaskView` |
-| 重试 | `TaskEngine.retry(...)` | 步骤 ID、备注 | 重排队并允许越过回边上限 |
+| 重试 | `TaskEngine.retry(...)` | 步骤 ID、备注 | 重排队并允许越过回边上限；需先更换停用执行者 |
 | 扩展回边 | `TaskEngine.extendSendBackLimit(...)` | 步骤 ID | 提高该步骤回边额度 |
 | 取消 | `TaskEngine.cancel(taskId)` | 任务 ID | 停止会话并更新任务 |
 | 删除 | `TaskEngine.delete(taskId)` | 任务 ID | 移除记录 |
 | 备注 | `TaskEngine.note(...)` | 文本 | 追加任务备注 |
-| 固定执行者 | `TaskEngine.pinStep(...)` | `StepPick` 或 `null` | 设置/清除 Pin |
+| 固定执行者 | `TaskEngine.pinStep(...)` | `StepPick` 或 `null` | 设置/清除 Pin；可用于替换停用接入 |
 | 改本机 | `TaskEngine.runLocal(...)` | 任务/步骤 ID | 本机重跑 |
 | 重开轮次 | `TaskEngine.reopenRound(...)` | 轮次 ID、备注 | 复活已停止轮次 |
 | 清理询问 | `TaskEngine.clearAsking(...)` | 任务/轮次 ID | 解除遗留待答 |
@@ -920,12 +1008,15 @@ Kettu 的工作流不是“任意脚本编排器”，而是一套**受审批约
 | 节点卡住 `no_pick` | 会话结束未完成选人 | `stuck.reason` | 重新选人或 Pin |
 | 节点卡住 `picks_refused` | Agent/模型/工具/限额不成立 | `CheckLine`、`BlockedReason` | 修复候选或等待限额重置 |
 | 节点卡住 `send_back_limit` | 回边次数用尽 | `arrows`、`extra` | Retry 或扩展上限 |
-| 节点卡住 `session_gone`/`start_failed` | 会话丢失或无法启动 | `stuck.reason` | Retry、检查 Harness/远端 |
-| 远端不可达 | 目标主机离线/未知 | `BlockedReason.host_offline/host_unknown` | 恢复配对与在线状态，或改本机 |
+| 节点卡住 `session_gone`/`start_failed` | 会话丢失、无法启动、执行者为停用接入 | `stuck.reason`、`stuck.detail` | Retry；若为 `agent.retiredSelect` 先改选受支持 Agent |
+| 启动即失败 `agent.retiredSelect` | 默认 pinned Agent 或 session origin 为停用接入 | `engine.start`、`host.json` | 改选受支持 Agent/来源后重新启动 |
+| 重启后 `start_failed` 且详情为 retiredSelect | 活动轮次 `round.by` 为停用接入且无 `hostId` | `engine.load`、`model.ts` | 改 Pin 后 Retry；历史记录无需删除 |
+| 旧 Pin 仍在但无法执行 | 库 Pin 以 stored 模式保留 | `library.parseWorkflowsFile` | 更新 Pin，不要删除历史文件 |
+| 目标主机不可达 | 目标主机离线/未知 | `BlockedReason.host_offline/host_unknown` | 恢复配对与在线状态，或改本机 |
 | 结果传递为空 | 结果名不匹配或目标悬空 | `outcomeOf()` 匹配规则、`to` | 统一结果名并修正目标 |
 | 文档为空 | 上游未在时间点后写入版本 | `written()` 返回码 | 检查文档写入与时间窗口 |
 | 下游未启动 | 汇合分支未全部到达 | `joinReady()` | 等待/完成其他分支 |
-| 运行记录缺失 | 任务非 `done`、已删除、未重启恢复 | `pastRuns()` 过滤、`load()` 恢复 | 查看任务状态并 Retry |
+| 运行记录缺失 | 任务非 `done`、已删除、未重启恢复 | `pastRuns()` 过滤、`load()` 恢复 | 查看任务状态并 Retry；停用接入记录仍可读 |
 | 审核不推进 | 审核门未批准或评论未关闭 | `RoundState.reviewing`、`SentBack` | 批准/打回并处理评论 |
 | 合并失败 | 结束合并冲突 | `end_merge`、`merge.error` | 人工解决冲突后继续 |
 
@@ -933,9 +1024,12 @@ Kettu 的工作流不是“任意脚本编排器”，而是一套**受审批约
 - [workflow.ts:1-200](file://src/shared/workflow.ts#L1-L200)
 - [workflow.ts:201-600](file://src/shared/workflow.ts#L201-L600)
 - [workflow.ts:601-866](file://src/shared/workflow.ts#L601-L866)
-- [workflow-ast.ts:1-200](file://src/shared/workflow-ast.ts#L1-L200)
-- [workflow-diff.ts:1-278](file://src/shared/workflow-diff.ts#L1-L278)
-- [engine.ts:553-1255](file://src/agent-host/workflow/engine.ts#L553-L1255)
-- [engine.ts:3279-4463](file://src/agent-host/workflow/engine.ts#L3279-L4463)
-- [model.ts:1-200](file://src/agent-host/workflow/model.ts#L1-L200)
-- [graph.ts:1-60](file://src/agent-host/workflow/graph.ts#L1-L60)
+- [workflow.ts:842-869](file://src/shared/workflow.ts#L842-L869)
+- [agents.ts:175-194](file://src/shared/agents.ts#L175-L194)
+- [model.ts:303-446](file://src/agent-host/workflow/model.ts#L303-L446)
+- [engine.ts:616-705](file://src/agent-host/workflow/engine.ts#L616-L705)
+- [engine.ts:842-918](file://src/agent-host/workflow/engine.ts#L842-L918)
+- [library.ts:180-191](file://src/agent-host/workflow/library.ts#L180-L191)
+- [graph.ts](file://src/agent-host/workflow/graph.ts)
+- [views.ts:1-100](file://src/agent-host/workflow/views.ts#L1-L100)
+- [host.json:434-436](file://src/shared/locales/zh-CN/host.json#L434-L436)

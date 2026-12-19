@@ -5,11 +5,9 @@ scope:
     - src/agent-host/plugin-runtime/
 source_files: []
 depends_on: []
-related_to:
-    - path: renderer/plugin_views
-      reason: 插件视图通过 HostRequest 调用 plugins.viewData 与 plugins.viewAction，由 agent_host/plugin_runtime 委派给插件宿主执行。
+related_to: []
 kk_module_id: 4c9472c9-680e-410d-ba04-570fe189d8af
-kk_ordinal: 18
+kk_ordinal: 14
 kk_cards:
     architecture_design:
         id: 945a5ae2-4b12-4060-9541-7b6028a84dc9
