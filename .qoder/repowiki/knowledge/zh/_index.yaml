@@ -1,9 +1,9 @@
 # 知识卡导出索引文件
 schema_version: 1
 locale: zh-CN
-commit: e92aaf4455fbe584354e77a106be61b3e354d2fe
+commit: 59a906b6d2e9d0082b99b0b82ca9e50bf230a3b4
 branch: custom
-exported_at: "2026-12-19T04:50:48Z"
+exported_at: "2026-12-19T11:39:13Z"
 modules:
     agent_host:
         dir_name: Agent 宿主运行时编排中枢
