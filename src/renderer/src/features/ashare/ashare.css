@@ -109,11 +109,15 @@ button.kettu-ashare-pill:hover {
   border-radius: 50%;
   background: var(--attention-dot);
 }
+.stock-memory-sync[data-sync='sent']::before,
 .stock-memory-sync[data-sync='synced']::before {
   background: var(--success);
 }
 .stock-memory-sync[data-sync='failed']::before {
   background: var(--danger);
+}
+.stock-memory-sync[data-sync='empty']::before {
+  background: var(--text-tertiary);
 }
 @media (prefers-reduced-motion: no-preference) {
   .stock-memory-tabs::before {

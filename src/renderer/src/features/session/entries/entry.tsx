@@ -15,6 +15,7 @@ import { BrowserOriginEntry } from './browser-origin-entry'
 import { ControlAskEntry } from './control-ask-entry'
 import { ControlNoteEntry } from './control-note-entry'
 import { SurfaceAccessEntry } from './surface-access-entry'
+import { StockHistoryAccessEntry } from './stock-history-access-entry'
 import { PluginDenialEntry } from './plugin-denial-entry'
 import { RoutineChangeEntry } from './routine-change-entry'
 import { McpChangeEntry } from './mcp-change-entry'
@@ -91,6 +92,8 @@ export const Entry = memo(function Entry({
       return <BrowserOriginEntry {...props} agentName={agentName} />
     case 'surface_access':
       return <SurfaceAccessEntry {...props} agentName={agentName} />
+    case 'stock_history_access':
+      return <StockHistoryAccessEntry {...props} />
     case 'file_access':
       return <FileAccessEntry {...props} agentName={agentName} />
     case 'project_mcp':

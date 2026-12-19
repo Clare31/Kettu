@@ -7,10 +7,15 @@ import {
   STOCK_META_FILE,
   STOCK_PLAN_FILE,
   STOCK_THESIS_FILE,
+  stockProfileKeyOf,
   type StockProjectMeta,
   type StockTradePlan,
 } from '@shared/ashare-stocks'
-import { buildAshareWorkspacePrompt, readAshareWorkspacePrompt } from './prompt'
+import {
+  buildAshareWorkspacePrompt,
+  isStockWorkspaceDir,
+  readAshareWorkspacePrompt,
+} from './prompt'
 import { prepareStockContext } from './context'
 
 const stock: StockProjectMeta = {
@@ -231,5 +236,101 @@ it('labels plan validity in both stock and market context', () => {
     expect(buildAshareWorkspacePrompt(meta, { ...plan, tradeDate: '2027-01-04' }, now)).toContain(
       '待确认',
     )
+  }
+})
+
+it('computes profile keys only from injected facts and fails closed on corrupted stock files', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ashare-profile-key-'))
+  const plainDir = await mkdtemp(join(tmpdir(), 'ashare-plain-'))
+  dirs.push(dir, plainDir)
+  expect(await isStockWorkspaceDir(plainDir)).toBe(false)
+  expect(await isStockWorkspaceDir(null)).toBe(false)
+
+  await writeFile(join(dir, STOCK_META_FILE), '{broken')
+  expect(await isStockWorkspaceDir(dir)).toBe(true)
+  const brokenMetaWithMem = await prepareStockContext({
+    path: dir,
+    id: 's-broken',
+    first: true,
+    memory: 'selected summary',
+    memoryRevision: 'rev-1',
+    now,
+  })
+  expect(brokenMetaWithMem?.profileStatus).toBe('read_failed')
+  expect(brokenMetaWithMem?.profileKey).toBeUndefined()
+  expect(brokenMetaWithMem?.memoryChanged).toBe(true)
+  expect(brokenMetaWithMem?.text).toContain('当前档案读取失败')
+  expect(brokenMetaWithMem?.text).toContain('selected summary')
+
+  const removedWithBrokenMeta = await prepareStockContext({
+    path: dir,
+    id: 's-broken',
+    first: false,
+    previous: brokenMetaWithMem?.state,
+    now,
+  })
+  expect(removedWithBrokenMeta?.profileStatus).toBe('read_failed')
+  expect(removedWithBrokenMeta?.memoryChanged).toBe(true)
+  expect(removedWithBrokenMeta?.text).toContain('已移除历史研究摘要')
+
+  const baseThesis = {
+    version: 1 as const,
+    updatedAt: now.getTime(),
+    updatedBy: 'user' as const,
+    coreLogic: '核心逻辑 A',
+    details: '正文 1',
+  }
+  const key1 = stockProfileKeyOf(stock, plan, now, baseThesis)
+  const keyDetailsOnly = stockProfileKeyOf(stock, plan, now, {
+    ...baseThesis,
+    details: '正文 2（不影响摘要键）',
+    updatedAt: now.getTime() + 5000,
+  })
+  const keyPlanChanged = stockProfileKeyOf(
+    stock,
+    { ...plan, buyTrigger: '回踩确认' },
+    now,
+    baseThesis,
+  )
+  expect(keyDetailsOnly).toBe(key1)
+  expect(keyPlanChanged).not.toBe(key1)
+
+  await writeFile(join(dir, STOCK_META_FILE), JSON.stringify(stock))
+  await writeFile(join(dir, STOCK_PLAN_FILE), '{bad-plan')
+  const brokenPlan = await prepareStockContext({ path: dir, id: 's-plan', first: true, now })
+  expect(brokenPlan?.profileStatus).toBe('read_failed')
+  expect(brokenPlan?.profileKey).toBeUndefined()
+  expect(brokenPlan?.profileChanged).toBe(true)
+
+  await writeFile(join(dir, STOCK_PLAN_FILE), JSON.stringify(plan))
+  await writeFile(join(dir, STOCK_THESIS_FILE), '{bad-thesis')
+  const brokenThesis = await prepareStockContext({ path: dir, id: 's-plan', first: false, now })
+  expect(brokenThesis?.profileStatus).toBe('read_failed')
+  expect(brokenThesis?.profileKey).toBeUndefined()
+})
+
+it('distinguishes stock, missing, and unreadable workspace probes', async () => {
+  const { probeStockWorkspaceDir } = await import('./prompt')
+  const { chmod } = await import('node:fs/promises')
+  const dir = await mkdtemp(join(tmpdir(), 'kettu-probe-'))
+  dirs.push(dir)
+
+  expect(await probeStockWorkspaceDir(null)).toBe('not_stock')
+  expect(await probeStockWorkspaceDir(dir)).toBe('not_stock')
+
+  await writeFile(join(dir, STOCK_META_FILE), '{broken')
+  expect(await probeStockWorkspaceDir(dir)).toBe('stock')
+
+  const locked = await mkdtemp(join(tmpdir(), 'kettu-probe-locked-'))
+  dirs.push(locked)
+  await writeFile(join(locked, STOCK_META_FILE), JSON.stringify(stock))
+  await chmod(locked, 0o000)
+  try {
+    const probed = await probeStockWorkspaceDir(locked)
+    if (process.getuid?.() !== 0) {
+      expect(probed).toBe('error')
+    }
+  } finally {
+    await chmod(locked, 0o700)
   }
 })

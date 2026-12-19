@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
@@ -137,8 +137,9 @@ describe('the servers a session attaches with', () => {
       'render_ui',
       // Decision cards always wait for the user's explicit choice in Kettu.
       'request_decision',
-      // File access requests wait for the user's explicit choice in Kettu.
+      // File access and stock history read requests wait for the user's explicit choice in Kettu.
       'request_file_access',
+      'request_stock_history',
       'read_kettu_guide',
       // It only searches the descriptions of the tools behind the gateway.
       'find_tools',
@@ -748,7 +749,12 @@ describe('an agent that drops tools past a budget of its own', () => {
     const { result } = await answer<{ tools: Tool[] }>(service, 'tools/list', {}, false, true)
     const names = result!.tools.map((tool) => tool.name)
     expect(names).not.toContain(GATEWAY_TOOL)
-    expect(names).toEqual(service.toolSummaries().map((tool) => tool.name))
+    expect(names).toEqual(
+      service
+        .toolSummaries()
+        .map((tool) => tool.name)
+        .filter((name) => name !== 'request_stock_history'),
+    )
   })
 
   it("runs only a tool of the session's full list", async () => {
@@ -2128,5 +2134,267 @@ describe('内置 MCP 能力组与单工具裁剪及运行时保护 (#4472)', () 
     const botNames = await listToolsFor('bot-main')
     expect(botNames).toContain('list_bots')
     expect(botNames).toContain('start_session')
+  })
+
+  it('hides and blocks memory writes and cross-stock history through MCP gateway while allowing cross-stock archive queries', async () => {
+    const written: unknown[] = []
+    const proposed: unknown[] = []
+    const readHistory = vi.fn(async () => ({ turns: [], total: 0 }))
+    const ashareCall = vi.fn(async (call: { kind: string; code?: string }) => ({
+      ok: true as const,
+      data: { kind: call.kind, code: call.code ?? '300502', name: '新易盛' },
+    }))
+    const stockA = '/stocks/300308'
+    const stockD = '/stocks/300502'
+    const sessionsList = [
+      {
+        id: 'A',
+        title: '300308',
+        agentId: 'codex' as const,
+        status: 'ready' as const,
+        updatedAt: 1,
+        createdAt: 1,
+        parentId: null,
+        startedBy: null,
+        archived: false,
+        projectPath: stockA,
+        origin: 'user' as const,
+      },
+      {
+        id: 'D',
+        title: '新易盛_SECRET',
+        agentId: 'codex' as const,
+        status: 'ready' as const,
+        updatedAt: 2,
+        createdAt: 2,
+        parentId: null,
+        startedBy: null,
+        archived: false,
+        projectPath: stockD,
+        origin: 'user' as const,
+      },
+    ]
+    const deps = {
+      log: () => {},
+      plan: {},
+      store: { read: async () => null, list: async () => [], write: async () => {} },
+      sessionOf: () => null,
+      wrote: () => {},
+      ashareCall,
+      memory: {
+        service: { enabled: true, listsNothing: async () => false, list: async () => [] },
+        projectOf: async () => null,
+        projectIsolated: async (caller: { sessionId: string }) => caller.sessionId === 'A',
+        directGlobal: () => true,
+        written: (_sid: string, w: unknown) => written.push(w),
+        proposed: (_sid: string, p: unknown) => {
+          proposed.push(p)
+          return 'added'
+        },
+        agentOf: () => 'codex',
+      },
+      sessions: {
+        info: (id: string) => sessionsList.find((s) => s.id === id) ?? null,
+        list: (p: string) => sessionsList.filter((s) => s.projectPath === p),
+        listAll: () => sessionsList,
+        stockScope: async (caller: { sessionId: string }) =>
+          caller.sessionId === 'A'
+            ? {
+                projectPath: stockA,
+                sameProject: (p: string) => p === stockA,
+                allowedIds: new Set(['A']),
+              }
+            : null,
+        lastReply: async () => 'SECRET',
+        history: readHistory,
+        mode: async () => null,
+        choices: async () => ({ model: null, effort: null }),
+        agentLabel: () => 'Codex',
+        name: () => 'A',
+      },
+    } as unknown as ArtifactServiceDeps
+    const service = new ArtifactService(deps)
+    services.push(service)
+    await service.start()
+
+    const [srv] = service.servers('A', stockA, 'core')
+    if (!srv || srv.type !== 'http') throw new Error('Expected HTTP server')
+    const headers = Object.fromEntries(srv.headers.map((h) => [h.name, h.value]))
+    const rpc = async <T>(method: string, params: Record<string, unknown>) => {
+      const res = await fetch(srv.url, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      })
+      return (await res.json()) as { result?: T }
+    }
+
+    const listed = await rpc<{ tools: Tool[] }>('tools/list', {})
+    const toolNames = (listed.result?.tools ?? []).map((t) => t.name)
+    expect(toolNames).not.toContain('remember')
+    expect(toolNames).not.toContain('update_memory')
+    expect(toolNames).not.toContain('forget_memory')
+
+    for (const writeTool of ['remember', 'update_memory', 'forget_memory']) {
+      const call = await rpc<{ isError?: boolean }>('tools/call', {
+        name: 'call_kettu_tool',
+        arguments: {
+          tool: writeTool,
+          arguments:
+            writeTool === 'remember'
+              ? { layer: 'global', title: 't', description: 'd', body: 'b' }
+              : writeTool === 'update_memory'
+                ? { layer: 'global', id: 'g1', body: 'b' }
+                : { layer: 'global', id: 'g1' },
+        },
+      })
+      expect(call.result?.isError, writeTool).toBe(true)
+    }
+    expect(written).toHaveLength(0)
+    expect(proposed).toHaveLength(0)
+
+    const crossList = await rpc<{ content: { text: string }[] }>('tools/call', {
+      name: 'call_kettu_tool',
+      arguments: { tool: 'list_sessions', arguments: { project: '*' } },
+    })
+    expect(JSON.stringify(crossList)).not.toContain('新易盛_SECRET')
+
+    const crossHist = await rpc<{ isError?: boolean }>('tools/call', {
+      name: 'call_kettu_tool',
+      arguments: { tool: 'read_session_history', arguments: { id: 'D' } },
+    })
+    expect(crossHist.result?.isError).toBe(true)
+    expect(readHistory).not.toHaveBeenCalled()
+
+    const crossArchive = await rpc<{ isError?: boolean; structuredContent?: unknown }>(
+      'tools/call',
+      {
+        name: 'read_stock_archives',
+        arguments: { code: '300502' },
+      },
+    )
+    expect(crossArchive.result?.isError).not.toBe(true)
+    expect(ashareCall).toHaveBeenCalled()
+  })
+
+  it('hides request_stock_history from ordinary sessions while keeping it reachable in stock core mode', async () => {
+    const stockA = '/stocks/300308'
+    const ordinary = '/projects/ordinary'
+    const requestMock = vi.fn(async () => ({ status: 'denied' as const }))
+    const deps = {
+      log: () => {},
+      plan: {},
+      store: { read: async () => null, list: async () => [], write: async () => {} },
+      sessionOf: () => null,
+      wrote: () => {},
+      sessions: {
+        info: (id: string) => ({
+          id,
+          title: id,
+          agentId: 'codex' as const,
+          status: 'ready' as const,
+          updatedAt: 1,
+          createdAt: 1,
+          parentId: null,
+          startedBy: null,
+          archived: false,
+          projectPath: id === 'S' ? stockA : ordinary,
+          origin: 'user' as const,
+        }),
+        list: () => [],
+        listAll: () => [],
+        stockScope: async (caller: { sessionId: string }) =>
+          caller.sessionId === 'S'
+            ? {
+                projectPath: stockA,
+                sameProject: (p: string) => p === stockA,
+                allowedIds: new Set(['S']),
+              }
+            : null,
+        stockHistory: {
+          request: requestMock,
+          consumeOncePage: () => null,
+          dropOncePage: () => {},
+          candidateOf: async () => null,
+        },
+        lastReply: async () => null,
+        history: async () => ({ total: 0, turns: [] }),
+        mode: async () => null,
+        choices: async () => ({ model: null, effort: null }),
+        agentLabel: () => 'Codex',
+        name: (id: string) => id,
+      },
+    } as unknown as ArtifactServiceDeps
+    const service = new ArtifactService(deps)
+    services.push(service)
+    await service.start()
+
+    const [ordSrv] = service.servers('O', ordinary, 'core')
+    const [stkSrv] = service.servers('S', stockA, 'core')
+    if (!ordSrv || ordSrv.type !== 'http' || !stkSrv || stkSrv.type !== 'http') {
+      throw new Error('Expected HTTP servers')
+    }
+    const rpcFor = async <T>(
+      srv: { url: string; headers: { name: string; value: string }[] },
+      method: string,
+      params: Record<string, unknown> = {},
+    ): Promise<{ result?: T }> => {
+      const headers = Object.fromEntries(srv.headers.map((h) => [h.name, h.value]))
+      const res = await fetch(srv.url, {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      })
+      const text = await res.text()
+      const line = text
+        .split('\n')
+        .find((l) => l.startsWith('data: '))
+        ?.slice(6)
+      return JSON.parse(line ?? text) as { result?: T }
+    }
+
+    const ordList = await rpcFor<{
+      tools: { name: string; description?: string; inputSchema: unknown }[]
+    }>(ordSrv, 'tools/list')
+    const ordTools = ordList.result?.tools ?? []
+    expect(ordTools.some((t) => t.name === 'request_stock_history')).toBe(false)
+    const ordBytes = Buffer.byteLength(
+      JSON.stringify(
+        ordTools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        })),
+      ),
+      'utf8',
+    )
+    expect(ordBytes).toBeLessThanOrEqual(16_800)
+
+    const ordCall = await rpcFor<{ isError?: boolean }>(ordSrv, 'tools/call', {
+      name: 'call_kettu_tool',
+      arguments: { tool: 'request_stock_history', arguments: { stock: '300308' } },
+    })
+    expect(ordCall.result?.isError).toBe(true)
+    expect(requestMock).not.toHaveBeenCalled()
+
+    const stkCall = await rpcFor<{ isError?: boolean; structuredContent?: unknown }>(
+      stkSrv,
+      'tools/call',
+      {
+        name: 'call_kettu_tool',
+        arguments: { tool: 'request_stock_history', arguments: { stock: '300502' } },
+      },
+    )
+    expect(stkCall.result?.isError).not.toBe(true)
+    expect(stkCall.result?.structuredContent).toMatchObject({ granted: false, status: 'denied' })
+    expect(requestMock).toHaveBeenCalledTimes(1)
   })
 })

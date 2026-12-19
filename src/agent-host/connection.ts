@@ -473,6 +473,8 @@ export type HiddenPurpose =
 
 /** How a session is opened, loaded, resumed or forked. */
 export interface SessionOptions {
+  /** Stock workspace session isolated from general project memory. */
+  stockIsolated?: true
   mcpServers?: readonly McpServer[]
   /** Folders whose subfolders are skills Kettu adds, for an agent that takes extra skill roots. */
   skillRoots?: readonly string[]

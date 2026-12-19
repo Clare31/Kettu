@@ -4560,3 +4560,598 @@ describe('unarchive_session (#4647)', () => {
     expect(unarchiveRemoteSession).not.toHaveBeenCalled()
   })
 })
+
+describe('stock research session isolation scope', () => {
+  const stockPath = '/stocks/300308'
+  const otherStockPath = '/stocks/300502'
+  const ordinaryPath = '/projects/ordinary'
+
+  function makeStockTools(allowedIds: readonly string[], useScope = true) {
+    const sessions: ToolSession[] = [
+      { ...session('A', null), projectPath: stockPath, title: '中际旭创当前_MARKER_A' },
+      { ...session('A_child', 'A'), projectPath: stockPath, title: '子会话协作_MARKER_AC' },
+      { ...session('B', null), projectPath: stockPath, title: '中际旭创盘前_MARKER_B' },
+      {
+        ...session('B_indirect', null),
+        projectPath: stockPath,
+        title: '间接来源_MARKER_BI',
+      },
+      { ...session('C', null), projectPath: stockPath, title: '同股未选_MARKER_C' },
+      { ...session('D', null), projectPath: otherStockPath, title: '新易盛研究_MARKER_D' },
+      { ...session('O', null), projectPath: ordinaryPath, title: '普通项目_MARKER_O' },
+    ]
+    const lastReply = vi.fn<SessionToolsDeps['lastReply']>(async (id) => `reply-${id}-SECRET`)
+    const history = vi.fn<SessionToolsDeps['history']>(async (id) => ({
+      turns: [
+        {
+          number: 1,
+          agentId: 'codex',
+          user: `question-${id}-SECRET`,
+          assistant: `reply-${id}-SECRET`,
+          tools: [],
+        },
+      ],
+      total: 1,
+    }))
+    const listRemoteSessions = vi.fn(async () => [
+      {
+        id: 'R1',
+        title: '远端敏感会话_MARKER_R1',
+        agentId: 'codex' as const,
+        status: 'ready' as const,
+        attention: 'none' as const,
+        permissionCount: 0,
+        createdAt: 0,
+        updatedAt: 0,
+        parentId: null,
+        origin: 'user' as const,
+        routine: null,
+        description: null,
+        missing: false,
+        branch: null,
+        pr: null,
+        cache: null,
+        model: null,
+        pinnedAt: null,
+        archivedAt: null,
+        acpSessionId: 'acp-r1',
+        projectPath: '/srv/other',
+      },
+    ])
+    const inspectRemoteSession = vi.fn(async () => {
+      throw new Error('should not inspect remote session')
+    })
+    const readRemoteHistory = vi.fn(async () => {
+      throw new Error('should not read remote history')
+    })
+    const rename = vi.fn()
+    const archiveNow = vi.fn(async () => {})
+    const unarchive = vi.fn(async () => {})
+    const markRead = vi.fn(() => ({
+      cleared: true,
+      attention: 'none' as const,
+      when: 'now' as const,
+    }))
+    const send = vi.fn(async () => ({ delivered: 'sent' as const }))
+    const stop = vi.fn(async () => ({
+      title: 't',
+      status: 'ready' as const,
+      stoppedTurn: false,
+      clearedQueue: 0,
+      stoppedSubagents: [],
+      stoppedSessions: [],
+      stoppedTasks: [],
+      alreadyIdle: true,
+    }))
+    const start = vi.fn(async () => 'new-child')
+    const remoteHost: HostBridgeTarget = {
+      hostId: 'remote-box',
+      name: 'Remote Box',
+      platform: 'linux',
+      online: true,
+      self: false,
+      projects: [{ path: '/srv/other', name: 'other' }],
+      agents: [],
+      load: { cpuPct: 10, memPct: 20, workingSessions: 0 },
+    }
+    const deps = {
+      info: (id: string) => sessions.find((item) => item.id === id) ?? null,
+      list: (projectPath: string) => sessions.filter((item) => item.projectPath === projectPath),
+      listAll: () => sessions,
+      lastReply,
+      history,
+      rename,
+      work: () => [],
+      archiveAfterTurn: () => {},
+      archiveNow,
+      unarchive,
+      markRead,
+      start,
+      send,
+      stop,
+      started: () => [],
+      limits: () => ({ maxConcurrent: 4, maxUnarchived: 20 }),
+      carried: () => ({}),
+      agentOptions: () => null,
+      readOptions: async () => {},
+      role: async () => null,
+      roles: async () => [],
+      startMode: () => undefined,
+      offersFullAccess: () => false,
+      starterRank: () => null,
+      mode: async () => null,
+      choices: async () => ({ model: null, effort: null }),
+      held: () => false,
+      agentName: () => 'Codex',
+      agentLabel: () => 'Codex',
+      agents: () => [
+        {
+          id: 'codex',
+          name: 'Codex',
+          state: 'ready',
+          capabilities: {
+            loadSession: false,
+            resumeSession: true,
+            prompt: { image: false, audio: false, embeddedContext: false },
+          },
+          limits: [],
+        },
+      ],
+      name: () => 'Current',
+      dispatcher: {
+        resolveHost: async (h?: string) => (h === 'remote-box' ? remoteHost : null),
+        listTargets: async () => [
+          {
+            hostId: null,
+            name: 'Local',
+            platform: 'darwin' as const,
+            online: true,
+            self: true,
+            projects: [
+              { path: stockPath, name: '300308' },
+              { path: otherStockPath, name: '300502' },
+              { path: ordinaryPath, name: 'ordinary' },
+            ],
+            agents: [],
+            load: { cpuPct: 10, memPct: 20, workingSessions: 0 },
+          },
+          remoteHost,
+        ],
+        resolveProject: (_target: unknown, raw: string) => ({ path: raw, name: raw }),
+        listRemoteSessions,
+        inspectRemoteSession,
+        readRemoteHistory,
+        isRemoteStartedBy: () => false,
+        remoteStartedCandidates: () => [],
+      } as unknown as SessionDispatcher,
+      ...(useScope
+        ? {
+            stockScope: async () => ({
+              projectPath: stockPath,
+              sameProject: (p: string) => p === stockPath,
+              allowedIds: new Set(allowedIds),
+            }),
+          }
+        : {}),
+    } as unknown as SessionToolsDeps
+    return {
+      tools: new SessionTools(deps),
+      history,
+      lastReply,
+      listRemoteSessions,
+      inspectRemoteSession,
+      readRemoteHistory,
+      rename,
+      archiveNow,
+      unarchive,
+      markRead,
+      send,
+      stop,
+      start,
+    }
+  }
+
+  it('blocks cross-stock, unselected, indirect, ordinary, and remote sessions in independent mode', async () => {
+    const fx = makeStockTools(['A', 'A_child'])
+    const stockCaller: Caller = { sessionId: 'A', project: stockPath }
+
+    const defaultList = await fx.tools.call(stockCaller, 'list_sessions', {})
+    const defaultIds = (
+      defaultList.structuredContent as { sessions: { id: string }[] }
+    ).sessions.map((s) => s.id)
+    expect(defaultIds).toEqual(expect.arrayContaining(['A', 'A_child']))
+    expect(defaultIds).toHaveLength(2)
+
+    for (const args of [
+      { project: stockPath },
+      { project: otherStockPath },
+      { project: ordinaryPath },
+      { project: '*' },
+      { project: 'all' },
+      { project: '*', query: '新易盛' },
+    ]) {
+      const res = await fx.tools.call(stockCaller, 'list_sessions', args)
+      const ids = (res.structuredContent as { sessions: { id: string }[] }).sessions.map(
+        (s) => s.id,
+      )
+      const raw = JSON.stringify(res)
+      expect(ids).not.toContain('B')
+      expect(ids).not.toContain('B_indirect')
+      expect(ids).not.toContain('C')
+      expect(ids).not.toContain('D')
+      expect(ids).not.toContain('O')
+      expect(raw).not.toContain('MARKER_B')
+      expect(raw).not.toContain('MARKER_BI')
+      expect(raw).not.toContain('MARKER_C')
+      expect(raw).not.toContain('MARKER_D')
+      expect(raw).not.toContain('MARKER_O')
+    }
+
+    const remoteList = await fx.tools.call(stockCaller, 'list_sessions', { host: 'remote-box' })
+    expect((remoteList.structuredContent as { sessions: unknown[] }).sessions).toEqual([])
+    expect(fx.listRemoteSessions).not.toHaveBeenCalled()
+    expect(JSON.stringify(remoteList)).not.toContain('MARKER_R1')
+
+    for (const blockedId of ['B', 'B_indirect', 'C', 'D', 'O']) {
+      for (const [tool, payload] of [
+        ['get_session', { id: blockedId }],
+        ['read_session_history', { id: blockedId }],
+        ['mark_session_read', { id: blockedId }],
+        ['rename_session', { id: blockedId, title: 'x' }],
+        ['archive_session', { id: blockedId }],
+        ['unarchive_session', { id: blockedId }],
+        ['send_message', { id: blockedId, text: 'hi' }],
+        ['stop_session', { id: blockedId }],
+      ] as const) {
+        const res = await fx.tools.call(stockCaller, tool, payload)
+        expect(res.isError, `${tool} on ${blockedId}`).toBe(true)
+        expect(res.structuredContent).toMatchObject({ code: 'not_allowed' })
+        expect(JSON.stringify(res)).not.toContain(`MARKER_${blockedId}`)
+        expect(JSON.stringify(res)).not.toContain('SECRET')
+      }
+    }
+    expect(fx.history).not.toHaveBeenCalled()
+    expect(fx.lastReply).not.toHaveBeenCalled()
+
+    const remoteGet = await fx.tools.call(stockCaller, 'get_session', {
+      host: 'remote-box',
+      id: 'R1',
+    })
+    expect(remoteGet.isError).toBe(true)
+    const remoteHist = await fx.tools.call(stockCaller, 'read_session_history', {
+      host: 'remote-box',
+      id: 'R1',
+    })
+    expect(remoteHist.isError).toBe(true)
+    expect(fx.inspectRemoteSession).not.toHaveBeenCalled()
+    expect(fx.readRemoteHistory).not.toHaveBeenCalled()
+
+    const crossStart = await fx.tools.call(stockCaller, 'start_session', {
+      prompt: 'leak',
+      project: otherStockPath,
+    })
+    expect(crossStart.isError).toBe(true)
+    expect(fx.start).not.toHaveBeenCalled()
+
+    const ownHistory = await fx.tools.call(stockCaller, 'read_session_history', { id: 'A' })
+    expect(ownHistory.isError).toBeUndefined()
+    const childHistory = await fx.tools.call(stockCaller, 'read_session_history', { id: 'A_child' })
+    expect(childHistory.isError).toBeUndefined()
+  })
+
+  it('allows explicitly selected same-stock B while blocking C, D, indirect B_indirect, and revokes on removal', async () => {
+    const allowed = ['A', 'A_child', 'B']
+    const fx = makeStockTools(allowed)
+    const stockCaller: Caller = { sessionId: 'A', project: stockPath }
+
+    const wildcard = await fx.tools.call(stockCaller, 'list_sessions', { project: '*' })
+    const ids = (wildcard.structuredContent as { sessions: { id: string }[] }).sessions.map(
+      (s) => s.id,
+    )
+    expect(ids).toEqual(expect.arrayContaining(['A', 'A_child', 'B']))
+    expect(ids).not.toContain('B_indirect')
+    expect(ids).not.toContain('C')
+    expect(ids).not.toContain('D')
+    expect(ids).not.toContain('O')
+
+    const allowedRead = await fx.tools.call(stockCaller, 'read_session_history', { id: 'B' })
+    expect(allowedRead.isError).toBeUndefined()
+    expect(JSON.stringify(allowedRead)).toContain('question-B-SECRET')
+
+    for (const blockedId of ['B_indirect', 'C', 'D', 'O']) {
+      const blockedRead = await fx.tools.call(stockCaller, 'read_session_history', {
+        id: blockedId,
+      })
+      expect(blockedRead.isError).toBe(true)
+      expect(JSON.stringify(blockedRead)).not.toContain('SECRET')
+    }
+
+    // Revoke B after removing it from selected sources.
+    allowed.splice(allowed.indexOf('B'), 1)
+    const revoked = makeStockTools([...allowed])
+    const afterRemove = await revoked.tools.call(stockCaller, 'read_session_history', { id: 'B' })
+    expect(afterRemove.isError).toBe(true)
+    expect(afterRemove.structuredContent).toMatchObject({ code: 'not_allowed' })
+    expect(revoked.history).not.toHaveBeenCalled()
+  })
+
+  it('leaves ordinary projects unchanged when stockScope is absent', async () => {
+    const fx = makeStockTools([], false)
+    const ordinaryCaller: Caller = { sessionId: 'O', project: ordinaryPath }
+
+    const listRes = await fx.tools.call(ordinaryCaller, 'list_sessions', { project: '*' })
+    const ids = (listRes.structuredContent as { sessions: { id: string }[] }).sessions.map(
+      (s) => s.id,
+    )
+    expect(ids).toEqual(expect.arrayContaining(['A', 'A_child', 'B', 'C', 'D', 'O']))
+  })
+
+  it('enforces read-only on-demand authorization, safety headers, zero-leak denials, and once pagination', async () => {
+    const historyGranted = new Set<string>()
+    const onceTokens = new Map<string, { targetId: string; remainingPages: number }>()
+    let requestOutcome: {
+      status: 'granted' | 'denied' | 'denied_in_turn' | 'timeout' | 'cancelled' | 'no_match'
+      decision?: 'once' | 'session'
+      targetId?: string
+      grantId?: string
+    } = { status: 'denied' }
+
+    const history = vi.fn(async (sid: string, before?: number) => {
+      if (sid === 'D' && before === undefined) {
+        return {
+          total: 2,
+          turns: [
+            {
+              number: 2,
+              agentId: 'codex' as const,
+              user: 'question-D-PAGE2',
+              entries: [],
+              reply: 'reply-D-PAGE2',
+            },
+          ],
+        }
+      }
+      if (sid === 'D' && before === 2) {
+        return {
+          total: 2,
+          turns: [
+            {
+              number: 1,
+              agentId: 'codex' as const,
+              user: 'question-D-PAGE1',
+              entries: [],
+              reply: 'reply-D-PAGE1',
+            },
+          ],
+        }
+      }
+      return {
+        total: 1,
+        turns: [
+          {
+            number: 1,
+            agentId: 'codex' as const,
+            user: `question-${sid}-SECRET`,
+            entries: [],
+            reply: `reply-${sid}-SECRET`,
+          },
+        ],
+      }
+    })
+    const send = vi.fn()
+    const rename = vi.fn()
+    const archiveNow = vi.fn()
+    const stop = vi.fn()
+    const markRead = vi.fn()
+    const sessions = [
+      {
+        id: 'A',
+        title: 'A',
+        agentId: 'codex' as const,
+        status: 'ready' as const,
+        updatedAt: 1,
+        createdAt: 1,
+        parentId: null,
+        startedBy: null,
+        archived: false,
+        projectPath: stockPath,
+        origin: 'user' as const,
+      },
+      {
+        id: 'D',
+        title: '新易盛盘中复盘',
+        agentId: 'codex' as const,
+        status: 'ready' as const,
+        updatedAt: 2,
+        createdAt: 2,
+        parentId: null,
+        startedBy: null,
+        archived: false,
+        projectPath: otherStockPath,
+        origin: 'user' as const,
+      },
+    ]
+    const tools = new SessionTools({
+      info: (id: string) => sessions.find((s) => s.id === id) ?? null,
+      list: (p: string) => sessions.filter((s) => s.projectPath === p),
+      listAll: () => sessions,
+      lastReply: async (id: string) => `reply-${id}-SECRET`,
+      history,
+      rename,
+      work: () => [],
+      archiveAfterTurn: () => {},
+      archiveNow,
+      unarchive: async () => {},
+      markRead,
+      start: async () => 'new',
+      carried: () => ({ model: null, effort: null, serviceTier: null }),
+      agentOptions: () => ({}),
+      optionsStale: () => false,
+      readOptions: async () => ({}),
+      choices: async () => ({ model: null, effort: null }),
+      held: () => null,
+      send,
+      stop,
+      started: () => [],
+      usages: () => [],
+      limits: () => ({ unarchived: 20, running: 5 }),
+      name: (id: string) => sessions.find((s) => s.id === id)?.title ?? id,
+      agentName: () => 'Codex',
+      agentLabel: () => 'Codex',
+      agents: () => [],
+      defaultAgent: () => 'codex',
+      roles: () => [],
+      role: () => null,
+      mode: async () => null,
+      starterRank: () => 1,
+      stockScope: async (caller: Caller) =>
+        caller.sessionId === 'A'
+          ? {
+              projectPath: stockPath,
+              sameProject: (p: string) => p === stockPath,
+              allowedIds: new Set(['A']),
+              historyReadAllowed: (targetId: string) => historyGranted.has(targetId),
+            }
+          : null,
+      stockHistory: {
+        request: async () => requestOutcome,
+        consumeOncePage: (_callerId: string, grantId: string) => {
+          const entry = onceTokens.get(grantId)
+          if (!entry || entry.remainingPages <= 0) return null
+          entry.remainingPages -= 1
+          return { targetId: entry.targetId, remainingPages: entry.remainingPages }
+        },
+        dropOncePage: (_callerId: string, grantId: string) => {
+          onceTokens.delete(grantId)
+        },
+        candidateOf: async (targetId: string) =>
+          targetId === 'D'
+            ? {
+                sessionId: 'D',
+                title: '新易盛盘中复盘',
+                stockLabel: '新易盛 (300502)',
+                symbol: '300502',
+                tradeDate: '2026-12-18',
+                phase: 'intraday' as const,
+                updatedAt: 2,
+                turnCount: 2,
+              }
+            : null,
+      },
+    } as unknown as SessionToolsDeps)
+
+    const stockCaller: Caller = { sessionId: 'A', project: stockPath }
+    const ordinaryCaller: Caller = { sessionId: 'O', project: ordinaryPath }
+
+    // Non-stock caller rejected.
+    const ordinaryRes = await tools.call(ordinaryCaller, 'request_stock_history', {
+      stock: '300502',
+    })
+    expect(ordinaryRes.isError).toBe(true)
+
+    // Validation: invalid trade_date (format and calendar date) and empty query rejected.
+    const badDate = await tools.call(stockCaller, 'request_stock_history', {
+      trade_date: '2026/12/18',
+    })
+    expect(badDate.isError).toBe(true)
+    const impossibleDate = await tools.call(stockCaller, 'request_stock_history', {
+      trade_date: '2026-02-30',
+    })
+    expect(impossibleDate.isError).toBe(true)
+    const emptyQuery = await tools.call(stockCaller, 'request_stock_history', {})
+    expect(emptyQuery.isError).toBe(true)
+
+    // Denied/no_match/timeout leak nothing.
+    for (const status of ['denied', 'denied_in_turn', 'no_match', 'timeout'] as const) {
+      requestOutcome = { status }
+      const deniedRes = await tools.call(stockCaller, 'request_stock_history', {
+        stock: '300502',
+        trade_date: '2026-12-18',
+      })
+      expect(deniedRes.isError).toBeUndefined()
+      expect(deniedRes.structuredContent).toMatchObject({ granted: false, status })
+      const raw = JSON.stringify(deniedRes)
+      expect(raw).not.toContain('新易盛盘中复盘')
+      expect(raw).not.toContain('question-D')
+      expect(raw).not.toContain('reply-D')
+    }
+    expect(history).not.toHaveBeenCalled()
+
+    // Once grant with pagination: page 2 returns grant_id, page 1 exhausts and drops it.
+    const token = 'shg-1'
+    onceTokens.set(token, { targetId: 'D', remainingPages: 2 })
+    requestOutcome = { status: 'granted', decision: 'once', targetId: 'D', grantId: token }
+    const page2 = await tools.call(stockCaller, 'request_stock_history', {
+      stock: '300502',
+      session_id: 'D',
+      trade_date: '2026-12-16',
+      phase: 'post',
+      limit: 1,
+    })
+    expect(page2.isError).toBeUndefined()
+    const p2Text = JSON.stringify(page2)
+    expect(p2Text).toContain('历史研究会话参考')
+    expect(p2Text).toContain('不代替当前盘面与档案')
+    expect(p2Text).toContain('2026-12-18 盘中')
+    expect(p2Text).not.toContain('2026-12-16 盘后')
+    expect(p2Text).toContain('question-D-PAGE2')
+    expect(page2.structuredContent).toMatchObject({
+      granted: true,
+      grant_scope: 'once',
+      grant_id: token,
+      more_before: 2,
+      source: {
+        trade_date: '2026-12-18',
+        phase: 'intraday',
+      },
+    })
+
+    const page1 = await tools.call(stockCaller, 'request_stock_history', {
+      grant_id: token,
+      before_turn: 2,
+      limit: 1,
+    })
+    expect(page1.isError).toBeUndefined()
+    expect(JSON.stringify(page1)).toContain('question-D-PAGE1')
+    expect(page1.structuredContent).not.toHaveProperty('grant_id')
+    expect(onceTokens.has(token)).toBe(false)
+
+    // Expired/dropped once token cannot read further.
+    const afterExpire = await tools.call(stockCaller, 'request_stock_history', { grant_id: token })
+    expect(afterExpire.structuredContent).toMatchObject({ granted: false, status: 'grant_expired' })
+
+    // Session-scoped grant unlocks ONLY read_session_history/get_session (with safety header), never list or writes.
+    historyGranted.add('D')
+    const listed = await tools.call(stockCaller, 'list_sessions', { project: '*' })
+    const listIds = (listed.structuredContent as { sessions: { id: string }[] }).sessions.map(
+      (s) => s.id,
+    )
+    expect(listIds).not.toContain('D')
+
+    const readHist = await tools.call(stockCaller, 'read_session_history', { id: 'D' })
+    expect(readHist.isError).toBeUndefined()
+    expect(JSON.stringify(readHist)).toContain('历史研究会话参考')
+    expect(JSON.stringify(readHist)).toContain('question-D-PAGE2')
+
+    const readGet = await tools.call(stockCaller, 'get_session', { id: 'D' })
+    expect(readGet.isError).toBeUndefined()
+    expect(JSON.stringify(readGet)).toContain('reply-D-SECRET')
+
+    for (const [writeTool, payload] of [
+      ['send_message', { id: 'D', text: 'tamper' }],
+      ['rename_session', { id: 'D', title: 'hacked' }],
+      ['archive_session', { id: 'D' }],
+      ['stop_session', { id: 'D' }],
+      ['mark_session_read', { id: 'D' }],
+    ] as const) {
+      const writeRes = await tools.call(stockCaller, writeTool, payload)
+      expect(writeRes.isError, writeTool).toBe(true)
+      expect(writeRes.structuredContent).toMatchObject({ code: 'not_allowed' })
+    }
+    expect(send).not.toHaveBeenCalled()
+    expect(rename).not.toHaveBeenCalled()
+    expect(archiveNow).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    expect(markRead).not.toHaveBeenCalled()
+  })
+})

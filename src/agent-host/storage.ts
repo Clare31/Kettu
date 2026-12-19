@@ -1,7 +1,9 @@
 // The host's JSON files: versioned, migrated at load, written atomically and debounced.
 
 import { isStoredAgentId } from '@shared/agents'
+import { parseStockSessionDateMeta, type StockSessionDateMeta } from '@shared/ashare-stocks'
 import { parseStockMemory, type StockMemory } from '@shared/stock-memory'
+import type { StockContextState } from './ashare/context'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -468,9 +470,24 @@ export interface SessionRole {
   instructions: string
 }
 
+export interface PersistedStockDelivery {
+  agentId: AgentId
+  acpSessionId: string
+  providerId?: string | null
+  model?: string | null
+  state: StockContextState
+  sentProfileKey?: string
+  sentMemoryRevision?: string
+  profileReadFailed?: true
+}
+
 export interface SessionRecord {
   stockMemory?: StockMemory
   stockMemoryRevision?: string
+  stockDelivery?: PersistedStockDelivery
+  stockSessionDate?: StockSessionDateMeta
+  /** Marks a confirmed stock research session so isolation persists if the archive file is missing or unreadable. */
+  stockWorkspace?: true
   id: string
   agentId: AgentId
   acpSessionId: string
@@ -638,6 +655,7 @@ export interface PromptPrefixSnapshot {
   memory: { text: string } | null
   botContext: string | null
   systemPromptAppend?: string | null
+  stockIsolated?: true
 }
 
 /** The values of the last request a session made outside Kettu, as its agent recorded them. */
@@ -1401,6 +1419,51 @@ function promptPrefixSnapshotOf(value: unknown): {
       memory,
       botContext,
       ...(hasAppend ? { systemPromptAppend: value.systemPromptAppend as string | null } : {}),
+      ...(value.stockIsolated === true ? { stockIsolated: true as const } : {}),
+    },
+  }
+}
+
+function stockDeliveryOf(value: unknown): { stockDelivery?: PersistedStockDelivery } {
+  if (!isRecord(value)) return {}
+  if (!isString(value.agentId) || !isStoredAgentId(value.agentId)) return {}
+  if (!isString(value.acpSessionId) || value.acpSessionId === '') return {}
+  if (!isRecord(value.state)) return {}
+  const { current, history, memoryRevision } = value.state
+  if (!Array.isArray(current) || !current.every((line) => typeof line === 'string')) return {}
+  if (typeof history !== 'string') return {}
+  if (memoryRevision !== undefined && typeof memoryRevision !== 'string') return {}
+  const providerId =
+    value.providerId === undefined || value.providerId === null
+      ? value.providerId
+      : isString(value.providerId)
+        ? value.providerId
+        : undefined
+  const model =
+    value.model === undefined || value.model === null
+      ? value.model
+      : isString(value.model)
+        ? value.model
+        : undefined
+  const sentProfileKey = isString(value.sentProfileKey) ? value.sentProfileKey : undefined
+  const sentMemoryRevision = isString(value.sentMemoryRevision)
+    ? value.sentMemoryRevision
+    : undefined
+  const profileReadFailed = value.profileReadFailed === true ? (true as const) : undefined
+  return {
+    stockDelivery: {
+      agentId: value.agentId,
+      acpSessionId: value.acpSessionId,
+      ...(providerId !== undefined ? { providerId } : {}),
+      ...(model !== undefined ? { model } : {}),
+      state: {
+        current,
+        history,
+        ...(memoryRevision !== undefined ? { memoryRevision } : {}),
+      },
+      ...(sentProfileKey !== undefined ? { sentProfileKey } : {}),
+      ...(sentMemoryRevision !== undefined ? { sentMemoryRevision } : {}),
+      ...(profileReadFailed ? { profileReadFailed } : {}),
     },
   }
 }
@@ -1675,6 +1738,12 @@ export function parseSessionsFile(data: Record<string, unknown>): SessionsFile |
               typeof item.stockMemoryRevision === 'string' ? item.stockMemoryRevision : undefined,
           }
         : {}),
+      ...stockDeliveryOf(item.stockDelivery),
+      ...(() => {
+        const parsedDate = parseStockSessionDateMeta(item.stockSessionDate)
+        return parsedDate ? { stockSessionDate: parsedDate } : {}
+      })(),
+      ...(item.stockWorkspace === true ? { stockWorkspace: true as const } : {}),
       ...(isTime(item.pinnedAt) ? { pinnedAt: item.pinnedAt } : {}),
       ...(isTime(item.archivedAt) ? { archivedAt: item.archivedAt } : {}),
       ...leftSubSessionsOf(item.leftSubSessions),

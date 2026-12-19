@@ -22,7 +22,7 @@ import {
   type UpdateStockProjectPatch,
 } from '@shared/ashare-stocks'
 import { toast } from '@renderer/components/ui/toast'
-import { errorMessage } from '@renderer/lib/host'
+import { errorMessage, host } from '@renderer/lib/host'
 import { hostOfPath } from '@renderer/lib/host-paths'
 import { i18n } from '@renderer/lib/i18n'
 import { readJson, writeJson } from '@renderer/lib/storage'
@@ -82,6 +82,7 @@ interface StocksStore {
   lookupCode(code: string): Promise<StockLookupResult | null>
   chooseRoot(): Promise<ChooseStocksRootResult | null>
   setSessionDate(id: string, meta: SessionDateMeta): void
+  hydrateSessionDate(id: string, meta: SessionDateMeta): void
   ensureSessionDate(id: string, createdAt?: number): void
   openAddDialog(defaultSector?: string): void
   openEditDialog(path: string): void
@@ -295,7 +296,28 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
       (meta.phase !== undefined && !isStockSessionPhase(meta.phase))
     )
       return
-    const sessionDates = { ...get().sessionDates, [id]: meta }
+    const cleaned: SessionDateMeta = {
+      tradeDate: meta.tradeDate,
+      ...(meta.phase !== undefined ? { phase: meta.phase } : {}),
+    }
+    const sessionDates = { ...get().sessionDates, [id]: cleaned }
+    writeJson(SESSION_DATES_KEY, sessionDates)
+    set({ sessionDates })
+    void host('sessions.setStockSessionDate', { sessionId: id, meta: cleaned }).catch(() => {})
+  },
+  hydrateSessionDate(id, meta) {
+    if (
+      !isValidTradeDate(meta.tradeDate) ||
+      (meta.phase !== undefined && !isStockSessionPhase(meta.phase))
+    )
+      return
+    const existing = get().sessionDates[id]
+    if (existing?.tradeDate === meta.tradeDate && existing?.phase === meta.phase) return
+    const cleaned: SessionDateMeta = {
+      tradeDate: meta.tradeDate,
+      ...(meta.phase !== undefined ? { phase: meta.phase } : {}),
+    }
+    const sessionDates = { ...get().sessionDates, [id]: cleaned }
     writeJson(SESSION_DATES_KEY, sessionDates)
     set({ sessionDates })
   },
@@ -303,7 +325,7 @@ export const useStocksStore = create<StocksStore>()((set, get) => ({
     const existing = get().sessionDates[id]
     if (existing?.phase) return
     const now = createdAt !== undefined ? new Date(createdAt) : new Date()
-    get().setSessionDate(id, {
+    get().hydrateSessionDate(id, {
       tradeDate: existing?.tradeDate ?? todayTradeDate(now),
       phase: inferBeijingSessionPhase(now),
     })

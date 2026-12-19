@@ -120,6 +120,7 @@ export function isEntryWaiting(entry: ThreadEntry): boolean {
       return entry.permission !== null
     case 'browser_origin':
     case 'surface_access':
+    case 'stock_history_access':
     case 'project_mcp':
     case 'project_hooks':
       return entry.decision === null
@@ -544,6 +545,12 @@ function accessEntryMeta(
       }
     case 'surface_access':
       return { requestKind: 'access', title: entry.targetName || fallback, mono: false }
+    case 'stock_history_access':
+      return {
+        requestKind: 'access',
+        title: entry.query.stock || entry.query.tradeDate || fallback,
+        mono: false,
+      }
     case 'project_mcp':
       return {
         requestKind: 'access',
@@ -754,6 +761,12 @@ export function settledOutcomeOf(entry: ThreadEntry): SettledOutcome | null {
       if (!d) return null
       const allowed = d === 'session' || d === 'allow'
       return { kind: allowed ? 'allowed' : 'denied', deviceName: entry.device?.name ?? null }
+    }
+    case 'stock_history_access': {
+      const d = entry.decision
+      if (!d) return null
+      const allowed = !entry.revoked && (d === 'once' || d === 'session')
+      return { kind: allowed ? 'allowed' : 'denied', deviceName: null }
     }
     case 'control_ask': {
       if (!entry.outcome) return null

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { StockChatTurn } from '@shared/ashare-stocks'
+import { resolveStockSessionAttribution, type StockChatTurn } from '@shared/ashare-stocks'
 import { parseAshareMentionsPrompt } from '@shared/ashare-mentions'
 import { threadEntries, type ThreadEntry } from '@shared/thread'
 import { host } from '@renderer/lib/host'
@@ -41,6 +41,7 @@ export function StockChatSync() {
     const pending = new Map<string, string>()
     const synced = new Map<string, string>()
     const writes = new Map<string, Promise<void>>()
+    const syncedSessionDates = new Map<string, string>()
     let active = true
     let observing = false
     function observe() {
@@ -54,6 +55,7 @@ export function StockChatSync() {
           timers.delete(id)
           pending.delete(id)
           synced.delete(id)
+          syncedSessionDates.delete(id)
         }
       }
       for (const summary of Object.values(sessions)) {
@@ -64,6 +66,37 @@ export function StockChatSync() {
           !stocks.metaByPath[summary.projectPath]
         )
           continue
+        const savedLocal = stocks.sessionDates[summary.id]
+        if (!savedLocal && summary.stockSessionDate) {
+          const hostAttr = resolveStockSessionAttribution(
+            summary.stockSessionDate,
+            summary.createdAt,
+          )
+          stocks.hydrateSessionDate(summary.id, {
+            tradeDate: hostAttr.tradeDate,
+            phase: hostAttr.phase,
+          })
+        } else if (savedLocal) {
+          const hostAttr = resolveStockSessionAttribution(
+            summary.stockSessionDate,
+            summary.createdAt,
+          )
+          const localAttr = resolveStockSessionAttribution(savedLocal, summary.createdAt)
+          if (localAttr.tradeDate !== hostAttr.tradeDate || localAttr.phase !== hostAttr.phase) {
+            const key = `${localAttr.tradeDate}|${localAttr.phase}`
+            if (syncedSessionDates.get(summary.id) !== key) {
+              syncedSessionDates.set(summary.id, key)
+              void host('sessions.setStockSessionDate', {
+                sessionId: summary.id,
+                meta: { tradeDate: localAttr.tradeDate, phase: localAttr.phase },
+              }).catch(() => {
+                if (syncedSessionDates.get(summary.id) === key) {
+                  syncedSessionDates.delete(summary.id)
+                }
+              })
+            }
+          }
+        }
         stocks.ensureSessionDate(summary.id, summary.createdAt)
         if (['running', 'starting', 'awaiting_permission'].includes(summary.status)) {
           clearTimeout(timers.get(summary.id))

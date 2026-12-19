@@ -128,9 +128,22 @@ export interface IndexInput {
   tools: boolean
   /** 会话在本块之外还能看到 Bot 的记忆，此时即使本块为空也要保留读取与维护说明。 */
   botMemory?: boolean
+  /** Stock research session: general project memory is isolated and excluded. */
+  isolatedProject?: boolean
 }
 
-export function indexText({ project, global, tools, botMemory = false }: IndexInput): string {
+const ISOLATED_PROJECT_NOTE =
+  'General project memory is isolated for this stock research session, and global user memory ' +
+  'is read-only here. Do not add, update, or delete global memory; only the user manages global ' +
+  'memory in Settings.'
+
+export function indexText({
+  project,
+  global,
+  tools,
+  botMemory = false,
+  isolatedProject = false,
+}: IndexInput): string {
   const projectLines = (project?.entries ?? []).map(line)
   const globalLines = global.map(line)
   // Each layer is sure of half the budget, and takes what the other leaves.
@@ -159,16 +172,23 @@ export function indexText({ project, global, tools, botMemory = false }: IndexIn
       tools,
     ),
   )
+  const isolated = isolatedProject && project === null
   const empty = projectLines.length === 0 && globalLines.length === 0 && !botMemory
   const how = !tools
-    ? READ_ONLY
-    : project
+    ? isolated
+      ? `${ISOLATED_PROJECT_NOTE} ${READ_ONLY}`
+      : READ_ONLY
+    : isolated
       ? empty
-        ? EMPTY_WITH_PROJECT
-        : WITH_PROJECT
-      : empty
-        ? EMPTY_WITHOUT_PROJECT
-        : WITHOUT_PROJECT
+        ? ISOLATED_PROJECT_NOTE
+        : `${ISOLATED_PROJECT_NOTE} Read a global entry in full with ${READ_MEMORY_TOOL} {"layer": "global", "id": "<id>"}; ${LIST_MEMORIES_TOOL} accepts optional query and offset for global memory.`
+      : project
+        ? empty
+          ? EMPTY_WITH_PROJECT
+          : WITH_PROJECT
+        : empty
+          ? EMPTY_WITHOUT_PROJECT
+          : WITHOUT_PROJECT
   out.push('', how, '</kettu-memory>')
   return out.join('\n')
 }

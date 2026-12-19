@@ -7,6 +7,22 @@ export interface StockMemory {
   edited: boolean
 }
 
+export type StockDeliveryStatus = 'pending' | 'sent' | 'failed'
+export type StockMemoryDeliveryStatus = StockDeliveryStatus | 'empty'
+
+export interface StockProfileDeliverySummary {
+  sentKey?: string
+  failedKey?: string
+  readFailed?: true
+}
+
+export interface StockMemorySummary {
+  ids: string[]
+  revision: string
+  edited: boolean
+  status: StockDeliveryStatus
+}
+
 export type StockMemoryStatus = 'pending' | 'edited' | 'synced' | 'failed'
 
 export function validStockSources(ids: unknown): ids is string[] {

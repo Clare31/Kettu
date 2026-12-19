@@ -634,6 +634,38 @@ export interface SessionDateMeta {
   phase?: StockSessionPhase
 }
 
+export interface StockSessionDateMeta {
+  tradeDate?: string
+  phase?: StockSessionPhase
+}
+
+export function parseStockSessionDateMeta(raw: unknown): StockSessionDateMeta | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  const tradeDate = isValidTradeDate(record.tradeDate) ? record.tradeDate : undefined
+  const phase = isStockSessionPhase(record.phase) ? record.phase : undefined
+  if (tradeDate === undefined && phase === undefined) return undefined
+  return {
+    ...(tradeDate !== undefined ? { tradeDate } : {}),
+    ...(phase !== undefined ? { phase } : {}),
+  }
+}
+
+export function resolveStockSessionAttribution(
+  saved: StockSessionDateMeta | null | undefined,
+  createdAt: number,
+): { tradeDate: string; phase: StockSessionPhase } {
+  const tradeDate =
+    saved?.tradeDate && isValidTradeDate(saved.tradeDate)
+      ? saved.tradeDate
+      : tradeDateFromEpoch(createdAt)
+  const phase =
+    saved?.phase && isStockSessionPhase(saved.phase)
+      ? saved.phase
+      : inferBeijingSessionPhase(new Date(createdAt))
+  return { tradeDate, phase }
+}
+
 export interface StocksRootInfo {
   rootPath: string
   isDefault: boolean
@@ -850,4 +882,78 @@ export function compareStockProjects(
     STOCK_STATUS_ORDER[a.meta.status] - STOCK_STATUS_ORDER[b.meta.status] ||
     a.meta.code.localeCompare(b.meta.code)
   )
+}
+
+export function stockProfileFacts(
+  meta: StockProjectMeta,
+  plan: StockTradePlan | null | undefined,
+  now = new Date(),
+  thesis?: StockThesis | null | undefined,
+): string[] {
+  const market = inferAshareMarketPhase(now)
+  const phase = { pre: '盘前', intraday: '盘中', lunch: '午间休市', post: '盘后', closed: '休市' }[
+    market.phase
+  ]
+  const status = { holding: '持仓中', watching: '重点观察', tracking: '跟踪', closed: '已清仓' }[
+    meta.status
+  ]
+  const date = `${market.tradeDate}（${phase}）${market.calendarConfirmed ? '' : '（交易日待确认）'}`
+  const planLine = plan
+    ? `已有预案（${plan.tradeDate}，${planDateLabel(plan.tradeDate, now)}）：超预期买点=${plan.buyTrigger || '未设'}；不及预期止损=${plan.stopLossTrigger || '未设'}${(
+        [
+          ['支撑', plan.supportLevel],
+          ['压力', plan.resistanceLevel],
+          ['仓位', plan.positionLimit],
+          ['失效条件', plan.invalidation],
+          ['备注', plan.notes],
+        ] as const
+      )
+        .filter(([, value]) => value)
+        .map(([key, value]) => `；${key}=${value}`)
+        .join('')}`
+    : plan === null
+      ? '无预案'
+      : '预案读取失败，请重新核实'
+  const lines =
+    meta.kind === 'stock'
+      ? [
+          `标的：${meta.symbol ?? meta.code} ${meta.name} | 状态：${status} | 日期：${date}`,
+          `档案分类（待盘面验证）：${meta.sector || '未归类'}${meta.concepts?.length ? ` | 关联概念：${meta.concepts.join('、')}` : ''}`,
+          meta.currentRole
+            ? `档案身位：${meta.currentRole.theme} · ${meta.currentRole.role}${meta.currentRole.reason ? `（${meta.currentRole.reason}）` : ''}`
+            : '当前身位：未设',
+          `档案备注：${meta.note || '无'}`,
+          planLine,
+        ]
+      : [`标的：A 股大盘每日复盘 | 日期：${date}`, planLine]
+  return [
+    ...lines,
+    '仅标为有效的预案适用于当前目标交易日。其他预案仅供回顾或待核实。',
+    thesis
+      ? formatStockThesisSummary(thesis)
+      : thesis === null
+        ? '无长期研究笔记'
+        : '长期研究笔记读取失败，请重新核实',
+  ]
+}
+
+export function stockProfileKey(lines: readonly string[]): string {
+  const input = lines.join('\u0000')
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i)
+    h1 = Math.imul(h1 ^ code, 0x01000193)
+    h2 = Math.imul(h2 ^ code, 0x85ebca6b)
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}:${input.length}`
+}
+
+export function stockProfileKeyOf(
+  meta: StockProjectMeta,
+  plan: StockTradePlan | null | undefined,
+  now = new Date(),
+  thesis?: StockThesis | null | undefined,
+): string {
+  return stockProfileKey(stockProfileFacts(meta, plan, now, thesis))
 }

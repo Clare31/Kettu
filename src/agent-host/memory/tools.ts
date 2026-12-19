@@ -52,6 +52,16 @@ export const LIST_PAGE = 100
 /** The longest query list_memories takes. */
 const QUERY_CHARS = 200
 
+export const MEMORY_WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  REMEMBER_TOOL,
+  UPDATE_MEMORY_TOOL,
+  FORGET_MEMORY_TOOL,
+])
+
+export function isMemoryWriteToolName(name: string): boolean {
+  return MEMORY_WRITE_TOOL_NAMES.has(name)
+}
+
 export function isMemoryToolName(name: string): boolean {
   return (MEMORY_TOOL_NAMES as readonly string[]).includes(name)
 }
@@ -193,7 +203,9 @@ export const MEMORY_TOOLS: Tool[] = [
 export interface MemoryToolsDeps {
   service: MemoryService
   /** The project of the caller's session, null for a session without one. */
-  projectOf(caller: Caller): string | null
+  projectOf(caller: Caller): string | null | Promise<string | null>
+  /** True when the caller is in an isolated stock research session where project memory is blocked. */
+  projectIsolated?(caller: Caller): boolean | Promise<boolean>
   /** Returns the owning Bot ID when the caller runs in a Bot main or work session. */
   botOf?(caller: Caller): string | null
   /** When true (e.g. external IM, GitHub, or Routine trigger), bot memory writes require user confirmation. */
@@ -392,6 +404,15 @@ const NO_PROJECT =
   'This session has no project, so it has no project memory. Use global memory only for things ' +
   'about the user that hold in every project.'
 
+const ISOLATED_STOCK_PROJECT =
+  'Project memory is isolated for stock research sessions, and global memory is read-only here. ' +
+  'Use stock archive tools for stock facts, or ask the user to manage global memory in Settings.'
+
+const READ_ONLY_STOCK_MEMORY =
+  'Memory is read-only in stock research sessions: project memory is isolated and global ' +
+  'memory cannot be added, updated or deleted by AI here. Use stock archive tools for stock ' +
+  'notes, or ask the user to edit global memory in Settings.'
+
 export class MemoryTools {
   constructor(private readonly deps: MemoryToolsDeps) {}
 
@@ -406,14 +427,18 @@ export class MemoryTools {
         )
       }
       const o = args(name, input)
+      if (isMemoryWriteToolName(name) && (await this.deps.projectIsolated?.(caller))) {
+        throw invalid(READ_ONLY_STOCK_MEMORY)
+      }
       switch (name) {
         case LIST_MEMORIES_TOOL:
           return await this.list(caller, layerOf(o, null), queryOf(o), offsetOf(o))
         case READ_MEMORY_TOOL:
           return await this.read(caller, layerOf(o, null), idOf(o))
         case REMEMBER_TOOL: {
+          const project = await this.deps.projectOf(caller)
           const defaultLayer: MemoryLayer =
-            this.deps.projectOf(caller) === null && this.deps.botOf?.(caller) ? 'bot' : 'project'
+            project === null && this.deps.botOf?.(caller) ? 'bot' : 'project'
           return await this.remember(caller, layerOf(o, defaultLayer)!, {
             title: field(o, 'title', true)!,
             description: field(o, 'description', true)!,
@@ -440,7 +465,7 @@ export class MemoryTools {
   }
 
   /** The scope of a layer for the caller: its project, its Bot, or global memory. */
-  private scope(caller: Caller, layer: MemoryLayer | null): MemoryScope {
+  private async scope(caller: Caller, layer: MemoryLayer | null): Promise<MemoryScope> {
     if (layer === null) throw invalid('layer must be project, bot or global.')
     if (layer === 'global') return { layer: 'global' }
     if (layer === 'bot') {
@@ -449,8 +474,11 @@ export class MemoryTools {
         throw invalid('This session does not belong to a Bot, so it has no bot memory.')
       return { layer: 'bot', botId }
     }
-    const project = this.deps.projectOf(caller)
-    if (project === null) throw invalid(NO_PROJECT)
+    const project = await this.deps.projectOf(caller)
+    if (project === null) {
+      if (await this.deps.projectIsolated?.(caller)) throw invalid(ISOLATED_STOCK_PROJECT)
+      throw invalid(NO_PROJECT)
+    }
     return { layer: 'project', project }
   }
 
@@ -460,9 +488,12 @@ export class MemoryTools {
     words: string[] | null,
     offset: number,
   ): Promise<CallToolResult> {
-    const project = this.deps.projectOf(caller)
+    const project = await this.deps.projectOf(caller)
     const botId = this.deps.botOf?.(caller) ?? null
-    if (layer === 'project' && project === null) throw invalid(NO_PROJECT)
+    if (layer === 'project' && project === null) {
+      if (await this.deps.projectIsolated?.(caller)) throw invalid(ISOLATED_STOCK_PROJECT)
+      throw invalid(NO_PROJECT)
+    }
     if (layer === 'bot' && botId === null) {
       throw invalid('This session does not belong to a Bot, so it has no bot memory.')
     }
@@ -496,7 +527,7 @@ export class MemoryTools {
     layer: MemoryLayer | null,
     id: string,
   ): Promise<CallToolResult> {
-    const entry = await this.existing(this.scope(caller, layer), id)
+    const entry = await this.existing(await this.scope(caller, layer), id)
     const by = entry.source.agentId ?? 'the user'
     const lines = [entry.title]
     if (entry.description !== '') lines.push(entry.description)
@@ -553,7 +584,7 @@ export class MemoryTools {
     layer: MemoryLayer,
     draft: MemoryDraft,
   ): Promise<CallToolResult> {
-    const scope = this.scope(caller, layer)
+    const scope = await this.scope(caller, layer)
     const proposes = this.mustPropose(caller, scope.layer)
     if (proposes && (scope.layer === 'global' || scope.layer === 'bot')) {
       const checked = await withRoom(scope.layer, true, this.deps.service.check(scope, null, draft))
@@ -595,7 +626,7 @@ export class MemoryTools {
     ) {
       throw invalid('Give at least one of title, description and body.')
     }
-    const scope = this.scope(caller, layer)
+    const scope = await this.scope(caller, layer)
     const entry = await this.existing(scope, id)
     const draft: MemoryDraft = {
       title: change.title ?? entry.title,
@@ -631,7 +662,7 @@ export class MemoryTools {
     layer: MemoryLayer | null,
     id: string,
   ): Promise<CallToolResult> {
-    const scope = this.scope(caller, layer)
+    const scope = await this.scope(caller, layer)
     if (
       this.mustPropose(caller, scope.layer) &&
       (scope.layer === 'global' || scope.layer === 'bot')

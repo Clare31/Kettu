@@ -3,14 +3,22 @@ import { isAgentId as isCurrentAgentId } from '@shared/agents'
 // session lifecycle, sub-sessions, and the session index.
 
 import { researchNotes, compressNotes } from './ashare/memory'
-import { readCurrentStock } from './ashare/prompt'
+import { probeStockWorkspaceDir, readCurrentStock } from './ashare/prompt'
 import {
   inferAshareMarketPhase,
+  isStockSessionPhase,
+  isValidTradeDate,
+  resolveStockSessionAttribution,
   type AshareToolAnswer,
   type AshareToolCall,
+  type StockSessionDateMeta,
 } from '@shared/ashare-stocks'
 import type { StockMemory } from '@shared/stock-memory'
-import { prepareStockContext, type StockContextState } from './ashare/context'
+import {
+  prepareStockContext,
+  type StockContextResult,
+  type StockContextState,
+} from './ashare/context'
 import {
   decodeProviderModelChoice,
   type SessionProviderSwitchResult,
@@ -256,6 +264,12 @@ import {
   type ControlAskEntry,
   type ControlNoteEntry,
   type SurfaceAccessEntry,
+  type StockHistoryAccessEntry,
+  type StockHistoryAnswer,
+  type StockHistoryCandidate,
+  type StockHistoryDecision,
+  type StockHistoryQuery,
+  type StockHistoryRevokedReason,
   type SettingChangeItem,
   type SettingsChangeEntry,
   type TaskDeliveryEntry,
@@ -522,6 +536,7 @@ import {
   type JsonFile,
   type OutsideValues,
   type PendingCarry,
+  type PersistedStockDelivery,
   type ReturnedFile,
   type RewoundRecord,
   type RunningSessionSnapshot,
@@ -942,7 +957,12 @@ export interface SessionRoles {
 export interface SessionMemoryDeps {
   readonly enabled: boolean
   /** botMemory：会话另在自己的块或 Bot 上下文中看到 Bot 的记忆。 */
-  index(project: string | null, tools: boolean, botMemory?: boolean): Promise<string>
+  index(
+    project: string | null,
+    tools: boolean,
+    botMemory?: boolean,
+    isolatedProject?: boolean,
+  ): Promise<string>
   /** The Bot's own memory index, which its work sessions get ahead of the project's and global. */
   botIndex?(botId: string): Promise<string>
   save(
@@ -1003,7 +1023,42 @@ export interface BotWorkPermissionSnapshot {
   mcpTool?: { server: string; tool: string }
 }
 
+export const STOCK_HISTORY_WAIT_MS = 120_000
+export const STOCK_HISTORY_ONCE_MAX_PAGES = 5
+
+export interface StockHistoryRequestResult {
+  status: 'granted' | 'denied' | 'denied_in_turn' | 'timeout' | 'cancelled' | 'no_match'
+  decision?: 'once' | 'session'
+  targetId?: string
+  candidate?: StockHistoryCandidate
+  grantId?: string
+}
+
+interface StockHistoryWait {
+  callerId: string
+  entryId: string
+  timer: ReturnType<typeof setTimeout>
+  resolve: (result: StockHistoryRequestResult) => void
+}
+
+interface StockHistoryGrant {
+  callerId: string
+  targetId: string
+  entryId: string
+  modelIdentity: string
+  grantedAt: number
+}
+
+interface StockHistoryOncePage {
+  callerId: string
+  targetId: string
+  modelIdentity: string
+  remainingPages: number
+  turnKey: string
+}
+
 export interface SessionManagerDeps {
+  stockHistoryWaitMs?: number
   platform: Platform
   /** Running Kettu version, recorded on resume events so the thread shows what resumed it. */
   appVersion?: string
@@ -1303,6 +1358,19 @@ interface Turn {
   providerTurnId: string | null
   /** Snapshot and observed events for post-turn prompt cache hit-drop evaluation. */
   cacheCheck: TurnCacheCheck
+  /** True only when compaction occurred during this turn itself (never carried from before open). */
+  compactedDuringTurn: boolean
+  /** Stock context updates sent in this turn (initial prompt and mid-turn steers), awaiting end_turn. */
+  pendingStock?: {
+    connection: AgentConnection
+    acpSessionId: string
+    latestState: StockContextState
+    profileChanged: boolean
+    profileKey?: string
+    profileReadFailed: boolean
+    memoryChanged: boolean
+    memoryRevision?: string
+  }
   /** Kettu-initiated automatic `/compact` turn triggered to recover from context overflow. */
   autoCompact?: {
     replay?: {
@@ -1406,8 +1474,11 @@ interface Live {
     recovering: boolean
   }
   switchingModel?: boolean
-  stockContext?: StockContextState
-  failedStockRevision?: string
+  stockFailure?: {
+    profileKey?: string
+    profileReadFailed?: boolean
+    memoryRevision?: string
+  }
   id: string
   record: SessionRecord
   /** The library as the agent last attached with it, from `SessionMcp.libraryPrint`. */
@@ -1443,6 +1514,8 @@ interface Live {
   originsAnswered: Map<string, FromDevice | null>
   /** Each blocking macOS file access request waiting on the user: its entry, by request id. */
   fileAccessRequests: Map<number, string>
+  /** Pending on-demand historical stock session read cards, indexed by entry id. */
+  stockHistoryRequests: Map<string, string>
   /** The step the agent asked the user to do on its page, and the first answer a client gave. */
   ask: {
     entryId: string
@@ -2505,6 +2578,7 @@ type FinishedTool = ToolEntry & { status: 'completed' | 'failed' }
 
 export class SessionManager {
   private readonly records = new Map<string, SessionRecord>()
+  private readonly knownStockDirs = new Set<string>()
   /** 按会话 ID 缓存单条记录的紧凑 JSON，避免大索引每次落盘对数千条记录重复 JSON.stringify。 */
   private readonly serializedRecords = new Map<string, string>()
   /** 自上次落盘序列化以来发生变更的会话 ID。 */
@@ -2532,6 +2606,11 @@ export class SessionManager {
   private readonly originRequests = new Map<string, OriginRequest>()
   /** Each device card's answer, by its entry id, which the waiting tool call takes. */
   private readonly surfaceWaits = new Map<string, (answer: SurfaceAccessAnswer) => void>()
+  /** In-memory only stock history read authorization state (never persisted to disk). */
+  private readonly stockHistoryWaits = new Map<string, StockHistoryWait>()
+  private readonly stockHistoryGrants = new Map<string, StockHistoryGrant>()
+  private readonly stockHistoryOncePages = new Map<string, StockHistoryOncePage>()
+  private readonly stockHistoryDeniedInTurn = new Set<string>()
   /** Marketplace cards that wait for the user, by entry id. */
   /** Cards whose Publish is setting the account's publisher name, which a second answer waits out. */
   /** Settings cards that wait for the user, by entry id. */
@@ -2765,6 +2844,9 @@ export class SessionManager {
       this.records.set(record.id, record)
       if (record.scratch === true) {
         this.deps.scratch.remember?.(record.projectPath)
+      }
+      if (this.isKnownStockRecord(record) && record.projectPath) {
+        this.rememberStockDir(record.projectPath)
       }
       this.indexRecordLinks(record)
       this.atLaunch.add(record.id)
@@ -3145,23 +3227,39 @@ export class SessionManager {
       cache: record.cache ?? null,
       model: record.model ?? null,
       provider: record.provider ? { ...record.provider } : null,
+      ...(record.stockSessionDate ? { stockSessionDate: { ...record.stockSessionDate } } : {}),
       ...(record.stockMemory
         ? {
             stockMemory: {
               ids: record.stockMemory.ids,
               revision: record.stockMemoryRevision ?? '',
-              status:
-                live?.stockContext?.memoryRevision === record.stockMemoryRevision &&
-                record.stockMemoryRevision
-                  ? ('synced' as const)
-                  : live?.failedStockRevision === record.stockMemoryRevision
-                    ? ('failed' as const)
-                    : record.stockMemory.edited
-                      ? ('edited' as const)
-                      : ('pending' as const),
+              edited: record.stockMemory.edited,
+              status: (() => {
+                const active = this.activeStockDelivery(record, live)
+                const rev = record.stockMemoryRevision
+                if (rev && active?.sentMemoryRevision === rev) return 'sent' as const
+                if (rev && live?.stockFailure?.memoryRevision === rev) return 'failed' as const
+                return 'pending' as const
+              })(),
             },
           }
         : {}),
+      ...(() => {
+        const active = this.activeStockDelivery(record, live)
+        const sentKey = active?.sentProfileKey
+        const failedKey = live?.stockFailure?.profileKey
+        const readFailed = Boolean(
+          live?.stockFailure?.profileReadFailed || active?.profileReadFailed,
+        )
+        if (!sentKey && !failedKey && !readFailed) return {}
+        return {
+          stockProfile: {
+            ...(sentKey ? { sentKey } : {}),
+            ...(failedKey ? { failedKey } : {}),
+            ...(readFailed ? { readFailed: true as const } : {}),
+          },
+        }
+      })(),
       pinnedAt: record.pinnedAt ?? null,
       archivedAt: record.archivedAt ?? null,
       acpSessionId: record.acpSessionId || null,
@@ -3431,13 +3529,293 @@ export class SessionManager {
     })
   }
 
-  private stockUpdate(live: Live, entryId?: string | null) {
+  private stockModelOf(record: SessionRecord, live?: Live): string | null {
+    return (
+      record.provider?.model ??
+      (live ? modelOf(live.thread.session.config) : null) ??
+      record.model ??
+      null
+    )
+  }
+
+  private activeStockDelivery(record: SessionRecord, live?: Live): PersistedStockDelivery | null {
+    const delivery = record.stockDelivery
+    if (!delivery) return null
+    if (!record.acpSessionId || record.carry || record.rewound) return null
+    if (delivery.acpSessionId !== record.acpSessionId) return null
+    if (delivery.agentId !== record.agentId) return null
+    if ((delivery.providerId ?? null) !== (record.provider?.providerId ?? null)) return null
+    const currentModel = this.stockModelOf(record, live)
+    if (delivery.model != null && currentModel != null && delivery.model !== currentModel) {
+      return null
+    }
+    return delivery
+  }
+
+  private invalidateStockDelivery(live: Live, options?: { save?: boolean; touch?: boolean }): void {
+    const hadDelivery = live.record.stockDelivery !== undefined
+    const hadFailure = live.stockFailure !== undefined
+    delete live.record.stockDelivery
+    live.stockFailure = undefined
+    if (live.turn) live.turn.pendingStock = undefined
+    if (options?.save && hadDelivery && live.saved) this.save(live)
+    if (options?.touch && (hadDelivery || hadFailure)) this.touch(live.id)
+  }
+
+  private mergePendingStock(
+    turn: Turn,
+    connection: AgentConnection,
+    acpSessionId: string,
+    update: StockContextResult,
+    memoryRevision: string | undefined,
+  ): void {
+    const prev =
+      turn.pendingStock &&
+      turn.pendingStock.connection === connection &&
+      turn.pendingStock.acpSessionId === acpSessionId
+        ? turn.pendingStock
+        : undefined
+    turn.pendingStock = {
+      connection,
+      acpSessionId,
+      latestState: update.state,
+      profileChanged: Boolean(prev?.profileChanged || update.profileChanged),
+      profileKey: update.profileChanged
+        ? update.profileStatus === 'read_failed'
+          ? undefined
+          : update.profileKey
+        : prev?.profileKey,
+      profileReadFailed: update.profileChanged
+        ? update.profileStatus === 'read_failed'
+        : Boolean(prev?.profileReadFailed),
+      memoryChanged: Boolean(prev?.memoryChanged || update.memoryChanged),
+      memoryRevision: update.memoryChanged ? memoryRevision : prev?.memoryRevision,
+    }
+  }
+
+  private commitPendingStock(live: Live, turn: Turn): void {
+    const pending = turn.pendingStock
+    turn.pendingStock = undefined
+    if (!pending) return
+    if (turn.ended || live.turn !== turn || turn.cancelRequested || turn.compactedDuringTurn) return
+    if (!live.record.acpSessionId || live.record.carry || live.record.rewound) return
+    if (pending.connection !== live.connection || pending.acpSessionId !== live.record.acpSessionId)
+      return
+    const prev = this.activeStockDelivery(live.record, live)
+    const sentProfileKey = pending.profileChanged
+      ? pending.profileReadFailed
+        ? undefined
+        : pending.profileKey
+      : prev?.sentProfileKey
+    const profileReadFailed = pending.profileChanged
+      ? pending.profileReadFailed
+        ? (true as const)
+        : undefined
+      : prev?.profileReadFailed
+    const sentMemoryRevision = pending.memoryChanged
+      ? pending.memoryRevision
+      : prev?.sentMemoryRevision
+    const model = this.stockModelOf(live.record, live)
+    live.record.stockDelivery = {
+      agentId: live.record.agentId,
+      acpSessionId: live.record.acpSessionId,
+      providerId: live.record.provider?.providerId ?? null,
+      model,
+      state: pending.latestState,
+      ...(sentProfileKey ? { sentProfileKey } : {}),
+      ...(sentMemoryRevision ? { sentMemoryRevision } : {}),
+      ...(profileReadFailed ? { profileReadFailed } : {}),
+    }
+    if (pending.profileChanged) {
+      if (pending.profileReadFailed) {
+        live.stockFailure = {
+          ...(live.stockFailure ?? {}),
+          profileKey: undefined,
+          profileReadFailed: true,
+        }
+      } else if (live.stockFailure) {
+        delete live.stockFailure.profileKey
+        delete live.stockFailure.profileReadFailed
+      }
+    }
+    if (pending.memoryChanged && live.stockFailure) {
+      if (!pending.memoryRevision || live.stockFailure.memoryRevision === pending.memoryRevision) {
+        delete live.stockFailure.memoryRevision
+      }
+    }
+    if (
+      live.stockFailure &&
+      !live.stockFailure.profileKey &&
+      !live.stockFailure.profileReadFailed &&
+      !live.stockFailure.memoryRevision
+    ) {
+      live.stockFailure = undefined
+    }
+    if (live.saved) this.save(live)
+    this.touch(live.id)
+  }
+
+  private failStockAttempt(
+    live: Live,
+    update: StockContextResult,
+    memoryRevision: string | undefined,
+  ): void {
+    const next = { ...(live.stockFailure ?? {}) }
+    if (update.profileChanged) {
+      if (update.profileStatus === 'read_failed') {
+        next.profileReadFailed = true
+        delete next.profileKey
+      } else if (update.profileKey) {
+        next.profileKey = update.profileKey
+        delete next.profileReadFailed
+      }
+    }
+    if (update.memoryChanged && memoryRevision) {
+      next.memoryRevision = memoryRevision
+    }
+    if (next.profileKey || next.profileReadFailed || next.memoryRevision) {
+      live.stockFailure = next
+      this.touch(live.id)
+    }
+  }
+
+  private failPendingStock(live: Live, turn: Turn): void {
+    const pending = turn.pendingStock
+    turn.pendingStock = undefined
+    if (!pending || turn.compactedDuringTurn || turn.cancelRequested) return
+    const next = { ...(live.stockFailure ?? {}) }
+    if (pending.profileChanged) {
+      if (pending.profileReadFailed) {
+        next.profileReadFailed = true
+        delete next.profileKey
+      } else if (pending.profileKey) {
+        next.profileKey = pending.profileKey
+        delete next.profileReadFailed
+      }
+    }
+    if (pending.memoryChanged && pending.memoryRevision) {
+      next.memoryRevision = pending.memoryRevision
+    }
+    if (next.profileKey || next.profileReadFailed || next.memoryRevision) {
+      live.stockFailure = next
+      this.touch(live.id)
+    }
+  }
+
+  private isKnownStockRecord(record: SessionRecord): boolean {
+    return (
+      !record.scratch &&
+      (record.stockWorkspace === true ||
+        record.promptPrefixSnapshot?.stockIsolated === true ||
+        record.stockDelivery !== undefined ||
+        record.stockMemory !== undefined)
+    )
+  }
+
+  private rememberStockDir(projectPath: string | null | undefined): void {
+    if (!projectPath) return
+    this.knownStockDirs.add(pathKey(projectPath, this.deps.platform))
+  }
+
+  private markRecordStockWorkspace(record: SessionRecord): void {
+    if (record.scratch) return
+    if (record.projectPath) this.rememberStockDir(record.projectPath)
+    if (record.stockWorkspace === true) return
+    record.stockWorkspace = true
+    if (this.records.has(record.id)) this.saveRecord(record.id)
+  }
+
+  private hasKnownStockAncestor(record: SessionRecord): boolean {
+    const getRecord = (id: string): SessionRecord | undefined =>
+      this.live.get(id)?.record ?? this.records.get(id)
+    let current: SessionRecord | undefined = record
+    const visited = new Set<string>([record.id])
+    for (;;) {
+      const parentId = current.parentId ?? current.startedBy
+      if (!parentId || visited.has(parentId)) return false
+      visited.add(parentId)
+      const parent = getRecord(parentId)
+      if (!parent) return false
+      if (
+        this.isKnownStockRecord(parent) ||
+        (!parent.scratch &&
+          Boolean(parent.projectPath) &&
+          this.knownStockDirs.has(pathKey(parent.projectPath, this.deps.platform)))
+      ) {
+        return true
+      }
+      current = parent
+    }
+  }
+
+  private isKnownStockSessionId(sessionId: string): boolean {
+    const record = this.live.get(sessionId)?.record ?? this.records.get(sessionId)
+    if (!record) return false
+    return (
+      this.isKnownStockRecord(record) ||
+      this.hasKnownStockAncestor(record) ||
+      (!record.scratch &&
+        Boolean(record.projectPath) &&
+        this.knownStockDirs.has(pathKey(record.projectPath, this.deps.platform)))
+    )
+  }
+
+  private async isStockWorkspacePath(projectPath: string | null | undefined): Promise<boolean> {
+    if (!projectPath) return false
+    if (this.knownStockDirs.has(pathKey(projectPath, this.deps.platform))) return true
+    if ((await probeStockWorkspaceDir(projectPath)) === 'stock') {
+      this.rememberStockDir(projectPath)
+      return true
+    }
+    return false
+  }
+
+  private async isStockSessionRecord(
+    record: SessionRecord | null | undefined,
+    options?: { skipDiskProbe?: boolean },
+  ): Promise<boolean> {
+    if (!record) return false
+    if (this.isKnownStockRecord(record)) {
+      this.markRecordStockWorkspace(record)
+      return true
+    }
+    if (this.hasKnownStockAncestor(record)) {
+      this.markRecordStockWorkspace(record)
+      return true
+    }
+    if (record.scratch || !record.projectPath) return false
+    if (this.knownStockDirs.has(pathKey(record.projectPath, this.deps.platform))) {
+      this.markRecordStockWorkspace(record)
+      return true
+    }
+    if (options?.skipDiskProbe) return false
+    if ((await probeStockWorkspaceDir(record.projectPath)) === 'stock') {
+      this.markRecordStockWorkspace(record)
+      return true
+    }
+    return false
+  }
+
+  async isStockSession(caller: { sessionId: string; project: string }): Promise<boolean> {
+    const record = this.live.get(caller.sessionId)?.record ?? this.records.get(caller.sessionId)
+    if (record) return this.isStockSessionRecord(record)
+    return this.isStockWorkspacePath(caller.project)
+  }
+
+  private async stockUpdate(
+    live: Live,
+    entryId?: string | null,
+    previousOverride?: StockContextState,
+  ) {
     if (live.record.scratch || !live.record.projectPath || live.record.origin === 'subagent')
       return null
-    return prepareStockContext({
+    const knownStock = await this.isStockSessionRecord(live.record)
+    const previous = previousOverride ?? this.activeStockDelivery(live.record, live)?.state
+    const result = await prepareStockContext({
       path: live.record.projectPath,
       id: live.id,
-      previous: live.stockContext,
+      previous,
+      knownStock,
       memory: live.record.stockMemory?.text,
       memoryRevision: live.record.stockMemoryRevision,
       first:
@@ -3448,6 +3826,63 @@ export class SessionManager {
         !live.record.lastTurn &&
         live.thread.order.find((id) => live.thread.byId[id]?.kind === 'user') === entryId,
     })
+    if (result && result.profileStatus === 'ok') {
+      this.markRecordStockWorkspace(live.record)
+    }
+    return result
+  }
+
+  async stockToolScope(caller: { sessionId: string; project: string }): Promise<{
+    projectPath: string
+    sameProject(projectPath: string): boolean
+    allowedIds: ReadonlySet<string>
+    historyReadAllowed(targetId: string): boolean
+  } | null> {
+    const getRecord = (id: string): SessionRecord | undefined =>
+      this.live.get(id)?.record ?? this.records.get(id)
+    const callerRecord = getRecord(caller.sessionId)
+    if (!callerRecord || !(await this.isStockSessionRecord(callerRecord))) return null
+    let root = callerRecord
+    const walked = new Set<string>([root.id])
+    for (;;) {
+      const parentId = root.parentId ?? root.startedBy
+      if (!parentId || walked.has(parentId)) break
+      const parent = getRecord(parentId)
+      if (!parent || !(await this.isStockSessionRecord(parent))) break
+      walked.add(parentId)
+      root = parent
+    }
+    const projectPath = root.projectPath
+    const isSame = (other: string): boolean => samePath(other, projectPath, this.deps.platform)
+    const allowedIds = new Set<string>([caller.sessionId, root.id])
+    // Only direct, explicitly chosen same-stock sources are allowed; never follow indirect chains.
+    for (const id of root.stockMemory?.ids ?? []) {
+      const source = getRecord(id)
+      if (source && isSame(source.projectPath)) {
+        allowedIds.add(source.id)
+      }
+    }
+    // Owned child collaboration sessions spawned from root or caller remain reachable.
+    const queue = [root.id, caller.sessionId]
+    const seen = new Set<string>(queue)
+    while (queue.length > 0) {
+      const currentId = queue.shift()!
+      for (const rec of this.allRecords()) {
+        if (seen.has(rec.id)) continue
+        if (rec.parentId === currentId || rec.startedBy === currentId) {
+          seen.add(rec.id)
+          allowedIds.add(rec.id)
+          queue.push(rec.id)
+        }
+      }
+    }
+    return {
+      projectPath,
+      sameProject: isSame,
+      allowedIds,
+      historyReadAllowed: (targetId: string) =>
+        this.hasStockHistoryGrant(caller.sessionId, targetId),
+    }
   }
 
   /** Primary path of the project that owns `projectPath` when it is an additional source folder. */
@@ -4598,6 +5033,565 @@ export class SessionManager {
         changes: { revoked: true as const },
       }))
     if (patches.length > 0) this.emit(live, patches)
+  }
+
+  private stockHistoryModelIdentity(record: SessionRecord, live?: Live): string {
+    const provider = record.provider ?? null
+    const model =
+      provider?.model ?? (live ? modelOf(live.thread.session.config) : null) ?? record.model ?? ''
+    const account = this.deps.agents.has(record.agentId)
+      ? (this.deps.agents.status(record.agentId).account ?? null)
+      : null
+    return JSON.stringify({
+      agentId: record.agentId,
+      providerId: provider?.providerId ?? '',
+      protocol: provider?.protocol ?? '',
+      model,
+      account,
+    })
+  }
+
+  private stockHistoryQueryFingerprint(query: StockHistoryQuery): string {
+    return JSON.stringify({
+      stock: (query.stock ?? '').trim().toLowerCase(),
+      tradeDate: (query.tradeDate ?? '').trim(),
+      phase: query.phase ?? '',
+      sessionId: (query.sessionId ?? '').trim(),
+    })
+  }
+
+  private stockHistoryGrantKey(callerId: string, targetId: string): string {
+    return `${callerId}\n${targetId}`
+  }
+
+  private stockHistoryTurnKey(live: Live): string {
+    return live.turn?.entryId ?? 'idle'
+  }
+
+  private clearStockHistoryTurnState(callerId: string): void {
+    for (const [grantId, page] of this.stockHistoryOncePages) {
+      if (page.callerId === callerId) this.stockHistoryOncePages.delete(grantId)
+    }
+    const prefix = `${callerId}\n`
+    for (const key of [...this.stockHistoryDeniedInTurn]) {
+      if (key.startsWith(prefix)) this.stockHistoryDeniedInTurn.delete(key)
+    }
+  }
+
+  private revokeStockHistoryEntryCards(
+    callerId: string,
+    targetIds: ReadonlySet<string> | null,
+    reason: StockHistoryRevokedReason,
+    entryId?: string,
+  ): void {
+    const live = this.live.get(callerId)
+    if (!live) return
+    const patches = threadEntries(live.thread)
+      .filter((entry) => {
+        if (entry.kind !== 'stock_history_access') return false
+        if (entry.decision !== 'session' || entry.revoked) return false
+        if (entryId && entry.id !== entryId) return false
+        if (targetIds && (!entry.selectedSessionId || !targetIds.has(entry.selectedSessionId))) {
+          return false
+        }
+        return true
+      })
+      .map((entry) => ({
+        op: 'entry.update' as const,
+        id: entry.id,
+        changes: { revoked: true as const, revokedReason: reason },
+      }))
+    if (patches.length > 0) this.emit(live, patches)
+  }
+
+  private revokeAllStockHistoryGrants(callerId: string, reason: StockHistoryRevokedReason): void {
+    const revokedTargets = new Set<string>()
+    for (const [key, grant] of [...this.stockHistoryGrants]) {
+      if (grant.callerId !== callerId) continue
+      this.stockHistoryGrants.delete(key)
+      revokedTargets.add(grant.targetId)
+    }
+    for (const [grantId, page] of [...this.stockHistoryOncePages]) {
+      if (page.callerId === callerId) this.stockHistoryOncePages.delete(grantId)
+    }
+    if (revokedTargets.size > 0) {
+      this.revokeStockHistoryEntryCards(callerId, revokedTargets, reason)
+    }
+  }
+
+  private revokeStockHistoryGrantsTargeting(
+    targetId: string,
+    reason: StockHistoryRevokedReason,
+  ): void {
+    const affectedCallers = new Set<string>()
+    for (const [key, grant] of [...this.stockHistoryGrants]) {
+      if (grant.targetId !== targetId) continue
+      this.stockHistoryGrants.delete(key)
+      affectedCallers.add(grant.callerId)
+    }
+    for (const [grantId, page] of [...this.stockHistoryOncePages]) {
+      if (page.targetId === targetId) this.stockHistoryOncePages.delete(grantId)
+    }
+    const targetSet = new Set([targetId])
+    for (const callerId of affectedCallers) {
+      this.revokeStockHistoryEntryCards(callerId, targetSet, reason)
+    }
+  }
+
+  hasStockHistoryGrant(callerId: string, targetId: string): boolean {
+    const key = this.stockHistoryGrantKey(callerId, targetId)
+    const grant = this.stockHistoryGrants.get(key)
+    if (!grant) return false
+    const live = this.live.get(callerId)
+    const callerRecord = live?.record ?? this.records.get(callerId)
+    if (!live || !callerRecord || live.closing || live.removing) {
+      this.stockHistoryGrants.delete(key)
+      this.revokeStockHistoryEntryCards(callerId, new Set([targetId]), 'caller_closed')
+      return false
+    }
+    const targetRecord = this.live.get(targetId)?.record ?? this.records.get(targetId)
+    if (!targetRecord) {
+      this.stockHistoryGrants.delete(key)
+      this.revokeStockHistoryEntryCards(callerId, new Set([targetId]), 'target_deleted')
+      return false
+    }
+    if (targetRecord.archivedAt !== undefined) {
+      this.stockHistoryGrants.delete(key)
+      this.revokeStockHistoryEntryCards(callerId, new Set([targetId]), 'target_archived')
+      return false
+    }
+    const currentIdentity = this.stockHistoryModelIdentity(callerRecord, live)
+    if (currentIdentity !== grant.modelIdentity) {
+      this.stockHistoryGrants.delete(key)
+      this.revokeStockHistoryEntryCards(callerId, new Set([targetId]), 'model_changed')
+      return false
+    }
+    return true
+  }
+
+  issueStockHistoryOncePage(callerId: string, targetId: string): string {
+    const live = this.live.get(callerId)
+    const callerRecord = live?.record ?? this.records.get(callerId)
+    const grantId = `shg-${randomUUID()}`
+    this.stockHistoryOncePages.set(grantId, {
+      callerId,
+      targetId,
+      modelIdentity: callerRecord ? this.stockHistoryModelIdentity(callerRecord, live) : '',
+      remainingPages: STOCK_HISTORY_ONCE_MAX_PAGES - 1,
+      turnKey: live ? this.stockHistoryTurnKey(live) : 'idle',
+    })
+    return grantId
+  }
+
+  consumeStockHistoryOncePage(
+    callerId: string,
+    grantId: string,
+  ): { targetId: string; remainingPages: number } | null {
+    const page = this.stockHistoryOncePages.get(grantId)
+    if (!page || page.callerId !== callerId) return null
+    const live = this.live.get(callerId)
+    const callerRecord = live?.record ?? this.records.get(callerId)
+    if (!live || !callerRecord || live.closing || live.removing) {
+      this.stockHistoryOncePages.delete(grantId)
+      return null
+    }
+    if (page.turnKey !== this.stockHistoryTurnKey(live)) {
+      this.stockHistoryOncePages.delete(grantId)
+      return null
+    }
+    if (page.modelIdentity !== this.stockHistoryModelIdentity(callerRecord, live)) {
+      this.stockHistoryOncePages.delete(grantId)
+      return null
+    }
+    const targetRecord = this.live.get(page.targetId)?.record ?? this.records.get(page.targetId)
+    if (!targetRecord || targetRecord.archivedAt !== undefined) {
+      this.stockHistoryOncePages.delete(grantId)
+      return null
+    }
+    if (page.remainingPages <= 0) {
+      this.stockHistoryOncePages.delete(grantId)
+      return null
+    }
+    page.remainingPages -= 1
+    const remaining = page.remainingPages
+    if (remaining <= 0) this.stockHistoryOncePages.delete(grantId)
+    return { targetId: page.targetId, remainingPages: remaining }
+  }
+
+  dropStockHistoryOncePage(callerId: string, grantId: string): void {
+    const page = this.stockHistoryOncePages.get(grantId)
+    if (page && page.callerId === callerId) this.stockHistoryOncePages.delete(grantId)
+  }
+
+  private normalizeStockToken(raw: string): string {
+    return raw.trim().toLowerCase().replace(/\s+/g, '')
+  }
+
+  private bareStockCode(raw: string): string | null {
+    const m = /(?:^|[^0-9])(\d{6})(?:$|[^0-9])/.exec(raw)
+    return m ? m[1]! : null
+  }
+
+  private async buildStockHistoryCandidate(
+    rec: SessionRecord,
+    stockCache: Map<string, Awaited<ReturnType<typeof readCurrentStock>>>,
+  ): Promise<StockHistoryCandidate | null> {
+    if (rec.archivedAt !== undefined || rec.origin === 'subagent' || rec.scratch) return null
+    const live = this.live.get(rec.id)
+    if (live?.prepared) return null
+    const isStock = await this.isStockSessionRecord(rec)
+    if (!isStock) return null
+    let stock = stockCache.get(rec.projectPath)
+    if (stock === undefined) {
+      stock = await readCurrentStock(rec.projectPath, new Date(this.now()))
+      stockCache.set(rec.projectPath, stock)
+    }
+    const symbol = stock?.meta.symbol
+    const stockName = stock?.meta.name
+    const folderName = rec.projectPath.split(/[\\/]/).filter(Boolean).pop() ?? rec.projectPath
+    const stockLabel =
+      stockName && symbol ? `${stockName} (${symbol})` : stockName || symbol || folderName
+    const createdAt = rec.createdAt || rec.updatedAt
+    const { tradeDate, phase } = resolveStockSessionAttribution(rec.stockSessionDate, createdAt)
+    const turnCount = live
+      ? live.thread.order.filter((id) => live.thread.byId[id]?.kind === 'user').length
+      : rec.lastTurn
+        ? 1
+        : 0
+    const rawSummary = rec.stockMemory?.text?.trim()
+    const summary = rawSummary ? rawSummary.slice(0, 120) : undefined
+    return {
+      sessionId: rec.id,
+      title: rec.title?.trim() || stockLabel,
+      stockLabel,
+      ...(symbol ? { symbol } : {}),
+      tradeDate,
+      phase,
+      updatedAt: rec.updatedAt,
+      turnCount,
+      ...(summary ? { summary } : {}),
+    }
+  }
+
+  async stockHistoryCandidateOf(targetId: string): Promise<StockHistoryCandidate | null> {
+    const rec = this.live.get(targetId)?.record ?? this.records.get(targetId)
+    if (!rec) return null
+    return this.buildStockHistoryCandidate(rec, new Map())
+  }
+
+  async findStockHistoryCandidates(
+    callerId: string,
+    query: StockHistoryQuery,
+  ): Promise<StockHistoryCandidate[]> {
+    const stockQuery = (query.stock ?? '').trim()
+    const tradeDateQuery = (query.tradeDate ?? '').trim()
+    const phaseQuery = query.phase
+    const sessionIdQuery = (query.sessionId ?? '').trim()
+    if (!stockQuery && !tradeDateQuery && !phaseQuery && !sessionIdQuery) return []
+
+    const stockCache = new Map<string, Awaited<ReturnType<typeof readCurrentStock>>>()
+    if (sessionIdQuery) {
+      if (sessionIdQuery === callerId) return []
+      const rec = this.live.get(sessionIdQuery)?.record ?? this.records.get(sessionIdQuery)
+      if (!rec) return []
+      const candidate = await this.buildStockHistoryCandidate(rec, stockCache)
+      return candidate ? [candidate] : []
+    }
+
+    const normStock = this.normalizeStockToken(stockQuery)
+    const queryCode = this.bareStockCode(stockQuery)
+    const seenIds = new Set<string>()
+    const out: StockHistoryCandidate[] = []
+    for (const rawRec of this.allRecords()) {
+      if (rawRec.id === callerId || seenIds.has(rawRec.id)) continue
+      seenIds.add(rawRec.id)
+      const rec = this.live.get(rawRec.id)?.record ?? rawRec
+      if (rec.archivedAt !== undefined || rec.origin === 'subagent' || rec.scratch) continue
+      if (this.live.get(rec.id)?.prepared) continue
+      const candidate = await this.buildStockHistoryCandidate(rec, stockCache)
+      if (!candidate) continue
+      if (tradeDateQuery && candidate.tradeDate !== tradeDateQuery) continue
+      if (phaseQuery && candidate.phase !== phaseQuery) continue
+      if (normStock) {
+        const folderName = rec.projectPath.split(/[\\/]/).filter(Boolean).pop() ?? ''
+        const haystack = this.normalizeStockToken(
+          `${candidate.symbol ?? ''} ${candidate.stockLabel} ${candidate.title} ${folderName}`,
+        )
+        const codeMatches =
+          queryCode !== null &&
+          candidate.symbol !== undefined &&
+          this.bareStockCode(candidate.symbol) === queryCode
+        if (!codeMatches && !haystack.includes(normStock)) continue
+      }
+      out.push(candidate)
+    }
+    return out.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 20)
+  }
+
+  async searchStockHistoryCandidates(
+    sessionId: string,
+    query: StockHistoryQuery,
+  ): Promise<StockHistoryCandidate[]> {
+    this.recordOf(sessionId)
+    return this.findStockHistoryCandidates(sessionId, query)
+  }
+
+  private settleStockHistoryWait(
+    sessionId: string,
+    entryId: string,
+    decision: StockHistoryAnswer,
+    result: StockHistoryRequestResult,
+    selectedSessionId?: string,
+    addedCandidate?: StockHistoryCandidate,
+  ): void {
+    const wait = this.stockHistoryWaits.get(entryId)
+    if (wait) {
+      this.stockHistoryWaits.delete(entryId)
+      clearTimeout(wait.timer)
+    }
+    const live = this.live.get(sessionId)
+    if (live) {
+      live.stockHistoryRequests.delete(entryId)
+      const entry = live.thread.byId[entryId]
+      if (entry?.kind === 'stock_history_access' && entry.decision === null) {
+        const candidatesPatch = addedCandidate
+          ? {
+              candidates: entry.candidates.some((c) => c.sessionId === addedCandidate.sessionId)
+                ? entry.candidates.map((c) =>
+                    c.sessionId === addedCandidate.sessionId ? addedCandidate : c,
+                  )
+                : [...entry.candidates, addedCandidate],
+            }
+          : {}
+        this.emit(live, [
+          {
+            op: 'entry.update',
+            id: entryId,
+            changes: {
+              decision,
+              ...(selectedSessionId ? { selectedSessionId } : {}),
+              ...candidatesPatch,
+            },
+          },
+        ])
+      }
+      this.stopWaiting(live)
+      this.touch(live.id)
+      this.updateBadge()
+    }
+    wait?.resolve(result)
+  }
+
+  async requestStockHistoryAccess(
+    callerId: string,
+    query: StockHistoryQuery,
+    signal?: AbortSignal,
+  ): Promise<StockHistoryRequestResult> {
+    const live = this.live.get(callerId)
+    if (!live || live.closing || live.removing) return { status: 'cancelled' }
+    if (signal?.aborted) return { status: 'cancelled' }
+    if (!(await this.isStockSessionRecord(live.record))) return { status: 'denied' }
+
+    const turnKey = this.stockHistoryTurnKey(live)
+    const fingerprint = this.stockHistoryQueryFingerprint(query)
+    if (this.stockHistoryDeniedInTurn.has(`${callerId}\n${turnKey}\n${fingerprint}`)) {
+      return { status: 'denied_in_turn' }
+    }
+
+    if (query.sessionId && this.hasStockHistoryGrant(callerId, query.sessionId)) {
+      const candidate = await this.stockHistoryCandidateOf(query.sessionId)
+      if (candidate) {
+        return { status: 'granted', decision: 'session', targetId: query.sessionId, candidate }
+      }
+    }
+
+    const candidates = await this.findStockHistoryCandidates(callerId, query)
+    if (signal?.aborted || live.closing || live.removing) return { status: 'cancelled' }
+    if (candidates.length === 1 && this.hasStockHistoryGrant(callerId, candidates[0]!.sessionId)) {
+      const only = candidates[0]!
+      return { status: 'granted', decision: 'session', targetId: only.sessionId, candidate: only }
+    }
+
+    const waitMs = this.deps.stockHistoryWaitMs ?? STOCK_HISTORY_WAIT_MS
+    const entry: StockHistoryAccessEntry = {
+      kind: 'stock_history_access',
+      id: this.nextId(live),
+      query: { ...query },
+      candidates,
+      decision: null,
+      expiresAt: Date.now() + waitMs,
+      after: agentEntryBefore(live.thread),
+    }
+    live.stockHistoryRequests.set(entry.id, entry.id)
+    this.emit(live, [{ op: 'entry.add', entry }])
+    const status = live.thread.session.status
+    if (status === 'running' || status === 'ready') {
+      this.update(live, { status: 'awaiting_permission' })
+    }
+    this.touch(live.id)
+    this.updateBadge()
+    this.deps.events.attention(
+      live.id,
+      'permission',
+      this.titleOf(live),
+      query.stock
+        ? `Historical session read request: ${query.stock}`
+        : 'Historical session read request',
+      { id: entry.id },
+    )
+
+    return new Promise<StockHistoryRequestResult>((resolve) => {
+      const onAbort = (): void => {
+        this.settleStockHistoryWait(callerId, entry.id, 'cancelled', { status: 'cancelled' })
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', onAbort)
+        this.settleStockHistoryWait(callerId, entry.id, 'timeout', { status: 'timeout' })
+      }, waitMs)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.stockHistoryWaits.set(entry.id, {
+        callerId,
+        entryId: entry.id,
+        timer,
+        resolve: (outcome) => {
+          signal?.removeEventListener('abort', onAbort)
+          resolve(outcome)
+        },
+      })
+    })
+  }
+
+  async answerStockHistory(
+    sessionId: string,
+    entryId: string,
+    decision: StockHistoryDecision,
+    targetSessionId?: string,
+  ): Promise<void> {
+    this.recordOf(sessionId)
+    const live = this.live.get(sessionId)
+    const entry = live?.thread.byId[entryId]
+    if (!live || entry?.kind !== 'stock_history_access') {
+      throw notFound('Stock history request not found')
+    }
+    if (entry.decision !== null || !this.stockHistoryWaits.has(entryId)) {
+      throw new HostError('not_found', 'Stock history request already answered', {
+        reason: ALREADY_ANSWERED,
+        device: null,
+      })
+    }
+    if (decision === 'deny') {
+      const turnKey = this.stockHistoryTurnKey(live)
+      const fingerprint = this.stockHistoryQueryFingerprint(entry.query)
+      this.stockHistoryDeniedInTurn.add(`${sessionId}\n${turnKey}\n${fingerprint}`)
+      this.settleStockHistoryWait(sessionId, entryId, 'deny', {
+        status: entry.candidates.length === 0 ? 'no_match' : 'denied',
+      })
+      return
+    }
+    const chosenId =
+      targetSessionId ??
+      (entry.candidates.length === 1 ? entry.candidates[0]!.sessionId : undefined)
+    if (!chosenId) {
+      throw invalidParams('Select one historical session to authorize')
+    }
+    if (chosenId === sessionId) {
+      throw invalidParams('Cannot authorize reading the current session as history')
+    }
+    const candidate = await this.stockHistoryCandidateOf(chosenId)
+    if (!candidate) {
+      throw notFound('Selected historical session is no longer available')
+    }
+    if (entry.decision !== null || !this.stockHistoryWaits.has(entryId)) {
+      throw new HostError('not_found', 'Stock history request already answered', {
+        reason: ALREADY_ANSWERED,
+        device: null,
+      })
+    }
+    if (decision === 'once') {
+      const grantId = this.issueStockHistoryOncePage(sessionId, chosenId)
+      this.settleStockHistoryWait(
+        sessionId,
+        entryId,
+        'once',
+        { status: 'granted', decision: 'once', targetId: chosenId, candidate, grantId },
+        chosenId,
+        candidate,
+      )
+      return
+    }
+    const modelIdentity = this.stockHistoryModelIdentity(live.record, live)
+    this.stockHistoryGrants.set(this.stockHistoryGrantKey(sessionId, chosenId), {
+      callerId: sessionId,
+      targetId: chosenId,
+      entryId,
+      modelIdentity,
+      grantedAt: this.now(),
+    })
+    this.settleStockHistoryWait(
+      sessionId,
+      entryId,
+      'session',
+      { status: 'granted', decision: 'session', targetId: chosenId, candidate },
+      chosenId,
+      candidate,
+    )
+  }
+
+  revokeStockHistoryGrant(
+    sessionId: string,
+    opts?: { targetSessionId?: string; entryId?: string },
+  ): void {
+    this.recordOf(sessionId)
+    if (opts?.targetSessionId) {
+      this.stockHistoryGrants.delete(this.stockHistoryGrantKey(sessionId, opts.targetSessionId))
+      for (const [grantId, page] of [...this.stockHistoryOncePages]) {
+        if (page.callerId === sessionId && page.targetId === opts.targetSessionId) {
+          this.stockHistoryOncePages.delete(grantId)
+        }
+      }
+      this.revokeStockHistoryEntryCards(
+        sessionId,
+        new Set([opts.targetSessionId]),
+        'user',
+        opts.entryId,
+      )
+      return
+    }
+    if (opts?.entryId) {
+      const live = this.live.get(sessionId)
+      const entry = live?.thread.byId[opts.entryId]
+      if (entry?.kind === 'stock_history_access' && entry.selectedSessionId) {
+        this.stockHistoryGrants.delete(
+          this.stockHistoryGrantKey(sessionId, entry.selectedSessionId),
+        )
+        this.revokeStockHistoryEntryCards(
+          sessionId,
+          new Set([entry.selectedSessionId]),
+          'user',
+          opts.entryId,
+        )
+        return
+      }
+    }
+    this.revokeAllStockHistoryGrants(sessionId, 'user')
+  }
+
+  revokeStockHistoryByProvider(providerId: string): void {
+    const affected = new Set<string>()
+    for (const [key, grant] of [...this.stockHistoryGrants]) {
+      const rec = this.live.get(grant.callerId)?.record ?? this.records.get(grant.callerId)
+      if (rec?.provider?.providerId !== providerId) continue
+      this.stockHistoryGrants.delete(key)
+      affected.add(grant.callerId)
+    }
+    for (const [grantId, page] of [...this.stockHistoryOncePages]) {
+      const rec = this.live.get(page.callerId)?.record ?? this.records.get(page.callerId)
+      if (rec?.provider?.providerId !== providerId) continue
+      this.stockHistoryOncePages.delete(grantId)
+    }
+    for (const callerId of affected) {
+      this.revokeStockHistoryEntryCards(callerId, null, 'provider_changed')
+    }
   }
 
   /** Full access let the agent use a terminal the user opened without asking: the thread says so. */
@@ -6330,6 +7324,7 @@ export class SessionManager {
       live.workRequests.size +
       activeOrigins +
       live.fileAccessRequests.size +
+      live.stockHistoryRequests.size +
       (live.ask ? 1 : 0)
     )
   }
@@ -6341,6 +7336,7 @@ export class SessionManager {
       ...[...live.workRequests.values()].map(({ entryId }) => entryId),
       ...this.activeOriginEntryIds(live, now),
       ...live.fileAccessRequests.values(),
+      ...live.stockHistoryRequests.values(),
       ...(live.ask ? [live.ask.entryId] : []),
     ])
     const at = (id: string): number => live.positions.get(id) ?? Number.MAX_SAFE_INTEGER
@@ -6364,6 +7360,7 @@ export class SessionManager {
       ...live.workRequests.keys(),
       ...this.activeOriginEntryIds(live, now),
       ...live.fileAccessRequests.values(),
+      ...live.stockHistoryRequests.values(),
       ...(live.ask ? [live.ask.entryId] : []),
     ]
   }
@@ -6374,6 +7371,7 @@ export class SessionManager {
       ...live.workRequests.keys(),
       ...this.activeOriginEntryIds(live, now),
       ...live.fileAccessRequests.values(),
+      ...live.stockHistoryRequests.values(),
       ...(live.ask ? [live.ask.entryId] : []),
     ]
   }
@@ -10246,7 +11244,7 @@ export class SessionManager {
         record.archivedAt != null ||
         record.scratch ||
         !this.records.has(id) ||
-        record.projectPath !== path
+        (record.projectPath !== path && !samePath(record.projectPath, path, this.deps.platform))
       )
         throw invalidParams('Invalid stock conversation')
       return record
@@ -10274,7 +11272,50 @@ export class SessionManager {
       delete record.stockMemory
       delete record.stockMemoryRevision
     }
+    const live = this.live.get(id)
+    if (live?.stockFailure) {
+      delete live.stockFailure.memoryRevision
+      if (
+        !live.stockFailure.profileKey &&
+        !live.stockFailure.profileReadFailed &&
+        !live.stockFailure.memoryRevision
+      ) {
+        live.stockFailure = undefined
+      }
+    }
     this.saveRecord(id)
+  }
+
+  setStockSessionDate(id: string, meta: StockSessionDateMeta): void {
+    const record = this.recordOf(id)
+    if (record.origin === 'subagent' || record.scratch) {
+      throw invalidParams('Stock session date can only be set on top-level project sessions.')
+    }
+    const next: StockSessionDateMeta = {}
+    if (meta.tradeDate !== undefined) {
+      if (!isValidTradeDate(meta.tradeDate)) {
+        throw invalidParams('Invalid tradeDate')
+      }
+      next.tradeDate = meta.tradeDate
+    }
+    if (meta.phase !== undefined) {
+      if (!isStockSessionPhase(meta.phase)) {
+        throw invalidParams('Invalid phase')
+      }
+      next.phase = meta.phase
+    }
+    if (next.tradeDate === undefined && next.phase === undefined) {
+      throw invalidParams('Session date metadata must include tradeDate or phase.')
+    }
+    if (
+      record.stockSessionDate?.tradeDate === next.tradeDate &&
+      record.stockSessionDate?.phase === next.phase
+    ) {
+      return
+    }
+    record.stockSessionDate = next
+    this.saveRecord(id)
+    this.touch(id)
   }
 
   async summarizeStock(path: string, ids: string[], correction?: string) {
@@ -10457,6 +11498,7 @@ export class SessionManager {
       lateCards: new Set(),
       originsAnswered: new Map(),
       fileAccessRequests: new Map(),
+      stockHistoryRequests: new Map(),
       ask: null,
       waitingSince: new Map(),
       activity: new ToolActivity(),
@@ -10588,8 +11630,9 @@ export class SessionManager {
       live.connection.unregister(live.record.acpSessionId, live.target)
     }
     live.connection = connection
-    live.failedStockRevision = undefined
-    live.stockContext = undefined
+    if (live.record.stockDelivery && !this.activeStockDelivery(live.record, live)) {
+      this.invalidateStockDelivery(live, { save: live.saved })
+    }
     this.syncIdleRelease()
     connection.register(live.record.acpSessionId, live.target)
     this.syncPromptSuggestionsPaused(live)
@@ -10642,17 +11685,30 @@ export class SessionManager {
     }
     const skills = (await this.deps.skills?.(record, reached)) ?? {}
     // 同一 acpSessionId 重连时字节级复用首次附着冻结的静态前缀快照，防止动态 memory / botContext 变动击穿提示词缓存。
-    const frozen =
+    const rawFrozen =
       !options?.freshPrefix &&
       record.acpSessionId !== '' &&
       record.promptPrefixSnapshot?.acpSessionId === record.acpSessionId
         ? record.promptPrefixSnapshot
         : null
+    const skipDiskProbe =
+      !this.deps.memory?.enabled &&
+      !rawFrozen?.memory &&
+      record.origin !== 'user' &&
+      record.origin !== 'subagent'
+    const stockWorkspace = await this.isStockSessionRecord(record, { skipDiskProbe })
+    const frozen =
+      rawFrozen &&
+      (!stockWorkspace ||
+        (rawFrozen.stockIsolated === true &&
+          !(rawFrozen.memory?.text.includes('Project memory (') ?? false)))
+        ? rawFrozen
+        : null
     const memory = frozen
       ? frozen.memory
         ? { text: frozen.memory.text }
         : null
-      : await this.memoryFor(sessionId, record, reached)
+      : await this.memoryFor(sessionId, record, reached, stockWorkspace)
     const role = record.role ? roleBlock(record.role.title, record.role.instructions) : null
     const workspace = sessionWorkspace(record, this.deps.platform)
     const workspacePrompt = this.workspacePromptFor(record, runtime, workspace)
@@ -10720,6 +11776,7 @@ export class SessionManager {
       ...(record.branchLeafId !== undefined ? { branchLeafId: record.branchLeafId } : {}),
       ...(providerLaunch ? { providerLaunch } : {}),
       ...(officialProviderIsolation ? { officialProviderIsolation: true } : {}),
+      ...(stockWorkspace ? { stockIsolated: true as const } : {}),
       ...(record.origin === 'routine' ||
       record.origin === 'task' ||
       record.origin === 'bot_work' ||
@@ -10818,9 +11875,28 @@ export class SessionManager {
     sessionId: string,
     record: SessionRecord,
     tools: boolean,
+    knownStockWorkspace?: boolean,
   ): Promise<SessionMemory | null> {
     const memory = this.deps.memory
     if (!memory?.enabled) return null
+    const stockWorkspace = knownStockWorkspace ?? (await this.isStockSessionRecord(record))
+    if (stockWorkspace) {
+      try {
+        const text = await memory.index(
+          null,
+          tools,
+          record.origin === 'bot_main' || Boolean(record.bot),
+          true,
+        )
+        return { text }
+      } catch (error) {
+        this.deps.diagnostics.log(
+          'warn',
+          `Could not read Kettu's memory for ${sessionId}: ${(error as Error).message}`,
+        )
+        return null
+      }
+    }
     const project = this.deps.projects.find(record.projectPath)?.path ?? null
     try {
       const text = await memory.index(
@@ -11584,7 +12660,7 @@ export class SessionManager {
     }
     // A compacted context lost what went ahead of a prompt, so the next prompt sends it again.
     if (!live.replaying && output.patches.some((patch) => compacted(live.thread, patch))) {
-      live.stockContext = undefined
+      this.invalidateStockDelivery(live, { save: false, touch: true })
       live.compactedSinceBaseline = true
       // 压缩完成后标记 Bot 主对话上下文为脏，确保下一轮自动重新注入角色、记忆目录与活跃工作摘要，防止失忆。
       if (live.record.origin === 'bot_main') {
@@ -11595,7 +12671,10 @@ export class SessionManager {
         delete live.record.promptPrefixSnapshot
         this.save(live)
       }
-      if (live.turn) live.turn.cacheCheck.compacted = true
+      if (live.turn) {
+        live.turn.cacheCheck.compacted = true
+        live.turn.compactedDuringTurn = true
+      }
       const compactedAt = output.patches.findLastIndex((patch) => compacted(live.thread, patch))
       const hasPostCompactionUsage = output.patches
         .slice(compactedAt + 1)
@@ -12697,12 +13776,21 @@ export class SessionManager {
       params.provider,
       params.options,
     )
+    const stockWorkspace =
+      !isScratch &&
+      !params.bot &&
+      (Boolean(params.stockMemory) ||
+        (params.parentId !== undefined && this.isKnownStockSessionId(params.parentId)) ||
+        (params.startedBy !== undefined && this.isKnownStockSessionId(params.startedBy)) ||
+        (await this.isStockWorkspacePath(projectPath)))
+    if (stockWorkspace) this.rememberStockDir(projectPath)
     const record: SessionRecord = {
       id: randomUUID(),
       agentId: params.agentId,
       acpSessionId: '',
       projectPath,
       ...(isScratch ? { scratch: true as const } : {}),
+      ...(stockWorkspace ? { stockWorkspace: true as const } : {}),
       ...(projectOwner ? { projectOwner } : {}),
       ...(folders && folders.length > 1 ? { folders: [...folders] } : {}),
       ...(worktree ? { worktree } : {}),
@@ -13315,12 +14403,18 @@ export class SessionManager {
       params.provider,
       params.options,
     )
+    const stockWorkspace =
+      !isScratch &&
+      ((params.parentId !== undefined && this.isKnownStockSessionId(params.parentId)) ||
+        (await this.isStockWorkspacePath(projectPath)))
+    if (stockWorkspace) this.rememberStockDir(projectPath)
     const record: SessionRecord = {
       id: randomUUID(),
       agentId: params.agentId,
       acpSessionId: '',
       projectPath,
       ...(isScratch ? { scratch: true as const } : {}),
+      ...(stockWorkspace ? { stockWorkspace: true as const } : {}),
       ...(projectOwner ? { projectOwner } : {}),
       ...(folders && folders.length > 1 ? { folders: [...folders] } : {}),
       ...(worktree ? { worktree } : {}),
@@ -13741,6 +14835,12 @@ export class SessionManager {
           return null
         }
         if (live.record.worktree?.removed !== undefined) return null
+      }
+      if (
+        (await this.isStockSessionRecord(live.record)) &&
+        live.record.promptPrefixSnapshot?.stockIsolated !== true
+      ) {
+        return null
       }
       if (params.stockMemory) {
         this.stockSources(live.record.projectPath, params.stockMemory.ids)
@@ -15650,6 +16750,7 @@ export class SessionManager {
     const waits: Promise<void>[] = []
     for (const live of [...this.live.values()]) {
       if (live.record.agentId !== agentId || live.record.origin === 'subagent') continue
+      this.revokeAllStockHistoryGrants(live.id, 'account_changed')
       if (live.prepared) {
         waits.push(this.dropPrepared(live).catch(() => {}))
         continue
@@ -17534,6 +18635,7 @@ export class SessionManager {
       ...(supportsSystemPromptAppend
         ? { systemPromptAppend: attach.systemPromptAppend ?? null }
         : {}),
+      ...(attach.stockIsolated ? { stockIsolated: true as const } : {}),
     }
   }
 
@@ -17591,6 +18693,7 @@ export class SessionManager {
     cwd?: string,
   ): Promise<ConfigOption[]> {
     delete live.record.promptPrefixSnapshot
+    this.invalidateStockDelivery(live, { save: false, touch: true })
     const setup = await connection.newSession(cwd ?? (await this.cwdOf(live)), attach)
     live.record.acpSessionId = setup.sessionId
     this.noteSystemPrompt(live.record, attach, setup.sessionId, runtime)
@@ -18230,8 +19333,11 @@ export class SessionManager {
       live.record.explicitOfficial = true
     }
     if (prevPid !== nextPid || prev?.model !== provider?.model) {
-      live.failedStockRevision = undefined
-      live.stockContext = undefined
+      this.invalidateStockDelivery(live, { save: false, touch: true })
+      this.revokeAllStockHistoryGrants(
+        live.id,
+        prevPid !== nextPid ? 'provider_changed' : 'model_changed',
+      )
       delete live.record.cache
       live.lastCacheSample = null
     }
@@ -18465,6 +19571,8 @@ export class SessionManager {
     live.contextOverflowCompactTried = false
     live.contextOverflowNoticeShown = false
     live.lastBreakdown = null
+    this.invalidateStockDelivery(live, { save: false, touch: true })
+    this.revokeAllStockHistoryGrants(live.id, 'provider_changed')
     delete live.record.cache
     this.update(live, {
       agentId,
@@ -18505,8 +19613,6 @@ export class SessionManager {
 
   /** Closes the agent's own session of a live session that stays, as a release would. */
   private async letGo(live: Live): Promise<void> {
-    live.stockContext = undefined
-    live.failedStockRevision = undefined
     const { connection } = live
     const { agentId, acpSessionId } = live.record
     if (live.contextTimer) clearTimeout(live.contextTimer)
@@ -19302,8 +20408,24 @@ export class SessionManager {
           ? await this.botMainContextFor(live.id, live.record)
           : null
       const stockUpdate =
-        isUserMessage && !opensWithCommand(resolved.wire) ? await this.stockUpdate(live) : null
+        live.record.origin === 'user' &&
+        isUserMessage &&
+        !opensWithCommand(resolved.wire) &&
+        live.turn &&
+        !live.turn.ended &&
+        live.turn.autoCompact === undefined
+          ? await this.stockUpdate(
+              live,
+              null,
+              live.turn.pendingStock?.latestState ??
+                this.activeStockDelivery(live.record, live)?.state,
+            )
+          : null
       if (!live.turn || live.turn.ended || !live.connection) return queueAtFront()
+      const steerTurn = live.turn
+      const steerConn = live.connection
+      const steerSession = live.record.acpSessionId
+      const steerMemoryRevision = live.record.stockMemoryRevision
       // Ensure the prior reply segment is closed before starting the new user turn.
       if (live.turn && !live.turn.ended && !live.turn.settledByWait) {
         this.emitWaitingTurnEnd(live, live.turn, this.now())
@@ -19319,7 +20441,9 @@ export class SessionManager {
       }
       const outcome = await live.connection.steer(live.record.acpSessionId, steerWire)
       if (outcome === 'promptRequired') return queueAtFront()
-      if (stockUpdate) live.stockContext = stockUpdate.state
+      if (stockUpdate && !steerTurn.ended && live.turn === steerTurn) {
+        this.mergePendingStock(steerTurn, steerConn, steerSession, stockUpdate, steerMemoryRevision)
+      }
       if (botContext) this.dirtyBotContextSessions.delete(live.id)
       const now = this.now()
       // A follow-up sent while idle waiting on background work begins a new turn rather than
@@ -19541,10 +20665,26 @@ export class SessionManager {
         ? await this.botMainContextFor(live.id, live.record)
         : null
     const stockUpdate =
-      isUserMessage && !opensWithCommand(resolved.wire) ? await this.stockUpdate(live) : null
+      live.record.origin === 'user' &&
+      isUserMessage &&
+      !opensWithCommand(resolved.wire) &&
+      live.turn &&
+      !live.turn.ended &&
+      live.turn.autoCompact === undefined
+        ? await this.stockUpdate(
+            live,
+            null,
+            live.turn.pendingStock?.latestState ??
+              this.activeStockDelivery(live.record, live)?.state,
+          )
+        : null
     if (!live.turn || live.turn.ended || !live.connection) {
       throw new HostError('busy', t('session.noTurn'))
     }
+    const steerTurn = live.turn
+    const steerConn = live.connection
+    const steerSession = live.record.acpSessionId
+    const steerMemoryRevision = live.record.stockMemoryRevision
     if (fromWaiting && live.turn && !live.turn.ended && !live.turn.settledByWait) {
       this.emitWaitingTurnEnd(live, live.turn, this.now())
     }
@@ -19561,6 +20701,7 @@ export class SessionManager {
     try {
       outcome = await live.connection.steer(live.record.acpSessionId, steerWire)
     } catch (error) {
+      if (stockUpdate) this.failStockAttempt(live, stockUpdate, steerMemoryRevision)
       throw agentError(error)
     }
     const { queue } = live.thread.session
@@ -19570,7 +20711,9 @@ export class SessionManager {
       if (canSend(live.thread.session.status)) this.drainQueue(live)
       return false
     }
-    if (stockUpdate) live.stockContext = stockUpdate.state
+    if (stockUpdate && !steerTurn.ended && live.turn === steerTurn) {
+      this.mergePendingStock(steerTurn, steerConn, steerSession, stockUpdate, steerMemoryRevision)
+    }
     if (botContext) this.dirtyBotContextSessions.delete(live.id)
     const now = this.now()
     const steered: ThreadEntry = {
@@ -19815,7 +20958,9 @@ export class SessionManager {
     if (opening?.kind === 'user' && live.record.origin === 'user') {
       if (
         live.stockWrites &&
-        (live.stockWrites.entryId === entryId || opening.from?.event?.kind === 'retried')
+        (live.stockWrites.entryId === entryId ||
+          opening.from?.event?.kind === 'retried' ||
+          opening.from?.event?.kind === 'resumed')
       ) {
         live.stockWrites.recovering = true
       } else live.stockWrites = { entryId: opening.id, results: new Map(), recovering: false }
@@ -19883,6 +21028,7 @@ export class SessionManager {
       suggestion: null,
       markerSuggestion: null,
       providerTurnId: null,
+      compactedDuringTurn: false,
       cacheCheck: {
         knownExpiredBeforeSend,
         knownTtlBeforeSend: prevExpiry?.ttl ?? null,
@@ -21163,7 +22309,6 @@ export class SessionManager {
     }
     let attempt = 0
     for (;;) {
-      let attemptedMemory: string | undefined
       let connection: AgentConnection
       try {
         if (
@@ -21210,7 +22355,8 @@ export class SessionManager {
           )
           if (turn.ended) return
           this.update(live, { config: next })
-          live.stockContext = undefined
+          this.invalidateStockDelivery(live, { save: false, touch: true })
+          this.revokeAllStockHistoryGrants(live.id, 'model_changed')
           if (modelOf(live.thread.session.config) !== nextModel.model)
             throw invalidParams(t('notice.modelUnavailable'))
           this.persist(live)
@@ -21292,21 +22438,31 @@ export class SessionManager {
             wire = [{ type: 'text', text: `${botMentionGuidance}\n\n` }, ...wire]
           }
         }
+        const isRecoveryResearchEvent =
+          opening?.kind === 'user' &&
+          !opening.approval &&
+          (opening.from?.event?.kind === 'retried' || opening.from?.event?.kind === 'resumed')
         const researchTurn =
-          isUserMessage || (opening?.kind === 'user' && opening.from?.event?.kind === 'retried')
-        const researchConnection = live.connection
+          live.record.origin === 'user' &&
+          !turn.interSession &&
+          turn.autoCompact === undefined &&
+          (isUserMessage || isRecoveryResearchEvent)
+        const researchConnection = connection
         const researchSession = live.record.acpSessionId
-        const previousStockContext = live.stockContext
-        if (
-          researchTurn &&
-          !slash &&
-          previousStockContext?.memoryRevision !== live.record.stockMemoryRevision
-        )
-          attemptedMemory = live.record.stockMemoryRevision
+        const researchMemoryRevision = live.record.stockMemoryRevision
         const stockUpdate =
           researchTurn && !slash ? await this.stockUpdate(live, turn.entryId) : null
         if (turn.ended) return
-        if (stockUpdate) wire = [{ type: 'text', text: stockPreamble(stockUpdate.text) }, ...wire]
+        if (stockUpdate) {
+          this.mergePendingStock(
+            turn,
+            researchConnection,
+            researchSession,
+            stockUpdate,
+            researchMemoryRevision,
+          )
+          wire = [{ type: 'text', text: stockPreamble(stockUpdate.text) }, ...wire]
+        }
         const attached =
           attempt === 0 ? await this.pluginAttachments(live, turn, resolved.wire) : []
         if (turn.ended) return
@@ -21459,31 +22615,31 @@ export class SessionManager {
           !turn.hadOutput &&
           live.record.origin === 'user' &&
           !live.background &&
-          !turn.cacheCheck.compacted &&
+          !turn.compactedDuringTurn &&
           (await readCurrentStock(live.record.projectPath, new Date()))
         ) {
-          if (!turn.ended && live.turn === turn)
+          if (!turn.ended && live.turn === turn) {
+            this.failPendingStock(live, turn)
             this.failTurn(live, turn, new Error(t('notice.emptyReply')))
+          }
           return
         }
         if (turn.ended || live.turn !== turn) return
         if (carry && (result.stopReason === 'end_turn' || turn.hadOutput))
           this.commitCarry(live, carry, turn.entryId)
         if (
-          stockUpdate &&
-          researchConnection === live.connection &&
-          researchSession === live.record.acpSessionId &&
-          previousStockContext === live.stockContext &&
-          !turn.cacheCheck.compacted &&
-          result.stopReason === 'end_turn'
-        )
-          live.stockContext = stockUpdate.state
-        if (
-          attemptedMemory &&
-          live.stockContext?.memoryRevision !== attemptedMemory &&
-          !turn.cacheCheck.compacted
-        )
-          live.failedStockRevision = attemptedMemory
+          result.stopReason === 'end_turn' &&
+          !turn.cancelRequested &&
+          !turn.compactedDuringTurn
+        ) {
+          this.commitPendingStock(live, turn)
+        } else if (
+          result.stopReason !== 'cancelled' &&
+          !turn.cancelRequested &&
+          !turn.compactedDuringTurn
+        ) {
+          this.failPendingStock(live, turn)
+        }
         if (
           (turn.silentStall?.retries ?? 0) > 0 &&
           result.stopReason === 'end_turn' &&
@@ -21506,8 +22662,7 @@ export class SessionManager {
       } catch (error) {
         this.disarmSilentStallTimer(turn)
         if (turn.ended || live.turn !== turn) return
-        if (attemptedMemory && !turn.cacheCheck.compacted)
-          live.failedStockRevision = attemptedMemory
+        this.failPendingStock(live, turn)
         this.failTurn(live, turn, error)
         return
       }
@@ -22578,6 +23733,7 @@ export class SessionManager {
     // When `stop_session` cancelled this turn, preserve an explicit cancelled terminal state even
     // if the agent's prompt response raced and resolved with `end_turn`.
     if (turn.suppressReport) stopReason = 'cancelled'
+    this.clearStockHistoryTurnState(live.id)
     // The prompt Send now chose goes next, whether the stop landed or the turn finished first.
     const chosen = live.sendNext && (stopReason === 'cancelled' || stopReason === 'end_turn')
     const chosenInterSession =
@@ -24075,6 +25231,7 @@ export class SessionManager {
     live.compactedSinceBaseline = false
     live.contextOverflowCompactTried = false
     live.contextOverflowNoticeShown = false
+    this.invalidateStockDelivery(live, { save: false, touch: true })
     this.update(live, { rewound: null, cacheDrop: null })
     this.save(live)
     // A session cut to nothing gets its new one as the turn attaches, which writes it whole.
@@ -24196,6 +25353,7 @@ export class SessionManager {
       live.compactedSinceBaseline = false
       live.contextOverflowCompactTried = false
       live.contextOverflowNoticeShown = false
+      this.invalidateStockDelivery(live, { save: false, touch: true })
       live.lastBreakdown = null
       live.failure = null
       this.stopSuggesting(live.id)
@@ -26270,6 +27428,10 @@ export class SessionManager {
         this.emit(live, [{ op: 'entry.update', id: entryId, changes: { outcome: 'declined' } }])
       }
     }
+    for (const entryId of [...live.stockHistoryRequests.values()]) {
+      this.settleStockHistoryWait(live.id, entryId, 'cancelled', { status: 'cancelled' })
+    }
+    this.clearStockHistoryTurnState(live.id)
     if (!keepNonBlocking) {
       // 兜底收敛未在 origins 中登记的孤儿 bot_target_access 卡片。
       this.reconcileBotTargetAccess(live, { force: 'ended', notify: false, persistNow: false })
@@ -26850,8 +28012,11 @@ export class SessionManager {
           const modelAfter = modelOf(next)
           const modelChanged =
             modelBefore !== null && modelAfter !== null && modelAfter !== modelBefore
+          if (modelChanged || recreated) {
+            this.invalidateStockDelivery(live, { save: false, touch: true })
+            this.revokeAllStockHistoryGrants(live.id, 'model_changed')
+          }
           if (modelChanged) {
-            live.stockContext = undefined
             live.contextRevision++
             live.contextOverflowCompactTried = false
             live.contextOverflowNoticeShown = false
@@ -27256,6 +28421,8 @@ export class SessionManager {
     const all = [...this.descendants(sessionId).filter((item) => !staying.has(item.id)), record]
     for (const item of all) {
       await this.withdrawSessionDecisions(item.id)
+      this.revokeAllStockHistoryGrants(item.id, 'caller_closed')
+      this.revokeStockHistoryGrantsTargeting(item.id, 'target_archived')
     }
     await this.closeAll(all, true)
     let clearedAnyInterrupted = false
@@ -29914,6 +31081,7 @@ export class SessionManager {
       this.reportRun(live, { stopReason: 'cancelled', error: null, usage: null, turn: stopped })
     }
     this.clearPermissions(live, 'cancelled')
+    this.revokeAllStockHistoryGrants(sessionId, 'caller_closed')
     if (kept) this.holdFirst(live)
     const runtime = this.deps.agents.runtime(live.record.agentId)
     if (connection) {
@@ -29971,6 +31139,8 @@ export class SessionManager {
     const all = [...this.descendants(sessionId), record]
     for (const item of all) {
       await this.withdrawSessionDecisions(item.id)
+      this.revokeAllStockHistoryGrants(item.id, 'caller_closed')
+      this.revokeStockHistoryGrantsTargeting(item.id, 'target_deleted')
       this.clearContinueTimer(item.id)
       this.continueRetries.delete(item.id)
     }

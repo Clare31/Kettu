@@ -55,6 +55,7 @@ const TARGETS = {
   unarchive_session: [{ session: 'id' }],
   start_session: ['title'],
   read_session_history: [{ session: 'id' }],
+  request_stock_history: ['stock', 'trade_date'],
   send_message: [{ session: 'id' }],
   stop_session: [{ session: 'id' }],
   request_decision: ['title'],

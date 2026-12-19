@@ -397,6 +397,7 @@ export function settled(entry: ThreadEntry, now?: number): ThreadEntry {
       return entry.status === 'in_progress' ? { ...entry, status: 'cancelled' } : entry
     case 'browser_origin':
     case 'surface_access':
+    case 'stock_history_access':
       // A request still waiting went unanswered: its page is gone with the session.
       return entry.decision === null ? { ...entry, decision: 'timeout' } : entry
     case 'project_mcp':

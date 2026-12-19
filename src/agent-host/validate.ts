@@ -77,6 +77,13 @@ import {
   type BotTargetAccessDecision,
   type BotWebhookInput,
 } from '@shared/bots'
+import {
+  isStockSessionPhase,
+  isValidTradeDate,
+  STOCK_SESSION_PHASES,
+  type StockSessionDateMeta,
+  type StockSessionPhase,
+} from '@shared/ashare-stocks'
 import { isBotDeliveryAction, parseBotDelivery } from '@shared/bot-delivery'
 import { type BrowserOriginDecision } from '@shared/browser'
 import {
@@ -2853,6 +2860,28 @@ export function createValidators(platform: Platform): Validators {
         revision: o.revision,
       }
     },
+    'sessions.setStockSessionDate': (params) => {
+      const o = fields(params)
+      const rawMeta = fields(o.meta)
+      const meta: StockSessionDateMeta = {}
+      if (rawMeta.tradeDate !== undefined) {
+        const tradeDate = string(rawMeta, 'tradeDate', 16)
+        if (!isValidTradeDate(tradeDate)) {
+          throw invalidParams('meta.tradeDate must be a valid YYYY-MM-DD date')
+        }
+        meta.tradeDate = tradeDate
+      }
+      if (rawMeta.phase !== undefined) {
+        if (!isStockSessionPhase(rawMeta.phase)) {
+          throw invalidParams('meta.phase must be pre, intraday, post or event')
+        }
+        meta.phase = rawMeta.phase
+      }
+      if (meta.tradeDate === undefined && meta.phase === undefined) {
+        throw invalidParams('meta must include tradeDate or phase')
+      }
+      return { sessionId: sessionId(o), meta }
+    },
     'sessions.outlineTitles': session,
     'sessions.translateThought': (params) => {
       const o = fields(params)
@@ -4627,6 +4656,62 @@ export function createValidators(platform: Platform): Validators {
     },
     'terminals.revokeAccess': () => {
       throw invalidParams('Built-in terminals have been removed')
+    },
+    'sessions.answerStockHistory': (params) => {
+      const o = fields(params)
+      if (o.decision !== 'deny' && o.decision !== 'once' && o.decision !== 'session') {
+        throw invalidParams('decision must be deny, once or session')
+      }
+      const targetSessionId =
+        o.targetSessionId === undefined ? undefined : string(o, 'targetSessionId', ID_CHARS)
+      return {
+        sessionId: sessionId(o),
+        entryId: string(o, 'entryId', ID_CHARS),
+        decision: o.decision,
+        ...(targetSessionId !== undefined ? { targetSessionId } : {}),
+      }
+    },
+    'sessions.revokeStockHistory': (params) => {
+      const o = fields(params)
+      const targetSessionId =
+        o.targetSessionId === undefined ? undefined : string(o, 'targetSessionId', ID_CHARS)
+      const entryId = o.entryId === undefined ? undefined : string(o, 'entryId', ID_CHARS)
+      return {
+        sessionId: sessionId(o),
+        ...(targetSessionId !== undefined ? { targetSessionId } : {}),
+        ...(entryId !== undefined ? { entryId } : {}),
+      }
+    },
+    'sessions.searchStockHistoryCandidates': (params) => {
+      const o = fields(params)
+      const q = fields(o.query)
+      const query: {
+        stock?: string
+        tradeDate?: string
+        phase?: StockSessionPhase
+        sessionId?: string
+        reason?: string
+      } = {}
+      if (q.stock !== undefined) query.stock = string(q, 'stock', 120)
+      if (q.tradeDate !== undefined) {
+        const tradeDate = string(q, 'tradeDate', 16)
+        if (tradeDate && !isValidTradeDate(tradeDate)) {
+          throw invalidParams('tradeDate must be a valid YYYY-MM-DD date')
+        }
+        if (tradeDate) query.tradeDate = tradeDate
+      }
+      if (q.phase !== undefined) {
+        if (
+          typeof q.phase !== 'string' ||
+          !(STOCK_SESSION_PHASES as readonly string[]).includes(q.phase)
+        ) {
+          throw invalidParams('phase must be pre, intraday, post or event')
+        }
+        query.phase = q.phase as StockSessionPhase
+      }
+      if (q.sessionId !== undefined) query.sessionId = string(q, 'sessionId', ID_CHARS)
+      if (q.reason !== undefined) query.reason = string(q, 'reason', 300)
+      return { sessionId: sessionId(o), query }
     },
     'sessions.answerProjectMcp': (params) => {
       const o = fields(params)

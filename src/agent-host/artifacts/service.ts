@@ -119,6 +119,7 @@ import type { LogFn } from '../storage'
 import {
   SessionTools,
   isSessionToolName,
+  REQUEST_STOCK_HISTORY_TOOL,
   SESSION_TOOLS,
   sessionToolsForRole,
   type SessionToolsDeps,
@@ -164,6 +165,7 @@ import type { Platform } from '@shared/platform'
 import {
   ENTRY_MEMORY_TOOLS,
   isMemoryToolName,
+  isMemoryWriteToolName,
   MEMORY_TOOL_NAMES,
   MEMORY_TOOLS,
   MemoryTools,
@@ -277,6 +279,7 @@ const ASKING_TOOLS: ReadonlySet<string> = new Set([
   ...MCP_ASKING_TOOLS,
   ...BOT_ASKING_TOOLS,
   FILE_ACCESS_TOOL,
+  REQUEST_STOCK_HISTORY_TOOL,
 ])
 
 /**
@@ -464,6 +467,7 @@ interface SessionGrant {
    * 而让预先加载的工具块失去 prompt cache。
    */
   memoryEmpty?: Promise<boolean>
+  memoryReadOnly?: Promise<boolean>
 }
 
 /** A token for one agent process and folder, whose calls name their session in `_meta`. */
@@ -1085,8 +1089,58 @@ export class ArtifactService {
    * `tools/list` 的回答：会话开始时记忆为空，则只作用于已有条目的记忆工具不再预先加载，
    * 仍可按需搜到；其余同 `listedTools`。
    */
+  private async isMemoryReadOnly(grant: Grant, caller?: Caller): Promise<boolean> {
+    const memory = this.deps.memory
+    if (!memory?.projectIsolated || !this.memoryOn) return false
+    if (caller) {
+      return Boolean(await memory.projectIsolated(caller))
+    }
+    if ('sessionId' in grant) {
+      grant.memoryReadOnly ??= Promise.resolve(
+        memory.projectIsolated({ sessionId: grant.sessionId, project: grant.project }),
+      )
+        .then(Boolean)
+        .catch(() => false)
+      return grant.memoryReadOnly
+    }
+    const firstSession = grant.sessions.values().next().value
+    if (!firstSession) return false
+    return Boolean(
+      await Promise.resolve(
+        memory.projectIsolated({ sessionId: firstSession, project: grant.project }),
+      ).catch(() => false),
+    )
+  }
+
+  private async isStockCaller(grant: Grant | null, caller?: Caller): Promise<boolean> {
+    const stockScope = this.deps.sessions?.stockScope
+    if (!stockScope) return false
+    if (caller) {
+      if (caller.external) return false
+      return Boolean(await stockScope(caller).catch(() => null))
+    }
+    if (!grant) return false
+    if ('sessionId' in grant) {
+      return Boolean(
+        await stockScope({ sessionId: grant.sessionId, project: grant.project }).catch(() => null),
+      )
+    }
+    for (const id of grant.sessions) {
+      if (await stockScope({ sessionId: id, project: grant.project }).catch(() => null)) {
+        return true
+      }
+    }
+    return false
+  }
+
   private async answeredTools(grant: Grant): Promise<Tool[]> {
-    const tools = this.listedTools(grant)
+    const readOnly = await this.isMemoryReadOnly(grant)
+    const stockCaller = await this.isStockCaller(grant)
+    const tools = this.listedTools(grant).filter(
+      (tool) =>
+        (!readOnly || !isMemoryWriteToolName(tool.name)) &&
+        (stockCaller || tool.name !== REQUEST_STOCK_HISTORY_TOOL),
+    )
     if (!('sessionId' in grant) || !(await grant.memoryEmpty)) return tools
     return tools.map((tool) => {
       if (!ENTRY_MEMORY_TOOLS.has(tool.name)) return tool
@@ -1108,7 +1162,7 @@ export class ArtifactService {
       const caller = { sessionId: grant.sessionId, project: grant.project }
       const { origin } = this.sessionRoleOf(grant.sessionId)
       if (origin === 'bot_main' || origin === 'bot_work' || memory.botOf?.(caller)) return false
-      return await memory.service.listsNothing(memory.projectOf(caller))
+      return await memory.service.listsNothing(await memory.projectOf(caller))
     } catch {
       return false
     }
@@ -2251,8 +2305,15 @@ export class ArtifactService {
       }
       if (name === FIND_TOOL && grant.gateway && grant.gated.size > 0) {
         const query = (input as { query?: unknown } | undefined)?.query
+        const readOnly = await this.isMemoryReadOnly(grant, caller)
+        const stockCaller = await this.isStockCaller(grant, caller)
+        const local = this.allTools(grant, caller.sessionId).filter(
+          (tool) =>
+            (!readOnly || !isMemoryWriteToolName(tool.name)) &&
+            (stockCaller || tool.name !== REQUEST_STOCK_HISTORY_TOOL),
+        )
         return findTools(query, [
-          ...this.allTools(grant, caller.sessionId).map((tool) => ({ server: null, tool })),
+          ...local.map((tool) => ({ server: null, tool })),
           ...(await this.gatedTools(grant)),
         ])
       }
@@ -2278,7 +2339,29 @@ export class ArtifactService {
       return { content: [{ type: 'text', text: call.error }], isError: true }
     }
     if (call.server !== undefined) return this.callGated(grant, call)
-    const all = this.allTools(grant, caller.sessionId)
+    const readOnlyMemory = await this.isMemoryReadOnly(grant, caller)
+    if (readOnlyMemory && isMemoryWriteToolName(call.tool)) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'Memory is read-only in stock research sessions: project memory is isolated and global memory cannot be added, updated or deleted by AI here.',
+          },
+        ],
+        structuredContent: {
+          code: 'invalid',
+          message:
+            'Memory is read-only in stock research sessions: project memory is isolated and global memory cannot be added, updated or deleted by AI here.',
+        },
+        isError: true,
+      }
+    }
+    const stockCaller = await this.isStockCaller(grant, caller)
+    const all = this.allTools(grant, caller.sessionId).filter(
+      (listed) =>
+        (!readOnlyMemory || !isMemoryWriteToolName(listed.name)) &&
+        (stockCaller || listed.name !== REQUEST_STOCK_HISTORY_TOOL),
+    )
     // 分层列表的网关仅运行其收起的工具（其余工具保留智能体自带权限弹窗），
     // 同时对活跃工作流步骤会话放行已属自动允许的 `report_step` / `pick_step_agents`，
     // 防止客户端工具列表缓存未刷新时步骤无法上报。
@@ -2456,8 +2539,19 @@ export class ArtifactService {
       }
     }
     if (isSessionToolName(name)) {
+      if (name === REQUEST_STOCK_HISTORY_TOOL && !(await this.isStockCaller(grant, caller))) {
+        return {
+          content: [
+            {
+              type: 'text',
+              text: 'request_stock_history is only available inside stock research sessions.',
+            },
+          ],
+          isError: true,
+        }
+      }
       try {
-        return await this.sessionTools.call(caller, name, input)
+        return await this.sessionTools.call(caller, name, input, signal)
       } catch (error) {
         this.deps.log('error', `${name} failed: ${(error as Error).message}`)
         throw new McpError(ErrorCode.InternalError, `${name} failed: ${(error as Error).message}`)

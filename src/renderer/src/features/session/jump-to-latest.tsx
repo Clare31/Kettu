@@ -23,6 +23,7 @@ const AFTER_END = new Set([
   'artifact',
   'browser_origin',
   'surface_access',
+  'stock_history_access',
   'file_access',
   'control_ask',
   'control_note',

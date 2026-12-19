@@ -20,7 +20,7 @@ const STRUCTURED_OVERFLOW_CODES = new Set([
 ])
 
 const NON_CONTEXT_LIMIT =
-  /\b(?:rate[\s_-]?limit|tokens?\s+per\s+minute|tpm|rpm|requests?\s+per\s+minute|usage[\s_-]?limit|quota\s+exceeded|too\s+many\s+requests|insufficient_quota|over\s+10\s*mb)\b/i
+  /\b(?:rate[\s_-]?limit|tokens?\s+per\s+minute|tpm|rpm|requests?\s+per\s+minute|usage[\s_-]?limit|quota\s+exceeded|too\s+many\s+requests|insufficient_quota|over\s+10\s*mb|mediaresolve|request\s+inline\s+media\s+budget\s+exceeded|request\s+media\s+exceeds\s+limit\s+\d+|inline\s+media\s+limit|credit\s+balance\s+is\s+too\s+low|insufficient\s+balance|exceeded\s+your\s+current\s+quota)\b|内联媒体上限/i
 
 const OVERFLOW_PATTERNS: readonly RegExp[] = [
   /\bcontext[_\s-]length[_\s-]exceeded\b/i,
@@ -99,6 +99,7 @@ export function isContextOverflowError(error: unknown): boolean {
   ) {
     return false
   }
+  if (hasNonOverflowHttpStatus(record.data)) return false
   if (hasStructuredOverflowCode(record.data)) return true
   const message = typeof record.message === 'string' ? record.message : ''
   const dataText = textOf(record.data)
@@ -106,6 +107,22 @@ export function isContextOverflowError(error: unknown): boolean {
   if (!combined.trim()) return false
   if (NON_CONTEXT_LIMIT.test(combined)) return false
   return OVERFLOW_PATTERNS.some((pattern) => pattern.test(combined))
+}
+
+function hasNonOverflowHttpStatus(value: unknown, depth = 0): boolean {
+  if (depth > 4 || value === null || value === undefined || typeof value !== 'object') return false
+  if (Array.isArray(value)) {
+    return value.some((item) => hasNonOverflowHttpStatus(item, depth + 1))
+  }
+  const obj = value as Record<string, unknown>
+  for (const key of ['status', 'statusCode']) {
+    const status = obj[key]
+    if (status === 429 || status === 402) return true
+  }
+  for (const key of ['error', 'data', 'details', 'cause', 'response']) {
+    if (key in obj && hasNonOverflowHttpStatus(obj[key], depth + 1)) return true
+  }
+  return false
 }
 
 function hasStructuredOverflowCode(value: unknown, depth = 0): boolean {

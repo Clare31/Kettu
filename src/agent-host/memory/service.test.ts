@@ -652,4 +652,103 @@ describe('MemoryTools global direct writes vs proposal confirmation', () => {
     expect(proposed[0]).toMatchObject({ action: 'remember', title: 'Chinese replies' })
     expect(await memory.list(GLOBAL)).toHaveLength(0)
   })
+
+  it('isolates project memory and makes global memory read-only for stock research sessions while keeping Settings manual control', async () => {
+    const memory = service()
+    await memory.save(scopeOf(), null, draft('Project leak marker', 'PROJ_MARKER_UNIQUE'), BY)
+    await memory.save(GLOBAL, null, draft('Global pref marker', 'GLOBAL_MARKER_UNIQUE'), BY)
+
+    const isolatedIndex = await memory.index(project, true, false, true)
+    expect(isolatedIndex).not.toContain('Project leak marker')
+    expect(isolatedIndex).not.toContain('PROJ_MARKER_UNIQUE')
+    expect(isolatedIndex).toContain('Global pref marker')
+    expect(isolatedIndex).toContain('General project memory is isolated')
+    expect(isolatedIndex).toContain('global user memory is read-only')
+    expect(isolatedIndex).not.toContain('Save with remember')
+
+    for (const directGlobal of [true, false]) {
+      const written: unknown[] = []
+      const proposed: unknown[] = []
+      const tools = new MemoryTools({
+        service: memory,
+        projectOf: async () => null,
+        projectIsolated: async () => true,
+        directGlobal: () => directGlobal,
+        written: (_sid, write) => written.push(write),
+        proposed: (_sid, proposal) => {
+          proposed.push(proposal)
+          return 'added'
+        },
+        agentOf: () => AGENT,
+      })
+
+      const listed = await tools.call(caller, 'list_memories', {})
+      expect(listed.isError).not.toBe(true)
+      const listedText = JSON.stringify(listed.content)
+      expect(listedText).toContain('Global pref marker')
+      expect(listedText).not.toContain('Project leak marker')
+
+      const globalRead = await tools.call(caller, 'read_memory', {
+        layer: 'global',
+        id: 'global-pref-marker',
+      })
+      expect(globalRead.isError).not.toBe(true)
+      expect(JSON.stringify(globalRead.content)).toContain('GLOBAL_MARKER_UNIQUE')
+
+      const listProject = await tools.call(caller, 'list_memories', { layer: 'project' })
+      expect(listProject.isError).toBe(true)
+
+      const readProject = await tools.call(caller, 'read_memory', {
+        layer: 'project',
+        id: 'project-leak-marker',
+      })
+      expect(readProject.isError).toBe(true)
+
+      for (const [toolName, payload] of [
+        [REMEMBER_TOOL, draft('Default write')],
+        [REMEMBER_TOOL, { ...draft('Project write'), layer: 'project' }],
+        [REMEMBER_TOOL, { ...draft('Global write'), layer: 'global' }],
+        [UPDATE_MEMORY_TOOL, { layer: 'project', id: 'project-leak-marker', body: 'mutated' }],
+        [UPDATE_MEMORY_TOOL, { layer: 'global', id: 'global-pref-marker', body: 'mutated' }],
+        [FORGET_MEMORY_TOOL, { layer: 'project', id: 'project-leak-marker' }],
+        [FORGET_MEMORY_TOOL, { layer: 'global', id: 'global-pref-marker' }],
+      ] as const) {
+        const res = await tools.call(caller, toolName, payload)
+        expect(res.isError, `${toolName} directGlobal=${directGlobal}`).toBe(true)
+        expect(res.structuredContent).toMatchObject({ code: 'invalid' })
+      }
+      expect(written).toHaveLength(0)
+      expect(proposed).toHaveLength(0)
+    }
+
+    expect(await memory.list(scopeOf())).toHaveLength(1)
+    expect((await memory.list(GLOBAL)).map((e) => e.id)).toEqual(['global-pref-marker'])
+    expect((await memory.get(GLOBAL, 'global-pref-marker'))?.body).toBe('GLOBAL_MARKER_UNIQUE')
+
+    // User manual management from Settings still succeeds.
+    const manual = await memory.save(GLOBAL, null, draft('User manual pref', 'MANUAL_OK'), {
+      agentId: null,
+      sessionId: null,
+    })
+    expect((await memory.list(GLOBAL)).map((e) => e.id)).toContain(manual.entry.id)
+    await memory.remove(GLOBAL, manual.entry.id, { agentId: null, sessionId: null })
+    expect((await memory.list(GLOBAL)).map((e) => e.id)).not.toContain(manual.entry.id)
+
+    // Turning memory off still refuses every call with code 'off'.
+    await memory.setEnabled(false)
+    const offTools = new MemoryTools({
+      service: memory,
+      projectOf: async () => null,
+      projectIsolated: async () => true,
+      written: () => {},
+      proposed: () => 'added',
+      agentOf: () => AGENT,
+    })
+    const offRead = await offTools.call(caller, 'read_memory', {
+      layer: 'global',
+      id: 'global-pref-marker',
+    })
+    expect(offRead.isError).toBe(true)
+    expect(offRead.structuredContent).toMatchObject({ code: 'off' })
+  })
 })

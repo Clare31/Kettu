@@ -54,7 +54,7 @@ type MemoryState = ReturnType<typeof useStockMemory>
 export function MemoryPanel({ state, close }: { state: MemoryState; close: () => void }) {
   const { t } = useTranslation(['session', 'sidebar'])
   const dates = useStocksStore((s) => s.sessionDates)
-  const { memory, status } = state
+  const { memory, status, edited } = state
   const rows = useSessionsStore(useSameList((s) => memory?.ids.map((id) => s.byId[id]) ?? []))
   if (state.loading) return <Skeleton className="h-16" />
   if (state.error) return <p role="alert">{state.error}</p>
@@ -64,8 +64,15 @@ export function MemoryPanel({ state, close }: { state: MemoryState; close: () =>
   }
   return (
     <section className="grid min-w-0 grid-cols-1 gap-2 text-small">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{t('stockMemory.sources')}</span>
+        <span
+          role="status"
+          data-sync={status}
+          className="stock-memory-sync mr-auto inline-flex items-center gap-1 text-caption text-secondary"
+        >
+          {status === 'empty' ? t('stockMemory.emptyStatus') : t(`stockMemory.${status}`)}
+        </span>
         <Button size="xs" variant="ghost" onClick={() => show('select')}>
           {t('stockMemory.manage')}
         </Button>
@@ -108,14 +115,17 @@ export function MemoryPanel({ state, close }: { state: MemoryState; close: () =>
           </div>
           <div className="flex items-center gap-2 pt-1">
             <span className="font-medium">{t('stockMemory.summary')}</span>
-            <span
-              role="status"
-              data-sync={status}
-              className="stock-memory-sync mr-auto inline-flex items-center gap-1 text-caption text-secondary"
+            {edited && (
+              <span className="kettu-stock-context-chip mr-auto px-1.5 py-0.5 text-caption">
+                {t('stockMemory.editedBadge')}
+              </span>
+            )}
+            <Button
+              size="xs"
+              variant="ghost"
+              className={edited ? undefined : 'ml-auto'}
+              onClick={() => show('edit')}
             >
-              {t(`stockMemory.${status}`)}
-            </span>
-            <Button size="xs" variant="ghost" onClick={() => show('edit')}>
               <Glyph icon={PencilEdit02Icon} size={13} />
               {t('stockContext.edit')}
             </Button>

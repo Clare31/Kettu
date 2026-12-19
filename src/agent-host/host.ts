@@ -1722,7 +1722,11 @@ export class AgentHost {
       suggest: { note: (sessionId, message) => this.sessions.noteSuggestion(sessionId, message) },
       memory: {
         service: this.memory,
-        projectOf: (caller) => this.projects.find(caller.project)?.path ?? null,
+        projectOf: async (caller) => {
+          if (await this.sessions.isStockSession(caller)) return null
+          return this.projects.find(caller.project)?.path ?? null
+        },
+        projectIsolated: (caller) => this.sessions.isStockSession(caller),
         botOf: (caller) =>
           this.bots.botIdOfMainSession(caller.sessionId) ??
           this.sessions.botIdOfSession(caller.sessionId),
@@ -1797,6 +1801,7 @@ export class AgentHost {
         info: (sessionId) => this.sessions.sessionInfo(sessionId),
         list: (projectPath) => this.sessions.toolSessions(projectPath),
         listAll: () => this.sessions.allToolSessions(),
+        stockScope: (caller) => this.sessions.stockToolScope(caller),
         lastReply: (sessionId) => this.sessions.lastReply(sessionId),
         rename: (sessionId, title) => this.sessions.renameByAgent(sessionId, title),
         work: (sessionId) => this.sessions.runningWork([sessionId]),
@@ -1836,6 +1841,15 @@ export class AgentHost {
         role: (ref) => this.roles.get(ref),
         history: (sessionId, before, limit) =>
           this.sessions.historyTurnPage(sessionId, before, limit),
+        stockHistory: {
+          request: (callerId, query, signal) =>
+            this.sessions.requestStockHistoryAccess(callerId, query, signal),
+          consumeOncePage: (callerId, grantId) =>
+            this.sessions.consumeStockHistoryOncePage(callerId, grantId),
+          dropOncePage: (callerId, grantId) =>
+            this.sessions.dropStockHistoryOncePage(callerId, grantId),
+          candidateOf: (targetId) => this.sessions.stockHistoryCandidateOf(targetId),
+        },
         mode: (sessionId) => this.sessions.toolMode(sessionId),
         starterRank: (sessionId) =>
           this.sessions.has(sessionId) ? this.sessions.starterRank(sessionId) : null,
@@ -6721,6 +6735,9 @@ export class AgentHost {
         sessions.assertUserWritable(sessionId)
         sessions.setStockMemory(sessionId, memory, revision)
       },
+      'sessions.setStockSessionDate': ({ sessionId, meta }) => {
+        sessions.setStockSessionDate(sessionId, meta)
+      },
       'sessions.outlineTitles': ({ sessionId }) => sessions.outlineTitles(sessionId),
       'sessions.translateThought': (params) => this.translateThought(params),
       'sessions.watch': ({ sessionId }, { portId }) => {
@@ -7734,14 +7751,30 @@ export class AgentHost {
       'terminals.revokeAccess': () => {
         throw new HostError('unavailable', 'Built-in terminals have been removed')
       },
+      'sessions.answerStockHistory': async ({ sessionId, entryId, decision, targetSessionId }) => {
+        await sessions.answerStockHistory(sessionId, entryId, decision, targetSessionId)
+      },
+      'sessions.revokeStockHistory': ({ sessionId, targetSessionId, entryId }) => {
+        sessions.revokeStockHistoryGrant(sessionId, { targetSessionId, entryId })
+      },
+      'sessions.searchStockHistoryCandidates': ({ sessionId, query }) =>
+        sessions.searchStockHistoryCandidates(sessionId, query),
       'providers.list': () => this.providers.list(),
       'providers.get': ({ providerId }) => this.providers.get(providerId),
       'providers.presets': (params) => this.providers.presets(params ?? undefined),
       'providers.create': (input) => this.providers.create(input),
-      'providers.update': ({ providerId, patch }) => this.providers.update(providerId, patch),
+      'providers.update': async ({ providerId, patch }) => {
+        const result = await this.providers.update(providerId, patch)
+        sessions.revokeStockHistoryByProvider(providerId)
+        return result
+      },
       'providers.setKey': ({ providerId, apiKey }) => this.providers.setKey(providerId, apiKey),
       'providers.clearKey': ({ providerId }) => this.providers.clearKey(providerId),
-      'providers.remove': ({ providerId }) => this.providers.remove(providerId),
+      'providers.remove': async ({ providerId }) => {
+        const result = await this.providers.remove(providerId)
+        sessions.revokeStockHistoryByProvider(providerId)
+        return result
+      },
       'providers.test': (input) => this.providers.test(input),
       'providers.refreshBalance': ({ providerId }) => this.providers.refreshBalance(providerId),
       'providers.syncModels': ({ providerId }) => this.providers.syncModels(providerId),

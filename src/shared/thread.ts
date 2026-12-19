@@ -1,6 +1,7 @@
 // Kettu's own session and thread model, shared by the agent host and the renderer.
 // It never imports ACP types; only the mapper in src/agent-host/acp/ does.
 
+import { STOCK_SESSION_PHASES, type StockSessionPhase } from './ashare-stocks'
 import { isStoredAgentId, type AgentId } from './agents'
 import {
   normalizeBotAvatar,
@@ -1102,6 +1103,7 @@ export type ThreadEntry =
   | ControlAskEntry // Kettu's own record of a step an agent asked the user to do, and its end
   | ControlNoteEntry // Kettu's own record of the user taking a surface over and handing it back
   | SurfaceAccessEntry // Kettu's own record of an agent asking for a terminal the user opened
+  | StockHistoryAccessEntry // Kettu's own record of an agent asking to read a historical stock session
   | FileAccessEntry // macOS file access request card (tool-initiated) or fallback hint card
   | ProjectMcpEntry // Kettu's own record of a folder's MCP servers held for the user, and the answer
   | ProjectHooksEntry // Kettu's own record of a folder's hooks held for the user, and the answer
@@ -1393,6 +1395,99 @@ export interface SurfaceAccessEntry {
   device?: FromDevice
   /** The agent's entry before it, to put it back after a replay. */
   after: string | null
+}
+
+export type StockHistoryDecision = 'deny' | 'once' | 'session'
+export type StockHistoryAnswer = StockHistoryDecision | 'timeout' | 'cancelled' | 'no_match'
+export type StockHistoryRevokedReason =
+  | 'user'
+  | 'model_changed'
+  | 'provider_changed'
+  | 'account_changed'
+  | 'target_deleted'
+  | 'target_archived'
+  | 'caller_closed'
+
+export interface StockHistoryQuery {
+  stock?: string
+  tradeDate?: string
+  phase?: StockSessionPhase
+  sessionId?: string
+  reason?: string
+}
+
+export interface StockHistoryCandidate {
+  sessionId: string
+  title: string
+  stockLabel: string
+  symbol?: string
+  tradeDate: string
+  phase?: StockSessionPhase
+  updatedAt: number
+  turnCount: number
+  summary?: string
+}
+
+/**
+ * An agent asked to read a historical stock research session. `candidates` are local-only for the
+ * user to pick from and are never sent to the model.
+ */
+export interface StockHistoryAccessEntry {
+  kind: 'stock_history_access'
+  id: string
+  query: StockHistoryQuery
+  candidates: StockHistoryCandidate[]
+  selectedSessionId?: string
+  decision: StockHistoryAnswer | null
+  revoked?: true
+  revokedReason?: StockHistoryRevokedReason
+  expiresAt?: number
+  after: string | null
+}
+
+const STOCK_HISTORY_ANSWERS: ReadonlySet<unknown> = new Set<StockHistoryAnswer>([
+  'deny',
+  'once',
+  'session',
+  'timeout',
+  'cancelled',
+  'no_match',
+])
+const STOCK_HISTORY_REVOKED_REASONS: ReadonlySet<unknown> = new Set<StockHistoryRevokedReason>([
+  'user',
+  'model_changed',
+  'provider_changed',
+  'account_changed',
+  'target_deleted',
+  'target_archived',
+  'caller_closed',
+])
+const STOCK_HISTORY_PHASES: ReadonlySet<unknown> = new Set<string>(STOCK_SESSION_PHASES)
+
+function isStockHistoryQuery(value: unknown): value is StockHistoryQuery {
+  if (!isRecord(value)) return false
+  return (
+    (value.stock === undefined || typeof value.stock === 'string') &&
+    (value.tradeDate === undefined || typeof value.tradeDate === 'string') &&
+    (value.phase === undefined || STOCK_HISTORY_PHASES.has(value.phase)) &&
+    (value.sessionId === undefined || typeof value.sessionId === 'string') &&
+    (value.reason === undefined || typeof value.reason === 'string')
+  )
+}
+
+function isStockHistoryCandidate(value: unknown): value is StockHistoryCandidate {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.sessionId === 'string' &&
+    typeof value.title === 'string' &&
+    typeof value.stockLabel === 'string' &&
+    (value.symbol === undefined || typeof value.symbol === 'string') &&
+    typeof value.tradeDate === 'string' &&
+    (value.phase === undefined || STOCK_HISTORY_PHASES.has(value.phase)) &&
+    typeof value.updatedAt === 'number' &&
+    typeof value.turnCount === 'number' &&
+    (value.summary === undefined || typeof value.summary === 'string')
+  )
 }
 
 /**
@@ -3385,6 +3480,19 @@ export function isThreadEntry(value: unknown): value is ThreadEntry {
           value.decision === 'allow' ||
           value.decision === 'deny' ||
           value.decision === 'timeout') &&
+        (value.after === null || typeof value.after === 'string')
+      )
+    case 'stock_history_access':
+      return (
+        isStockHistoryQuery(value.query) &&
+        Array.isArray(value.candidates) &&
+        value.candidates.every(isStockHistoryCandidate) &&
+        (value.selectedSessionId === undefined || typeof value.selectedSessionId === 'string') &&
+        (value.decision === null || STOCK_HISTORY_ANSWERS.has(value.decision)) &&
+        (value.revoked === undefined || typeof value.revoked === 'boolean') &&
+        (value.revokedReason === undefined ||
+          STOCK_HISTORY_REVOKED_REASONS.has(value.revokedReason)) &&
+        (value.expiresAt === undefined || typeof value.expiresAt === 'number') &&
         (value.after === null || typeof value.after === 'string')
       )
     case 'memory':

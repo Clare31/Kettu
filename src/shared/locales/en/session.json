@@ -19,10 +19,13 @@
     "missing": "Source unavailable",
     "summary": "Research summary",
     "pending": "Pending",
+    "sent": "Sent",
     "edited": "Edited · Pending",
-    "synced": "Synced",
-    "failed": "Failed · Will retry",
-    "sendHint": "Sent with your next regular message. Changes apply to future messages.",
+    "editedBadge": "Edited",
+    "synced": "Sent",
+    "failed": "Send failed",
+    "emptyStatus": "Not selected",
+    "sendHint": "Changes and removals apply on your next regular message. Content already sent to the model or stored in external agents' native memory cannot be completely cleared.",
     "empty": "No chat memory yet. Choose chats for this stock.",
     "review": "Review and edit summary",
     "choose": "Select chat memory",
@@ -68,7 +71,7 @@
       "expired": "Target date passed",
       "unconfirmed": "Unconfirmed"
     },
-    "preview": "This shows the current archive and what the AI is expected to receive on the next turn. Kettu handles the first session snapshot and subsequent changes automatically. Commands starting with / skip stock context updates."
+    "preview": "Shows overall delivery status for Stock profile and Chat memory; changes go out on your next regular message. Stock sessions isolate general project memory by default; content already sent to the model or stored in external agents' native memory cannot be completely cleared. Commands starting with / skip stock context updates."
   },
   "clamp": {
     "more": "Show more",
@@ -261,6 +264,7 @@
     "unarchive_session": "Unarchive session",
     "start_session": "Start session",
     "read_session_history": "Read session history",
+    "request_stock_history": "Request historical session read",
     "send_message": "Send message",
     "stop_session": "Stop session",
     "request_decision": "Ask to pick an option",
@@ -2919,6 +2923,69 @@
     "toast": {
       "switchModelPrefilled": "Switched to Coordinator and prefilled model switch request for @{{name}} — review and send",
       "killPrefilled": "Switched to Coordinator and prefilled safe removal request for @{{name}} — review and send"
+    }
+  },
+  "stockHistoryAccess": {
+    "badge": "Read-only history access",
+    "title": "Request to read a historical research session",
+    "subtitle": "Default isolation stays intact. Only the session you confirm is returned to this conversation.",
+    "querySummary": "Query: {{summary}}",
+    "reasonLabel": "Reason",
+    "phase": {
+      "pre": "Pre-market",
+      "intraday": "Intraday",
+      "post": "Post-market",
+      "event": "Event"
+    },
+    "turns_one": "{{count}} turn",
+    "turns_other": "{{count}} turns",
+    "singleHint": "1 matching historical session found. Confirm before it is read.",
+    "multiHint": "{{count}} matching historical sessions found. Pick 1 session before granting access.",
+    "selectPrompt": "Select a session to allow reading",
+    "zeroHint": "No matching historical session found. Refine the filters below or deny the request.",
+    "filter": {
+      "stock": "Stock code or name",
+      "stockPlaceholder": "e.g. 600519 or Moutai",
+      "tradeDate": "Trade date",
+      "phase": "Session phase",
+      "phaseAll": "All phases",
+      "search": "Search again",
+      "searching": "Searching…",
+      "searchFailed": "Search failed. Please try again."
+    },
+    "notice": "Grants are read-only and kept in memory only. They expire on app restart, session close, model/provider/account change, or target archive/delete. Content is never auto-added to stock memory and never allows writing or sending messages.",
+    "actions": {
+      "deny": "Deny",
+      "once": "Allow once",
+      "session": "Allow in this session",
+      "revoke": "Revoke access"
+    },
+    "status": {
+      "once": "Allowed once",
+      "session": "Allowed in this session",
+      "deny": "Denied",
+      "timeout": "Timed out",
+      "cancelled": "Cancelled",
+      "noMatch": "No match found",
+      "revoked": "Access revoked"
+    },
+    "revokedReason": {
+      "user": "Revoked by you",
+      "model_changed": "Model changed — grant expired",
+      "provider_changed": "Provider changed — grant expired",
+      "account_changed": "Account changed — grant expired",
+      "target_deleted": "Target session deleted — grant expired",
+      "target_archived": "Target session archived — grant expired",
+      "caller_closed": "Caller session closed — grant expired"
+    },
+    "revokedNote": "Revoking stops future reads only. Content already returned to the model in this conversation cannot be erased from its context.",
+    "details": {
+      "show": "Show details",
+      "hide": "Hide details"
+    },
+    "error": {
+      "selectRequired": "Select a historical session first.",
+      "failed": "Action failed. Please try again."
     }
   }
 }

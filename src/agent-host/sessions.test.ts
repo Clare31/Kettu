@@ -111,6 +111,7 @@ function manager(
     events?: Partial<SessionEvents>
     scratch?: ScratchFolders
     now?: () => number
+    stockHistoryWaitMs?: number
   } = {},
 ) {
   const added: string[] = []
@@ -173,6 +174,9 @@ function manager(
     ...(extra.task ? { task: extra.task } : {}),
     ...(extra.projectMcp ? { projectMcp: extra.projectMcp } : {}),
     ...(extra.projectHooks ? { projectHooks: extra.projectHooks } : {}),
+    ...(extra.stockHistoryWaitMs !== undefined
+      ? { stockHistoryWaitMs: extra.stockHistoryWaitMs }
+      : {}),
     ...(extra.folderDeclared ? { folderDeclared: extra.folderDeclared } : {}),
     ...(extra.usage ? { usage: extra.usage } : {}),
     ...(extra.now ? { now: extra.now } : {}),
@@ -20384,5 +20388,1755 @@ describe('entryHolds', () => {
       content: [{ type: 'ref', ref: { kind: 'image', mimeType: 'image/png', data: 'AA' } }],
     }
     expect(entryHolds(carriedTool, '/Users/me/.gemini-agy/brain/s1/shot.jpg')).toBe(false)
+  })
+})
+
+describe('Stage 1 stock memory isolation, delivery status, compaction, and overflow routing', () => {
+  const stockMeta = {
+    version: 1 as const,
+    kind: 'stock' as const,
+    code: '600519',
+    symbol: '600519.SH',
+    name: '贵州茅台',
+    status: 'watching' as const,
+    createdDate: '2026-12-11',
+    sector: '消费',
+    concepts: ['白酒'],
+  }
+
+  function makePlan(buyTrigger: string) {
+    return {
+      version: 1 as const,
+      updatedAt: Date.now(),
+      tradeDate: '2026-12-14',
+      buyTrigger,
+      stopLossTrigger: '跌破 1400',
+    }
+  }
+
+  function makeHarness() {
+    const prompts: { sid: string; text: string }[] = []
+    const steers: { sid: string; text: string }[] = []
+    const attaches: { sid: string; options: Record<string, unknown> }[] = []
+    let nextSeq = 0
+    let target: { apply(output: unknown): void } | null = null
+    let nextPromptHandler: (
+      sid: string,
+      blocks: { type: string; text?: string }[],
+      emit: (output: unknown) => void,
+    ) => Promise<{ stopReason: StopReason; tokens: null }> = async () => ({
+      stopReason: 'end_turn',
+      tokens: null,
+    })
+    let nextSteerHandler: (
+      sid: string,
+      blocks: { type: string; text?: string }[],
+    ) => Promise<'steered' | 'promptRequired'> = async () => 'steered'
+    const capabilities = {
+      resumeSession: true,
+      loadSession: false,
+      closeSession: false,
+      steering: true,
+      prompt: { image: false, audio: false, embeddedContext: false },
+    }
+    const modelOption: ConfigOption = {
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      value: 'model-a',
+      choices: [
+        { value: 'model-a', name: 'Model A' },
+        { value: 'model-b', name: 'Model B' },
+      ],
+    }
+    let currentCommands: { name: string; description: string }[] = []
+    const connection = {
+      isClosed: false,
+      ownInstructions: true,
+      register: (_sid: string, t: { apply(output: unknown): void }) => {
+        target = t
+      },
+      unregister: () => {},
+      reopen: () => {},
+      newSession: async (_cwd: string, options: Record<string, unknown>) => {
+        const sessionId = `acp-${++nextSeq}`
+        attaches.push({ sid: sessionId, options })
+        return { sessionId, config: [modelOption], commands: currentCommands }
+      },
+      resumeSession: async (sid: string, _cwd: string, options: Record<string, unknown>) => {
+        attaches.push({ sid, options })
+        return { config: [modelOption], commands: currentCommands }
+      },
+      setConfigOption: async (_sid: string, id: string, value: string | boolean) =>
+        [modelOption].map((o) => (o.id === id ? { ...o, value } : o)),
+      prompt: async (sid: string, blocks: { type: string; text?: string }[]) => {
+        const text = blocks.map((b) => b.text ?? '').join('')
+        prompts.push({ sid, text })
+        return nextPromptHandler(sid, blocks, (output) => target?.apply(output))
+      },
+      steer: async (sid: string, blocks: { type: string; text?: string }[]) => {
+        const text = blocks.map((b) => b.text ?? '').join('')
+        steers.push({ sid, text })
+        return nextSteerHandler(sid, blocks)
+      },
+      cancel: async () => {},
+      close: () => {},
+    }
+    const runtime = { init: { capabilities }, connection }
+    return {
+      prompts,
+      steers,
+      attaches,
+      connection,
+      runtime,
+      setPromptHandler: (fn: typeof nextPromptHandler) => {
+        nextPromptHandler = fn
+      },
+      setSteerHandler: (fn: typeof nextSteerHandler) => {
+        nextSteerHandler = fn
+      },
+      setCommands: (cmds: { name: string; description: string }[]) => {
+        currentCommands = cmds
+      },
+      emit: (output: unknown) => target?.apply(output),
+    }
+  }
+
+  async function waitIdle(
+    sessions: SessionManager,
+    id: string,
+    minPrompts = 0,
+    prompts?: unknown[],
+  ) {
+    for (let i = 0; i < 120; i++) {
+      const s = sessions.summary(id)
+      const promptReady = !prompts || prompts.length >= minPrompts
+      if (promptReady && (s.status === 'ready' || s.status === 'failed' || s.status === 'closed')) {
+        const check = sessions.summary(id)
+        if (check.status === 'ready' || check.status === 'failed' || check.status === 'closed') {
+          return check
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 15))
+    }
+    return sessions.summary(id)
+  }
+
+  async function waitRunning(sessions: SessionManager, id: string) {
+    for (let i = 0; i < 80; i++) {
+      if (sessions.summary(id).status === 'running') return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
+
+  it('isolates project memory, unselected sessions, stale snapshots, and supports withdrawal notice', async () => {
+    const stockDir = await mkdtemp(path.join(tmpdir(), 'kettu-s1-stock-'))
+    await writeFile(path.join(stockDir, '.kettu-stock.json'), JSON.stringify(stockMeta))
+    await writeFile(path.join(stockDir, 'plan-latest.json'), JSON.stringify(makePlan('突破 1500')))
+    const indexCalls: { project: string | null; isolated: boolean | undefined }[] = []
+    const fx = makeHarness()
+    const { sessions, file } = manager(
+      {
+        find: (p: string) =>
+          p === stockDir
+            ? { path: stockDir, name: '茅台', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+      },
+      {
+        memory: {
+          enabled: true,
+          index: async (project, _tools, _bot, isolatedProject) => {
+            indexCalls.push({ project, isolated: isolatedProject })
+            return isolatedProject
+              ? '<kettu-memory>\nGlobal memory (about the user):\n- [g1] GLOBAL_MARKER\nGeneral project memory is isolated\n</kettu-memory>'
+              : '<kettu-memory>\nProject memory (茅台):\n- [p1] PROJ_MARKER_SECRET\n</kettu-memory>'
+          },
+          save: async () => {
+            throw new Error('unused')
+          },
+          remove: async () => {
+            throw new Error('unused')
+          },
+          undo: async () => 'gone' as const,
+        },
+        agents: {
+          name: () => 'Codex',
+          has: () => true,
+          isDisabled: () => false,
+          assertEnabled: () => {},
+          offersFullAccess: () => true,
+          status: () => ({
+            id: 'codex' as const,
+            name: 'Codex',
+            state: 'ready' as const,
+            capabilities: fx.runtime.init.capabilities,
+            limits: [],
+          }),
+          runtime: () => fx.runtime,
+          ensureReady: async () => fx.runtime,
+          runningConfig: () => ({ folder: null, chosen: null }),
+          environmentConfig: () => null,
+          signedIn: () => {},
+          sessionsChanged: () => {},
+          restoreConfig: (_agentId: string, config: unknown) => config,
+        },
+      },
+    )
+    await sessions.load()
+
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: { kind: 'agent', id: `a-${Math.random()}`, markdown: 'ok', streaming: false },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: 'end_turn', tokens: null }
+    })
+    const unselected = await sessions.create({ agentId: 'codex', projectPath: stockDir })
+    const selected = await sessions.create({ agentId: 'codex', projectPath: stockDir })
+    const independent = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      prompt: [{ type: 'text', text: 'UNSEL_CHECK' }],
+    })
+    await waitIdle(sessions, independent.id)
+
+    expect(indexCalls.length).toBeGreaterThan(0)
+    for (const call of indexCalls) {
+      expect(call.project).toBeNull()
+      expect(call.isolated).toBe(true)
+    }
+    expect(fx.prompts[0]!.text).not.toContain('PROJ_MARKER_SECRET')
+    expect(fx.prompts[0]!.text).not.toContain('UNSEL_MARKER')
+    expect(fx.prompts[0]!.text).toContain('突破 1500')
+
+    const indScope = await sessions.stockToolScope({ sessionId: independent.id, project: stockDir })
+    expect(indScope?.allowedIds.has(independent.id)).toBe(true)
+    expect(indScope?.allowedIds.has(unselected.id)).toBe(false)
+    expect(indScope?.allowedIds.has(selected.id)).toBe(false)
+
+    // Inherited session allows only selected source.
+    const inherited = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      stockMemory: { ids: [selected.id], text: 'SEL_MARKER_ONLY', edited: true },
+      prompt: [{ type: 'text', text: '分析继承' }],
+    })
+    await waitIdle(sessions, inherited.id, 2, fx.prompts)
+    const inhPrompt = fx.prompts.find((p) => p.text.includes('分析继承'))!.text
+    expect(inhPrompt).toContain('SEL_MARKER_ONLY')
+    expect(inhPrompt).not.toContain('PROJ_MARKER_SECRET')
+    const inhScope = await sessions.stockToolScope({ sessionId: inherited.id, project: stockDir })
+    expect(inhScope?.allowedIds.has(selected.id)).toBe(true)
+    expect(inhScope?.allowedIds.has(unselected.id)).toBe(false)
+
+    // Remove summary -> next turn emits withdrawal notice.
+    const rev = sessions.summary(inherited.id).stockMemory!.revision
+    sessions.setStockMemory(inherited.id, null, rev)
+    await sessions.prompt(inherited.id, [{ type: 'text', text: '撤回后提问' }])
+    await waitIdle(sessions, inherited.id, 3, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('已移除历史研究摘要')
+
+    // Reject stale polluted promptPrefixSnapshot on reconnect.
+    const polluted = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      prompt: [{ type: 'text', text: '建立持久化记录' }],
+    })
+    await waitIdle(sessions, polluted.id, 4, fx.prompts)
+    await sessions.close(polluted.id)
+    await file.flush()
+    const stored = await file.load()
+    const targetRec = stored.sessions.find((r) => r.id === polluted.id)!
+    targetRec.promptPrefixSnapshot = {
+      acpSessionId: targetRec.acpSessionId,
+      memory: {
+        text: '<kettu-memory>\nProject memory (茅台):\n- [p1] PROJ_MARKER_SECRET\n</kettu-memory>',
+      },
+      botContext: null,
+    }
+    file.save(stored)
+    await file.flush()
+    const { sessions: reloaded } = manager(
+      {
+        find: (p: string) =>
+          p === stockDir
+            ? { path: stockDir, name: '茅台', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+      },
+      {
+        memory: {
+          enabled: true,
+          index: async () =>
+            '<kettu-memory>\nGlobal memory (about the user):\nGeneral project memory is isolated\n</kettu-memory>',
+          save: async () => {
+            throw new Error('unused')
+          },
+          remove: async () => {
+            throw new Error('unused')
+          },
+          undo: async () => 'gone' as const,
+        },
+        agents: {
+          name: () => 'Codex',
+          has: () => true,
+          isDisabled: () => false,
+          assertEnabled: () => {},
+          offersFullAccess: () => true,
+          status: () => ({
+            id: 'codex' as const,
+            name: 'Codex',
+            state: 'ready' as const,
+            capabilities: fx.runtime.init.capabilities,
+            limits: [],
+          }),
+          runtime: () => fx.runtime,
+          ensureReady: async () => fx.runtime,
+          runningConfig: () => ({ folder: null, chosen: null }),
+          environmentConfig: () => null,
+          signedIn: () => {},
+          sessionsChanged: () => {},
+          restoreConfig: (_agentId: string, config: unknown) => config,
+        },
+      },
+    )
+    await reloaded.load()
+    const attachesBefore = fx.attaches.length
+    await reloaded.open(polluted.id)
+    const reconnectAttach = fx.attaches.slice(attachesBefore)[0]
+    if (reconnectAttach) {
+      expect(JSON.stringify(reconnectAttach.options)).not.toContain('PROJ_MARKER_SECRET')
+    }
+    await rm(stockDir, { recursive: true, force: true })
+  })
+
+  it('tracks profile and memory statuses accurately across in-flight edits, steer, compaction, resume, and overflow', async () => {
+    const stockDir = await mkdtemp(path.join(tmpdir(), 'kettu-s1-state-'))
+    const nowTime = new Date()
+    const planA = {
+      ...makePlan('买点 A'),
+      tradeDate: '2026-12-14',
+    }
+    const planB = {
+      ...makePlan('买点 B'),
+      tradeDate: '2026-12-14',
+    }
+    await writeFile(path.join(stockDir, '.kettu-stock.json'), JSON.stringify(stockMeta))
+    await writeFile(path.join(stockDir, 'plan-latest.json'), JSON.stringify(planA))
+
+    const fx = makeHarness()
+    let releasePrompt: (() => void) | null = null
+    let lastStopReason: StopReason = 'end_turn'
+    let promptError: Error | null = null
+    let emitCompactedOnPrompt = false
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      if (releasePrompt) {
+        await new Promise<void>((resolve) => {
+          releasePrompt = resolve
+        })
+        releasePrompt = null
+      }
+      if (promptError) {
+        const err = promptError
+        promptError = null
+        throw err
+      }
+      if (emitCompactedOnPrompt) {
+        emitCompactedOnPrompt = false
+        emit({
+          patches: [
+            {
+              op: 'entry.add',
+              entry: { kind: 'notice', id: 'c1', severity: 'info', title: 'Compacted' },
+            },
+          ],
+          effects: [],
+        })
+      }
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: { kind: 'agent', id: `a-${Date.now()}`, markdown: 'ok', streaming: false },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: lastStopReason, tokens: null }
+    })
+
+    const { sessions } = manager(
+      {
+        find: (p: string) =>
+          p === stockDir
+            ? { path: stockDir, name: '茅台', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+      },
+      {
+        agents: {
+          name: () => 'Codex',
+          has: () => true,
+          isDisabled: () => false,
+          assertEnabled: () => {},
+          offersFullAccess: () => true,
+          status: () => ({
+            id: 'codex' as const,
+            name: 'Codex',
+            state: 'ready' as const,
+            capabilities: fx.runtime.init.capabilities,
+            limits: [],
+          }),
+          runtime: () => fx.runtime,
+          ensureReady: async () => fx.runtime,
+          runningConfig: () => ({ folder: null, chosen: null }),
+          environmentConfig: () => null,
+          signedIn: () => {},
+          sessionsChanged: () => {},
+          restoreConfig: (_agentId: string, config: unknown) => config,
+        },
+      },
+    )
+    await sessions.load()
+
+    const source = await sessions.create({ agentId: 'codex', projectPath: stockDir })
+    let releaseGate: () => void = () => {}
+    let holdNextPrompt = true
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      if (holdNextPrompt) {
+        holdNextPrompt = false
+        await new Promise<void>((resolve) => {
+          releaseGate = resolve
+        })
+      }
+      if (promptError) {
+        const err = promptError
+        promptError = null
+        throw err
+      }
+      if (emitCompactedOnPrompt) {
+        emitCompactedOnPrompt = false
+        emit({
+          patches: [
+            {
+              op: 'entry.add',
+              entry: { kind: 'notice', id: 'c1', severity: 'info', title: 'Compacted' },
+            },
+          ],
+          effects: [],
+        })
+      }
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: { kind: 'agent', id: `a-${Date.now()}`, markdown: 'ok', streaming: false },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: lastStopReason, tokens: null }
+    })
+    const created = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      stockMemory: { ids: [source.id], text: 'MEM_V1', edited: false },
+      prompt: [{ type: 'text', text: '第一问' }],
+    })
+    await waitRunning(sessions, created.id)
+    for (let i = 0; i < 80 && !fx.prompts.length; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('pending')
+
+    // In-flight edit to Plan B while Turn 1 with Plan A is running.
+    await writeFile(path.join(stockDir, 'plan-latest.json'), JSON.stringify(planB))
+    releaseGate()
+    await waitIdle(sessions, created.id, 1, fx.prompts)
+    const afterTurn1 = sessions.summary(created.id)
+    expect(afterTurn1.stockMemory?.status).toBe('sent')
+    expect(fx.prompts[0]!.text).toContain('买点 A')
+    expect(fx.prompts[0]!.text).not.toContain('买点 B')
+
+    // Turn 2 sends incremental Plan B update; Turn 3 unchanged sends zero profile preamble.
+    await sessions.prompt(created.id, [{ type: 'text', text: '第二问' }])
+    await waitIdle(sessions, created.id, 2, fx.prompts)
+    expect(fx.prompts[1]!.text).toContain('买点 B')
+    expect(fx.prompts[1]!.text).not.toContain('MEM_V1')
+
+    await sessions.prompt(created.id, [{ type: 'text', text: '第三问' }])
+    await waitIdle(sessions, created.id, 3, fx.prompts)
+    expect(fx.prompts[2]!.text).not.toContain('<ashare-trading-context>')
+    expect(fx.prompts[2]!.text).not.toContain('买点 B')
+
+    // Same-model close & resume keeps valid delivery state (0 redundant resend).
+    await sessions.close(created.id)
+    await sessions.open(created.id)
+    await sessions.prompt(created.id, [{ type: 'text', text: '恢复后无变化' }])
+    await waitIdle(sessions, created.id, 4, fx.prompts)
+    expect(fx.prompts[3]!.text).not.toContain('<ashare-trading-context>')
+
+    // Failed turn marks only attempted memory as failed, never sent.
+    const rev = sessions.summary(created.id).stockMemory!.revision
+    sessions.setStockMemory(
+      created.id,
+      { ids: [source.id], text: 'MEM_V2_FAIL', edited: true },
+      rev,
+    )
+    promptError = new Error('network down')
+    await sessions.prompt(created.id, [{ type: 'text', text: '断网失败' }])
+    await waitIdle(sessions, created.id, 5, fx.prompts)
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('failed')
+
+    // Retry resends once and succeeds; completed write tool is not replayed.
+    promptError = new Error('network down')
+    let writeRuns = 0
+    const call = { kind: 'set_hot_sectors' as const, pin: ['消费'], unpin: [] }
+    let holdRetry!: () => void
+    holdNextPrompt = true
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      if (holdNextPrompt) {
+        holdNextPrompt = false
+        await new Promise<void>((resolve) => {
+          holdRetry = resolve
+        })
+      }
+      if (promptError) {
+        const err = promptError
+        promptError = null
+        throw err
+      }
+      if (emitCompactedOnPrompt) {
+        emitCompactedOnPrompt = false
+        emit({
+          patches: [
+            {
+              op: 'entry.add',
+              entry: { kind: 'notice', id: 'c1', severity: 'info', title: 'Compacted' },
+            },
+          ],
+          effects: [],
+        })
+      }
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: { kind: 'agent', id: `a-${Math.random()}`, markdown: 'ok', streaming: false },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: lastStopReason, tokens: null }
+    })
+    const failCount = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '写工具前失败' }])
+    await waitRunning(sessions, created.id)
+    for (let i = 0; i < 80 && fx.prompts.length <= failCount; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    const answer1 = await sessions.runStockTool(created.id, call, async () => {
+      writeRuns++
+      return { ok: true, data: { pinned: ['消费'] } }
+    })
+    holdRetry()
+    await waitIdle(sessions, created.id, failCount + 1, fx.prompts)
+    const retryCount = fx.prompts.length
+    await sessions.retry(created.id)
+    await waitRunning(sessions, created.id)
+    const answer2 = await sessions.runStockTool(created.id, call, async () => {
+      writeRuns++
+      return { ok: true, data: { pinned: ['消费'] } }
+    })
+    await waitIdle(sessions, created.id, retryCount + 1, fx.prompts)
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('sent')
+    expect(fx.prompts.at(-1)!.text).toContain('MEM_V2_FAIL')
+    expect(answer1).toEqual(answer2)
+    expect(writeRuns).toBe(1)
+
+    // Partial failure (max_tokens) does not mark new plan sent.
+    await writeFile(path.join(stockDir, 'plan-latest.json'), JSON.stringify(makePlan('买点 C')))
+    lastStopReason = 'max_tokens'
+    const cCount = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '部分失败' }])
+    await waitIdle(sessions, created.id, cCount + 1, fx.prompts)
+    lastStopReason = 'end_turn'
+    await sessions.prompt(created.id, [{ type: 'text', text: '重试 C' }])
+    await waitIdle(sessions, created.id, cCount + 2, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('买点 C')
+
+    // Slash command (/compact) must never inject stock context.
+    await writeFile(path.join(stockDir, 'plan-latest.json'), JSON.stringify(makePlan('买点 D')))
+    const sCount = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '/compact' }])
+    await waitIdle(sessions, created.id, sCount + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).not.toContain('买点 D')
+
+    // Compaction clears baseline: next turn resends once, second turn after compaction sends 0.
+    fx.emit({
+      patches: [
+        {
+          op: 'entry.add',
+          entry: {
+            kind: 'notice',
+            id: 'compact-evt',
+            severity: 'info',
+            title: 'Context compacted',
+          },
+        },
+        { op: 'session.update', changes: { usage: { used: 100, size: 1000 } } },
+      ],
+      effects: [],
+    })
+    const kCount = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '压缩后第一轮' }])
+    await waitIdle(sessions, created.id, kCount + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('买点 D')
+    await sessions.prompt(created.id, [{ type: 'text', text: '压缩后第二轮' }])
+    await waitIdle(sessions, created.id, kCount + 2, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).not.toContain('<ashare-trading-context>')
+
+    // Non-overflow errors (429, credit, media limit) must NOT auto-compact.
+    fx.setCommands([{ name: 'compact', description: 'Compact context' }])
+    fx.emit({
+      patches: [
+        {
+          op: 'session.update',
+          changes: { commands: [{ name: 'compact', description: 'Compact context' }] },
+        },
+      ],
+      effects: [],
+    })
+    const beforeOverflowCount = fx.prompts.length
+    for (const msg of [
+      '429 Too Many Requests: rate limit exceeded',
+      'insufficient_quota: credit balance is too low',
+      'mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824',
+    ]) {
+      promptError = new Error(msg)
+      const n = fx.prompts.length
+      await sessions.prompt(created.id, [{ type: 'text', text: `err-${msg.slice(0, 6)}` }])
+      await waitIdle(sessions, created.id, n + 1, fx.prompts)
+    }
+    const afterNonOverflow = fx.prompts.slice(beforeOverflowCount)
+    expect(afterNonOverflow.some((p) => p.text.trim() === '/compact')).toBe(false)
+
+    void nowTime
+    await rm(stockDir, { recursive: true, force: true })
+  })
+
+  it('handles mid-turn steer, archive read failure, cross-agent rebuild, real overflow, unisolated adopt, and interrupted resume', async () => {
+    const stockDir = await mkdtemp(path.join(tmpdir(), 'kettu-s1-extra-'))
+    await writeFile(path.join(stockDir, '.kettu-stock.json'), JSON.stringify(stockMeta))
+    await writeFile(
+      path.join(stockDir, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('计划 1'), tradeDate: '2026-12-14' }),
+    )
+
+    const fx = makeHarness()
+    let releaseTurn: (() => void) | null = null
+    let holdNext = false
+    let nextError: Error | null = null
+    let nextStopReason: StopReason = 'end_turn'
+    const installHandler = () => {
+      fx.setPromptHandler(async (_sid, _blocks, emit) => {
+        if (holdNext) {
+          holdNext = false
+          await new Promise<void>((resolve) => {
+            releaseTurn = resolve
+          })
+          releaseTurn = null
+        }
+        if (nextError) {
+          const err = nextError
+          nextError = null
+          throw err
+        }
+        emit({
+          patches: [
+            {
+              op: 'entry.add',
+              entry: {
+                kind: 'agent',
+                id: `a-${Math.random().toString(36).slice(2)}`,
+                markdown: 'ok',
+                streaming: false,
+              },
+            },
+          ],
+          effects: [],
+        })
+        return { stopReason: nextStopReason, tokens: null }
+      })
+    }
+    installHandler()
+
+    const { sessions } = manager(
+      {
+        find: (p: string) =>
+          p === stockDir
+            ? { path: stockDir, name: '茅台', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+      },
+      {
+        agents: {
+          name: (id: string) => (id === 'claude-code' ? 'Claude Code' : 'Codex'),
+          has: (id: string) => id === 'codex' || id === 'claude-code',
+          isDisabled: () => false,
+          assertEnabled: () => {},
+          offersFullAccess: () => true,
+          status: (id: string) => ({
+            id: (id === 'claude-code' ? 'claude-code' : 'codex') as 'codex' | 'claude-code',
+            name: id === 'claude-code' ? 'Claude Code' : 'Codex',
+            state: 'ready' as const,
+            capabilities: fx.runtime.init.capabilities,
+            limits: [],
+          }),
+          runtime: () => fx.runtime,
+          ensureReady: async () => fx.runtime,
+          runningConfig: () => ({ folder: null, chosen: null }),
+          environmentConfig: () => null,
+          signedIn: () => {},
+          sessionsChanged: () => {},
+          restoreConfig: (_agentId: string, config: unknown) => config,
+        },
+      },
+    )
+    await sessions.load()
+
+    const source = await sessions.create({ agentId: 'codex', projectPath: stockDir })
+
+    // 1. Mid-turn steer: unchanged = 0 duplicate; changed = incremental, pending until end_turn.
+    holdNext = true
+    const created = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      stockMemory: { ids: [source.id], text: 'STEER_MEM_1', edited: false },
+      prompt: [{ type: 'text', text: '开始第一轮' }],
+    })
+    await waitRunning(sessions, created.id)
+    for (let i = 0; i < 80 && fx.prompts.length < 1; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+
+    const { itemId: q1 } = await sessions.queue(created.id, [{ type: 'text', text: '中途无变化' }])
+    expect(q1).toBeTruthy()
+    await sessions.steer(created.id, q1!)
+    expect(fx.steers).toHaveLength(1)
+    expect(fx.steers[0]!.text).not.toContain('<ashare-trading-context>')
+    expect(fx.steers[0]!.text).not.toContain('STEER_MEM_1')
+
+    await writeFile(
+      path.join(stockDir, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('计划 2'), tradeDate: '2026-12-14' }),
+    )
+    const rev1 = sessions.summary(created.id).stockMemory!.revision
+    sessions.setStockMemory(
+      created.id,
+      { ids: [source.id], text: 'STEER_MEM_2', edited: true },
+      rev1,
+    )
+    const { itemId: q2 } = await sessions.queue(created.id, [{ type: 'text', text: '中途有变化' }])
+    expect(q2).toBeTruthy()
+    await sessions.steer(created.id, q2!)
+    expect(fx.steers).toHaveLength(2)
+    expect(fx.steers[1]!.text).toContain('计划 2')
+    expect(fx.steers[1]!.text).toContain('STEER_MEM_2')
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('pending')
+
+    releaseTurn!()
+    await waitIdle(sessions, created.id, 1, fx.prompts)
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('sent')
+
+    const afterSteerCount = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '结束后无变化' }])
+    await waitIdle(sessions, created.id, afterSteerCount + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).not.toContain('<ashare-trading-context>')
+    expect(fx.prompts.at(-1)!.text).not.toContain('STEER_MEM_2')
+
+    // Mid-turn steer followed by cancelled stopReason stays pending (not sent, not failed) and resends next turn.
+    holdNext = true
+    nextStopReason = 'cancelled'
+    const cancelBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '将被取消的回合' }])
+    await waitRunning(sessions, created.id)
+    for (let i = 0; i < 80 && fx.prompts.length <= cancelBase; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    const rev2 = sessions.summary(created.id).stockMemory!.revision
+    sessions.setStockMemory(
+      created.id,
+      { ids: [source.id], text: 'STEER_MEM_CANCELLED', edited: true },
+      rev2,
+    )
+    const { itemId: q3 } = await sessions.queue(created.id, [{ type: 'text', text: '取消前插入' }])
+    expect(q3).toBeTruthy()
+    await sessions.steer(created.id, q3!)
+    expect(fx.steers[2]!.text).toContain('STEER_MEM_CANCELLED')
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('pending')
+    releaseTurn!()
+    await waitIdle(sessions, created.id, cancelBase + 1, fx.prompts)
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('pending')
+
+    nextStopReason = 'end_turn'
+    const resendBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '取消后重试发送' }])
+    await waitIdle(sessions, created.id, resendBase + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('STEER_MEM_CANCELLED')
+    expect(sessions.summary(created.id).stockMemory?.status).toBe('sent')
+
+    // 2. Archive read failure reports readFailed and clears sentKey (never advances to broken archive).
+    const sentKeyBeforeBroken = sessions.summary(created.id).stockProfile?.sentKey
+    expect(sentKeyBeforeBroken).toBeTruthy()
+    await writeFile(path.join(stockDir, 'plan-latest.json'), '{broken')
+    const brokenBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '档案损坏时提问' }])
+    await waitIdle(sessions, created.id, brokenBase + 1, fx.prompts)
+    expect(sessions.summary(created.id).stockProfile?.readFailed).toBe(true)
+    expect(sessions.summary(created.id).stockProfile?.sentKey).toBeUndefined()
+
+    await writeFile(
+      path.join(stockDir, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('计划 3'), tradeDate: '2026-12-14' }),
+    )
+    const recoveredBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '档案恢复后提问' }])
+    await waitIdle(sessions, created.id, recoveredBase + 1, fx.prompts)
+    expect(sessions.summary(created.id).stockProfile?.readFailed).toBeFalsy()
+    expect(sessions.summary(created.id).stockProfile?.sentKey).toBeTruthy()
+    expect(sessions.summary(created.id).stockProfile?.sentKey).not.toBe(sentKeyBeforeBroken)
+    expect(fx.prompts.at(-1)!.text).toContain('计划 3')
+
+    // 3. Cross-agent rebuild (switchAgent) resends once, then incremental (0 duplicate).
+    const switchBase = fx.prompts.length
+    await sessions.switchAgent({
+      sessionId: created.id,
+      agentId: 'claude-code',
+      content: [{ type: 'text', text: '切到 Claude' }],
+    })
+    await waitIdle(sessions, created.id, switchBase + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('计划 3')
+    expect(fx.prompts.at(-1)!.text).toContain('STEER_MEM_CANCELLED')
+
+    const switchFollowBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: 'Claude 第二问' }])
+    await waitIdle(sessions, created.id, switchFollowBase + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).not.toContain('<ashare-trading-context>')
+    expect(fx.prompts.at(-1)!.text).not.toContain('STEER_MEM_CANCELLED')
+
+    // 4. Real context overflow: auto-compact when supported; fail cleanly without /compact when unsupported.
+    fx.setCommands([{ name: 'compact', description: 'Compact context' }])
+    fx.emit({
+      patches: [
+        {
+          op: 'session.update',
+          changes: { commands: [{ name: 'compact', description: 'Compact context' }] },
+        },
+      ],
+      effects: [],
+    })
+    await writeFile(
+      path.join(stockDir, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('计划 4'), tradeDate: '2026-12-14' }),
+    )
+    nextError = new Error('prompt is too long: 210000 tokens > 200000 maximum')
+    const overflowBase = fx.prompts.length
+    await sessions.prompt(created.id, [{ type: 'text', text: '触发自动压缩' }])
+    await waitIdle(sessions, created.id, overflowBase + 2, fx.prompts)
+    const compactPrompt = fx.prompts.slice(overflowBase).find((p) => p.text.trim() === '/compact')
+    expect(compactPrompt).toBeDefined()
+    expect(compactPrompt!.text).not.toContain('<ashare-trading-context>')
+
+    // Without /compact support, overflow must NOT trigger /compact and must not mark new plan sent.
+    fx.setCommands([])
+    fx.emit({
+      patches: [{ op: 'session.update', changes: { commands: [] } }],
+      effects: [],
+    })
+    const unsupportedSession = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      prompt: [{ type: 'text', text: '初始化不支持压缩会话' }],
+    })
+    await waitIdle(sessions, unsupportedSession.id, 1, fx.prompts)
+    await writeFile(
+      path.join(stockDir, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('计划 5'), tradeDate: '2026-12-14' }),
+    )
+    const sentKeyBeforeOverflow = sessions.summary(unsupportedSession.id).stockProfile?.sentKey
+    nextError = new Error('prompt is too long: 210000 tokens > 200000 maximum')
+    const noCompactBase = fx.prompts.length
+    await sessions.prompt(unsupportedSession.id, [{ type: 'text', text: '无压缩能力溢出' }])
+    await waitIdle(sessions, unsupportedSession.id, noCompactBase + 1, fx.prompts)
+    const afterUnsupported = fx.prompts.slice(noCompactBase)
+    expect(afterUnsupported.some((p) => p.text.trim() === '/compact')).toBe(false)
+    expect(sessions.summary(unsupportedSession.id).stockProfile?.sentKey).toBe(
+      sentKeyBeforeOverflow,
+    )
+
+    // 5. adopt() refuses a prepared stock session without stockIsolated: true.
+    const prepared = await sessions.prepare({ agentId: 'codex', projectPath: stockDir }, 'port-s1')
+    const livePrepared = (
+      sessions as unknown as {
+        live: Map<string, { record: SessionRecord }>
+      }
+    ).live.get(prepared.id)
+    expect(livePrepared).toBeDefined()
+    livePrepared!.record.promptPrefixSnapshot = {
+      acpSessionId: livePrepared!.record.acpSessionId,
+      memory: null,
+      botContext: null,
+    }
+    const attachesBeforeAdopt = fx.attaches.length
+    const adopted = await sessions.create({
+      agentId: 'codex',
+      projectPath: stockDir,
+      preparedId: prepared.id,
+      prompt: [{ type: 'text', text: '拒绝未隔离预开会话' }],
+    })
+    await waitIdle(sessions, adopted.id)
+    expect(adopted.id).not.toBe(prepared.id)
+    const newAttach = fx.attaches.slice(attachesBeforeAdopt)[0]
+    expect(newAttach?.options.stockIsolated).toBe(true)
+
+    // 6. resumeInterrupted injects stock context once as a research turn.
+    const interruptedId = 's1-interrupted'
+    const intNow = Date.now()
+    const intSeed = manager({})
+    intSeed.file.save({
+      version: 1,
+      sessions: [
+        {
+          id: interruptedId,
+          agentId: 'codex',
+          acpSessionId: 'acp-s1-interrupted',
+          projectPath: stockDir,
+          title: '中断会话',
+          createdAt: intNow,
+          updatedAt: intNow,
+          lastViewedAt: intNow,
+          parentId: null,
+          origin: 'user',
+          description: null,
+          branch: null,
+          interrupted: {
+            at: intNow,
+            reason: 'crash',
+          },
+        } satisfies SessionRecord,
+      ],
+    })
+    await intSeed.file.flush()
+
+    const { sessions: reloaded } = manager(
+      {
+        find: (p: string) =>
+          p === stockDir
+            ? { path: stockDir, name: '茅台', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+      },
+      {
+        agents: {
+          name: (id: string) => (id === 'claude-code' ? 'Claude Code' : 'Codex'),
+          has: (id: string) => id === 'codex' || id === 'claude-code',
+          isDisabled: () => false,
+          assertEnabled: () => {},
+          offersFullAccess: () => true,
+          status: (id: string) => ({
+            id: (id === 'claude-code' ? 'claude-code' : 'codex') as 'codex' | 'claude-code',
+            name: id === 'claude-code' ? 'Claude Code' : 'Codex',
+            state: 'ready' as const,
+            capabilities: fx.runtime.init.capabilities,
+            limits: [],
+          }),
+          runtime: () => fx.runtime,
+          ensureReady: async () => fx.runtime,
+          runningConfig: () => ({ folder: null, chosen: null }),
+          environmentConfig: () => null,
+          signedIn: () => {},
+          sessionsChanged: () => {},
+          restoreConfig: (_agentId: string, config: unknown) => config,
+        },
+      },
+    )
+    await reloaded.load()
+    const resumeBase = fx.prompts.length
+    const res = await reloaded.resumeInterrupted(interruptedId)
+    expect(res.resumed).toBe(true)
+    await waitIdle(reloaded, interruptedId, resumeBase + 1, fx.prompts)
+    expect(fx.prompts.at(-1)!.text).toContain('<ashare-trading-context>')
+    expect(fx.prompts.at(-1)!.text).toContain('计划 5')
+
+    await rm(stockDir, { recursive: true, force: true })
+  })
+
+  it('keeps cross-stock history isolated and preserves stock isolation when archive is missing, unreadable, or corrupt', async () => {
+    const { chmod } = await import('node:fs/promises')
+    const stockA = await mkdtemp(path.join(tmpdir(), 'kettu-s1r-300308-'))
+    const stockD = await mkdtemp(path.join(tmpdir(), 'kettu-s1r-300502-'))
+    const ordinary = await mkdtemp(path.join(tmpdir(), 'kettu-s1r-ord-'))
+    const metaA = {
+      ...stockMeta,
+      code: '300308',
+      symbol: '300308.SZ',
+      name: '中际旭创',
+    }
+    const metaD = {
+      ...stockMeta,
+      code: '300502',
+      symbol: '300502.SZ',
+      name: '新易盛',
+    }
+    await writeFile(path.join(stockA, '.kettu-stock.json'), JSON.stringify(metaA))
+    await writeFile(
+      path.join(stockA, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('中际买点'), tradeDate: '2026-12-14' }),
+    )
+    await writeFile(path.join(stockD, '.kettu-stock.json'), JSON.stringify(metaD))
+    await writeFile(
+      path.join(stockD, 'plan-latest.json'),
+      JSON.stringify({ ...makePlan('新易盛买点'), tradeDate: '2026-12-14' }),
+    )
+
+    const fx = makeHarness()
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: {
+              kind: 'agent',
+              id: `a-${Math.random().toString(36).slice(2)}`,
+              markdown: 'ok',
+              streaming: false,
+            },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: 'end_turn', tokens: null }
+    })
+    const makeAgents = () => ({
+      name: () => 'Codex',
+      has: () => true,
+      isDisabled: () => false,
+      assertEnabled: () => {},
+      offersFullAccess: () => true,
+      status: () => ({
+        id: 'codex' as const,
+        name: 'Codex',
+        state: 'ready' as const,
+        capabilities: fx.runtime.init.capabilities,
+        limits: [],
+      }),
+      runtime: () => fx.runtime,
+      ensureReady: async () => fx.runtime,
+      runningConfig: () => ({ folder: null, chosen: null }),
+      environmentConfig: () => null,
+      signedIn: () => {},
+      sessionsChanged: () => {},
+      restoreConfig: (_agentId: string, config: unknown) => config,
+    })
+    const makeMemory = () => ({
+      enabled: true,
+      index: async (_project: string | null, _tools: boolean, _bot: boolean, isolated?: boolean) =>
+        isolated
+          ? '<kettu-memory>\nGlobal memory (about the user):\n- [g1] GLOBAL_ONLY\n</kettu-memory>'
+          : '<kettu-memory>\nProject memory (中际旭创):\n- [p1] PROJ_SECRET_LEAK\n</kettu-memory>',
+      save: async () => {
+        throw new Error('unused')
+      },
+      remove: async () => {
+        throw new Error('unused')
+      },
+      undo: async () => 'gone' as const,
+    })
+    const makeProjects = () => ({
+      find: (p: string) =>
+        p === stockA
+          ? { path: stockA, name: '中际旭创', addedAt: 0, lastOpenedAt: 0 }
+          : p === stockD
+            ? { path: stockD, name: '新易盛', addedAt: 0, lastOpenedAt: 0 }
+            : p === ordinary
+              ? { path: ordinary, name: 'ordinary', addedAt: 0, lastOpenedAt: 0 }
+              : undefined,
+    })
+
+    try {
+      const { sessions, file } = manager(makeProjects(), {
+        agents: makeAgents(),
+        memory: makeMemory(),
+      })
+      await sessions.load()
+
+      const bSrc = await sessions.create({ agentId: 'codex', projectPath: stockA })
+      const sessB = await sessions.create({
+        agentId: 'codex',
+        projectPath: stockA,
+        stockMemory: { ids: [bSrc.id], text: 'B_PREMARKET', edited: false },
+      })
+      const sessC = await sessions.create({ agentId: 'codex', projectPath: stockA })
+      const sessD = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      const sessO = await sessions.create({ agentId: 'codex', projectPath: ordinary })
+
+      const sessA = await sessions.create({
+        agentId: 'codex',
+        projectPath: stockA,
+        prompt: [{ type: 'text', text: '分析中际旭创' }],
+      })
+      await waitIdle(sessions, sessA.id, 1, fx.prompts)
+      const sessAChild = await sessions.create({
+        agentId: 'codex',
+        projectPath: stockA,
+        parentId: sessA.id,
+        startedBy: sessA.id,
+      })
+
+      // Independent scope: allows only A and owned child (no B, B_src, C, D, O).
+      const indepScope = await sessions.stockToolScope({ sessionId: sessA.id, project: stockA })
+      expect(indepScope?.allowedIds.has(sessA.id)).toBe(true)
+      expect(indepScope?.allowedIds.has(sessAChild.id)).toBe(true)
+      expect(indepScope?.allowedIds.has(sessB.id)).toBe(false)
+      expect(indepScope?.allowedIds.has(bSrc.id)).toBe(false)
+      expect(indepScope?.allowedIds.has(sessC.id)).toBe(false)
+      expect(indepScope?.allowedIds.has(sessD.id)).toBe(false)
+      expect(indepScope?.allowedIds.has(sessO.id)).toBe(false)
+
+      // Child collaboration session inherits parent scope and cannot widen history access.
+      const childScope = await sessions.stockToolScope({
+        sessionId: sessAChild.id,
+        project: stockA,
+      })
+      expect(childScope?.allowedIds.has(sessA.id)).toBe(true)
+      expect(childScope?.allowedIds.has(sessAChild.id)).toBe(true)
+      expect(childScope?.allowedIds.has(sessB.id)).toBe(false)
+      expect(childScope?.allowedIds.has(sessC.id)).toBe(false)
+      expect(childScope?.allowedIds.has(sessD.id)).toBe(false)
+
+      // Inheriting B allows only A and B, never indirect bSrc, C, D, or O.
+      const rev0 = sessions.summary(sessA.id).stockMemory?.revision ?? ''
+      sessions.setStockMemory(
+        sessA.id,
+        { ids: [sessB.id], text: 'INHERITED_B', edited: false },
+        rev0,
+      )
+      const inherScope = await sessions.stockToolScope({ sessionId: sessA.id, project: stockA })
+      expect(inherScope?.allowedIds.has(sessA.id)).toBe(true)
+      expect(inherScope?.allowedIds.has(sessB.id)).toBe(true)
+      expect(inherScope?.allowedIds.has(bSrc.id)).toBe(false)
+      expect(inherScope?.allowedIds.has(sessC.id)).toBe(false)
+      expect(inherScope?.allowedIds.has(sessD.id)).toBe(false)
+
+      // Removing B revokes access immediately without deleting B itself.
+      const rev1 = sessions.summary(sessA.id).stockMemory!.revision
+      sessions.setStockMemory(sessA.id, null, rev1)
+      const revokedScope = await sessions.stockToolScope({ sessionId: sessA.id, project: stockA })
+      expect(revokedScope?.allowedIds.has(sessB.id)).toBe(false)
+      expect(sessions.summary(sessB.id).id).toBe(sessB.id)
+
+      // Control: ordinary project is not stock-isolated.
+      expect(await sessions.isStockSession({ sessionId: sessO.id, project: ordinary })).toBe(false)
+      expect(await sessions.stockToolScope({ sessionId: sessO.id, project: ordinary })).toBeNull()
+
+      // (a) Corrupt .kettu-stock.json: readFailed persists across restart, isolation & no project memory remain active.
+      await writeFile(path.join(stockA, '.kettu-stock.json'), '{broken')
+      const corruptBase = fx.prompts.length
+      await sessions.prompt(sessA.id, [{ type: 'text', text: '档案损坏后提问' }])
+      await waitIdle(sessions, sessA.id, corruptBase + 1, fx.prompts)
+      expect(sessions.summary(sessA.id).stockProfile?.readFailed).toBe(true)
+      expect(sessions.summary(sessA.id).stockProfile?.sentKey).toBeUndefined()
+      await sessions.close(sessA.id)
+      await file.flush()
+
+      const reloaded = manager(makeProjects(), { agents: makeAgents(), memory: makeMemory() })
+      await reloaded.sessions.load()
+      expect(await reloaded.sessions.isStockSession({ sessionId: sessA.id, project: stockA })).toBe(
+        true,
+      )
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.readFailed).toBe(true)
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.sentKey).toBeUndefined()
+      const afterRestartScope = await reloaded.sessions.stockToolScope({
+        sessionId: sessA.id,
+        project: stockA,
+      })
+      expect(afterRestartScope?.allowedIds.has(sessC.id)).toBe(false)
+      expect(afterRestartScope?.allowedIds.has(sessD.id)).toBe(false)
+
+      // (b) Missing .kettu-stock.json: stays isolated across reconnect, adopt, and compaction recovery.
+      await rm(path.join(stockA, '.kettu-stock.json'))
+      const attachesBefore = fx.attaches.length
+      await reloaded.sessions.open(sessA.id)
+      const reconnectAttach = fx.attaches.slice(attachesBefore)[0]
+      expect(reconnectAttach?.options.stockIsolated).toBe(true)
+      expect(JSON.stringify(reconnectAttach?.options)).not.toContain('PROJ_SECRET_LEAK')
+      expect(await reloaded.sessions.isStockSession({ sessionId: sessA.id, project: stockA })).toBe(
+        true,
+      )
+      fx.emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: {
+              kind: 'notice',
+              id: 'c-miss',
+              severity: 'info',
+              title: 'Context compacted',
+            },
+          },
+        ],
+        effects: [],
+      })
+      const missBase = fx.prompts.length
+      await reloaded.sessions.prompt(sessA.id, [{ type: 'text', text: '档案缺失压缩后提问' }])
+      await waitIdle(reloaded.sessions, sessA.id, missBase + 1, fx.prompts)
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.readFailed).toBe(true)
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.sentKey).toBeUndefined()
+
+      // (c) Permission error on stock dir: stays isolated.
+      await writeFile(path.join(stockA, '.kettu-stock.json'), JSON.stringify(metaA))
+      await chmod(stockA, 0o000)
+      try {
+        expect(
+          await reloaded.sessions.isStockSession({ sessionId: sessA.id, project: stockA }),
+        ).toBe(true)
+        const lockedScope = await reloaded.sessions.stockToolScope({
+          sessionId: sessA.id,
+          project: stockA,
+        })
+        expect(lockedScope?.allowedIds.has(sessD.id)).toBe(false)
+      } finally {
+        await chmod(stockA, 0o700)
+      }
+
+      // Restore valid archive: no unsolicited prompt fires; next normal turn clears readFailed & updates sentKey.
+      const beforeRestorePrompts = fx.prompts.length
+      expect(fx.prompts.length).toBe(beforeRestorePrompts)
+      await reloaded.sessions.prompt(sessA.id, [{ type: 'text', text: '档案恢复后提问' }])
+      await waitIdle(reloaded.sessions, sessA.id, beforeRestorePrompts + 1, fx.prompts)
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.readFailed).toBeFalsy()
+      expect(reloaded.sessions.summary(sessA.id).stockProfile?.sentKey).toBeTruthy()
+      expect(fx.prompts.at(-1)!.text).toContain('中际买点')
+    } finally {
+      await chmod(stockA, 0o700).catch(() => {})
+      await rm(stockA, { recursive: true, force: true })
+      await rm(stockD, { recursive: true, force: true })
+      await rm(ordinary, { recursive: true, force: true })
+    }
+  })
+
+  it('handles on-demand stock history authorization, anti-spam, scoping, revocation, and invalidations', async () => {
+    const stockA = await mkdtemp(path.join(tmpdir(), 'kettu-sh-a-'))
+    const stockD = await mkdtemp(path.join(tmpdir(), 'kettu-sh-d-'))
+    const ordinary = await mkdtemp(path.join(tmpdir(), 'kettu-sh-o-'))
+    const metaA = {
+      ...stockMeta,
+      code: '300308',
+      symbol: '300308.SZ',
+      name: '中际旭创',
+    }
+    const metaD = {
+      ...stockMeta,
+      code: '300502',
+      symbol: '300502.SZ',
+      name: '新易盛',
+    }
+    await writeFile(path.join(stockA, '.kettu-stock.json'), JSON.stringify(metaA))
+    await writeFile(path.join(stockD, '.kettu-stock.json'), JSON.stringify(metaD))
+
+    const fx = makeHarness()
+    fx.setPromptHandler(async (_sid, _blocks, emit) => {
+      emit({
+        patches: [
+          {
+            op: 'entry.add',
+            entry: {
+              kind: 'agent',
+              id: `a-${Math.random().toString(36).slice(2)}`,
+              markdown: 'ok',
+              streaming: false,
+            },
+          },
+        ],
+        effects: [],
+      })
+      return { stopReason: 'end_turn', tokens: null }
+    })
+    let currentAccount: string | null = 'acct-1'
+    const makeAgents = () => ({
+      name: () => 'Codex',
+      has: () => true,
+      isDisabled: () => false,
+      assertEnabled: () => {},
+      offersFullAccess: () => true,
+      status: () => ({
+        id: 'codex' as const,
+        name: 'Codex',
+        state: 'ready' as const,
+        account: currentAccount,
+        capabilities: fx.runtime.init.capabilities,
+        limits: [],
+      }),
+      runtime: () => fx.runtime,
+      ensureReady: async () => fx.runtime,
+      runningConfig: () => ({ folder: null, chosen: null }),
+      environmentConfig: () => null,
+      signedIn: () => {},
+      sessionsChanged: () => {},
+      restoreConfig: (_agentId: string, config: unknown) => config,
+    })
+    const makeProjects = () => ({
+      find: (p: string) =>
+        p === stockA
+          ? { path: stockA, name: '中际旭创', addedAt: 0, lastOpenedAt: 0 }
+          : p === stockD
+            ? { path: stockD, name: '新易盛', addedAt: 0, lastOpenedAt: 0 }
+            : p === ordinary
+              ? { path: ordinary, name: 'ordinary', addedAt: 0, lastOpenedAt: 0 }
+              : undefined,
+    })
+
+    try {
+      const { sessions } = manager(makeProjects(), {
+        agents: makeAgents(),
+        stockHistoryWaitMs: 80,
+      })
+      await sessions.load()
+
+      const waitForPendingCard = async () => {
+        for (let i = 0; i < 40; i++) {
+          const snap = await sessions.snapshot(sessA.id)
+          const found = snap.entries.find(
+            (e) => e.kind === 'stock_history_access' && e.decision === null,
+          )
+          if (found?.kind === 'stock_history_access') return found
+          await new Promise((r) => setTimeout(r, 5))
+        }
+        throw new Error('Timed out waiting for stock_history_access card')
+      }
+
+      const sessA = await sessions.create({
+        agentId: 'codex',
+        projectPath: stockA,
+        prompt: [{ type: 'text', text: '分析中际旭创' }],
+      })
+      await waitIdle(sessions, sessA.id, 1, fx.prompts)
+      const sessAChild = await sessions.create({
+        agentId: 'codex',
+        projectPath: stockA,
+        parentId: sessA.id,
+        startedBy: sessA.id,
+      })
+      const sessB = await sessions.create({ agentId: 'codex', projectPath: stockA })
+      const sessC = await sessions.create({ agentId: 'codex', projectPath: stockA })
+      const sessD1 = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      await sessions.rename(sessD1.id, '新易盛盘中复盘-1')
+      const sessD2 = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      await sessions.rename(sessD2.id, '新易盛盘中复盘-2')
+      const sessO = await sessions.create({ agentId: 'codex', projectPath: ordinary })
+
+      // 1) Timeout when unanswered.
+      const timeoutPromise = sessions.requestStockHistoryAccess(sessA.id, {
+        stock: '688999',
+      })
+      const timeoutRes = await timeoutPromise
+      expect(timeoutRes.status).toBe('timeout')
+
+      // 2) Zero match -> local search refines -> user selects 1 target for 'once'.
+      const zeroPromise = sessions.requestStockHistoryAccess(sessA.id, {
+        stock: '不存在股票',
+      })
+      const zeroCard = await waitForPendingCard()
+      expect(zeroCard.candidates).toHaveLength(0)
+
+      const refined = await sessions.searchStockHistoryCandidates(sessA.id, { stock: '300502' })
+      expect(refined.map((c) => c.sessionId)).toEqual(
+        expect.arrayContaining([sessD1.id, sessD2.id]),
+      )
+      expect(refined.map((c) => c.sessionId)).not.toContain(sessO.id)
+
+      await sessions.answerStockHistory(sessA.id, zeroCard.id, 'once', sessD1.id)
+      const zeroRes = await zeroPromise
+      expect(zeroRes).toMatchObject({
+        status: 'granted',
+        decision: 'once',
+        targetId: sessD1.id,
+      })
+      expect(zeroRes.grantId).toBeTruthy()
+      const settledZero = (await sessions.snapshot(sessA.id)).entries.find(
+        (e) => e.id === zeroCard.id,
+      )
+      expect(settledZero?.kind === 'stock_history_access' && settledZero.candidates.length).toBe(1)
+
+      // 'once' token has bounded pagination (5 total pages = 4 follow-up consumes).
+      for (let i = 0; i < 4; i++) {
+        expect(sessions.consumeStockHistoryOncePage(sessA.id, zeroRes.grantId!)?.targetId).toBe(
+          sessD1.id,
+        )
+      }
+      expect(sessions.consumeStockHistoryOncePage(sessA.id, zeroRes.grantId!)).toBeNull()
+
+      // 'once' never creates a persistent grant and never modifies stockMemory or allowedIds.
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD1.id)).toBe(false)
+      expect(sessions.summary(sessA.id).stockMemory).toBeUndefined()
+
+      // 3) Deny + same-turn anti-spam.
+      const denyPromise = sessions.requestStockHistoryAccess(sessA.id, { stock: '300502' })
+      const multiCard = await waitForPendingCard()
+      expect(multiCard.candidates.length).toBe(2)
+
+      // Multi-match requires explicit selection.
+      await expect(sessions.answerStockHistory(sessA.id, multiCard.id, 'session')).rejects.toThrow()
+
+      await sessions.answerStockHistory(sessA.id, multiCard.id, 'deny')
+      expect((await denyPromise).status).toBe('denied')
+
+      const spamRes = await sessions.requestStockHistoryAccess(sessA.id, { stock: '300502' })
+      expect(spamRes.status).toBe('denied_in_turn')
+
+      // 4) Single match still pops card; 'session' grant stays read-only, survives tab switch,
+      // is NOT inherited by child/other sessions, and is NOT persisted to disk.
+      const singlePromise = sessions.requestStockHistoryAccess(sessA.id, {
+        sessionId: sessD2.id,
+      })
+      const singleCard = await waitForPendingCard()
+      expect(singleCard.candidates.map((c) => c.sessionId)).toEqual([sessD2.id])
+      await sessions.answerStockHistory(sessA.id, singleCard.id, 'session')
+      expect((await singlePromise).status).toBe('granted')
+
+      // Tab switch simulation: showing another session keeps in-memory grant alive.
+      sessions.show([sessB.id], 'p1')
+      const scopeA = await sessions.stockToolScope({ sessionId: sessA.id, project: stockA })
+      expect(scopeA?.allowedIds.has(sessD2.id)).toBe(false)
+      expect(scopeA?.historyReadAllowed(sessD2.id)).toBe(true)
+      expect(scopeA?.historyReadAllowed(sessC.id)).toBe(false)
+      expect(scopeA?.historyReadAllowed(sessO.id)).toBe(false)
+
+      // Child and sibling sessions do NOT inherit the grant.
+      const scopeChild = await sessions.stockToolScope({
+        sessionId: sessAChild.id,
+        project: stockA,
+      })
+      expect(scopeChild?.historyReadAllowed(sessD2.id)).toBe(false)
+      const scopeB = await sessions.stockToolScope({ sessionId: sessB.id, project: stockA })
+      expect(scopeB?.historyReadAllowed(sessD2.id)).toBe(false)
+
+      // Manual revoke marks entry revoked and blocks further reads.
+      sessions.revokeStockHistoryGrant(sessA.id, {
+        targetSessionId: sessD2.id,
+        entryId: singleCard.id,
+      })
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD2.id)).toBe(false)
+      const revokedEntry = (await sessions.snapshot(sessA.id)).entries.find(
+        (e) => e.id === singleCard.id,
+      )
+      expect(revokedEntry?.kind === 'stock_history_access' && revokedEntry.revoked).toBe(true)
+      expect(revokedEntry?.kind === 'stock_history_access' && revokedEntry.revokedReason).toBe(
+        'user',
+      )
+
+      // Re-grant for account_changed, target_archived, target_deleted, caller_closed, and restart tests.
+      const grantFor = async (targetId: string) => {
+        const p = sessions.requestStockHistoryAccess(sessA.id, { sessionId: targetId })
+        const c = await waitForPendingCard()
+        await sessions.answerStockHistory(sessA.id, c.id, 'session')
+        await p
+        expect(sessions.hasStockHistoryGrant(sessA.id, targetId)).toBe(true)
+      }
+
+      // account change invalidates.
+      await grantFor(sessD2.id)
+      currentAccount = 'acct-2'
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD2.id)).toBe(false)
+
+      // archive target invalidates.
+      await grantFor(sessD1.id)
+      await sessions.archive(sessD1.id)
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD1.id)).toBe(false)
+
+      // delete target invalidates.
+      const sessD3 = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      await grantFor(sessD3.id)
+      await sessions.delete(sessD3.id)
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD3.id)).toBe(false)
+
+      // restart (fresh SessionManager reading same sessions.json) has zero grants.
+      await grantFor(sessD2.id)
+      const restarted = manager(makeProjects(), { agents: makeAgents() })
+      await restarted.sessions.load()
+      expect(restarted.sessions.hasStockHistoryGrant(sessA.id, sessD2.id)).toBe(false)
+
+      // caller close invalidates.
+      await sessions.close(sessA.id)
+      expect(sessions.hasStockHistoryGrant(sessA.id, sessD2.id)).toBe(false)
+    } finally {
+      await rm(stockA, { recursive: true, force: true })
+      await rm(stockD, { recursive: true, force: true })
+      await rm(ordinary, { recursive: true, force: true })
+    }
+  })
+
+  it('matches stock history candidates strictly by canonical tradeDate and phase instead of updatedAt', async () => {
+    const stockA = await mkdtemp(path.join(tmpdir(), 'kettu-shd-a-'))
+    const stockD = await mkdtemp(path.join(tmpdir(), 'kettu-shd-d-'))
+    const metaA = {
+      ...stockMeta,
+      code: '300308',
+      symbol: '300308.SZ',
+      name: '中际旭创',
+    }
+    const metaD = {
+      ...stockMeta,
+      code: '300502',
+      symbol: '300502.SZ',
+      name: '新易盛',
+    }
+    await writeFile(path.join(stockA, '.kettu-stock.json'), JSON.stringify(metaA))
+    await writeFile(path.join(stockD, '.kettu-stock.json'), JSON.stringify(metaD))
+
+    const t = (iso: string) => Date.parse(iso)
+    let clock = t('2026-12-15T15:40:00+08:00')
+    const makeProjects = () => ({
+      find: (p: string) =>
+        p === stockA
+          ? { path: stockA, name: '中际旭创', addedAt: 0, lastOpenedAt: 0 }
+          : p === stockD
+            ? { path: stockD, name: '新易盛', addedAt: 0, lastOpenedAt: 0 }
+            : undefined,
+    })
+
+    try {
+      const fx = makeHarness()
+      fx.setPromptHandler(async (_sid, _blocks, emit) => {
+        emit({
+          patches: [
+            {
+              op: 'entry.add',
+              entry: {
+                kind: 'agent',
+                id: `a-${Math.random().toString(36).slice(2)}`,
+                markdown: 'ok',
+                streaming: false,
+              },
+            },
+          ],
+          effects: [],
+        })
+        return { stopReason: 'end_turn', tokens: null }
+      })
+      const makeAgents = () => ({
+        name: () => 'Codex',
+        has: () => true,
+        isDisabled: () => false,
+        assertEnabled: () => {},
+        offersFullAccess: () => true,
+        status: () => ({
+          id: 'codex' as const,
+          name: 'Codex',
+          state: 'ready' as const,
+          account: 'acct-1',
+          capabilities: fx.runtime.init.capabilities,
+          limits: [],
+        }),
+        runtime: () => fx.runtime,
+        ensureReady: async () => fx.runtime,
+        runningConfig: () => ({ folder: null, chosen: null }),
+        environmentConfig: () => null,
+        signedIn: () => {},
+        sessionsChanged: () => {},
+        restoreConfig: (_agentId: string, config: unknown) => config,
+      })
+
+      const { sessions, file } = manager(makeProjects(), {
+        agents: makeAgents(),
+        now: () => clock,
+      })
+      await sessions.load()
+
+      const caller = await sessions.create({ agentId: 'codex', projectPath: stockA })
+
+      // Repro: created 2026-12-15 15:40 Beijing (post), updated 2026-12-16 10:30 Beijing (intraday).
+      clock = t('2026-12-15T15:40:00+08:00')
+      const sess15Post = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      await sessions.rename(sess15Post.id, '新易盛15日盘后')
+      clock = t('2026-12-16T10:30:00+08:00')
+      await sessions.prompt(sess15Post.id, [{ type: 'text', text: '补充一下' }])
+      await waitIdle(sessions, sess15Post.id, 1, fx.prompts)
+
+      // Genuine 2026-12-16 15:20 Beijing (post) session.
+      clock = t('2026-12-16T15:20:00+08:00')
+      const sess16Post = await sessions.create({ agentId: 'codex', projectPath: stockD })
+      await sessions.rename(sess16Post.id, '新易盛16日盘后')
+
+      const q15Post = await sessions.findStockHistoryCandidates(caller.id, {
+        stock: '新易盛',
+        tradeDate: '2026-12-15',
+        phase: 'post',
+      })
+      expect(q15Post.map((c) => c.sessionId)).toEqual([sess15Post.id])
+      expect(q15Post[0]).toMatchObject({ tradeDate: '2026-12-15', phase: 'post' })
+
+      const q16Post = await sessions.findStockHistoryCandidates(caller.id, {
+        stock: '300502',
+        tradeDate: '2026-12-16',
+        phase: 'post',
+      })
+      expect(q16Post.map((c) => c.sessionId)).toEqual([sess16Post.id])
+      expect(q16Post[0]).toMatchObject({ tradeDate: '2026-12-16', phase: 'post' })
+
+      const q16Intraday = await sessions.findStockHistoryCandidates(caller.id, {
+        stock: '300502',
+        tradeDate: '2026-12-16',
+        phase: 'intraday',
+      })
+      expect(q16Intraday).toEqual([])
+
+      const q16Only = await sessions.findStockHistoryCandidates(caller.id, {
+        stock: '新易盛',
+        tradeDate: '2026-12-16',
+      })
+      expect(q16Only.map((c) => c.sessionId)).toEqual([sess16Post.id])
+
+      // Stock-only query returns both sessions sorted by updatedAt (does not use updatedAt as date match).
+      const qStockOnly = await sessions.findStockHistoryCandidates(caller.id, { stock: '300502' })
+      expect(qStockOnly.map((c) => c.sessionId)).toEqual([sess16Post.id, sess15Post.id])
+
+      // Phase-only query matches strictly by canonical phase.
+      const qPostOnly = await sessions.findStockHistoryCandidates(caller.id, { phase: 'post' })
+      expect(qPostOnly.map((c) => c.sessionId)).toEqual(
+        expect.arrayContaining([sess15Post.id, sess16Post.id]),
+      )
+
+      // Saved tradeDate AND phase both override createdAt (without mutating updatedAt).
+      const beforeUpdatedAt = sessions.summary(sess15Post.id).updatedAt
+      sessions.setStockSessionDate(sess15Post.id, { tradeDate: '2026-12-11', phase: 'pre' })
+      expect(sessions.summary(sess15Post.id).stockSessionDate).toEqual({
+        tradeDate: '2026-12-11',
+        phase: 'pre',
+      })
+      expect(sessions.summary(sess15Post.id).updatedAt).toBe(beforeUpdatedAt)
+      expect(
+        (
+          await sessions.searchStockHistoryCandidates(caller.id, {
+            stock: '新易盛',
+            tradeDate: '2026-12-15',
+            phase: 'post',
+          })
+        ).map((c) => c.sessionId),
+      ).toEqual([])
+      expect(
+        (
+          await sessions.searchStockHistoryCandidates(caller.id, {
+            stock: '300502',
+            tradeDate: '2026-12-11',
+            phase: 'pre',
+          })
+        ).map((c) => c.sessionId),
+      ).toEqual([sess15Post.id])
+
+      // Partial metadata: only tradeDate saved -> phase falls back to createdAt ('post').
+      sessions.setStockSessionDate(sess15Post.id, { tradeDate: '2026-12-12' })
+      expect(await sessions.stockHistoryCandidateOf(sess15Post.id)).toMatchObject({
+        tradeDate: '2026-12-12',
+        phase: 'post',
+      })
+
+      // Partial metadata: only phase saved -> tradeDate falls back to createdAt ('2026-12-15').
+      sessions.setStockSessionDate(sess15Post.id, { phase: 'intraday' })
+      expect(await sessions.stockHistoryCandidateOf(sess15Post.id)).toMatchObject({
+        tradeDate: '2026-12-15',
+        phase: 'intraday',
+      })
+
+      // Explicit sessionId request retains true attribution even when query omits/differs.
+      const waitForPending = async () => {
+        for (let i = 0; i < 40; i++) {
+          const snap = await sessions.snapshot(caller.id)
+          const found = snap.entries.find(
+            (e) => e.kind === 'stock_history_access' && e.decision === null,
+          )
+          if (found?.kind === 'stock_history_access') return found
+          await new Promise((r) => setTimeout(r, 5))
+        }
+        throw new Error('Timed out waiting for card')
+      }
+      const idReq = sessions.requestStockHistoryAccess(caller.id, {
+        sessionId: sess15Post.id,
+        tradeDate: '2026-12-16',
+        phase: 'post',
+      })
+      const idCard = await waitForPending()
+      expect(idCard.candidates).toHaveLength(1)
+      expect(idCard.candidates[0]).toMatchObject({
+        sessionId: sess15Post.id,
+        tradeDate: '2026-12-15',
+        phase: 'intraday',
+      })
+      await sessions.answerStockHistory(caller.id, idCard.id, 'once')
+      const idRes = await idReq
+      expect(idRes.candidate).toMatchObject({
+        sessionId: sess15Post.id,
+        tradeDate: '2026-12-15',
+        phase: 'intraday',
+      })
+      // Authorizing sess15Post does not grant sess16Post.
+      expect(sessions.hasStockHistoryGrant(caller.id, sess16Post.id)).toBe(false)
+
+      // Deny leaks nothing.
+      const denyReq = sessions.requestStockHistoryAccess(caller.id, {
+        stock: '300502',
+        tradeDate: '2026-12-16',
+        phase: 'post',
+      })
+      const denyCard = await waitForPending()
+      await sessions.answerStockHistory(caller.id, denyCard.id, 'deny')
+      const denyRes = await denyReq
+      expect(denyRes).toEqual({ status: 'denied' })
+
+      // Persist & reload: saved attribution survives restart; legacy record stays without stockSessionDate.
+      sessions.setStockSessionDate(sess15Post.id, { tradeDate: '2026-12-14', phase: 'pre' })
+      await file.flush()
+      const restarted = manager(makeProjects(), { agents: makeAgents(), now: () => clock })
+      await restarted.sessions.load()
+      expect(await restarted.sessions.stockHistoryCandidateOf(sess15Post.id)).toMatchObject({
+        tradeDate: '2026-12-14',
+        phase: 'pre',
+      })
+      expect(restarted.sessions.summary(sess16Post.id).stockSessionDate).toBeUndefined()
+      expect(
+        (
+          await restarted.sessions.findStockHistoryCandidates(caller.id, {
+            stock: '新易盛',
+            tradeDate: '2026-12-14',
+            phase: 'pre',
+          })
+        ).map((c) => c.sessionId),
+      ).toEqual([sess15Post.id])
+
+      // Beijing phase boundaries: 09:14, 09:15, 12:00, 14:59, 15:00, and midnight crossing.
+      const boundaries: [string, string, 'pre' | 'intraday' | 'post'][] = [
+        ['2026-12-15T09:14:00+08:00', '2026-12-15', 'pre'],
+        ['2026-12-15T09:15:00+08:00', '2026-12-15', 'intraday'],
+        ['2026-12-15T12:00:00+08:00', '2026-12-15', 'intraday'],
+        ['2026-12-15T14:59:00+08:00', '2026-12-15', 'intraday'],
+        ['2026-12-15T15:00:00+08:00', '2026-12-15', 'post'],
+        ['2026-12-15T23:59:00+08:00', '2026-12-15', 'post'],
+        ['2026-12-16T00:00:00+08:00', '2026-12-16', 'pre'],
+      ]
+      for (const [iso, expectedDate, expectedPhase] of boundaries) {
+        clock = t(iso)
+        const s = await restarted.sessions.create({ agentId: 'codex', projectPath: stockD })
+        expect(await restarted.sessions.stockHistoryCandidateOf(s.id), iso).toMatchObject({
+          tradeDate: expectedDate,
+          phase: expectedPhase,
+        })
+      }
+    } finally {
+      await rm(stockA, { recursive: true, force: true })
+      await rm(stockD, { recursive: true, force: true })
+    }
   })
 })

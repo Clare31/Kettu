@@ -12,6 +12,7 @@ export function firstWaiting(sessionId: string): string | null {
       (entry?.kind === 'bot_work_request' && !!entry.permission) ||
       (entry?.kind === 'browser_origin' && entry.decision === null) ||
       (entry?.kind === 'surface_access' && entry.decision === null) ||
+      (entry?.kind === 'stock_history_access' && entry.decision === null) ||
       (entry?.kind === 'file_access' && entry.source === 'tool' && entry.outcome === null) ||
       (entry?.kind === 'control_ask' && entry.outcome === null) ||
       (entry?.kind === 'settings_change' && entry.outcome === null) ||

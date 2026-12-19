@@ -18,11 +18,14 @@
     "manage": "管理来源",
     "missing": "来源已移除",
     "summary": "研究摘要",
-    "pending": "待同步",
-    "edited": "已修改 · 待同步",
-    "synced": "已同步",
-    "failed": "同步失败 · 下次重试",
-    "sendHint": "保存后随下一条普通消息同步。修改只影响后续对话。",
+    "pending": "待发送",
+    "sent": "已发送",
+    "edited": "已手动编辑 · 待发送",
+    "editedBadge": "已手动编辑",
+    "synced": "已发送",
+    "failed": "发送失败",
+    "emptyStatus": "未选择",
+    "sendHint": "保存或移除后随下一条普通消息生效。修改仅影响后续对话；已发给模型的内容及外部 Agent 原生记忆无法彻底清除。",
     "empty": "未继承其他对话。可从同一标的选择研究记录。",
     "review": "预览和编辑研究摘要",
     "choose": "选择上下文记忆",
@@ -68,7 +71,7 @@
       "expired": "已过目标日",
       "unconfirmed": "待确认"
     },
-    "preview": "这里展示当前档案和下一轮预计同步给 AI 的内容。后台会自动处理会话首次快照与后续增量更新。以 / 开头的命令不会触发股票增量更新。"
+    "preview": "仅汇总“基础档案”和“对话记忆”两项整体发送状态，变化随下一条普通消息附加。股票会话默认隔离通用项目记忆；已发给模型的内容及外部 Agent 原生记忆无法彻底清除。以 / 开头的命令不会触发股票增量更新。"
   },
   "clamp": {
     "more": "展开",
@@ -245,6 +248,7 @@
     "unarchive_session": "取消归档会话",
     "start_session": "开始新会话",
     "read_session_history": "读取会话历史",
+    "request_stock_history": "请求读取历史研究会话",
     "send_message": "发送消息",
     "stop_session": "停止会话",
     "request_decision": "请你选方案",
@@ -2799,6 +2803,68 @@
     "toast": {
       "switchModelPrefilled": "已切回 Coordinator 并预填 @{{name}} 的换模型指令，请确认后发送",
       "killPrefilled": "已切回 Coordinator 并预填移除 @{{name}} 的安全指令，请确认后发送"
+    }
+  },
+  "stockHistoryAccess": {
+    "badge": "历史会话只读授权",
+    "title": "请求读取一条历史研究会话",
+    "subtitle": "不会自动扩大默认读取范围，仅在你确认后向本次对话返回所选会话内容。",
+    "querySummary": "查询条件：{{summary}}",
+    "reasonLabel": "请求原因",
+    "phase": {
+      "pre": "盘前",
+      "intraday": "盘中",
+      "post": "盘后",
+      "event": "事件"
+    },
+    "turns_other": "{{count}} 轮对话",
+    "singleHint": "找到 1 条匹配的历史会话，仍需你确认后才会读取。",
+    "multiHint": "找到 {{count}} 条匹配的历史会话，请选择 1 条后再授权。",
+    "selectPrompt": "选择要授权读取的会话",
+    "zeroHint": "未找到匹配的历史会话。你可以调整下方条件重新查找，或直接拒绝本次请求。",
+    "filter": {
+      "stock": "股票代码或名称",
+      "stockPlaceholder": "如 600519 或 贵州茅台",
+      "tradeDate": "交易日",
+      "phase": "时段",
+      "phaseAll": "全部时段",
+      "search": "重新查找",
+      "searching": "查找中…",
+      "searchFailed": "查找失败，请稍后重试。"
+    },
+    "notice": "只读授权仅在当前进程内存中生效，重启应用、关闭会话、切换模型或账号、或目标会话归档/删除后自动失效。不会自动写入股票记忆，也不允许发送消息或修改目标会话。",
+    "actions": {
+      "deny": "拒绝",
+      "once": "允许本次读取",
+      "session": "本会话内允许",
+      "revoke": "撤销授权"
+    },
+    "status": {
+      "once": "已允许本次读取",
+      "session": "本会话内已允许读取",
+      "deny": "已拒绝读取",
+      "timeout": "已超时，未授权",
+      "cancelled": "已取消，未授权",
+      "noMatch": "未找到匹配会话，未授权",
+      "revoked": "已撤销授权"
+    },
+    "revokedReason": {
+      "user": "你已手动撤销",
+      "model_changed": "模型已切换，授权已失效",
+      "provider_changed": "提供商已切换，授权已失效",
+      "account_changed": "账号已切换，授权已失效",
+      "target_deleted": "目标会话已删除，授权已失效",
+      "target_archived": "目标会话已归档，授权已失效",
+      "caller_closed": "当前会话已关闭，授权已失效"
+    },
+    "revokedNote": "授权撤销仅阻止后续继续读取；已经返回给模型并留在当前对话上下文中的内容不会自动撤回。",
+    "details": {
+      "show": "查看详情",
+      "hide": "收起详情"
+    },
+    "error": {
+      "selectRequired": "请先选择一条历史会话。",
+      "failed": "操作失败，请重试。"
     }
   }
 }

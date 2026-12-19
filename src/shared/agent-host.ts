@@ -1,3 +1,4 @@
+import type { StockHistoryCandidate, StockHistoryDecision, StockHistoryQuery } from './thread'
 import type { KettuBuiltinGroup } from './kettu-builtin'
 import type { McpCheck, McpDiscovery, McpDiscoveryRow, McpImportChoice } from './mcp-discovery'
 import type {
@@ -1108,11 +1109,9 @@ export interface StoredWorktreeSummary {
 }
 
 export interface SessionSummary {
-  stockMemory?: {
-    ids: string[]
-    revision: string
-    status: import('./stock-memory').StockMemoryStatus
-  }
+  stockMemory?: import('./stock-memory').StockMemorySummary
+  stockProfile?: import('./stock-memory').StockProfileDeliverySummary
+  stockSessionDate?: import('./ashare-stocks').StockSessionDateMeta
   id: string
   agentId: AgentId
   projectPath: string
@@ -2456,6 +2455,13 @@ export interface HostContract {
     }
     result: void
   }
+  'sessions.setStockSessionDate': {
+    params: {
+      sessionId: string
+      meta: import('./ashare-stocks').StockSessionDateMeta
+    }
+    result: void
+  }
   'sessions.outlineTitles': { params: { sessionId: string }; result: { titles: OutlineTitle[] } }
   // Translates a displayed thinking summary into `language` (a BCP 47 tag) using the configured
   // thinking translation model (or falling back to the lightweight task model) without mutating
@@ -3145,6 +3151,26 @@ export interface HostContract {
   }
   // Takes back the use of a terminal the user opened from the session's agent, which asks again.
   'terminals.revokeAccess': { params: { sessionId: string; terminalId: string }; result: void }
+  // The user's answer to a stock research session's on-demand historical session read request.
+  'sessions.answerStockHistory': {
+    params: {
+      sessionId: string
+      entryId: string
+      decision: StockHistoryDecision
+      targetSessionId?: string
+    }
+    result: void
+  }
+  // Revokes active in-memory session-scoped historical session read grant(s).
+  'sessions.revokeStockHistory': {
+    params: { sessionId: string; targetSessionId?: string; entryId?: string }
+    result: void
+  }
+  // Local user-only search to refine candidates on an unanswered stock history access card.
+  'sessions.searchStockHistoryCandidates': {
+    params: { sessionId: string; query: StockHistoryQuery }
+    result: StockHistoryCandidate[]
+  }
   // Any window's or device's answer to a card holding the MCP servers a session's folder declares
   // itself; the first counts, as for `permissions.respond`, and settles the folder's other cards.
   'sessions.answerProjectMcp': {
@@ -3464,6 +3490,7 @@ export const HOST_METHODS = [
   'sessions.summarizeStock',
   'sessions.getStockMemory',
   'sessions.setStockMemory',
+  'sessions.setStockSessionDate',
   'sessions.outlineTitles',
   'sessions.translateThought',
   'sessions.watch',
@@ -3754,6 +3781,9 @@ export const HOST_METHODS = [
   'browser.answerOrigin',
   'surfaces.answerAccess',
   'terminals.revokeAccess',
+  'sessions.answerStockHistory',
+  'sessions.revokeStockHistory',
+  'sessions.searchStockHistoryCandidates',
   'sessions.answerProjectMcp',
   'sessions.answerProjectHooks',
   'sessions.answerMemory',

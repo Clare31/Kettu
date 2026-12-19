@@ -1945,3 +1945,140 @@ describe('the host files', () => {
     expect(parseRunningSessionsFile({ sessions: null })).toBe('sessions is not a list')
   })
 })
+
+describe('stockDelivery and stockIsolated persistence', () => {
+  it('loads legacy records and round-trips new stockDelivery and stockIsolated fields', async () => {
+    const legacy = {
+      id: 'legacy-1',
+      agentId: 'codex',
+      acpSessionId: 'acp-legacy',
+      projectPath: '/stocks/600519',
+      title: 'Legacy',
+      createdAt: 1,
+      updatedAt: 2,
+      lastViewedAt: null,
+      parentId: null,
+      origin: 'user',
+      description: null,
+      branch: null,
+      promptPrefixSnapshot: {
+        acpSessionId: 'acp-legacy',
+        memory: { text: 'old memory' },
+        botContext: null,
+      },
+    }
+    const modern = {
+      ...legacy,
+      id: 'modern-1',
+      acpSessionId: 'acp-modern',
+      stockWorkspace: true,
+      promptPrefixSnapshot: {
+        acpSessionId: 'acp-modern',
+        memory: { text: 'isolated memory' },
+        botContext: null,
+        stockIsolated: true,
+      },
+      stockDelivery: {
+        agentId: 'codex',
+        acpSessionId: 'acp-modern',
+        providerId: null,
+        model: 'gpt-5',
+        state: {
+          current: ['line 1'],
+          history: 'hist',
+          memoryRevision: 'rev-1',
+        },
+        sentProfileKey: 'abcdef1200000001:6',
+        sentMemoryRevision: 'rev-1',
+        profileReadFailed: true,
+      },
+    }
+    const badDelivery = {
+      ...legacy,
+      id: 'bad-1',
+      stockDelivery: { agentId: 'nobody', acpSessionId: '', state: { current: 'oops' } },
+    }
+    const store = sessionsFile(dir, log)
+    await writeFile(
+      path.join(dir, 'sessions.json'),
+      JSON.stringify({ version: 10, sessions: [legacy, modern, badDelivery] }),
+    )
+    const parsed = parseSessionsFile({
+      version: 10,
+      sessions: [legacy, modern, badDelivery],
+    })
+    expect(typeof parsed).not.toBe('string')
+    if (typeof parsed === 'string') throw new Error(parsed)
+    const byId = new Map(parsed.sessions.map((s) => [s.id, s]))
+    expect(byId.get('legacy-1')?.stockDelivery).toBeUndefined()
+    expect(byId.get('legacy-1')?.stockWorkspace).toBeUndefined()
+    expect(byId.get('legacy-1')?.promptPrefixSnapshot?.stockIsolated).toBeUndefined()
+    expect(byId.get('modern-1')?.stockWorkspace).toBe(true)
+    expect(byId.get('modern-1')?.promptPrefixSnapshot?.stockIsolated).toBe(true)
+    expect(byId.get('modern-1')?.stockDelivery).toEqual(modern.stockDelivery)
+    expect(byId.get('modern-1')?.stockDelivery?.profileReadFailed).toBe(true)
+    expect(byId.get('bad-1')?.stockDelivery).toBeUndefined()
+
+    store.save(parsed)
+    await store.flush()
+    const reloaded = await sessionsFile(dir, log).load()
+    expect(reloaded.sessions.find((s) => s.id === 'modern-1')?.stockWorkspace).toBe(true)
+    expect(reloaded.sessions.find((s) => s.id === 'modern-1')?.stockDelivery).toEqual(
+      modern.stockDelivery,
+    )
+  })
+
+  it('persists valid stockSessionDate metadata (including partial) and drops invalid entries', async () => {
+    const base = {
+      agentId: 'codex',
+      acpSessionId: 'acp-1',
+      projectPath: '/tmp/stock',
+      scratch: false,
+      title: 'Test',
+      createdAt: 1,
+      updatedAt: 1,
+      lastViewedAt: null,
+      description: null,
+      branch: null,
+      parentId: null,
+      origin: 'user',
+    }
+    const parsed = parseSessionsFile({
+      version: 10,
+      sessions: [
+        { ...base, id: 'full', stockSessionDate: { tradeDate: '2026-12-15', phase: 'post' } },
+        { ...base, id: 'date-only', stockSessionDate: { tradeDate: '2026-12-11' } },
+        { ...base, id: 'phase-only', stockSessionDate: { phase: 'intraday' } },
+        {
+          ...base,
+          id: 'partial-bad',
+          stockSessionDate: { tradeDate: '2026-02-30', phase: 'pre' },
+        },
+        {
+          ...base,
+          id: 'all-bad',
+          stockSessionDate: { tradeDate: 'bad', phase: 'unknown' },
+        },
+        { ...base, id: 'legacy' },
+      ],
+    })
+    expect(typeof parsed).not.toBe('string')
+    if (typeof parsed === 'string') throw new Error(parsed)
+    const byId = new Map(parsed.sessions.map((s) => [s.id, s]))
+    expect(byId.get('full')?.stockSessionDate).toEqual({ tradeDate: '2026-12-15', phase: 'post' })
+    expect(byId.get('date-only')?.stockSessionDate).toEqual({ tradeDate: '2026-12-11' })
+    expect(byId.get('phase-only')?.stockSessionDate).toEqual({ phase: 'intraday' })
+    expect(byId.get('partial-bad')?.stockSessionDate).toEqual({ phase: 'pre' })
+    expect(byId.get('all-bad')?.stockSessionDate).toBeUndefined()
+    expect(byId.get('legacy')?.stockSessionDate).toBeUndefined()
+
+    const store = sessionsFile(dir, log)
+    store.save(parsed)
+    await store.flush()
+    const reloaded = await sessionsFile(dir, log).load()
+    const rById = new Map(reloaded.sessions.map((s) => [s.id, s]))
+    expect(rById.get('full')?.stockSessionDate).toEqual({ tradeDate: '2026-12-15', phase: 'post' })
+    expect(rById.get('date-only')?.stockSessionDate).toEqual({ tradeDate: '2026-12-11' })
+    expect(rById.get('legacy')?.stockSessionDate).toBeUndefined()
+  })
+})

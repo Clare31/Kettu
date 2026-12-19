@@ -8,8 +8,10 @@ import {
   evaluatePlanDateStatus,
   formatStockThesisSummary,
   inferAshareMarketPhase,
+  stockProfileKeyOf,
   tradeDateFromEpoch,
 } from '@shared/ashare-stocks'
+import type { StockDeliveryStatus, StockMemoryDeliveryStatus } from '@shared/stock-memory'
 import { Button } from '@renderer/components/ui/button'
 import {
   Popover,
@@ -43,6 +45,16 @@ export function StockContextPopover({
 
   const market = inferAshareMarketPhase(now)
   const planStatus = plan ? evaluatePlanDateStatus(plan.tradeDate, now).status : undefined
+  const currentProfileKey = stockProfileKeyOf(meta, plan ?? null, now, thesis ?? null)
+  const profileDeliveryStatus: StockDeliveryStatus = !sessionId
+    ? 'pending'
+    : state.profileInfo?.sentKey && state.profileInfo.sentKey === currentProfileKey
+      ? 'sent'
+      : state.profileInfo?.readFailed ||
+          (state.profileInfo?.failedKey && state.profileInfo.failedKey === currentProfileKey)
+        ? 'failed'
+        : 'pending'
+  const memoryDeliveryStatus: StockMemoryDeliveryStatus = state.status
   const label = t('stockContext.trigger')
   const unset = t('stockContext.unset')
   function edit(target: 'openEditDialog' | 'openPlanDialog' | 'openThesisDialog') {
@@ -95,6 +107,18 @@ export function StockContextPopover({
               {!market.calendarConfirmed && ` · ${t('stockContext.calendarUnconfirmed')}`}
             </span>
           </div>
+          <div className="grid grid-cols-2 rounded-lg bg-subtle px-2 py-1.5 text-caption">
+            <DeliveryStatusRow
+              label={t('stockMemory.base')}
+              status={profileDeliveryStatus}
+              className="pr-2.5"
+            />
+            <DeliveryStatusRow
+              label={t('stockMemory.tab', { count: state.count })}
+              status={memoryDeliveryStatus}
+              className="border-l border-subtle pl-2.5"
+            />
+          </div>
           <Tabs value={tab} onValueChange={setTab} className="min-w-0">
             <TabsList
               aria-label={label}
@@ -121,6 +145,16 @@ export function StockContextPopover({
             ) : (
               <TabsContent key="profile" value="profile" className="min-w-0">
                 <div className="stock-memory-enter grid gap-2">
+                  <div className="flex items-center justify-between gap-2 pt-1 text-small">
+                    <span className="font-medium text-primary">{t('stockMemory.base')}</span>
+                    <span
+                      role="status"
+                      data-sync={profileDeliveryStatus}
+                      className="stock-memory-sync inline-flex items-center gap-1 text-caption text-secondary"
+                    >
+                      {t(`stockMemory.${profileDeliveryStatus}`)}
+                    </span>
+                  </div>
                   <ContextSection
                     title={t('stockContext.archive')}
                     action={t('stockContext.edit')}
@@ -205,6 +239,32 @@ export function StockContextPopover({
       </Popover>
       {state.mode !== 'closed' && <MemoryDialog state={state} />}
     </>
+  )
+}
+
+function DeliveryStatusRow({
+  label,
+  status,
+  className,
+}: {
+  label: string
+  status: StockMemoryDeliveryStatus
+  className?: string
+}) {
+  const { t } = useTranslation(['session'])
+  return (
+    <div
+      className={`flex min-w-0 items-center justify-between gap-1.5${className ? ` ${className}` : ''}`}
+    >
+      <span className="truncate text-secondary">{label}</span>
+      <span
+        role="status"
+        data-sync={status}
+        className="stock-memory-sync inline-flex shrink-0 items-center gap-1 text-primary"
+      >
+        {status === 'empty' ? t('stockMemory.emptyStatus') : t(`stockMemory.${status}`)}
+      </span>
+    </div>
   )
 }
 
